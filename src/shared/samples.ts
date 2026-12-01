@@ -68,7 +68,10 @@ import type {
   RemoteAccessCheck,
   RemoteAccessState,
   RemoteEvent,
+  PendingRemoval,
   RemoteHost,
+  RemoteInstance,
+  RemoteNotice,
   RemotePeer,
   RemotePeerRecord,
   ReviewComment,
@@ -342,6 +345,7 @@ export function sampleHostState(p: Partial<HostState> = {}): HostState {
     update: { ...DEFAULT_UPDATE_STATE },
     multiHost: { ...DEFAULT_MULTI_HOST_CONFIG },
     remoteHosts: [],
+    pendingRemovals: [],
     remoteAccess: null,
     terminalAvailable: false,
     homeDir: null,
@@ -380,6 +384,48 @@ export function sampleRemoteHost(p: Partial<RemoteHost> = {}): RemoteHost {
     lastError: null,
     lastConnectedAt: sampleTime(30),
     addedAt: sampleTime(),
+    couplingExpiresAt: null,
+    notice: null,
+    ...p,
+  };
+}
+
+export function samplePendingRemoval(p: Partial<PendingRemoval> = {}): PendingRemoval {
+  return {
+    hostId: SAMPLE_REMOTE_HOST_ID,
+    name: 'Computer B',
+    address: '192.0.2.20',
+    port: 4713,
+    removedAt: sampleTime(),
+    until: '2027-01-14T08:00:00.000Z',
+    lastError: null,
+    ...p,
+  };
+}
+
+/** A deterministic process identifier (WP-120), 64 base64url characters. */
+export function sampleInstanceId(n = 1): string {
+  return `in${n.toString(16).padStart(62, '0')}`;
+}
+
+export function sampleRemoteInstance(p: Partial<RemoteInstance> = {}): RemoteInstance {
+  return {
+    id: sampleInstanceId(1),
+    firstAt: sampleTime(),
+    lastAt: sampleTime(60),
+    address: '192.0.2.10',
+    ...p,
+  };
+}
+
+export function sampleRemoteNotice(p: Partial<RemoteNotice> = {}): RemoteNotice {
+  return {
+    id: 'nt_0001',
+    kind: 'misuse',
+    at: sampleTime(),
+    address: '192.0.2.10',
+    name: 'Computer A',
+    detail: 'two_instances',
     ...p,
   };
 }
@@ -415,6 +461,8 @@ export function sampleRemotePeer(p: Partial<RemotePeer> = {}): RemotePeer {
     lastAddress: '192.0.2.10',
     appVersion: '0.0.0',
     compatible: true,
+    expiresAt: null,
+    validity: 'valid',
     ...p,
   };
 }
@@ -444,6 +492,7 @@ export function sampleRemoteAccessState(p: Partial<RemoteAccessState> = {}): Rem
     pairingExpiresAt: null,
     unseenRejected: 0,
     error: null,
+    notices: [],
     ...p,
   };
 }
@@ -1559,6 +1608,7 @@ export function sampleRemoteHealth(p: Partial<RemoteHealthResponse> = {}): Remot
     buildId: '0.0.0+sample',
     hostName: 'COMPUTER-B',
     serverInstanceId: SAMPLE_IDS.serverInstanceId,
+    coupling: null,
     ...p,
   };
 }

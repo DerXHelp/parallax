@@ -792,8 +792,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         else hubRef.handleRemoteConnection(socket, info);
       },
       remoteConnections: () => hubRef?.remoteConnections() ?? 0,
-      closeRemote: (code) => {
-        hubRef?.closeRemote(code);
+      closeRemote: (code, reason) => {
+        hubRef?.closeRemote(code, reason);
       },
     };
     const loggerOption = options.logger === undefined ? {} : { logger: options.logger };
@@ -933,6 +933,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         multiHost: () => ({
           multiHost: roles.config(),
           remoteHosts: hosts.list(),
+          pendingRemovals: hosts.pendingRemovals(),
           remoteAccess: share.state(),
         }),
       },

@@ -191,6 +191,14 @@ const commands: Command[] = [
   { name: 'remoteAccess.check' },
   { name: 'remoteAccess.events', onlyRejected: true },
   { name: 'remoteAccess.eventsSeen' },
+  // WP-120
+  { name: 'remoteAccess.pair', level: 'control', replace: true },
+  { name: 'remoteAccess.unpair', stopWork: true },
+  { name: 'remoteAccess.renewKey', stopWork: true },
+  { name: 'remoteAccess.events', onlyRejected: false, onlySecurity: true },
+  { name: 'remoteAccess.dismissNotice', noticeId: 'nt_0001' },
+  { name: 'hosts.dismissNotice', hostId: 'computer-b' },
+  { name: 'hosts.dropPending', hostId: 'computer-b' },
   { name: 'hosts.add', address: '192.0.2.20', port: 4713, code: 'ABCD-EFGH', displayName: 'Computer B' },
   { name: 'hosts.update', hostId: 'computer-b', displayName: 'Computer B2', color: 'rose' },
   { name: 'hosts.move', hostId: 'computer-b', index: 0 },
@@ -947,8 +955,8 @@ describe('command results', () => {
     expect(parseServerMessage(JSON.stringify(sampleHello({ access: 'manage' }))).ok).toBe(true);
   });
 
-  it('PROTOCOL_VERSION is 8 (WP-110)', () => {
-    expect(PROTOCOL_VERSION).toBe(8);
+  it('PROTOCOL_VERSION is 9 (WP-120)', () => {
+    expect(PROTOCOL_VERSION).toBe(9);
   });
 
   it('WP-76: multi-host commands are host commands; drafts are session commands; client kinds', () => {

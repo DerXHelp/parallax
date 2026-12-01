@@ -32,6 +32,7 @@ import {
   terminalIdSchema,
   themeSchema,
 } from './common';
+import { COUPLING_VALIDITIES } from './coupling';
 import { errorCodeSchema, errorInfoSchema, errorPayloadSchema } from './errors';
 import {
   WIN32_PATHS,
@@ -1070,6 +1071,44 @@ export const REMOTE_HOST_STATUSES = [
 export const remoteHostStatusSchema = z.enum(REMOTE_HOST_STATUSES);
 export type RemoteHostStatus = z.infer<typeof remoteHostStatusSchema>;
 
+/**
+ * WP-120 (WP-76 §B.15.5): a process of the controlling computer, `id` = base64url(SHA-384(s)) of its
+ * random secret `s` (which never leaves its memory except in the requests themselves).
+ */
+export const remoteInstanceIdSchema = z.string().regex(/^[A-Za-z0-9_-]{64}$/u);
+export type RemoteInstanceId = z.infer<typeof remoteInstanceIdSchema>;
+export const remoteInstanceSchema = z.object({
+  id: remoteInstanceIdSchema,
+  firstAt: isoDateTimeSchema,
+  lastAt: isoDateTimeSchema,
+  /** Address of its last contact. */
+  address: z.string().max(64),
+});
+export type RemoteInstance = z.infer<typeof remoteInstanceSchema>;
+
+/** WP-120: the controlling computer was seen from another address (nothing is blocked). */
+export const remoteAddressChangeSchema = z.object({
+  at: isoDateTimeSchema,
+  from: z.string().max(64),
+  to: z.string().max(64),
+});
+export type RemoteAddressChange = z.infer<typeof remoteAddressChangeSchema>;
+
+/**
+ * WP-120 (WP-76 §B.15.7): what the controlling computer shows until it is confirmed
+ * (`hosts.dismissNotice`). `misuse` = the other computer ended the coupling because of misuse;
+ * `foreign_instance` = this computer found a process there that was not its own; `expired` = lifetime
+ * over; `address_changed` = the other computer sees this one from a new address.
+ */
+export const REMOTE_HOST_NOTICE_KINDS = ['misuse', 'foreign_instance', 'expired', 'address_changed'] as const;
+export const remoteHostNoticeSchema = z.object({
+  kind: z.enum(REMOTE_HOST_NOTICE_KINDS),
+  at: isoDateTimeSchema,
+  /** Address of the foreign process resp. the new address of this computer; null = unknown. */
+  address: z.string().max(64).nullable(),
+});
+export type RemoteHostNotice = z.infer<typeof remoteHostNoticeSchema>;
+
 /** `HostState.remoteHosts[]` of a controlling computer (never keys, pins or certificates). */
 export const remoteHostSchema = z.object({
   /** Client-side host id of its sessions (`hostId:entryId`); never `local`. */
@@ -1085,8 +1124,26 @@ export const remoteHostSchema = z.object({
   lastError: errorPayloadSchema.nullable(),
   lastConnectedAt: isoDateTimeSchema.nullable(),
   addedAt: isoDateTimeSchema,
+  /** WP-120: end of the coupling as the other computer reported it; null = not known yet. */
+  couplingExpiresAt: isoDateTimeSchema.nullable().default(null),
+  notice: remoteHostNoticeSchema.nullable().default(null),
 });
 export type RemoteHost = z.infer<typeof remoteHostSchema>;
+
+/**
+ * WP-120 (WP-76 §B.15.4): a removed computer that could not be told yet (`HostState.pendingRemovals`).
+ * Only `DELETE peer/self` is sent to it; `until` = end of the coupling, then the keys go here too.
+ */
+export const pendingRemovalSchema = z.object({
+  hostId: remoteHostIdSchema,
+  name: hostNameSchema,
+  address: hostAddressSchema,
+  port: remotePortSchema,
+  removedAt: isoDateTimeSchema,
+  until: isoDateTimeSchema,
+  lastError: errorPayloadSchema.nullable(),
+});
+export type PendingRemoval = z.infer<typeof pendingRemovalSchema>;
 
 /** One computer of `PARALLAX_HOME/hosts.json`; its coupling key is a key file (`keyFileSchema`). */
 export const hostRecordSchema = z.object({
@@ -1111,6 +1168,50 @@ export const hostsFileSchema = z.object({
   hosts: z.array(hostRecordSchema).max(LIMITS.hostsMax),
 });
 export type HostsFile = z.infer<typeof hostsFileSchema>;
+
+/**
+ * WP-120: `PARALLAX_HOME/hosts-security.json` of a controlling computer (strict, never in a backup).
+ * Apart from `hosts.json`, because an older version drops unknown fields when it saves.
+ */
+export const HOSTS_SECURITY_SCHEMA_VERSION = 1;
+export const hostSecurityRecordSchema = z.object({
+  /** Pin of the own key of this coupling. */
+  ownPin: keyPinSchema,
+  /** False = the list of the other computer is adopted once (file lost, coupling from before WP-120). */
+  baseline: z.boolean(),
+  /** Own processes, oldest first; written before the first connection of that process. */
+  known: z
+    .array(z.object({ id: remoteInstanceIdSchema, at: isoDateTimeSchema }))
+    .max(LIMITS.knownInstancesMax),
+  expiresAt: isoDateTimeSchema.nullable().default(null),
+  notice: remoteHostNoticeSchema.nullable().default(null),
+  /** `at` of the last address change already shown. */
+  addressChangeAt: isoDateTimeSchema.nullable().default(null),
+});
+export type HostSecurityRecord = z.infer<typeof hostSecurityRecordSchema>;
+
+/** A pending removal with what is needed to ask for it (key file `coupling:<hostId>` stays until then). */
+export const pendingRemovalRecordSchema = z.object({
+  hostId: remoteHostIdSchema,
+  name: hostNameSchema,
+  address: hostAddressSchema,
+  port: remotePortSchema,
+  ownPin: keyPinSchema,
+  peerPin: keyPinSchema,
+  peerCertificate: certificateDerSchema,
+  /** Sealed kAuth, purpose `auth:<hostId>`. */
+  authKey: protectedSecretSchema,
+  removedAt: isoDateTimeSchema,
+  until: isoDateTimeSchema,
+});
+export type PendingRemovalRecord = z.infer<typeof pendingRemovalRecordSchema>;
+
+export const hostsSecurityFileSchema = z.object({
+  schemaVersion: z.literal(HOSTS_SECURITY_SCHEMA_VERSION),
+  couplings: z.array(hostSecurityRecordSchema).max(LIMITS.hostsMax * 2),
+  pendingRemovals: z.array(pendingRemovalRecordSchema).max(LIMITS.hostsMax),
+});
+export type HostsSecurityFile = z.infer<typeof hostsSecurityFileSchema>;
 
 // ---- sharing computer ----
 
@@ -1150,8 +1251,33 @@ export const remotePeerSchema = z.object({
   appVersion: z.string().max(64).nullable(),
   /** False when its version or protocol differs (it is refused until both match). */
   compatible: z.boolean(),
+  /** WP-120: end of the coupling (`couplingExpiresAt`); null = an older server. */
+  expiresAt: isoDateTimeSchema.nullable().default(null),
+  /** WP-120: `expired` / `clock` = refused right now (§B.15.1). */
+  validity: z.enum(COUPLING_VALIDITIES).default('valid'),
 });
 export type RemotePeer = z.infer<typeof remotePeerSchema>;
+
+/**
+ * WP-120 (WP-76 §B.15.7): shown until somebody at this computer confirms it
+ * (`remoteAccess.dismissNotice`, never over remote access). `removed_remotely` = the controlling
+ * computer dropped the coupling itself; a copy of it could do that, too.
+ */
+export const REMOTE_NOTICE_KINDS = ['misuse', 'expired', 'removed_remotely', 'address_changed'] as const;
+export const REMOTE_MISUSE_REASONS = ['wrong_secret', 'two_instances', 'reported'] as const;
+export type RemoteMisuseReason = (typeof REMOTE_MISUSE_REASONS)[number];
+export const remoteNoticeSchema = z.object({
+  id: z.string().min(1).max(64),
+  kind: z.enum(REMOTE_NOTICE_KINDS),
+  at: isoDateTimeSchema,
+  /** Where it came from (`address_changed`: the new address); null = unknown. */
+  address: z.string().max(64).nullable(),
+  /** Name of the coupled computer. */
+  name: hostNameSchema.nullable(),
+  /** `misuse`: REMOTE_MISUSE_REASONS; `address_changed`: the address before; else null. */
+  detail: z.string().max(64).nullable(),
+});
+export type RemoteNotice = z.infer<typeof remoteNoticeSchema>;
 
 /** `HostState.remoteAccess` of a sharing computer (null for the other roles). */
 export const remoteAccessStateSchema = z.object({
@@ -1169,6 +1295,8 @@ export const remoteAccessStateSchema = z.object({
   unseenRejected: z.number().int().nonnegative(),
   /** Why the listener is not running (REMOTE_ACCESS_FAILED, REMOTE_KEYSTORE_UNAVAILABLE …). */
   error: errorPayloadSchema.nullable(),
+  /** WP-120: unconfirmed security notices, newest first. */
+  notices: z.array(remoteNoticeSchema).max(LIMITS.remoteNoticesMax).default([]),
 });
 export type RemoteAccessState = z.infer<typeof remoteAccessStateSchema>;
 
@@ -1216,6 +1344,11 @@ export const REMOTE_EVENT_KINDS = [
   'level_changed',
   'manage_command',
   'terminal_opened',
+  // WP-120 (WP-76 §B.15.7): only in remote/security.json, so `events.json` stays readable for 2.1.0.
+  'misuse',
+  'expired',
+  'key_renewed',
+  'address_changed',
 ] as const;
 export const remoteEventKindSchema = z.enum(REMOTE_EVENT_KINDS);
 export type RemoteEventKind = z.infer<typeof remoteEventKindSchema>;
@@ -1233,6 +1366,21 @@ export const REJECTED_REMOTE_EVENT_KINDS = [
   'rate_limited',
   'browser_rejected',
   'version_mismatch',
+  'misuse',
+] as const satisfies readonly RemoteEventKind[];
+
+/**
+ * WP-120: the kinds kept apart in `remote/security.json` (LIMITS.remoteSecurityEventsDays). None of
+ * them can be caused without the key of the coupling or the user, so strangers push nothing out.
+ */
+export const SECURITY_REMOTE_EVENT_KINDS = [
+  'misuse',
+  'unpaired',
+  'expired',
+  'pair_ok',
+  'key_renewed',
+  'level_changed',
+  'address_changed',
 ] as const satisfies readonly RemoteEventKind[];
 
 export const remoteEventSchema = z.object({
@@ -1249,7 +1397,9 @@ export const remoteEventSchema = z.object({
   claimedName: hostNameSchema.nullable(),
   /**
    * WP-102: what happened, without content – `manage_command`: the command name; `level_changed`:
-   * `control>manage` / `manage>control`. Rows merge only with an equal detail.
+   * `control>manage` / `manage>control`. WP-120: `misuse`: REMOTE_MISUSE_REASONS; `proof_failed`:
+   * `mismatch` / `zero_key` / `timeout` / `excess`; `address_changed`: the address before. Rows merge only
+   * with an equal detail.
    */
   detail: z.string().max(64).nullable().default(null),
   rejected: z.boolean(),
@@ -1265,6 +1415,29 @@ export const remoteEventsFileSchema = z.object({
   seenAt: isoDateTimeSchema.nullable().default(null),
 });
 export type RemoteEventsFile = z.infer<typeof remoteEventsFileSchema>;
+
+/** WP-120: `PARALLAX_HOME/remote/security.json` of a sharing computer (strict, never in a backup). */
+export const REMOTE_SECURITY_SCHEMA_VERSION = 1;
+export const remoteCouplingRecordSchema = z.object({
+  /** Pin of the coupled computer (`peer.json`). */
+  pin: keyPinSchema,
+  /** In order of their first contact; the last one is the current one (§B.15.5). */
+  instances: z.array(remoteInstanceSchema).max(LIMITS.remoteInstancesMax),
+  /** Addresses with their last contact (`address_changed` at most once per address in 24 h). */
+  addresses: z.array(z.object({ address: z.string().max(64), at: isoDateTimeSchema })).max(16),
+  addressChange: remoteAddressChangeSchema.nullable(),
+});
+export type RemoteCouplingRecord = z.infer<typeof remoteCouplingRecordSchema>;
+export const remoteSecurityFileSchema = z.object({
+  schemaVersion: z.literal(REMOTE_SECURITY_SCHEMA_VERSION),
+  /** Newest last. */
+  events: z.array(remoteEventSchema).max(LIMITS.remoteSecurityEventsMax),
+  notices: z.array(remoteNoticeSchema).max(LIMITS.remoteNoticesMax),
+  coupling: remoteCouplingRecordSchema.nullable(),
+  /** The processes of ended couplings (a copy cannot make them disappear by dropping the coupling). */
+  archived: z.array(z.object({ endedAt: isoDateTimeSchema, coupling: remoteCouplingRecordSchema })).max(4),
+});
+export type RemoteSecurityFile = z.infer<typeof remoteSecurityFileSchema>;
 
 /**
  * A private key protected by the key store (WP-76 §B.5, DPAPI CurrentUser): `purpose` `identity`
@@ -1503,6 +1676,8 @@ export const hostStateSchema = z.object({
   multiHost: multiHostConfigSchema.default(DEFAULT_MULTI_HOST_CONFIG),
   /** WP-76: the computers this one controls (role `control`), in display order; [] otherwise. */
   remoteHosts: z.array(remoteHostSchema).max(LIMITS.hostsMax).default([]),
+  /** WP-120: removed computers that could not be told yet (role `control`). */
+  pendingRemovals: z.array(pendingRemovalSchema).max(LIMITS.hostsMax).default([]),
   /** WP-76: remote access of a sharing computer (role `share`); null otherwise. */
   remoteAccess: remoteAccessStateSchema.nullable().default(null),
   /**

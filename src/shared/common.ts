@@ -290,6 +290,24 @@ export const LIMITS = {
   remoteEventsMax: 500,
   /** Days a connection-log entry is kept. */
   remoteEventsDays: 30,
+  // ---- WP-120 (coupling: lifetime, clone detection, security log; docs/wp/WP-76.md §B.15) ----
+  /** A coupling ends this many days after the pairing (`@shared/coupling`, ADR-259). */
+  couplingMaxDays: 90,
+  /** … and after this many days without contact. */
+  couplingIdleDays: 30,
+  /** Both computers warn this many days before. */
+  couplingWarnDays: 7,
+  /** Process identifiers of the controlling computer the sharing one remembers (newest). */
+  remoteInstancesMax: 32,
+  /** Own process identifiers the controlling computer remembers per coupling. */
+  knownInstancesMax: 512,
+  /** Security events of a sharing computer (`remote/security.json`), kept apart from the connection log. */
+  remoteSecurityEventsMax: 500,
+  remoteSecurityEventsDays: 180,
+  /** … of these at most this many address changes. */
+  remoteAddressEventsMax: 100,
+  /** Unconfirmed security notices of a sharing computer. */
+  remoteNoticesMax: 16,
   // ---- WP-110 (Ausbau 1, docs/wp/WP-110.md §4) ----
   /** One review comment's text (`review.add`/`review.update`). */
   reviewCommentChars: 8_000,

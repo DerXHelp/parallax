@@ -214,6 +214,9 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
       case 'hosts.move':
       case 'hosts.remove':
       case 'hosts.reconnect':
+      case 'remoteAccess.dismissNotice': // WP-120
+      case 'hosts.dismissNotice':
+      case 'hosts.dropPending':
       case 'session.setUnread': // WP-110 (Ausbau 1) from here on
       case 'git.status':
       case 'git.diff':

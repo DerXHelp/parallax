@@ -1452,6 +1452,9 @@ export class FakeHost {
       case 'hosts.move':
       case 'hosts.remove':
       case 'hosts.reconnect':
+      case 'remoteAccess.dismissNotice':
+      case 'hosts.dismissNotice':
+      case 'hosts.dropPending':
         if (this.multiHost === false)
           return { ok: false, error: makeError('NOT_IMPLEMENTED', { command: cmd.name }) };
         return fakeMultiHostCommand(this, cmd, this.multiHost);

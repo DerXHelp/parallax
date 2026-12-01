@@ -90,6 +90,7 @@ describe('remote access service', () => {
       buildId: 'test',
       hostName: 'PC-B',
       serverInstanceId: h.instance.serverInstanceId,
+      coupling: null,
     });
 
     const ws = openWebSocket(agent, h.port());

@@ -25,6 +25,7 @@
  *   them (`TerminalService.closeRemote`); local terminals stay.
  */
 import type { Logger } from 'pino';
+import { couplingExpiresAt, couplingValidity } from '@shared/coupling';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import type {
   MultiHostConfig,
@@ -741,10 +742,13 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
                 lastAddress: peer.lastAddress,
                 appVersion: peerLive.appVersion,
                 compatible: peerLive.compatible,
+                expiresAt: couplingExpiresAt(peer, now()).toISOString(),
+                validity: couplingValidity(peer, now()),
               },
         pairingExpiresAt: window.expiresAt()?.toISOString() ?? null,
         unseenRejected: eventLog.unseenRejected(),
         error,
+        notices: [],
       };
       return state;
     },

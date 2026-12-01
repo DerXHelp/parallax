@@ -36,6 +36,7 @@ import {
   type ServerMessage,
   type SessionOp,
   type SessionSnapshot,
+  type HostRevokedReason,
 } from '@shared/protocol';
 import { applySessionOp, trimItems, type SessionViewState } from '@shared/sync';
 import { isTestRun, type ServerInstance } from '../config';
@@ -1154,13 +1155,13 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
    * Unpair, key renewed, role left (§B.8 step 1): every remote connection is detached now (nothing
    * is sent to it any more, nothing it sends runs, presence drops it) and gets the close frame.
    */
-  function closeRemote(code: number): void {
+  function closeRemote(code: number, reason?: HostRevokedReason): void {
     const remote = [...conns].filter((conn) => conn.origin === 'remote');
     if (remote.length === 0) return;
     log.info({ code, connections: remote.length }, 'closing remote connections');
     for (const conn of remote) {
       onClose(conn);
-      closeConn(conn, code, code === WS_CLOSE.HOST_REVOKED ? 'coupling revoked' : 'closing');
+      closeConn(conn, code, reason ?? (code === WS_CLOSE.HOST_REVOKED ? 'coupling revoked' : 'closing'));
     }
   }
 

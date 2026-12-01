@@ -305,6 +305,8 @@ export class HostLink {
       ...this.state,
       lastConnectedAt: this.lastConnectedAt,
       addedAt,
+      couplingExpiresAt: null,
+      notice: null,
     };
   }
 

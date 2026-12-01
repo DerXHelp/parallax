@@ -212,6 +212,7 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
     buildId: instance.buildId,
     hostName: options.hostName(),
     serverInstanceId: instance.serverInstanceId,
+    coupling: null,
   }));
 
   app.delete(REMOTE_PATHS.peerSelf, async (request, reply) => {

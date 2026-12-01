@@ -259,10 +259,13 @@ const STATE: NonNullable<LauncherRemoteResponse['remoteAccess']> = {
     lastAddress: null,
     appVersion: null,
     compatible: true,
+    expiresAt: '2026-12-20T10:00:00.000Z',
+    validity: 'valid',
   },
   pairingExpiresAt: null,
   unseenRejected: 2,
   error: null,
+  notices: [],
 };
 
 describe('WP-107: --server, parallax service, parallax remote', () => {

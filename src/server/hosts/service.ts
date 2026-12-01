@@ -18,7 +18,13 @@ import type { WebSocket } from 'ws';
 import { LIMITS, type HostId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import { REMOTE_PATHS } from '@shared/http';
-import { hostRecordSchema, type HostRecord, type MultiHostRole, type RemoteHost } from '@shared/model';
+import {
+  hostRecordSchema,
+  type HostRecord,
+  type MultiHostRole,
+  type PendingRemoval,
+  type RemoteHost,
+} from '@shared/model';
 import { parsePairingCode } from '@shared/pairing';
 import { WS_CLOSE, type HostCommand, type HostCommandName } from '@shared/protocol';
 import type { ServerInstance } from '../config';
@@ -624,6 +630,7 @@ export function createHostsService(options: HostsServiceOptions): Hosts {
     commands,
     forwarder,
     list,
+    pendingRemovals: (): PendingRemoval[] => [],
     couplings() {
       const count = records.length + pending.size;
       // An unreadable hosts.json may hold couplings: fail closed for the role switch (ADR-224).

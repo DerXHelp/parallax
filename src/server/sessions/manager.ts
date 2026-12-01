@@ -225,7 +225,7 @@ export interface SessionManagerDeps {
     app?: () => AppInfo | null;
     update?: () => UpdateState;
     /** WP-76: role, controlled computers and remote access (the multi-host service). Absent → defaults. */
-    multiHost?: () => Pick<HostState, 'multiHost' | 'remoteHosts' | 'remoteAccess'>;
+    multiHost?: () => Pick<HostState, 'multiHost' | 'remoteHosts' | 'pendingRemovals' | 'remoteAccess'>;
   };
   /** Phase 2 (ADR-101): handlers of the host commands (`profile.*`, `fs.listDirectory`); default []. */
   hostCommands?: readonly HostCommandHandler[];
@@ -492,6 +492,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       ...(deps.host.multiHost?.() ?? {
         multiHost: DEFAULT_MULTI_HOST_CONFIG,
         remoteHosts: [],
+        pendingRemovals: [],
         remoteAccess: null,
       }),
     };
