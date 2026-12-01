@@ -3229,3 +3229,54 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Wiederverwenden statt Nachfragen: Der Sofortstart soll ein Klick bleiben, und Fehlklicks sollen nichts anhäufen.
 - **Folgen:** Eine ältere Version verliert die Favoriten beim nächsten Speichern der Einstellungen. Alt+Umschalt+Ziffer
   gehört der App, auch im Terminal-Tab – aber nur, soweit es an dem Platz einen Favoriten gibt.
+
+## ADR-259 – Kopplungen laufen ab
+- **Datum/WP:** 01.12.2026, WP-120 (Nutzer), normativ WP-76 §B.15.1.
+- **Entscheidung:** Eine Kopplung gilt höchstens 90 Tage ab dem Koppeln und endet nach 30 Tagen ohne Verbindung. Nutzung
+  verlängert nur die 30 Tage. Der freigebende Rechner setzt das durch, beide warnen 7 Tage vorher. Keine Rotation, nicht
+  einstellbar; die Werte stehen nur in `LIMITS`.
+- **Begründung:** Ein Ablauf begrenzt den Schaden unbemerkt kopierter Schlüssel. Eine Rotation verlängert sie dagegen für
+  den, der sie kopiert hat, und braucht einen Ablauf zum Wechsel beider Seiten ohne Aussperren.
+- **Folgen:** Spätestens alle 90 Tage ist ein neuer Code nötig, vor Ort am freigebenden Rechner.
+
+## ADR-260 – Jedes Kopplungsfenster erzeugt einen neuen Identitätsschlüssel
+- **Datum/WP:** 01.12.2026, WP-120 (Nutzer), normativ WP-76 §B.15.2; ergänzt §B.8.
+- **Entscheidung:** `remoteAccess.pair` hebt eine bestehende Kopplung auf (nur mit `replace`, die UI fragt nach) und erneuert die
+  Identität des freigebenden Rechners, bevor sich das Fenster öffnet. Der steuernde Rechner erzeugt seinen Schlüssel schon
+  bisher je Kopplung.
+- **Begründung:** So hat jede Kopplung auf beiden Seiten frische Schlüssel. Bei Ablauf und Missbrauch sofort zu erneuern,
+  würde einem gerade abwesenden steuernden Rechner „aufgehoben“ als „fremder Schlüssel“ zeigen.
+- **Folgen:** Schon das Öffnen eines Fensters beendet die bestehende Kopplung (bisher erst der Erfolg). Der Abgleich „gleicher
+  Pin = derselbe Rechner“ beim Hinzufügen greift nicht mehr; gleiche Adresse und Port verweisen auf „Neu koppeln“.
+
+## ADR-261 – Klon-Erkennung je Prozess statt Bindung an die Adresse
+- **Datum/WP:** 01.12.2026, WP-120 (Nutzer), normativ WP-76 §B.15.5.
+- **Entscheidung:** Jeder Prozess des steuernden Rechners hat je Kopplung eine zufällige Kennung, die nur im Speicher steht; der
+  Hash ist vor der ersten Verbindung gespeichert. Der freigebende Rechner führt die Hashes geordnet: eine neue Kennung löst
+  die vorige ab; meldet sich eine abgelöste auf einer neuen Verbindung, leben zwei Prozesse. Der steuernde Rechner erkennt
+  fremde Kennungen in der Liste der Gegenseite. Keine Bindung an IP-Adressen; Wechsel werden protokolliert und gezeigt.
+- **Begründung:** Steuernde Rechner wechseln ihre Adresse. Die Kennung erkennt eine Kopie der Schlüsseldateien unabhängig vom
+  Netz, gleichzeitig und nachträglich, ohne den Verbindungsbeweis zu ändern. Ein Ping an die ältere Verbindung bräuchte Fristen
+  und Sonderfälle; die Ablösung braucht keine.
+- **Folgen:** Eine Kopie hat bei verbundenem steuerndem Rechner etwa 2 s Zugriff. Eine zurückgespielte Sicherung des steuernden
+  Rechners gilt als Kopie.
+
+## ADR-262 – Missbrauch löscht sofort, Not-Aus beendet die Arbeit
+- **Datum/WP:** 01.12.2026, WP-120 (Nutzer), normativ WP-76 §B.15.3 und §B.15.6.
+- **Entscheidung:** Falsches Geheimnis mit richtigem Schlüssel, zwei lebende Kennungen und eine vom steuernden Rechner gemeldete
+  fremde Kennung heben die Kopplung sofort auf und beenden alle Claude-Prozesse (`stopWork`). Beim Aufheben von Hand ist der
+  Not-Aus eine Option. Anonyme Versuche, Zeitüberschreitungen und Schreibfehler löschen nie.
+- **Begründung:** Ein Zähler je Adresse ließe jeden, der den Port erreicht, die Kopplung löschen. Wer den Schlüssel hat und das
+  Geheimnis nicht, ist nie der Nutzer. Prozesse werden beendet statt geschlossen: die CLI arbeitet nach einem sanften
+  Schließen wartende Prompts noch ab.
+- **Folgen:** Wer den privaten Schlüssel des steuernden Rechners hat, kann die Kopplung löschen (fail closed).
+
+## ADR-263 – Eigene Sicherheitsdateien, Entfernen wird nachgeholt
+- **Datum/WP:** 01.12.2026, WP-120 (Nutzer), normativ WP-76 §B.15.4 und §B.15.7.
+- **Entscheidung:** Sicherheitsereignisse (180 Tage), Kennungen und Hinweise liegen auf dem freigebenden Rechner in
+  `remote/security.json`; bekannte Kennungen, Hinweise und offene Entfernungen auf dem steuernden in `hosts-security.json`. Ein
+  nicht bestätigtes „Entfernen“ behält Schlüssel und Pin nur dafür und wird nachgeholt, bis es gelingt, verworfen wird oder
+  die Kopplung ohnehin abgelaufen ist.
+- **Begründung:** Fremde können so keine wichtigen Einträge verdrängen, und eine ältere Version streicht beim Speichern
+  keine neuen Felder.
+- **Folgen:** Bis zum Nachholen blockiert ein offenes Entfernen den Wechsel der Rolle (ADR-224).
