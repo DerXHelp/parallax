@@ -94,6 +94,20 @@
   --profile-teal: oklch(0.62 0.11 190);
 
   /*
+   * WP-119: favorite folders (`favorite.color`, the same eight names) – symbol and letters as text on
+   * their own 14 % tint, >= 4.6:1 on every surface they appear on (sidebar, its accent, background,
+   * popover, accent). The profile colors are stripes and dots; as text they are too light.
+   */
+  --favorite-slate: oklch(0.465 0.03 264);
+  --favorite-blue: oklch(0.465 0.17 258);
+  --favorite-green: oklch(0.45 0.115 150);
+  --favorite-amber: oklch(0.47 0.108 68);
+  --favorite-red: oklch(0.475 0.185 26);
+  --favorite-violet: oklch(0.48 0.19 296);
+  --favorite-pink: oklch(0.48 0.175 352);
+  --favorite-teal: oklch(0.45 0.08 195);
+
+  /*
    * WP-99 (ADR-239): palette of the embedded terminal (xterm.js reads these at run time). Hex on
    * purpose: xterm.js parses hex without a canvas. Contrast to --terminal-background at least 4.5:1,
    * except bright-white (light) and black (dark), which stand for "barely visible" by convention.
@@ -161,6 +175,16 @@
 
   --side-question: oklch(0.76 0.12 295);
   --side-question-surface: oklch(0.235 0.018 295);
+
+  /* WP-119: favorite folders, >= 4.6:1 on their own 14 % tint (see :root). */
+  --favorite-slate: oklch(0.75 0.025 264);
+  --favorite-blue: oklch(0.73 0.13 255);
+  --favorite-green: oklch(0.77 0.15 152);
+  --favorite-amber: oklch(0.82 0.14 80);
+  --favorite-red: oklch(0.735 0.16 24);
+  --favorite-violet: oklch(0.74 0.135 298);
+  --favorite-pink: oklch(0.75 0.15 350);
+  --favorite-teal: oklch(0.78 0.11 192);
 
   /* WP-99: terminal palette (see :root). */
   --terminal-background: #1c1d21;
@@ -252,6 +276,15 @@
   --color-profile-violet: var(--profile-violet);
   --color-profile-pink: var(--profile-pink);
   --color-profile-teal: var(--profile-teal);
+
+  --color-favorite-slate: var(--favorite-slate);
+  --color-favorite-blue: var(--favorite-blue);
+  --color-favorite-green: var(--favorite-green);
+  --color-favorite-amber: var(--favorite-amber);
+  --color-favorite-red: var(--favorite-red);
+  --color-favorite-violet: var(--favorite-violet);
+  --color-favorite-pink: var(--favorite-pink);
+  --color-favorite-teal: var(--favorite-teal);
 }
 
 @layer base {

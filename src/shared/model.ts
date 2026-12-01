@@ -893,6 +893,40 @@ export const projectSettingsMapSchema = z
   .refine((projects) => Object.keys(projects).length <= LIMITS.projectsMax, 'too many projects');
 export type ProjectSettingsMap = z.infer<typeof projectSettingsMapSchema>;
 
+// ---- Favorites (WP-119, ADR-258) ----
+
+/** Slug of a favorite's symbol; unknown ones (written by another version) show as the folder symbol. */
+export const favoriteSymbolSchema = z
+  .string()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .max(40);
+/** Symbol of a favorite without a choice, and of one this build does not know. */
+export const DEFAULT_FAVORITE_SYMBOL = 'folder';
+
+/**
+ * A favorite folder of this host (ADR-258): one click starts a session there, its symbol and color mark
+ * the folder wherever the UI names it. A list of its own, not part of `settings.projects`: the order
+ * counts (bar, Alt+Shift+1…9), a favorite need not be a git repository, and an older controlling
+ * computer that saves `projects` must not drop it. The server only stores it. Every field but the path
+ * has a default; send every field anyway (the list is replaced whole).
+ */
+export const favoriteSchema = z.object({
+  /** The folder exactly as a session there gets it as `cwd`; compared by the host's path rules. */
+  path: z.string().min(1).max(LIMITS.pathChars),
+  /** Short name; '' = the folder's name. */
+  name: z.string().max(LIMITS.favoriteNameChars).default(''),
+  symbol: favoriteSymbolSchema.default(DEFAULT_FAVORITE_SYMBOL),
+  /** One or two letters shown instead of the symbol; '' = the symbol. */
+  text: z.string().max(LIMITS.favoriteTextChars).default(''),
+  color: profileColorSchema.default('blue'),
+  /** Profile of sessions started from here; null (or a deleted one) = the default profile. */
+  profileId: profileIdSchema.nullable().default(null),
+});
+export type Favorite = z.infer<typeof favoriteSchema>;
+/** In display order; a second spelling of the same folder is ignored by the UI (the first one wins). */
+export const favoritesSchema = z.array(favoriteSchema).max(LIMITS.favoritesMax).readonly();
+export type Favorites = z.infer<typeof favoritesSchema>;
+
 /** Fields without defaults: the base of the patch schema (a patch must never inject defaults). */
 const settingsFields = {
   language: languageSchema,
@@ -919,6 +953,8 @@ const settingsFields = {
   console: consoleSettingsSchema,
   /** WP-110: settings per project (setup/teardown, ports, worktree default); a patch replaces the map. */
   projects: projectSettingsMapSchema,
+  /** WP-119: favorite folders in display order; a patch replaces the list. */
+  favorites: favoritesSchema,
 };
 
 export const settingsSchema = z.object({
@@ -937,6 +973,7 @@ export const settingsSchema = z.object({
   zoom: settingsFields.zoom.default(DEFAULT_ZOOM),
   console: consoleSettingsSchema.default(DEFAULT_CONSOLE_SETTINGS),
   projects: projectSettingsMapSchema.default(() => ({})),
+  favorites: favoritesSchema.default(() => []),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -1403,12 +1440,15 @@ export const hostFeaturesSchema = z.object({
   search: z.boolean().default(false),
   /** `session.setUnread`, `notifications.mutedProjects`, elicitation decisions (WP-112). */
   overview: z.boolean().default(false),
+  /** `settings.favorites` (WP-119): an older host would drop the field without a word. */
+  favorites: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
   git: false,
   search: false,
   overview: false,
+  favorites: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({

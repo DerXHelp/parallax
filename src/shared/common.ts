@@ -311,6 +311,10 @@ export const LIMITS = {
   projectCommandChars: 4_000,
   /** Projects with settings (`settings.projects`) and muted projects (`notifications.mutedProjects`). */
   projectsMax: 200,
+  /** WP-119: favorite folders (`settings.favorites`), their short name and their letters. */
+  favoritesMax: 30,
+  favoriteNameChars: 40,
+  favoriteTextChars: 8,
   /** Search text (`search.query`), trimmed. */
   searchTextMin: 2,
   searchTextMax: 200,

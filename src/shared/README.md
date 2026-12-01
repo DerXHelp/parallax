@@ -32,6 +32,9 @@ Settings (Benachrichtigungen, Leerlauf, `promptSuggestions`, Port, Autostart), P
 Rechnerliste, Fernzugang und Verbindungsprotokoll (`model.ts`); Befehle `multiHost.*`, `remoteAccess.*`, `hosts.*`,
 `session.setDraft`, Allowlist über den Fernzugang (`protocol.ts`); Vermittler- und Fernzugangs-Pfade (`http.ts`).
 
+**Favoriten (WP-119, ADR-258):** additiv zu v8 – `favoriteSchema`, `settings.favorites`, `HostState.features.favorites`,
+`DEFAULT_FAVORITE_SYMBOL` (`model.ts`), drei `LIMITS` (`common.ts`).
+
 Tests liegen daneben (`*.test.ts`, Typ-Tests in `contracts.types.test.ts`).
 
 - Import-Reihenfolge ohne Zyklen: `common` → `errors` → `status` → `model` → `protocol` → `sync`;

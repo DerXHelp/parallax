@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LOCAL_HOST_ID } from '@shared/common';
+import { sampleFavorite, sampleHostState, sampleSettings } from '@shared/samples';
+import { clientStore, resetClientStore, updateHost } from '@web/state/store';
 import { APP_KEYS, createTerminalKeyHandler, terminalKeyAction } from './keys';
 
 function key(init: KeyboardEventInit & { key: string }, type = 'keydown'): KeyboardEvent {
@@ -13,6 +16,10 @@ function handler(selection = '') {
   const handle = createTerminalKeyHandler({ hasSelection: () => state.selection !== '', copySelection });
   return { handle, copySelection, state };
 }
+
+afterEach(() => {
+  resetClientStore();
+});
 
 describe('terminal keys (WP-99b)', () => {
   it('hands the app shortcuts and the zoom keys back to the app', () => {
@@ -34,6 +41,24 @@ describe('terminal keys (WP-99b)', () => {
       expect(event.defaultPrevented).toBe(false);
     }
     expect(APP_KEYS).toContain('Alt+T');
+  });
+
+  it('Alt+Shift+n goes to the app as far as there is a favorite, else to the shell (WP-119)', () => {
+    const { handle } = handler();
+    // With the sign the layout types; readline and emacs know M-!, M-# and M-%.
+    const nth = (n: number, sign: string) =>
+      key({ key: sign, altKey: true, shiftKey: true, code: `Digit${String(n)}` });
+    expect(handle(nth(1, '!'))).toBe(true);
+    updateHost(clientStore, LOCAL_HOST_ID, () => ({
+      hostState: sampleHostState({
+        settings: sampleSettings({
+          favorites: [sampleFavorite({ path: 'D:\\a' }), sampleFavorite({ path: 'D:\\b' })],
+        }),
+      }),
+    }));
+    expect(handle(nth(1, '!'))).toBe(false);
+    expect(handle(nth(2, '"'))).toBe(false);
+    expect(handle(nth(3, '§'))).toBe(true);
   });
 
   it('Ctrl+C copies a selection (and clears it), without a selection it goes to the shell', () => {

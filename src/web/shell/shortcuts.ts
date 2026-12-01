@@ -14,7 +14,8 @@ import type { TranslationKey } from '@web/i18n';
  * While a dialog or menu is open, only scoped shortcuts fire (R4W-11).
  *
  * Key syntax: `Mod+K` (Mod = Ctrl), `Alt+1`, `Shift+Enter`, `?`, `Escape`. Symbol keys (`?`, `/`)
- * match regardless of Shift (layout-dependent).
+ * match regardless of Shift (layout-dependent). With Alt+Shift the digit row counts by its key, not by
+ * what the layout types with Shift (WP-119: German `!` `"` `§` … – Alt+Shift+1 stays Alt+Shift+1).
  */
 
 /** Where the focus must be for a shortcut or Esc handler to fire. */
@@ -124,12 +125,18 @@ export interface KeyboardEventLike {
   metaKey: boolean;
 }
 
+/** The digit of the digit row (`Digit1`) when Alt+Shift turned `event.key` into the layout's symbol. */
+function shiftedDigit(event: KeyboardEventLike): string | null {
+  if (!event.altKey || !event.shiftKey) return null;
+  return /^Digit([0-9])$/.exec(event.code ?? '')?.[1] ?? null;
+}
+
 export function matchesShortcut(event: KeyboardEventLike, keys: ShortcutKeys): boolean {
   // AltGr arrives as Ctrl+Alt – never a shortcut.
   if (event.ctrlKey && event.altKey) return false;
   // Alt+Numpad digits type Windows Alt codes (Alt+0169 = ©) – never a shortcut (R1W-16).
   if (event.altKey && event.code?.startsWith('Numpad') === true) return false;
-  const key = normalizeKey(event.key);
+  const key = shiftedDigit(event) ?? normalizeKey(event.key);
   if (key !== keys.key) return false;
   if (event.ctrlKey !== keys.ctrl || event.altKey !== keys.alt || event.metaKey !== keys.meta) return false;
   return isSymbol(key) || event.shiftKey === keys.shift;

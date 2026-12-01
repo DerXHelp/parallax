@@ -5,9 +5,11 @@ import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { HOST_BG } from '@web/lib/host-colors';
 import { focusElement, focusedElement } from '@web/lib/return-focus';
+import { sessionProjectPath } from '@web/lib/session-order';
 import { sessionTitle } from '@web/lib/session-title';
 import { toScreenPx, zoomFactor } from '@web/lib/zoom';
 import { useNow } from '@web/state/clock';
+import { useFavorites } from '@web/state/favorites';
 import { useSelectedSession, useSummaries } from '@web/state/hooks';
 import { useHostLabels } from '@web/state/hosts';
 import { useZoom } from '@web/state/zoom';
@@ -17,6 +19,8 @@ import { Splitter } from '@web/ui/splitter';
 import { StatusIcon } from '@web/ui/status-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
 import { ConnectionIndicator } from './ConnectionIndicator';
+import { FavoriteIcon } from './favorites/FavoriteIcon';
+import { FavoritesBar } from './favorites/FavoritesBar';
 import { MultiHostIndicator } from './hosts/MultiHostIndicator';
 import { RailFilterIndicator } from './navigation/SidebarFilter';
 import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting';
@@ -68,8 +72,8 @@ function sidebarFocusTarget(frame: HTMLElement | null): HTMLElement | null {
 /**
  * The rail of a collapsed sidebar: "Show sessions", "New session", "Waiting for you" (WP-90, with
  * a counter), one status button per session (WP-71: a working session pulses like its row; WP-90:
- * the color of its computer when other computers are linked), then settings, "Several computers"
- * and the connection.
+ * the color of its computer when other computers are linked; WP-119: the icon of its favorite folder),
+ * then settings, "Several computers" and the connection. WP-119: the favorites below "New session".
  */
 const SidebarRail = memo(function SidebarRail({
   expanded,
@@ -92,6 +96,7 @@ const SidebarRail = memo(function SidebarRail({
   // session, also those of collapsed groups.
   const { layout } = useSidebarLayout(entries, now);
   const waiting = useNextWaiting(layout);
+  const favorites = useFavorites();
 
   return (
     <nav
@@ -121,6 +126,8 @@ const SidebarRail = memo(function SidebarRail({
       >
         <SquarePenIcon aria-hidden />
       </IconButton>
+      {/* WP-119: the favorites as a column. */}
+      <FavoritesBar variant="rail" />
       {waiting.count > 0 ? (
         <IconButton
           label={t('navigation.rail.waiting', { count: waiting.count })}
@@ -157,8 +164,13 @@ const SidebarRail = memo(function SidebarRail({
           const base = status.unread
             ? t('navigation.rail.sessionUnread', { title, status: statusText })
             : t('navigation.rail.session', { title, status: statusText });
+          const favorite = favorites.find(entry.hostId, sessionProjectPath(entry.summary));
+          const named =
+            favorite === null ? base : t('favorites.railSession', { label: base, name: favorite.name });
           const label =
-            host === undefined ? base : t('navigation.rail.sessionOnHost', { label: base, host: host.name });
+            host === undefined
+              ? named
+              : t('navigation.rail.sessionOnHost', { label: named, host: host.name });
           const current = entry.sessionKey === selected;
           return (
             <li key={entry.sessionKey} className="relative">
@@ -188,6 +200,13 @@ const SidebarRail = memo(function SidebarRail({
                   className="bg-brand pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full"
                 />
               ) : null}
+              {favorite === null ? null : (
+                <FavoriteIcon
+                  favorite={favorite.favorite}
+                  size="corner"
+                  className="pointer-events-none absolute right-0 bottom-0"
+                />
+              )}
               {host === undefined ? null : (
                 <span
                   aria-hidden

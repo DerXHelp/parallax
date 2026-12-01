@@ -10,6 +10,7 @@ import { en as tasksEn } from '@web/features/tasks/i18n/en';
 import { en as transcriptEn } from '@web/features/transcript/i18n/en';
 import { en as updatesEn } from '@web/features/updates/i18n/en';
 import { en as worktreesEn } from '@web/features/worktrees/i18n/en';
+import { en as favoritesEn } from '@web/shell/favorites/i18n/en';
 import { en as hostsEn } from '@web/shell/hosts/i18n/en';
 import { en as navigationEn } from '@web/shell/navigation/i18n/en';
 import { en as newSessionEn } from '@web/shell/new-session/i18n/en';
@@ -32,7 +33,7 @@ import { errorsEn } from './errors.en';
  * Phase 3 (WP-50 §4.14 C): `files` (features/files, WP-54), `tasks` (features/tasks, WP-55),
  * `sidePanel` (shell/side-panel, WP-54). WP-87: `updates` (features/updates, WP-88a). WP-80: `hosts`
  * (shell/hosts – several computers). WP-110 (Ausbau 1): `changes` (features/changes, WP-113),
- * `worktrees` (features/worktrees, WP-114), `search` (features/search, WP-115). A new namespace is registered by the coordinator (or the
+ * `worktrees` (features/worktrees, WP-114), `search` (features/search, WP-115). WP-119: `favorites` (shell/favorites). A new namespace is registered by the coordinator (or the
  * WP that owns this folder) – here AND in every `dictionary.<language>.ts`.
  */
 export const EN_DICTIONARY = {
@@ -51,6 +52,7 @@ export const EN_DICTIONARY = {
   sidePanel: sidePanelEn,
   updates: updatesEn,
   hosts: hostsEn,
+  favorites: favoritesEn,
   changes: changesEn,
   worktrees: worktreesEn,
   search: searchEn,

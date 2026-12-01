@@ -1,12 +1,14 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { LOCAL_HOST_ID } from '@shared/common';
 import {
+  sessionProjectPath,
   sidebarFilterActive,
   sidebarLayout,
   type SidebarFilter,
   type SidebarGrouping,
   type SidebarLayout,
 } from '@web/lib/session-order';
+import { useFavorites } from '@web/state/favorites';
 import type { SummaryEntry } from '@web/state/hooks';
 import { useHostPathKey } from '@web/state/host-platform';
 import { useRemoteHosts } from '@web/state/hosts';
@@ -29,7 +31,8 @@ export interface SidebarLayoutView {
 /**
  * The sidebar layout of this window (WP-80): one source for the sidebar (Alt+1…9, groups) and the
  * collapsed rail (same order). WP-115: the filter of the sidebar applies to both – the rail shows
- * what the sidebar lists (with its own hint that a filter is active, `RailFilterIndicator`).
+ * what the sidebar lists (with its own hint that a filter is active, `RailFilterIndicator`). WP-119:
+ * its text also finds the short name of a favorite folder.
  */
 export function useSidebarLayout(entries: readonly SummaryEntry[], now: number): SidebarLayoutView {
   const stored = useSidebarGrouping();
@@ -39,9 +42,14 @@ export function useSidebarLayout(entries: readonly SummaryEntry[], now: number):
   const grouping = useMemo(() => effectiveGrouping(stored, hasRemoteHosts), [stored, hasRemoteHosts]);
   const hostOrder = useMemo(() => [LOCAL_HOST_ID, ...remoteHosts.map((host) => host.hostId)], [remoteHosts]);
   const pathKey = useHostPathKey();
+  const favorites = useFavorites();
+  const nameOf = useCallback(
+    ({ hostId, summary }: SummaryEntry) => favorites.find(hostId, sessionProjectPath(summary))?.name ?? '',
+    [favorites],
+  );
   const layout = useMemo(
-    () => sidebarLayout(entries, new Date(now), grouping, hostOrder, pathKey, filter),
-    [entries, now, grouping, hostOrder, pathKey, filter],
+    () => sidebarLayout(entries, new Date(now), grouping, hostOrder, pathKey, filter, nameOf),
+    [entries, now, grouping, hostOrder, pathKey, filter, nameOf],
   );
   return { layout, grouping, hostOrder, hasRemoteHosts, filter, filterActive: sidebarFilterActive(filter) };
 }

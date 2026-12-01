@@ -172,3 +172,38 @@ describe('sidebar filter', () => {
     expect(none.unfiltered?.order).toHaveLength(3);
   });
 });
+
+describe('the name of a favorite folder (WP-119)', () => {
+  const list = [entry(1), entry(2, { cwd: OTHER })];
+  const nameOf = ({ summary }: Entry) => (summary.cwd === OTHER ? 'Shop front' : '');
+  const layout = (text: string, byFolder: boolean) =>
+    sidebarLayout(
+      list,
+      NOW,
+      { byHost: false, byFolder },
+      ['local'],
+      undefined,
+      { status: 'all', text },
+      nameOf,
+    );
+
+  it('counts for the text filter like the folder', () => {
+    const shown = matchesSidebarFilter(
+      entry(1).summary,
+      deriveDisplayStatus(entry(1).summary.status, NOW),
+      { status: 'all', text: 'front shop' },
+      'Shop front',
+    );
+    expect(shown).toBe(true);
+    expect(keys(layout('shop', false).order)).toEqual(['local:2']);
+    expect(keys(layout('shop', true).order)).toEqual(['local:2']);
+    expect(keys(layout('sample', false).order)).toEqual(['local:1']);
+  });
+
+  it('never changes the order', () => {
+    for (const byFolder of [false, true]) {
+      const without = sidebarLayout(list, NOW, { byHost: false, byFolder }, ['local']);
+      expect(keys(layout('', byFolder).order)).toEqual(keys(without.order));
+    }
+  });
+});

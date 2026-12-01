@@ -6,11 +6,19 @@
  * - A shows the sessions of B and C with badges, groups them by computer (A first, then the list
  *   order), answers in a session of B and starts a new session on C;
  * - a draft typed on A for a session of B shows up in B's own window (WP-77);
- * - "Unpair" on B ends the coupling at once: A shows the computer as revoked.
+ * - "Unpair" on B ends the coupling at once: A shows the computer as revoked;
+ * - WP-119: a favorite of a sharing computer starts a session there from A at the level `control`; only
+ *   with `manage` A changes it, in the settings of that computer.
  */
 import { createServer } from 'node:net';
 import { expect, keepServerLog, test } from './support/fixtures';
-import { connectNodeClient, nodeCommand, startE2eServer, type E2eServer } from './support/server';
+import {
+  connectNodeClient,
+  nodeCommand,
+  serverSettings,
+  startE2eServer,
+  type E2eServer,
+} from './support/server';
 
 test.use({ ownServer: 'multihost' });
 
@@ -182,4 +190,61 @@ test('control two sharing computers: pair, badges, groups, answer, new session, 
     },
   );
   await windowB.page.close();
+});
+
+test('favorites of another computer: start at the level "control", change only with "manage"', async ({
+  app,
+  server,
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const b = await sharingServer('share-fav');
+  const projectB = await b.server.makeProject('fav-b');
+  await command(b.server, {
+    name: 'settings.update',
+    patch: { favorites: [{ path: projectB, name: 'Dienst', symbol: 'server', color: 'violet' }] },
+  });
+  await command(server, { name: 'multiHost.configure', role: 'control' });
+  const pair = (await command(b.server, { name: 'remoteAccess.pair', level: 'control' })) as { code: string };
+  const added = (await command(server, {
+    name: 'hosts.add',
+    address: '127.0.0.1',
+    port: b.port,
+    code: pair.code,
+    displayName: 'Rechner F',
+  })) as { hostId: string };
+
+  // ---- the tile of B: named with its computer, starts there ----
+  const tile = page.locator('[data-favorite][aria-label="New session in Dienst on Rechner F"]');
+  await expect(tile).toBeVisible({ timeout: 60_000 });
+  await tile.click();
+  const key = await app.waitForSelection((selected) => selected?.startsWith(`${added.hostId}:`) === true);
+  await expect(app.session(key).composer).toBeFocused();
+  await expect(app.row(key).locator('[data-slot="favorite-icon"]')).toHaveAttribute('data-symbol', 'server');
+
+  // ---- level "control": nothing to change ----
+  const menu = page.locator('[role="menu"]');
+  await tile.click({ button: 'right' });
+  await expect(menu.locator('[data-action="favorite-start"]')).toBeVisible();
+  await expect(menu.locator('[data-action="favorite-edit"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // ---- level "manage": the entries are there; removing changes B's settings ----
+  await command(b.server, { name: 'remoteAccess.setPeerLevel', level: 'manage' });
+  await expect(async () => {
+    await expect(tile).toBeVisible();
+    await tile.click({ button: 'right' });
+    try {
+      await expect(menu.locator('[data-action="favorite-edit"]')).toBeVisible({ timeout: 2_000 });
+    } catch (error) {
+      await page.keyboard.press('Escape');
+      throw error;
+    }
+  }).toPass({ timeout: 60_000 });
+  await menu.locator('[data-action="favorite-remove"]').click();
+  await expect(tile).toHaveCount(0);
+  await expect.poll(async () => (await serverSettings(b.server)).favorites).toEqual([]);
+  expect((await serverSettings(server)).favorites).toEqual([]);
+  await command(server, { name: 'hosts.remove', hostId: added.hostId });
 });

@@ -25,6 +25,7 @@ import {
 } from '@web/lib/session-order';
 import { knownVersion } from '@web/lib/version';
 import { useNow } from '@web/state/clock';
+import { useFavorites, type HostFavorite } from '@web/state/favorites';
 import {
   useHostState,
   useProfilesByHost,
@@ -41,6 +42,9 @@ import { IconButton } from '@web/ui/icon-button';
 import { Kbd } from '@web/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
 import { ConnectionIndicator } from './ConnectionIndicator';
+import { FAVORITE_KEYS, FAVORITE_KEYS_DISPLAY } from './favorites/favorite-keys';
+import { FavoritesBar } from './favorites/FavoritesBar';
+import { startFavorite } from './favorites/favorite-requests';
 import { MultiHostIndicator } from './hosts/MultiHostIndicator';
 import { AccountLimits } from './navigation/AccountLimits';
 import { openArchiveCleanup } from './navigation/remove-session';
@@ -180,6 +184,7 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>): void {
  * visible rows only, Alt+N and "Waiting for you" count all and expand the target's groups).
  * WP-58 (V3-14): SidebarFrame keeps it mounted while collapsed (the shortcuts stay registered);
  * `onCollapse` adds the collapse button, `onChoose` follows a chosen row (the overlay closes).
+ * WP-119: the favorites bar under the title row, Alt+Shift+1…9 starts a session in the n-th favorite.
  */
 export function Sidebar({
   onCollapse,
@@ -210,6 +215,7 @@ export function Sidebar({
   const collapsed = useCollapsedGroups();
   const { layout, grouping, hostOrder, hasRemoteHosts, filterActive } = useSidebarLayout(entries, now);
   const pathKey = useHostPathKey();
+  const favorites = useFavorites();
 
   const archived: Ordered[] = useMemo(() => archivedOrder(entries, new Date(now)), [entries, now]);
   const mainOrder = layout.order;
@@ -258,6 +264,27 @@ export function Sidebar({
     },
   });
 
+  // WP-119: the n-th favorite of the bar (registered here: the Sidebar stays mounted while collapsed).
+  const startFavoriteHere = (item: HostFavorite) => {
+    startFavorite(item, onChoose);
+  };
+  useShortcut(
+    {
+      id: 'favorites.start',
+      keys: FAVORITE_KEYS,
+      displayKeys: FAVORITE_KEYS_DISPLAY,
+      description: 'favorites.shortcut',
+      allowInInputs: true,
+      run: (_event, index) => {
+        const item = favorites.list[index];
+        if (item === undefined) return false;
+        startFavoriteHere(item);
+        return true;
+      },
+    },
+    favorites.list.length > 0,
+  );
+
   useShortcut({
     id: 'navigation.nextWaiting',
     keys: NEXT_WAITING_KEYS,
@@ -288,6 +315,8 @@ export function Sidebar({
     folderBadges: hasRemoteHosts && !grouping.byHost,
     collapsed,
     selectedGroups,
+    favorites,
+    onStartFavorite: startFavoriteHere,
     requiredCli: knownVersion(hostState?.sdkClaudeCodeVersion ?? null),
     onSelect:
       onChoose === undefined
@@ -380,6 +409,8 @@ export function Sidebar({
           </IconButton>
         )}
       </div>
+      {/* WP-119: favorite folders (nothing without favorites). */}
+      <FavoritesBar variant="bar" onChoose={onChoose} />
       {/* A row of its own: the title row of the w-72 sidebar has no room for a text button. */}
       <SidebarUpdateNotice compact={false} />
       {waitingCount > 0 ? (

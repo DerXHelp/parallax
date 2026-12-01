@@ -8,8 +8,10 @@ import { useT } from '@web/i18n';
 import { sessionLine } from '@web/lib/activity';
 import { cn } from '@web/lib/cn';
 import { effectiveEffort } from '@web/lib/effort';
+import { sessionProjectPath } from '@web/lib/session-order';
 import { sessionTitle } from '@web/lib/session-title';
 import { cliVersionStatus, knownVersion } from '@web/lib/version';
+import { useFavorite } from '@web/state/favorites';
 import { useDisplayStatus, useHostState, useSessionSelector, useSummary } from '@web/state/hooks';
 import { useSessionCapabilities } from '@web/state/host-platform';
 import { sessionAllows, useHostLabels } from '@web/state/hosts';
@@ -18,6 +20,7 @@ import { Gauge } from '@web/ui/gauge';
 import { StatusIcon } from '@web/ui/status-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
 import { ContextCompactIcon, useContextTexts } from './context-display';
+import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { HeaderPanelButtons, HeaderPanelMenuItems, useCompactHeader } from './header-panels';
 import { HostBadge } from './hosts/HostBadge';
 import { ConsoleButton } from './navigation/ConsoleButton';
@@ -128,6 +131,7 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
   const status = useDisplayStatus(sessionKey);
   const hostId = parseSessionKey(sessionKey)?.hostId ?? LOCAL_HOST_ID;
   const hostState = useHostState(hostId);
+  const favorite = useFavorite(hostId, summary === null ? null : sessionProjectPath(summary));
   // WP-80: a session of another computer names it (badge with its color and short name).
   const host = useHostLabels().get(hostId);
   useRenameHeader(sessionKey);
@@ -248,12 +252,21 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
                 <TooltipTrigger asChild>
                   {/* Shrinks with the pane (V1-04): the path never runs under the mode badge. */}
                   <span className="flex max-w-full min-w-0 items-center gap-1 font-mono text-2xs">
-                    <FolderIcon aria-hidden className="size-3 shrink-0" />
+                    {favorite === null ? (
+                      <FolderIcon aria-hidden className="size-3 shrink-0" />
+                    ) : (
+                      <>
+                        {/* WP-119: the folder's favorite – the path stays. */}
+                        <FavoriteIcon favorite={favorite.favorite} />
+                        <span className="sr-only">{t('favorites.badge', { name: favorite.name })}</span>
+                      </>
+                    )}
                     {/* WP41-02: the project folder stays whole, the folder before it shrinks. */}
                     <PathTail path={summary.cwd} data-slot="header-path" />
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
+                  {favorite === null ? null : <span className="block font-medium">{favorite.name}</span>}
                   <span className="font-mono break-all">{summary.cwd}</span>
                 </TooltipContent>
               </Tooltip>

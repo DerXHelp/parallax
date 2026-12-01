@@ -1,4 +1,4 @@
-import { FolderOpenIcon, FolderSearchIcon, PlusIcon } from 'lucide-react';
+import { FolderOpenIcon, FolderSearchIcon, PlusIcon, StarIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { LOCAL_HOST_ID, makeSessionKey, type HostId, type ProfileId } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
@@ -9,14 +9,18 @@ import { cn } from '@web/lib/cn';
 import { shortPath } from '@web/lib/path-display';
 import { STORAGE_KEYS, readStorage, writeStorage } from '@web/lib/storage';
 import { errorPayloadOf } from '@web/state/connection';
+import { useCanEditFavorites, useFavorites, type HostFavorite } from '@web/state/favorites';
 import { useHostPaths } from '@web/state/host-platform';
 import { useConnectionStatus, useHostState, useSelectedSession, useSummaries } from '@web/state/hooks';
 import { sendHostCommand, useHostLabels, type HostLabels } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
+import { IconButton } from '@web/ui/icon-button';
 import { Input } from '@web/ui/input';
 import { Label } from '@web/ui/label';
 import { Spinner } from '@web/ui/spinner';
+import { editFavorite } from './favorites/favorite-requests';
+import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { HostSelect } from './hosts/HostSelect';
 import { FolderBrowser } from './new-session/FolderBrowser';
 import { LoginButton, needsSignIn } from './login/LoginButton';
@@ -124,6 +128,8 @@ export function initialHost(hosts: HostLabels, prefill: HostId | undefined): Hos
  * `HostState.features.git`) the optional switch "In its own worktree" (default: the project's
  * `worktreeDefault`) – a new branch or an existing worktree goes along as `session.create.worktree`;
  * git refusals (BRANCH_EXISTS, WORKTREE_EXISTS, GIT_FAILED …) show in the form with git's detail.
+ * WP-119: the favorites of the chosen computer above the recent folders (a click fills folder and
+ * profile); a star on a recent folder remembers it as a favorite.
  */
 export function NewSessionForm({
   initialCwd = '',
@@ -153,6 +159,8 @@ export function NewSessionForm({
   /** Computer the folder in the field belongs to (a switch clears a folder of the other one). */
   const [cwdHost, setCwdHost] = useState<HostId>(hostId);
   const [choice, setChoice] = useState<ProfileId | null>(initialProfileId ?? null);
+  /** WP-119: the favorite that filled the form – its profile counts while its folder is in the field. */
+  const [chosenFavorite, setChosenFavorite] = useState<HostFavorite | null>(null);
   const [error, setError] = useState<ErrorPayload | null>(null);
   const [pending, setPending] = useState(false);
   const [, select] = useSelectedSession();
@@ -171,6 +179,7 @@ export function NewSessionForm({
     setHostId(next);
     // Profiles belong to a computer: its default applies again.
     setChoice(null);
+    setChosenFavorite(null);
     setError(null);
     if (cwd.trim() !== '' && cwdHost !== next) setCwdValue('');
     setCwdHost(next);
@@ -185,10 +194,19 @@ export function NewSessionForm({
     [entries, hostId, rules],
   );
   const shownRecent = useMemo(() => filterRecentProjects(recent, cwd, rules), [recent, cwd, rules]);
+  // WP-119: the favorites of the chosen computer (a click fills folder and profile) and their icons.
+  const favorites = useFavorites();
+  const ownFavorites = favorites.list.filter((item) => item.hostId === hostId);
+  const canEditFavorites = useCanEditFavorites(hostId);
   const profiles = hostState?.profiles ?? [];
-  const profile = chosenProfile(profiles, choice, hostState?.defaultProfileId ?? null);
-  const blocking = profile === null ? [] : profileErrors(profile);
   const cwdKey = rules.key(cwd.trim());
+  const ofFavorite = chosenFavorite !== null && rules.key(chosenFavorite.favorite.path) === cwdKey;
+  const profile = chosenProfile(
+    profiles,
+    ofFavorite ? chosenFavorite.favorite.profileId : choice,
+    hostState?.defaultProfileId ?? null,
+  );
+  const blocking = profile === null ? [] : profileErrors(profile);
   const typed = cwd.trim();
   const worktree = useWorktreeChoice({
     hostId,
@@ -319,6 +337,35 @@ export function NewSessionForm({
         </p>
       </div>
 
+      {ownFavorites.length === 0 ? null : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1" data-slot="new-session-favorites">
+          <span className="text-muted-foreground text-2xs font-medium tracking-wide uppercase">
+            {t('favorites.newSession')}
+          </span>
+          <ul className="flex flex-wrap gap-1" aria-label={t('favorites.newSession')}>
+            {ownFavorites.map((item) => (
+              <li key={item.key} className="max-w-full min-w-0">
+                <button
+                  type="button"
+                  title={item.favorite.path}
+                  data-favorite-choice={item.key}
+                  aria-pressed={rules.key(item.favorite.path) === cwdKey}
+                  onClick={() => {
+                    setCwd(item.favorite.path);
+                    setChosenFavorite(item);
+                    setError(null);
+                  }}
+                  className="hover:bg-accent focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
+                >
+                  <FavoriteIcon favorite={item.favorite} />
+                  <span className="truncate">{item.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {shownRecent.length === 0 ? null : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1" data-slot="recent-projects">
           <span className="text-muted-foreground text-2xs font-medium tracking-wide uppercase">
@@ -327,8 +374,9 @@ export function NewSessionForm({
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-px" aria-label={t('newSession.recent.label')}>
             {shownRecent.map((path) => {
               const current = rules.key(path) === cwdKey;
+              const favorite = favorites.find(hostId, path);
               return (
-                <li key={path}>
+                <li key={path} className="group/recent flex min-w-0 items-center gap-1">
                   <button
                     type="button"
                     title={path}
@@ -339,13 +387,30 @@ export function NewSessionForm({
                       setError(null);
                     }}
                     className={cn(
-                      'hover:bg-accent focus-visible:ring-ring flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-xs outline-none focus-visible:ring-2',
+                      'hover:bg-accent focus-visible:ring-ring flex h-7 min-w-0 flex-1 items-center gap-2 rounded-sm px-2 text-left text-xs outline-none focus-visible:ring-2',
                       current && 'bg-accent text-accent-foreground',
                     )}
                   >
-                    <FolderOpenIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+                    {favorite === null ? (
+                      <FolderOpenIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+                    ) : (
+                      <FavoriteIcon favorite={favorite.favorite} />
+                    )}
                     <ProjectPath path={path} />
                   </button>
+                  {canEditFavorites && favorite === null ? (
+                    // Quiet until the row is hovered or focused; always there for the keyboard.
+                    <IconButton
+                      label={t('favorites.actions.addPath', { path: shortPath(path, 1) })}
+                      data-action="favorite-add"
+                      className="text-muted-foreground opacity-0 group-focus-within/recent:opacity-100 group-hover/recent:opacity-100"
+                      onClick={() => {
+                        editFavorite(hostId, path);
+                      }}
+                    >
+                      <StarIcon aria-hidden />
+                    </IconButton>
+                  ) : null}
                 </li>
               );
             })}
@@ -379,7 +444,10 @@ export function NewSessionForm({
           describedBy={defaultParts.length > 0 || blocking.length > 0 ? profileHintId : undefined}
           profiles={profiles}
           value={profile?.id ?? null}
-          onValueChange={setChoice}
+          onValueChange={(next) => {
+            setChoice(next);
+            setChosenFavorite(null);
+          }}
           flavor={rules.flavor}
         />
         <div id={profileHintId} className="grid grid-cols-[minmax(0,1fr)] gap-1">

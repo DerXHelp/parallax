@@ -1,4 +1,4 @@
-import { GitBranchIcon, SearchIcon, TextSearchIcon } from 'lucide-react';
+import { GitBranchIcon, PlusIcon, SearchIcon, TextSearchIcon } from 'lucide-react';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { LIMITS, LOCAL_HOST_ID } from '@shared/common';
@@ -17,13 +17,16 @@ import {
 import { sessionTitle } from '@web/lib/session-title';
 import { openSessionWindow } from '@web/lib/windows';
 import { useNow } from '@web/state/clock';
+import { useFavorites, type HostFavorite } from '@web/state/favorites';
 import { useProfilesByHost, useSelectedSession, useSummaries, type SummaryEntry } from '@web/state/hooks';
-import { selectHostFeature } from '@web/state/hosts';
+import { selectHostFeature, useHostLabels } from '@web/state/hosts';
 import { clientStore, type ClientState } from '@web/state/store';
 import { CommandInput, CommandList, handleCommandKey, type CommandModifiers } from '@web/ui/command-list';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@web/ui/dialog';
 import { Kbd } from '@web/ui/kbd';
 import { StatusIcon } from '@web/ui/status-icon';
+import { FavoriteIcon } from '../favorites/FavoriteIcon';
+import { startFavorite } from '../favorites/favorite-requests';
 import { focusSessionInput } from '../NewSessionForm';
 import { requestShell } from '../requests';
 import { shortcutKeyLabels } from '../shortcuts';
@@ -38,10 +41,27 @@ interface SearchContents {
   search: string;
 }
 
-type SwitcherOption = Item | SearchContents;
+/** WP-119: "New session in <favorite>" (only with a query, after the sessions). */
+interface StartFavorite {
+  start: HostFavorite;
+  /** Name of another computer; null for this one. */
+  hostName: string | null;
+}
+
+type SwitcherOption = Item | SearchContents | StartFavorite;
 
 function isSearchOption(option: SwitcherOption): option is SearchContents {
   return 'search' in option;
+}
+
+function isStartOption(option: SwitcherOption): option is StartFavorite {
+  return 'start' in option;
+}
+
+function optionKey(option: SwitcherOption): string {
+  if (isSearchOption(option)) return 'search-contents';
+  if (isStartOption(option)) return `start-${option.start.key}`;
+  return option.entry.sessionKey;
 }
 
 /** Shortcut of the full-text search (features/search registers it; shown in the option). */
@@ -54,11 +74,14 @@ function selectAnySearch(state: ClientState): boolean {
 
 function SwitcherItem({
   item,
+  favorite,
   profile,
   showProfile,
   now,
 }: {
   item: Item;
+  /** WP-119: the favorite its folder is. */
+  favorite: HostFavorite | null;
   profile: ProfileSummary | undefined;
   showProfile: boolean;
   now: number;
@@ -81,9 +104,20 @@ function SwitcherItem({
         </span>
       </span>
       <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 pl-5.5 text-2xs">
-        {/* WP41-02: the project folder stays whole, the folder before it shrinks (WP-115: the
-            main repository of a worktree session). */}
-        <PathTail path={sessionProjectPath(summary)} data-slot="switcher-path" />
+        {favorite === null ? (
+          // WP41-02: the project folder stays whole, the folder before it shrinks (WP-115: the main
+          // repository of a worktree session).
+          <PathTail path={sessionProjectPath(summary)} data-slot="switcher-path" />
+        ) : (
+          <span
+            data-slot="switcher-favorite"
+            title={favorite.favorite.path}
+            className="flex min-w-0 items-center gap-1"
+          >
+            <FavoriteIcon favorite={favorite.favorite} />
+            <span className="truncate">{favorite.name}</span>
+          </span>
+        )}
         {summary.gitBranch === null ? null : (
           <span className="flex min-w-0 items-center gap-0.5">
             <GitBranchIcon aria-hidden className="size-3 shrink-0" />
@@ -97,6 +131,26 @@ function SwitcherItem({
             {profile.name}
           </span>
         ) : null}
+      </span>
+    </span>
+  );
+}
+
+/** WP-119: the option "New session in <favorite>" (with the computer, if it is another one). */
+function StartFavoriteItem({ option }: { option: StartFavorite }) {
+  const t = useT();
+  const { name, favorite } = option.start;
+  return (
+    <span data-slot="switcher-start" className="flex min-w-0 flex-1 items-center gap-2">
+      <PlusIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+      <FavoriteIcon favorite={favorite} />
+      <span className="min-w-0 shrink-0 truncate">
+        {option.hostName === null
+          ? t('favorites.bar.start', { name })
+          : t('favorites.bar.startOn', { name, host: option.hostName })}
+      </span>
+      <span className="text-muted-foreground min-w-0 flex-1 truncate text-right font-mono text-2xs">
+        {pathTail(favorite.path)}
       </span>
     </span>
   );
@@ -124,12 +178,15 @@ const SEARCH: FuzzyFilterOptions = { strict: true, keyPenalty: 1 };
 function QuickSwitcherContent({
   onClose,
   onSearch,
+  onStart,
   onCloseAutoFocus,
 }: {
   /** `sessionKey`: the session chosen for this window (its message field gets the focus). */
   onClose: (sessionKey?: string) => void;
   /** WP-115: "Search in contents" was chosen – closes the switcher, then opens the search. */
   onSearch: (text: string) => void;
+  /** WP-119: "New session in <favorite>" was chosen – closes the switcher, then starts it. */
+  onStart: (item: HostFavorite) => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const t = useT();
@@ -141,8 +198,14 @@ function QuickSwitcherContent({
   const [active, setActive] = useState(0);
   const listId = useId();
   const canSearch = useStore(clientStore, selectAnySearch);
+  const favorites = useFavorites();
+  const hosts = useHostLabels();
 
   const profileOf = (entry: SummaryEntry) => profiles.get(entry.hostId, entry.summary.profileId);
+  const favoriteOf = useCallback(
+    ({ hostId, summary }: SummaryEntry) => favorites.find(hostId, sessionProjectPath(summary)),
+    [favorites],
+  );
   const showProfile = profiles.size > 1;
 
   const base = useMemo(() => waitingFirst(flatSidebarOrder(entries, new Date(now))), [entries, now]);
@@ -153,28 +216,43 @@ function QuickSwitcherContent({
         query,
         ({ entry }) => [
           sessionTitle(entry.summary),
-          pathTail(sessionProjectPath(entry.summary)),
+          // WP-119: the favorite's name counts as the folder.
+          [favoriteOf(entry)?.name, pathTail(sessionProjectPath(entry.summary))].join(' ').trim(),
           entry.summary.gitBranch ?? entry.summary.worktree?.branch ?? '',
           profiles.get(entry.hostId, entry.summary.profileId)?.name ?? '',
         ],
         SEARCH,
       ),
-    [base, query, profiles],
+    [base, query, profiles, favoriteOf],
   );
+  // WP-119: start a session in a favorite – only once something was typed (the list stays the sessions).
+  const starts = useMemo<StartFavorite[]>(() => {
+    if (query.trim() === '') return [];
+    const offered = favorites.list.flatMap((start): StartFavorite[] => {
+      if (start.hostId === LOCAL_HOST_ID) return [{ start, hostName: null }];
+      const host = hosts.get(start.hostId);
+      return host?.availability === 'available' ? [{ start, hostName: host.name }] : [];
+    });
+    return fuzzyFilter(offered, query, ({ start }) => [start.name, pathTail(start.favorite.path)], SEARCH);
+  }, [favorites, hosts, query]);
   // WP-115: last option "Search in contents: …" once the text is long enough for `search.query`.
   const searchText = query.trim();
-  const options = useMemo<SwitcherOption[]>(
-    () =>
-      canSearch && searchText.length >= LIMITS.searchTextMin
-        ? [...items, { search: searchText.slice(0, LIMITS.searchTextMax) }]
-        : items,
-    [canSearch, items, searchText],
-  );
+  const options = useMemo<SwitcherOption[]>(() => {
+    const listed: SwitcherOption[] = [...items, ...starts];
+    if (canSearch && searchText.length >= LIMITS.searchTextMin) {
+      listed.push({ search: searchText.slice(0, LIMITS.searchTextMax) });
+    }
+    return listed;
+  }, [canSearch, items, starts, searchText]);
   const activeIndex = options.length === 0 ? -1 : Math.min(active, options.length - 1);
 
   const choose = (option: SwitcherOption, modifiers: CommandModifiers) => {
     if (isSearchOption(option)) {
       onSearch(option.search);
+      return;
+    }
+    if (isStartOption(option)) {
+      onStart(option.start);
       return;
     }
     const item = option;
@@ -228,24 +306,25 @@ function QuickSwitcherContent({
         id={listId}
         label={t('navigation.switcher.list')}
         items={options}
-        getKey={(option) => (isSearchOption(option) ? 'search-contents' : option.entry.sessionKey)}
+        getKey={optionKey}
         activeIndex={activeIndex}
         onActiveIndexChange={setActive}
         onSelect={choose}
         empty={t('navigation.switcher.empty')}
         className="max-h-[min(22rem,55vh)] p-1"
-        renderItem={(option) =>
-          isSearchOption(option) ? (
-            <SearchContentsItem text={option.search} />
-          ) : (
+        renderItem={(option) => {
+          if (isSearchOption(option)) return <SearchContentsItem text={option.search} />;
+          if (isStartOption(option)) return <StartFavoriteItem option={option} />;
+          return (
             <SwitcherItem
               item={option}
+              favorite={favoriteOf(option.entry)}
               profile={profileOf(option.entry)}
               showProfile={showProfile}
               now={now}
             />
-          )
-        }
+          );
+        }}
       />
       <p className="text-muted-foreground border-t px-3 py-1.5 text-2xs">{t('navigation.switcher.hint')}</p>
     </DialogContent>
@@ -260,6 +339,8 @@ function QuickSwitcherContent({
  * back to where it was before Ctrl+K. WP-115: with at least two characters and a computer that
  * searches contents, the last option "Search in contents: …" closes the switcher and opens the
  * full-text search with the text (request `search.open`; nobody takes it → the focus goes back).
+ * WP-119: sessions in a favorite folder show its icon and name (also found by it); with a query the
+ * options "New session in <favorite>" follow the sessions.
  */
 export function QuickSwitcher({
   open,
@@ -270,13 +351,22 @@ export function QuickSwitcher({
 }) {
   const chosen = useRef<string | null>(null);
   const searchText = useRef<string | null>(null);
+  const start = useRef<HostFavorite | null>(null);
   const returnFocus = useReturnFocus(open);
   const onCloseAutoFocus = useCallback(
     (event: Event) => {
       const sessionKey = chosen.current;
       const search = searchText.current;
       chosen.current = null;
+      const favorite = start.current;
       searchText.current = null;
+      start.current = null;
+      if (favorite !== null) {
+        // First back to where the focus was: "New session" or a refusal leave it there.
+        returnFocus(event);
+        startFavorite(favorite);
+        return;
+      }
       if (search !== null && requestShell({ kind: 'search.open', text: search })) {
         // The search dialog opens now and takes the focus (its own focus return on close).
         event.preventDefault();
@@ -302,6 +392,10 @@ export function QuickSwitcher({
           }}
           onSearch={(text) => {
             searchText.current = text;
+            onOpenChange(false);
+          }}
+          onStart={(item) => {
+            start.current = item;
             onOpenChange(false);
           }}
         />

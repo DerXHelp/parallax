@@ -355,6 +355,8 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
   },
   // WP-70: sign in a profile (dialog of the NavigationLayer); the output style of a project.
   login: { kind: 'login', profileId: STANDARD_PROFILE_ID },
+  // WP-119: the dialog of a favorite folder.
+  'favorite.edit': { kind: 'favorite.edit', path: 'D:\\work\\sample' },
   outputStyle: { kind: 'outputStyle', sessionKey: PLAYGROUND_SESSION_KEYS.main },
   // WP-110 (Ausbau 1): worktree cleanup before archiving (WP-114) and the full-text search (WP-115).
   'worktree.cleanup': { kind: 'worktree.cleanup', sessionKey: PLAYGROUND_SESSION_KEYS.main, then: 'archive' },
@@ -370,9 +372,14 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
 /**
  * Kinds nobody takes here: `worktree.cleanup` (WP-114) is taken only for a session with a worktree –
  * the playground has none, so the menus go on without; `search.open` (WP-115) only when a host offers
- * the search (`HostState.features.search`) – the playground's fake host does not.
+ * the search (`HostState.features.search`), `favorite.edit` (WP-119) only for a host whose favorites may
+ * change (`features.favorites`) – the playground's fake host has neither.
  */
-const PENDING_REQUEST_KINDS: ReadonlySet<ShellRequestKind> = new Set(['worktree.cleanup', 'search.open']);
+const PENDING_REQUEST_KINDS: ReadonlySet<ShellRequestKind> = new Set([
+  'worktree.cleanup',
+  'search.open',
+  'favorite.edit',
+]);
 
 /** Slots whose feature arrives with a later package (WP-110 scaffolding: WP-113, WP-114, WP-115). */
 const PENDING_SLOTS: ReadonlySet<string> = new Set<string>();

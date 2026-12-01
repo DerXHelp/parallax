@@ -71,7 +71,12 @@ async function start(features: { overview?: boolean; search?: boolean } = {}): P
   act(() => {
     scenario.host.setHostState({
       ...scenario.host.hostState,
-      features: { git: false, search: features.search ?? true, overview: features.overview ?? true },
+      features: {
+        git: false,
+        search: features.search ?? true,
+        overview: features.overview ?? true,
+        favorites: false,
+      },
     });
   });
   cleanups.push(installShortcutListener());
@@ -237,7 +242,7 @@ describe('unread, mute, worktrees (WP-115)', () => {
     act(() => {
       scenario.host.setHostState({
         ...scenario.host.hostState,
-        features: { git: false, search: false, overview: false },
+        features: { git: false, search: false, overview: false, favorites: false },
       });
     });
     await waitFor(() => {

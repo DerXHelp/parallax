@@ -6,7 +6,10 @@ import {
   FolderIcon,
   FolderTreeIcon,
   MonitorIcon,
+  PencilIcon,
   PlusIcon,
+  SlidersHorizontalIcon,
+  StarIcon,
 } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { LOCAL_HOST_ID } from '@shared/common';
@@ -15,12 +18,14 @@ import { cn } from '@web/lib/cn';
 import { HOST_BG } from '@web/lib/host-colors';
 import {
   folderGroupKey,
+  sessionProjectPath,
   waitingCount,
   type HostSection,
   type OrderedSession,
   type SessionGroup,
   type SidebarGrouping,
 } from '@web/lib/session-order';
+import { useCanEditFavorites, type FavoriteIndex, type HostFavorite } from '@web/state/favorites';
 import type { ProfilesByHost, SummaryEntry } from '@web/state/hooks';
 import type { HostLabels } from '@web/state/hosts';
 import {
@@ -40,6 +45,8 @@ import {
 import { IconButton } from '@web/ui/icon-button';
 import { Toggle } from '@web/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
+import { editFavorite, startFavoriteWithOptions } from '../favorites/favorite-requests';
+import { FavoriteIcon } from '../favorites/FavoriteIcon';
 import { HostBadge } from '../hosts/HostBadge';
 import { openNewSession } from '../NewSessionDialog';
 import { PathTail } from './PathTail';
@@ -75,6 +82,10 @@ export interface RowContext {
   collapsed: ReadonlySet<string>;
   /** Collapse keys of the groups holding the selected session (marked while collapsed). */
   selectedGroups: ReadonlySet<string>;
+  /** WP-119: favorite folders – icon and name of their groups and rows. */
+  favorites: FavoriteIndex;
+  /** WP-119: the "+" of a favorite's group starts a session there (the rest of the sidebar's way). */
+  onStartFavorite: (item: HostFavorite) => void;
 }
 
 export function Rows({
@@ -112,6 +123,9 @@ export function Rows({
             hostColor={host?.color ?? null}
             hostAvailability={host?.availability ?? 'available'}
             showHostBadge={context.rowBadges}
+            favorite={
+              showPath ? context.favorites.find(entry.hostId, sessionProjectPath(entry.summary)) : null
+            }
           />
         );
       })}
@@ -181,7 +195,8 @@ function MutedMarker() {
  * (R4W-13: the list stays one tab stop). WP-115: worktree sessions sit in the group of their main
  * repository; the context menu mutes or unmutes the project's notifications on its computer
  * (`project-mute.ts`, only with `features.overview` and the right to change its settings), a bell
- * symbol marks a muted project.
+ * symbol marks a muted project. WP-119: a favorite folder shows its icon and name instead of symbol and
+ * path, its "+" starts a session at once; the context menu remembers the folder as a favorite or edits it.
  */
 export function FolderGroupSection({
   group,
@@ -197,11 +212,17 @@ export function FolderGroupSection({
   const listId = useId();
   const key = folderGroupKey(group);
   const collapsed = context.collapsed.has(key);
-  const groupName = t('navigation.sidebar.group', { name: group.cwd });
+  const favorite = context.favorites.find(hostId, group.cwd);
+  const canEditFavorites = useCanEditFavorites(hostId);
+  const groupName = t('navigation.sidebar.group', { name: favorite?.name ?? group.cwd });
   const host = hostId === LOCAL_HOST_ID ? undefined : context.hosts.get(hostId);
   const mute = useProjectMute(hostId, group.cwd);
   const newHere = () => {
     newSessionIn(group.cwd, hostId);
+  };
+  const addSession = () => {
+    if (favorite === null) newHere();
+    else context.onStartFavorite(favorite);
   };
   return (
     <div
@@ -226,14 +247,28 @@ export function FolderGroupSection({
               }}
             >
               <Chevron expanded={!collapsed} />
-              <FolderIcon aria-hidden className="size-3 shrink-0" />
+              {favorite === null ? (
+                <FolderIcon aria-hidden className="size-3 shrink-0" />
+              ) : (
+                <FavoriteIcon favorite={favorite.favorite} />
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="flex min-w-0 flex-1">
                     <span id={labelId} className="flex min-w-0">
                       <span className="sr-only">{groupName}</span>
-                      {/* WP41-02: the project folder (last segment) stays visible, the parent shrinks. */}
-                      <PathTail aria-hidden path={group.cwd} />
+                      {favorite === null ? (
+                        // WP41-02: the project folder (last segment) stays visible, the parent shrinks.
+                        <PathTail aria-hidden path={group.cwd} />
+                      ) : (
+                        <span
+                          aria-hidden
+                          data-slot="group-favorite"
+                          className="text-sidebar-foreground truncate"
+                        >
+                          {favorite.name}
+                        </span>
+                      )}
                     </span>
                   </span>
                 </TooltipTrigger>
@@ -253,21 +288,57 @@ export function FolderGroupSection({
               {collapsed && context.selectedGroups.has(key) ? <SelectedInside /> : null}
             </button>
             <IconButton
-              label={t('navigation.actions.newSessionHere')}
+              label={
+                favorite === null
+                  ? t('navigation.actions.newSessionHere')
+                  : t('favorites.bar.start', { name: favorite.name })
+              }
               size="icon-xs"
               tabIndex={-1}
               data-action="new-session-here"
-              onClick={newHere}
+              onClick={addSession}
             >
               <PlusIcon aria-hidden />
             </IconButton>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent aria-label={groupName}>
-          <ContextMenuItem onSelect={newHere}>
-            <PlusIcon aria-hidden />
-            {t('navigation.actions.newSessionHere')}
-          </ContextMenuItem>
+          {favorite === null ? (
+            <ContextMenuItem onSelect={newHere}>
+              <PlusIcon aria-hidden />
+              {t('navigation.actions.newSessionHere')}
+            </ContextMenuItem>
+          ) : (
+            <>
+              <ContextMenuItem data-action="favorite-start" onSelect={addSession}>
+                <PlusIcon aria-hidden />
+                {t('favorites.menu.start')}
+              </ContextMenuItem>
+              <ContextMenuItem
+                data-action="favorite-start-with"
+                onSelect={() => {
+                  startFavoriteWithOptions(favorite);
+                }}
+              >
+                <SlidersHorizontalIcon aria-hidden />
+                {t('favorites.menu.startWith')}
+              </ContextMenuItem>
+            </>
+          )}
+          {canEditFavorites ? (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                data-action={favorite === null ? 'favorite-add' : 'favorite-edit'}
+                onSelect={() => {
+                  editFavorite(hostId, favorite?.favorite.path ?? group.cwd);
+                }}
+              >
+                {favorite === null ? <StarIcon aria-hidden /> : <PencilIcon aria-hidden />}
+                {t(favorite === null ? 'favorites.actions.add' : 'favorites.actions.edit')}
+              </ContextMenuItem>
+            </>
+          ) : null}
           {mute.available ? (
             <>
               <ContextMenuSeparator />

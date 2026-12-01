@@ -4,6 +4,7 @@ import { getSelectedSession } from '@web/state/selection';
 import { selectSummary } from '@web/state/hooks';
 import { getSessionCapabilities } from '@web/state/host-platform';
 import { selectTerminalAvailable, sessionAllows } from '@web/state/hosts';
+import { selectEditableHosts } from '@web/state/favorites';
 import { clientStore } from '@web/state/store';
 import { focusSessionInput } from '../NewSessionForm';
 import { useShellRequestHandler, type ShellRequestOf } from '../requests';
@@ -45,6 +46,11 @@ const OutputStyleDialog = lazy(() =>
   import('../output-style/OutputStyleDialog').then((module) => ({ default: module.OutputStyleDialog })),
 );
 
+/** WP-119: the dialog of a favorite folder. */
+const FavoriteDialog = lazy(() =>
+  import('../favorites/FavoriteDialog').then((module) => ({ default: module.FavoriteDialog })),
+);
+
 /**
  * A lazy dialog: like the settings page it appears whole once its chunk is there (no fallback; the
  * opener keeps the focus until then, so the dialog still returns it on close). A failed chunk shows
@@ -70,7 +76,8 @@ function sessionExists(sessionKey: string): boolean {
  * (ADR-118) and the dialogs they open. WP-63: "Remove from Parallax…" and "Clean up archive…"
  * (`remove-session.ts`); WP-66: the popover of "Quick question…" (`quick-ask.ts`); WP-70: `login`
  * (sign in a profile, one dialog at a time – a new request mounts it anew and starts again) and
- * `outputStyle`; every dialog except the quick switcher is a lazy chunk. WP-97: Alt+K opens the
+ * `outputStyle`; every dialog except the quick switcher is a lazy chunk. WP-119: `favorite.edit` (the
+ * dialog of a favorite folder). WP-97: Alt+K opens the
  * default shell in the folder of the selected session (only this computer's sessions).
  */
 export function NavigationLayer() {
@@ -81,6 +88,9 @@ export function NavigationLayer() {
   const quickAsk = useQuickAsk();
   const [login, setLogin] = useState<{ request: ShellRequestOf<'login'>; n: number } | null>(null);
   const [outputStyle, setOutputStyle] = useState<string | null>(null);
+  const [favorite, setFavorite] = useState<{ request: ShellRequestOf<'favorite.edit'>; n: number } | null>(
+    null,
+  );
 
   useShellRequestHandler('quickSwitcher', () => {
     setSwitcher(true);
@@ -103,6 +113,13 @@ export function NavigationLayer() {
   useShellRequestHandler('outputStyle', (request) => {
     if (!sessionExists(request.sessionKey)) return false;
     setOutputStyle(request.sessionKey);
+    return true;
+  });
+  useShellRequestHandler('favorite.edit', (request) => {
+    const editable = selectEditableHosts(clientStore.getState());
+    const hostId = request.hostId ?? editable[0];
+    if (hostId === undefined || !editable.includes(hostId)) return false;
+    setFavorite((current) => ({ request: { ...request, hostId }, n: (current?.n ?? 0) + 1 }));
     return true;
   });
   useShellRequestHandler('renameTitle', (request) => {
@@ -227,6 +244,18 @@ export function NavigationLayer() {
             sessionKey={outputStyle}
             onClose={() => {
               setOutputStyle(null);
+            }}
+          />
+        </LazyDialog>
+      )}
+      {favorite === null ? null : (
+        <LazyDialog resetKey={favorite.n}>
+          <FavoriteDialog
+            key={favorite.n}
+            hostId={favorite.request.hostId ?? LOCAL_HOST_ID}
+            path={favorite.request.path ?? null}
+            onClose={() => {
+              setFavorite(null);
             }}
           />
         </LazyDialog>

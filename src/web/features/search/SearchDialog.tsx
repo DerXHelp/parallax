@@ -8,10 +8,12 @@ import { pathTail } from '@web/lib/path-display';
 import { useReturnFocus } from '@web/lib/return-focus';
 import { sessionProjectPath } from '@web/lib/session-order';
 import { sessionTitle } from '@web/lib/session-title';
+import { FavoriteIcon } from '@web/shell/favorites/FavoriteIcon';
 import { HostBadge } from '@web/shell/hosts/HostBadge';
 import { setArchiveView } from '@web/shell/navigation/sidebar-view';
 import { focusSessionInput } from '@web/shell/NewSessionForm';
 import { useNow } from '@web/state/clock';
+import { useFavorite } from '@web/state/favorites';
 import { useSelectedSession, useSummaries } from '@web/state/hooks';
 import { useHostLabels, type HostLabels } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
@@ -78,6 +80,7 @@ function GroupHeader({
 }) {
   const { t, format } = useI18n();
   const label = labels.get(group.hostId);
+  const favorite = useFavorite(group.hostId, summary === undefined ? null : sessionProjectPath(summary));
   return (
     <div
       id={id}
@@ -88,8 +91,18 @@ function GroupHeader({
       <span className="text-foreground min-w-0 truncate font-medium">
         {summary === undefined ? t('search.unknownSession') : sessionTitle(summary)}
       </span>
-      {summary === undefined ? null : (
+      {summary === undefined ? null : favorite === null ? (
         <span className="min-w-0 shrink truncate">{pathTail(sessionProjectPath(summary))}</span>
+      ) : (
+        // WP-119: the name of the favorite folder instead of its path.
+        <span
+          data-slot="search-favorite"
+          title={favorite.favorite.path}
+          className="flex min-w-0 shrink items-center gap-1"
+        >
+          <FavoriteIcon favorite={favorite.favorite} />
+          <span className="truncate">{favorite.name}</span>
+        </span>
       )}
       {summary?.archived === true ? (
         <Badge variant="outline" className="h-4 px-1 text-2xs">

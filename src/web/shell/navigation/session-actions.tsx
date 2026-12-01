@@ -24,6 +24,7 @@ import {
   SparklesIcon,
   SquareChevronRightIcon,
   SquareTerminalIcon,
+  StarIcon,
   TerminalIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -37,9 +38,11 @@ import type { Command, CommandName } from '@shared/protocol';
 import { t as translateNow, useT, type TranslationKey } from '@web/i18n';
 import { copyText } from '@web/lib/clipboard';
 import { focusElement, focusedElement } from '@web/lib/return-focus';
+import { sessionProjectPath } from '@web/lib/session-order';
 import { effectiveShell, shellChoices } from '@web/lib/shells';
 import { openClaudeSessionUrl, openSessionWindow } from '@web/lib/windows';
 import { errorPayloadOf } from '@web/state/connection';
+import { selectCanEditFavorites, selectFavorites } from '@web/state/favorites';
 import { sendCommand } from '@web/state/hooks';
 import { getSessionCapabilities, getSessionPaths, selectHostFlavor } from '@web/state/host-platform';
 import {
@@ -68,6 +71,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@web/ui/dropdown-menu';
+import { editFavorite } from '../favorites/favorite-requests';
 import { openNewSession } from '../NewSessionDialog';
 import { requestShell } from '../requests';
 import { openSidePanel } from '../side-panel/state';
@@ -119,7 +123,9 @@ export type SessionActionId =
    */
   | 'openInTerminal'
   /** WP-115 (F6): "Mark as unread" / "Mark as read" (`session.setUnread`, host `features.overview`). */
-  | 'unread';
+  | 'unread'
+  /** WP-119: remember the session's folder as a favorite, or edit its favorite (dialog). */
+  | 'favorite';
 
 export type SessionActionSlot = SessionActionId | 'separator';
 
@@ -149,7 +155,7 @@ export interface SessionSubAction {
 /**
  * Sidebar context menu and the "…" menu of a row (order of WP-35 §3; WP-58: + open folder; WP-63:
  * + remove; WP-64: + Remote Control; WP-65: + generate title again; WP-66: + quick question; WP-105:
- * + continue in terminal; WP-115: + mark as unread/read after "Pin").
+ * + continue in terminal; WP-115: + mark as unread/read after "Pin"; WP-119: + favorite).
  */
 export const SIDEBAR_ACTIONS: readonly SessionActionSlot[] = [
   'quickAsk',
@@ -163,6 +169,7 @@ export const SIDEBAR_ACTIONS: readonly SessionActionSlot[] = [
   'openShell',
   'openTerminal',
   'newSessionHere',
+  'favorite',
   'separator',
   'sleep',
   'openExternal',
@@ -181,7 +188,7 @@ export const SIDEBAR_ACTIONS: readonly SessionActionSlot[] = [
 /**
  * Header menu (WP-35 §8; WP-58: + open folder; WP-63: + remove; WP-64: + Remote Control; WP-65: + title;
  * WP-70: + output style, sign in; WP-105: + continue in terminal; WP-115: + mark as unread before
- * "Put to sleep" – "come back to this later").
+ * "Put to sleep" – "come back to this later"; WP-119: + favorite).
  */
 export const HEADER_ACTIONS: readonly SessionActionSlot[] = [
   'conversations',
@@ -197,6 +204,7 @@ export const HEADER_ACTIONS: readonly SessionActionSlot[] = [
   'openExternal',
   'openInTerminal',
   'copyConsoleCommand',
+  'favorite',
   'separator',
   'signIn',
   'remoteControl',
@@ -901,6 +909,26 @@ function build(
         disabled: false,
         run: () => {
           runSessionCommand(sessionKey, { name: 'session.setUnread', entryId, unread: !unread });
+        },
+      };
+    }
+    case 'favorite': {
+      // WP-119: the project of the session (the repository of a worktree), on its computer.
+      const state = clientStore.getState();
+      const hostId = hostOfSession(sessionKey);
+      if (!selectCanEditFavorites(state, hostId)) return null;
+      const path = sessionProjectPath(summary);
+      const favorite = selectFavorites(state).find(hostId, path);
+      return {
+        id,
+        label: favorite === null ? 'favorites.actions.add' : 'favorites.actions.edit',
+        icon: StarIcon,
+        disabled: false,
+        // After the menu closed: the dialog gives the focus back to the row or the header.
+        run: () => {
+          runAfterMenu(sessionKey, () => {
+            editFavorite(hostId, favorite?.favorite.path ?? path);
+          });
         },
       };
     }

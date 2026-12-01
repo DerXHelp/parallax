@@ -115,6 +115,8 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
     `src/web/features/transcript/**` nur der Sprung zum Treffer (Anfrage `revealItem`).
   - **WP-116 (Web Elicitation):** `src/web/features/decisions/**`.
   - Wörterbücher `features/preferences/i18n/*`: WP-114 nur Unterbaum `projects` (neu, am Ende), WP-115 nur `sessions`.
+- **Favoriten (WP-119, `docs/wp/WP-119.md`):** Koordinator `src/web/shell/favorites/**`,
+  `src/web/lib/{favorites,favorite-list,quick-start}.ts`, `src/web/state/{favorites,favorite-changes}.ts`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.
