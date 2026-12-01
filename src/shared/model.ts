@@ -1132,7 +1132,7 @@ export type RemoteHost = z.infer<typeof remoteHostSchema>;
 
 /**
  * WP-120 (WP-76 §B.15.4): a removed computer that could not be told yet (`HostState.pendingRemovals`).
- * Only `DELETE peer/self` is sent to it; `until` = end of the coupling, then the keys go here too.
+ * Only `DELETE peer/self` is sent to it; at `until` the keys go here too.
  */
 export const pendingRemovalSchema = z.object({
   hostId: remoteHostIdSchema,
@@ -1201,7 +1201,10 @@ export const pendingRemovalRecordSchema = z.object({
   peerCertificate: certificateDerSchema,
   /** Sealed kAuth, purpose `auth:<hostId>`. */
   authKey: protectedSecretSchema,
+  /** `misuse` = report a copy (§B.15.5); the computer itself stays in the list as `revoked`. */
+  reason: z.enum(['removed', 'misuse']).default('removed'),
   removedAt: isoDateTimeSchema,
+  /** `removedAt` + LIMITS.couplingMaxDays – not the reported end, which a copy could extend. */
   until: isoDateTimeSchema,
 });
 export type PendingRemovalRecord = z.infer<typeof pendingRemovalRecordSchema>;

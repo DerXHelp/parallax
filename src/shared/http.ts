@@ -684,7 +684,7 @@ export const remoteHealthResponseSchema = z.object({
     .object({
       expiresAt: isoDateTimeSchema,
       addressChange: remoteAddressChangeSchema.nullable(),
-      instances: z.array(remoteInstanceSchema).max(LIMITS.remoteInstancesMax),
+      instances: z.array(remoteInstanceSchema).max(LIMITS.remoteInstancesShown),
     })
     .nullable()
     .default(null),

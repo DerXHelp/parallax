@@ -297,8 +297,10 @@ export const LIMITS = {
   couplingIdleDays: 30,
   /** Both computers warn this many days before. */
   couplingWarnDays: 7,
-  /** Process identifiers of the controlling computer the sharing one remembers (newest). */
-  remoteInstancesMax: 32,
+  /** Process identifiers of the controlling computer the sharing one remembers. */
+  remoteInstancesMax: 512,
+  /** … of these the newest in the health answer (stays below 16 KiB). */
+  remoteInstancesShown: 32,
   /** Own process identifiers the controlling computer remembers per coupling. */
   knownInstancesMax: 512,
   /** Security events of a sharing computer (`remote/security.json`), kept apart from the connection log. */
