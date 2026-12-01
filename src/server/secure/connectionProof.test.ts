@@ -3,6 +3,7 @@ import type { TLSSocket } from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   PROOF_BYTES,
+  checkProof,
   connectionTranscript,
   proofMatches,
   proofMessage,
@@ -95,6 +96,53 @@ describe('connection proof (§B.9)', () => {
     const server = await proofServer(150);
     await connectClient(server.port);
     await expect.poll(() => server.results).toEqual(['timeout']);
+  });
+
+  // ---- WP-120 (§B.15.6): what may end a coupling, and what never may ----
+
+  it('a proof with a zeroed secret is refused as zero_key, not as a mismatch (2.1.0 shutdown)', async () => {
+    const server = await proofServer();
+    const socket = await connectClient(server.port);
+    expect(await proveAsClient(socket, Buffer.alloc(48))).not.toBeNull();
+    await expect.poll(() => server.results).toEqual(['zero_key']);
+  });
+
+  it('the server keeps its own copy of kAuth: wiping the caller’s buffer changes nothing', async () => {
+    const own = Buffer.from(kAuth);
+    const results: (ProofFailure | null)[] = [];
+    const tls = await startTlsServer(
+      { ...identityCredentials(serverIdentity), requestCert: true, rejectUnauthorized: false },
+      (socket) => {
+        void proveAsServer(socket, own, 2_000).then((result) => {
+          results.push(result);
+        });
+        own.fill(0);
+      },
+    );
+    cleanups.push(() => tls.close());
+    const socket = await connectClient(tls.port);
+    expect(await proveAsClient(socket, kAuth)).toBeNull();
+    await expect.poll(() => results).toEqual([null]);
+  });
+
+  it('a zeroed own secret accepts nothing – not even the matching zero-key proof', () => {
+    const transcript = randomBytes(200);
+    const zero = Buffer.alloc(48);
+    const message = proofMessage(zero, 'initiator', transcript);
+    expect(checkProof(message, zero, 'initiator', transcript)).toBe('failed');
+    expect(proofMatches(message, zero, 'initiator', transcript)).toBe(false);
+  });
+
+  it('three results: right, wrong, failed – an exception is never "wrong"', () => {
+    const transcript = randomBytes(200);
+    const right = proofMessage(kAuth, 'initiator', transcript);
+    expect(checkProof(right, kAuth, 'initiator', transcript)).toBe('ok');
+    expect(checkProof(randomBytes(52), kAuth, 'initiator', transcript)).toBe('mismatch');
+    const otherTag = Buffer.concat([Buffer.from('PXC9'), right.subarray(4)]);
+    expect(checkProof(otherTag, kAuth, 'initiator', transcript)).toBe('mismatch');
+    expect(checkProof(right.subarray(0, 51), kAuth, 'initiator', transcript)).toBe('failed');
+    const broken = null as unknown as Uint8Array;
+    expect(checkProof(right, kAuth, 'initiator', broken)).toBe('failed');
   });
 
   it('a reflected client proof is not a server proof (role labels)', () => {

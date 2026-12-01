@@ -186,6 +186,8 @@ export class PinnedAgent extends HttpsAgent {
   private readonly queueTimeoutMs: number;
   private closed = false;
   private readonly gate: HandshakeGate;
+  /** Sockets in the handshake or proof – `https.Agent` does not know them yet. */
+  private readonly establishing = new Set<TLSSocket>();
 
   constructor(options: PinnedAgentOptions) {
     super({
@@ -272,12 +274,15 @@ export class PinnedAgent extends HttpsAgent {
           done(new PinnedConnectionError('network', errorCode(error)));
           return;
         }
+        this.establishing.add(socket);
         void this.establish(socket).then(
           () => {
+            this.establishing.delete(socket);
             this.releaseHandshake();
             done(null, socket);
           },
           (error: unknown) => {
+            this.establishing.delete(socket);
             this.releaseHandshake();
             socket.destroy();
             done(
@@ -323,10 +328,19 @@ export class PinnedAgent extends HttpsAgent {
         else fail(new PinnedConnectionError(code !== null && TLS_ERROR.test(code) ? 'tls' : 'network', code));
       };
       const onClose = (): void => {
+        if (this.closed) {
+          fail(new PinnedConnectionError('destroyed'));
+          return;
+        }
         fail(new PinnedConnectionError(secured ? 'proof_closed' : 'network', 'ECONNRESET'));
       };
       const onSecure = (): void => {
         clearTimeout(handshakeTimer);
+        // §B.15.6: a destroyed agent has wiped kAuth – a proof with it would look like a stolen key.
+        if (this.closed) {
+          fail(new PinnedConnectionError('destroyed'));
+          return;
+        }
         secured = true;
         const failure = this.recheck(socket);
         if (failure !== null) {
@@ -373,11 +387,16 @@ export class PinnedAgent extends HttpsAgent {
     }
   }
 
-  /** Closes every socket and zeroes kAuth; the agent refuses new connections afterwards. */
+  /**
+   * Closes every socket – also those still in the handshake – and zeroes kAuth, synchronously; the
+   * agent refuses new connections afterwards.
+   */
   override destroy(): void {
     this.closed = true;
     this.authKey.fill(0);
     this.gate.failAll(this, new PinnedConnectionError('destroyed'));
+    for (const socket of [...this.establishing]) socket.destroy();
+    this.establishing.clear();
     super.destroy();
   }
 }

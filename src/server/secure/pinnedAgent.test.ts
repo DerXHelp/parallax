@@ -222,6 +222,23 @@ describe('PinnedAgent (§B.6 client, §B.9 proof)', () => {
     expect(server.proofs).toEqual([]);
   });
 
+  it('destroy() during the handshake sends no proof at all (WP-120: B would see a wrong secret)', async () => {
+    const server = await startPeerServer();
+    for (let round = 0; round < 5; round += 1) {
+      const agent = makeAgent({ keepAlive: false });
+      const pending = refused(get(agent, server.port));
+      // The gate has granted the slot and connect() was called; the handshake takes milliseconds.
+      await new Promise((resolve) => setImmediate(resolve));
+      const started = Date.now();
+      agent.destroy();
+      expect((await pending).reason).toBe('destroyed');
+      expect(Date.now() - started).toBeLessThan(1_000);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(server.proofs.filter((proof) => proof !== 'closed')).toEqual([]);
+    expect(server.requests).toEqual([]);
+  });
+
   it('the handshake queue: waits at most queueTimeoutMs; destroy() ends the waiting ones at once', async () => {
     // A peer that accepts TCP and never answers: every slot stays busy until connectTimeoutMs.
     const held: Socket[] = [];
