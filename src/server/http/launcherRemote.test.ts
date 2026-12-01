@@ -73,6 +73,19 @@ describe('POST /api/launcher/remote (WP-107)', () => {
     });
     expect(launcherRemoteCommand({ action: 'cancel' })).toEqual({ name: 'remoteAccess.cancelPairing' });
     expect(launcherRemoteCommand({ action: 'unpair' })).toEqual({ name: 'remoteAccess.unpair' });
+    // WP-123: only what the caller asked for.
+    expect(launcherRemoteCommand({ action: 'unpair', stopWork: true })).toEqual({
+      name: 'remoteAccess.unpair',
+      stopWork: true,
+    });
+    expect(launcherRemoteCommand({ action: 'unpair', stopWork: false })).toEqual({
+      name: 'remoteAccess.unpair',
+    });
+    expect(launcherRemoteCommand({ action: 'pair', level: 'control', replace: true })).toEqual({
+      name: 'remoteAccess.pair',
+      level: 'control',
+      replace: true,
+    });
     expect(launcherRemoteCommand({ action: 'level', level: 'control' })).toEqual({
       name: 'remoteAccess.setPeerLevel',
       level: 'control',

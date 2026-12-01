@@ -173,7 +173,9 @@ export interface SdkQueryHandle extends AsyncIterable<unknown>, LoginQueryMethod
   /** WP-65: public in 0.3.322; optional so a missing method is a clean failure. */
   backgroundTasks?(toolUseId?: string): Promise<unknown>;
   /** WP-65: experimental (typed, name will change) – checked at runtime like the internal ones. */
-  usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(opts?: { skipBehaviors?: boolean }): Promise<unknown>;
+  usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(opts?: {
+    skipBehaviors?: boolean;
+  }): Promise<unknown>;
   /** WP-66: internal (not typed in 0.3.322) – a missing method means "no side questions". */
   askSideQuestion?(
     question: string,
@@ -213,7 +215,7 @@ export interface SdkBackendDeps {
   /** Default: `spawnHidden` (lib/process.ts). */
   spawn?: typeof spawnHidden;
   /** Default: `killProcessTree` (lib/process.ts, taskkill /T /F). */
-  killProcessTree?: (pid: number) => Promise<void>;
+  killProcessTree?: KillTree;
   /** Default: `createHistoryPool()`; disposed by `dispose()`. */
   history?: HistoryPool;
   now?: () => Date;
@@ -322,10 +324,12 @@ const resultCredentialSchema = z.object({
 
 // ---- session ----
 
+type KillTree = (pid: number, options?: { graceMs?: number }) => Promise<void>;
+
 interface SessionContext {
   readonly query: SdkQueryFn;
   readonly spawn: typeof spawnHidden;
-  readonly killProcessTree: (pid: number) => Promise<void>;
+  readonly killProcessTree: KillTree;
   readonly now: () => Date;
   readonly timeouts: SdkTimeouts;
   readonly log: Logger;
@@ -357,6 +361,8 @@ class SdkSession implements AgentSession {
   private spawnFailed = false;
   private afterExitTimer: NodeJS.Timeout | null = null;
   private shutdownPromise: Promise<void> | null = null;
+  /** WP-123: kill() was called. */
+  private killPromise: Promise<void> | null = null;
   /** WP61-04: the first `result` of this process was logged (credential expiry). */
   private firstResultSeen = false;
   /** WP-66: open side questions (a retry progress is attributed only while exactly one is open). */
@@ -388,7 +394,8 @@ class SdkSession implements AgentSession {
     const { req, ctx } = this;
     const login = this.login;
     if (login === null) {
-      for (const issue of optionIssues(req)) this.log.warn({ issue }, 'claude option not mapped as configured');
+      for (const issue of optionIssues(req))
+        this.log.warn({ issue }, 'claude option not mapped as configured');
     }
     const spawner = createSpawner({
       spawn: ctx.spawn,
@@ -477,7 +484,7 @@ class SdkSession implements AgentSession {
       await withTimeout(q.applyFlagSettings(flags), controlMs, 'applyFlagSettings');
       this.log.info(flags, 'flag settings applied after the start');
     } catch (error) {
-      if (this.exitSent || this.shutdownPromise !== null) return;
+      if (this.closed) return;
       this.emitError('control', error);
     }
   }
@@ -642,10 +649,31 @@ class SdkSession implements AgentSession {
     return this.shutdown();
   }
 
+  kill(): Promise<void> {
+    this.expected = true;
+    this.killPromise ??= this.runKill();
+    return this.killPromise;
+  }
+
+  private async runKill(): Promise<void> {
+    if (this.exitSent) return;
+    const pid = this.currentPid;
+    if (pid !== null && this.processState === 'running') {
+      this.log.info({ pid }, 'ending the claude process tree');
+      // Not awaited: killWaitMs bounds kill() even if taskkill itself hangs.
+      this.ctx.killProcessTree(pid, { graceMs: 0 }).catch((error: unknown) => {
+        this.log.error({ pid, err: error }, 'killing the claude process tree failed');
+      });
+      if (await this.waitExit(this.ctx.timeouts.killWaitMs)) return;
+    }
+    // Nothing runs (any more), or it could not be ended: like close(), which tries again.
+    await this.shutdown();
+  }
+
   // ---- AgentSession ----
 
   private get closed(): boolean {
-    return this.exitSent || this.shutdownPromise !== null;
+    return this.exitSent || this.shutdownPromise !== null || this.killPromise !== null;
   }
 
   send(prompt: OutgoingPrompt): void {
@@ -783,7 +811,10 @@ class SdkSession implements AgentSession {
 
   /** WP-65: plan limits of the experimental usage query (no transcript scan); never rejects. */
   async readUsage(): Promise<UsageLimits | null> {
-    if (this.q !== null && typeof this.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET !== 'function') {
+    if (
+      this.q !== null &&
+      typeof this.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET !== 'function'
+    ) {
       this.ctx.warnUsageOnce({ reason: 'missing' }, 'usage query not available in this SDK/CLI');
       return null;
     }
@@ -808,7 +839,8 @@ class SdkSession implements AgentSession {
    * cancels it (→ `cancelled`); after `sideQuestionMs` it is cancelled as `failed`.
    */
   async askSideQuestion(question: string, opts: SideQuestionOptions): Promise<SideQuestionResult> {
-    if (this.q !== null && typeof this.q.askSideQuestion !== 'function') return { ok: false, reason: 'unavailable' };
+    if (this.q !== null && typeof this.q.askSideQuestion !== 'function')
+      return { ok: false, reason: 'unavailable' };
     if (opts.signal.aborted) return { ok: false, reason: 'cancelled' };
     const abort = new AbortController();
     const onAbort = (): void => {
@@ -820,7 +852,10 @@ class SdkSession implements AgentSession {
     try {
       const raw = await this.control('askSideQuestion', this.ctx.timeouts.sideQuestionMs, (q) => {
         if (q.askSideQuestion === undefined) throw new Error('askSideQuestion missing');
-        return q.askSideQuestion(question, { ...(history.length > 0 ? { history } : {}), signal: abort.signal });
+        return q.askSideQuestion(question, {
+          ...(history.length > 0 ? { history } : {}),
+          signal: abort.signal,
+        });
       });
       const answer = sideAnswerOf(raw);
       if (answer === 'invalid') {
@@ -848,7 +883,11 @@ class SdkSession implements AgentSession {
   async readInfo(section: SessionInfoSectionName): Promise<SessionInfoSection | null> {
     const method = INFO_METHODS[section];
     if (this.q !== null && typeof this.q[method] !== 'function') {
-      this.ctx.logInfoOnce(`${section}:missing`, { section, method }, 'session info: method missing in this SDK/CLI');
+      this.ctx.logInfoOnce(
+        `${section}:missing`,
+        { section, method },
+        'session info: method missing in this SDK/CLI',
+      );
       return null;
     }
     let raw: unknown;
@@ -860,7 +899,11 @@ class SdkSession implements AgentSession {
       });
     } catch (error) {
       if (sessionInfoFailure(error) === 'unavailable') {
-        this.ctx.logInfoOnce(`${section}:refused`, { section, err: error }, 'session info: this CLI does not answer the request');
+        this.ctx.logInfoOnce(
+          `${section}:refused`,
+          { section, err: error },
+          'session info: this CLI does not answer the request',
+        );
         return null;
       }
       this.log.warn({ err: error, section }, 'session info request failed');
@@ -875,7 +918,11 @@ class SdkSession implements AgentSession {
       );
     }
     if (parsed.data === null) {
-      this.ctx.logInfoOnce(`${section}:shape`, { section }, 'session info: unknown answer shape – tab not available');
+      this.ctx.logInfoOnce(
+        `${section}:shape`,
+        { section },
+        'session info: unknown answer shape – tab not available',
+      );
       return null;
     }
     return parsed.data;
@@ -905,7 +952,11 @@ class SdkSession implements AgentSession {
   /** WP-70: `output_style`/`available_output_styles` of `initializationResult()`; never rejects. */
   async readOutputStyles(): Promise<OutputStyles | null> {
     if (this.q !== null && typeof this.q.initializationResult !== 'function') {
-      this.ctx.logInfoOnce('outputStyles:missing', {}, 'initializationResult missing in this SDK – output styles unknown');
+      this.ctx.logInfoOnce(
+        'outputStyles:missing',
+        {},
+        'initializationResult missing in this SDK – output styles unknown',
+      );
       return null;
     }
     try {
@@ -914,7 +965,8 @@ class SdkSession implements AgentSession {
         return q.initializationResult();
       });
       const styles = outputStylesOf(raw);
-      if (styles === null) this.ctx.logInfoOnce('outputStyles:shape', {}, 'initializationResult: no output styles');
+      if (styles === null)
+        this.ctx.logInfoOnce('outputStyles:shape', {}, 'initializationResult: no output styles');
       return styles;
     } catch (error) {
       this.log.debug({ err: error }, 'reading the output styles failed');
@@ -974,7 +1026,10 @@ class SdkSession implements AgentSession {
       }
       return toElicitResult(await handler(info, options.signal));
     } catch (error) {
-      this.log.error({ requestId: options.requestId, err: error }, 'elicitation handler failed; cancelling it');
+      this.log.error(
+        { requestId: options.requestId, err: error },
+        'elicitation handler failed; cancelling it',
+      );
       this.emitError('control', error);
       return { action: 'cancel' };
     }

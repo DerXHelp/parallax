@@ -40,10 +40,12 @@ describe('usageLimitsOf (usage query answer)', () => {
   });
 
   it('disabled extra usage clears overage; no plan limits or an unknown shape → null', () => {
-    expect(usageLimitsOf({ rate_limits: { extra_usage: { is_enabled: false, utilization: null } } })).toEqual({
-      windows: {},
-      cleared: ['overage'],
-    });
+    expect(usageLimitsOf({ rate_limits: { extra_usage: { is_enabled: false, utilization: null } } })).toEqual(
+      {
+        windows: {},
+        cleared: ['overage'],
+      },
+    );
     expect(usageLimitsOf({ rate_limits_available: false, rate_limits: null })).toBeNull();
     expect(usageLimitsOf({ rate_limits: null })).toBeNull();
     expect(usageLimitsOf('nope')).toBeNull();

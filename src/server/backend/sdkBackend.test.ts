@@ -546,6 +546,100 @@ describe('SdkBackend – start, events, close', () => {
   });
 });
 
+describe('SdkBackend – kill (WP-76 §B.15.3)', () => {
+  it('ends the process tree at once, without ending the input or closing the query', async () => {
+    const h = harness({
+      behavior: { onClose: 'hang' },
+      kill: () => {
+        // Nothing the CLI could take as "finish what is queued" was sent before.
+        expect(h.fq().closeCalls).toBe(0);
+        expect(h.fq().inputEnded).toBe(false);
+        h.fq().crash(1);
+        return Promise.resolve();
+      },
+    });
+    const session = h.backend.start(request());
+    const rec = record(session);
+    await settle();
+    const killed = session.kill();
+    // Synchronously with the call, hard (no grace for the processes).
+    expect(h.killProcessTree).toHaveBeenCalledExactlyOnceWith(PID, { graceMs: 0 });
+    await killed;
+    await rec.done;
+    expect(rec.types()).toEqual(['spawned', 'exit']);
+    expect(rec.events.at(-1)).toEqual({ type: 'exit', code: 1, signal: null, expected: true, at: NOW });
+  });
+
+  it('refuses prompts and requests from the call on', async () => {
+    const h = harness({ behavior: { onClose: 'hang' }, timeouts: { killWaitMs: 20, closeGraceMs: 10 } });
+    const session = h.backend.start(request());
+    const rec = record(session);
+    await settle();
+    const killed = session.kill();
+    expect(() => {
+      session.send({ uuid: 'u1', content: [{ type: 'text', text: 'more' }], priority: 'next' });
+    }).toThrow('session closed');
+    await expect(session.interrupt()).rejects.toThrow('session closed');
+    expect(h.fq().inputs).toEqual([]);
+    await killed;
+    await rec.done;
+  });
+
+  it('a tree that does not end is tried again like by close(), then the exit is synthesized', async () => {
+    useFakeTimeouts();
+    const h = harness({
+      behavior: { onClose: 'hang' },
+      kill: () => Promise.reject(new Error('access denied')),
+    });
+    const session = h.backend.start(request());
+    const rec = record(session);
+    let ended = false;
+    void session.kill().then(() => {
+      ended = true;
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.fq().closeCalls).toBe(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.killProcessTree).toHaveBeenCalledTimes(2);
+    expect(ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(ended).toBe(true);
+    await rec.done;
+    expect(rec.events.at(-1)).toMatchObject({ type: 'exit', signal: 'SIGKILL', expected: true });
+  });
+
+  it('during close(): does not wait for its grace', async () => {
+    useFakeTimeouts();
+    const h = harness({
+      behavior: { onClose: 'hang' },
+      kill: () => {
+        h.fq().cliExit(1);
+        return Promise.resolve();
+      },
+    });
+    const session = h.backend.start(request());
+    const rec = record(session);
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(100);
+    await session.kill();
+    await closing;
+    await rec.done;
+    expect(h.killProcessTree).toHaveBeenCalledExactlyOnceWith(PID, { graceMs: 0 });
+  });
+
+  it('after the exit it does nothing', async () => {
+    const h = harness();
+    const session = h.backend.start(request());
+    const rec = record(session);
+    h.fq().cliExit(0);
+    await rec.done;
+    await session.kill();
+    expect(h.killProcessTree).not.toHaveBeenCalled();
+    expect(h.fq().closeCalls).toBe(0);
+  });
+});
+
 describe('SdkBackend – crash and iterator end', () => {
   it('process crash: error{iterator} and exit{code:1, expected:false} as the last two events', async () => {
     const h = harness();
@@ -984,7 +1078,10 @@ describe('SdkBackend – Remote Control (WP-64)', () => {
   it('enables with keepSessionOnExit, name and reattach id and returns the checked answer', async () => {
     const { enable, session } = withRemoteControl(() => Promise.resolve(ANSWER));
     await expect(
-      session.setRemoteControl(true, { name: 'Fix login', reattachSessionId: 'cse_01ExampleSessionId000000' }),
+      session.setRemoteControl(true, {
+        name: 'Fix login',
+        reattachSessionId: 'cse_01ExampleSessionId000000',
+      }),
     ).resolves.toEqual({
       ok: true,
       info: {
@@ -1036,7 +1133,9 @@ describe('SdkBackend – Remote Control (WP-64)', () => {
   it.each<[string, Error, string, Record<string, unknown>]>([
     [
       'auth',
-      Object.assign(new Error('Remote Control requires a claude.ai login'), { errorCode: 'remote_control_auth' }),
+      Object.assign(new Error('Remote Control requires a claude.ai login'), {
+        errorCode: 'remote_control_auth',
+      }),
       'REMOTE_CONTROL_AUTH',
       {},
     ],
@@ -1122,7 +1221,9 @@ describe('SdkBackend – overview methods (WP-65)', () => {
     const { session } = withOverview((q) => {
       q.generateSessionTitle = title;
     });
-    await expect(session.generateTitle('Login fails after the token expired', { persist: true })).resolves.toEqual({
+    await expect(
+      session.generateTitle('Login fails after the token expired', { persist: true }),
+    ).resolves.toEqual({
       ok: true,
       title: 'Login-Fehlschlag nach Token-Ablauf',
     });
@@ -1130,10 +1231,16 @@ describe('SdkBackend – overview methods (WP-65)', () => {
     title.mockResolvedValueOnce(42);
     await expect(session.generateTitle('x', { persist: false })).resolves.toEqual({ ok: true, title: null });
     title.mockRejectedValueOnce(new Error('model error'));
-    await expect(session.generateTitle('x', { persist: false })).resolves.toEqual({ ok: false, reason: 'failed' });
+    await expect(session.generateTitle('x', { persist: false })).resolves.toEqual({
+      ok: false,
+      reason: 'failed',
+    });
 
     const { session: old } = withOverview(() => undefined);
-    await expect(old.generateTitle('x', { persist: true })).resolves.toEqual({ ok: false, reason: 'unavailable' });
+    await expect(old.generateTitle('x', { persist: true })).resolves.toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
   });
 
   it('backgroundTasks: with and without tool use id; false = nothing matched; missing method rejects', async () => {
@@ -1154,7 +1261,9 @@ describe('SdkBackend – overview methods (WP-65)', () => {
   });
 
   it('readUsage: skipBehaviors, 0–100 → fractions; missing, failing, no plan → null', async () => {
-    const usage = vi.fn<NonNullable<SdkQueryHandle['usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET']>>(() =>
+    const usage = vi.fn<
+      NonNullable<SdkQueryHandle['usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET']>
+    >(() =>
       Promise.resolve({
         rate_limits_available: true,
         rate_limits: {
@@ -1210,7 +1319,11 @@ describe('SdkBackend – side questions and withdraw (WP-66)', () => {
 
   it('askSideQuestion: answer checked, history only when given; null answer; unknown shape and missing → unavailable', async () => {
     const ask = vi.fn<Ask>(() =>
-      Promise.resolve({ response: 'It is fine.', synthetic: false, refusalFallback: { fallbackModel: 'sonnet' } }),
+      Promise.resolve({
+        response: 'It is fine.',
+        synthetic: false,
+        refusalFallback: { fallbackModel: 'sonnet' },
+      }),
     );
     const { session } = withSide((q) => {
       q.askSideQuestion = ask;
@@ -1231,14 +1344,22 @@ describe('SdkBackend – side questions and withdraw (WP-66)', () => {
     ask.mockResolvedValueOnce(null);
     await expect(session.askSideQuestion('x', sideOptions())).resolves.toEqual({ ok: true, answer: null });
     ask.mockResolvedValueOnce({ text: 'other shape' });
-    await expect(session.askSideQuestion('x', sideOptions())).resolves.toEqual({ ok: false, reason: 'unavailable' });
+    await expect(session.askSideQuestion('x', sideOptions())).resolves.toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
 
     const { session: old } = withSide(() => undefined);
-    await expect(old.askSideQuestion('x', sideOptions())).resolves.toEqual({ ok: false, reason: 'unavailable' });
+    await expect(old.askSideQuestion('x', sideOptions())).resolves.toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
   });
 
   it('side_question_busy (errorCode or message) → busy; any other error → failed', async () => {
-    const ask = vi.fn<Ask>(() => Promise.reject(Object.assign(new Error('busy'), { errorCode: 'side_question_busy' })));
+    const ask = vi.fn<Ask>(() =>
+      Promise.reject(Object.assign(new Error('busy'), { errorCode: 'side_question_busy' })),
+    );
     const { session } = withSide((q) => {
       q.askSideQuestion = ask;
     });
@@ -1246,7 +1367,10 @@ describe('SdkBackend – side questions and withdraw (WP-66)', () => {
     ask.mockRejectedValueOnce(new Error('control error: side_question_busy'));
     await expect(session.askSideQuestion('x', sideOptions())).resolves.toEqual({ ok: false, reason: 'busy' });
     ask.mockRejectedValueOnce(new Error('model error'));
-    await expect(session.askSideQuestion('x', sideOptions())).resolves.toEqual({ ok: false, reason: 'failed' });
+    await expect(session.askSideQuestion('x', sideOptions())).resolves.toEqual({
+      ok: false,
+      reason: 'failed',
+    });
   });
 
   it('the caller aborts → cancelled (the SDK request is aborted too); an aborted signal never asks', async () => {
@@ -1358,12 +1482,17 @@ describe('SdkBackend – session info, MCP actions, reloads (WP-67)', () => {
 
   function capture() {
     const lines: Record<string, unknown>[] = [];
-    const logger = pino({ level: 'debug' }, { write: (line: string) => lines.push(JSON.parse(line) as Record<string, unknown>) });
+    const logger = pino(
+      { level: 'debug' },
+      { write: (line: string) => lines.push(JSON.parse(line) as Record<string, unknown>) },
+    );
     return { logger, lines };
   }
 
   it('each tab calls its method once and parses the answer (mcpServerStatus typed, the rest internal)', async () => {
-    const status = vi.fn(() => Promise.resolve({ sections: [{ title: 'Session', rows: [{ label: 'Version', value: '2.1.323' }] }] }));
+    const status = vi.fn(() =>
+      Promise.resolve({ sections: [{ title: 'Session', rows: [{ label: 'Version', value: '2.1.323' }] }] }),
+    );
     const mcp = vi.fn(() => Promise.resolve([{ name: 'docs', status: 'connected' }]));
     const exportConversation = vi.fn(() => Promise.resolve({ text: 'hi', default_filename: 'a.txt' }));
     const { session } = withInfo((q) => {
@@ -1376,14 +1505,20 @@ describe('SdkBackend – session info, MCP actions, reloads (WP-67)', () => {
       groups: [{ title: 'Session', rows: [{ label: 'Version', value: '2.1.323' }] }],
       extra: [],
     });
-    await expect(session.readInfo('mcp')).resolves.toMatchObject({ servers: [{ name: 'docs', status: 'connected' }] });
+    await expect(session.readInfo('mcp')).resolves.toMatchObject({
+      servers: [{ name: 'docs', status: 'connected' }],
+    });
     await expect(session.readInfo('export')).resolves.toMatchObject({ text: 'hi', filename: 'a.txt' });
-    expect([status.mock.calls.length, mcp.mock.calls.length, exportConversation.mock.calls.length]).toEqual([1, 1, 1]);
+    expect([status.mock.calls.length, mcp.mock.calls.length, exportConversation.mock.calls.length]).toEqual([
+      1, 1, 1,
+    ]);
   });
 
   it('missing method, refused request, unknown shape → null (logged once, never the answer); other errors reject', async () => {
     const { logger, lines } = capture();
-    const skills = vi.fn<() => Promise<unknown>>(() => Promise.reject(new Error('Unsupported control request subtype: get_skills_dialog')));
+    const skills = vi.fn<() => Promise<unknown>>(() =>
+      Promise.reject(new Error('Unsupported control request subtype: get_skills_dialog')),
+    );
     const status = vi.fn<() => Promise<unknown>>(() => Promise.resolve({ unexpected: 'user@example.com' }));
     const memory = vi.fn<() => Promise<unknown>>(() => Promise.reject(new Error('Request timed out')));
     const { session } = withInfo((q) => {
@@ -1718,7 +1853,12 @@ describe('SdkBackend – history (A.3, F.15)', () => {
   it('WP-69: readSubagentHistory → subagentSlice op in the profile’s worker; answer checked, unusable → empty', async () => {
     const history = fakeHistory((op) =>
       op.op === 'subagentSlice' && op.agentId === 'agent-a'
-        ? { total: 3, previousUuid: 'a1', lastUuid: 'a3', messages: [msg('a2', null, 'toolu_a'), { bad: 1 }, msg('a3', null)] }
+        ? {
+            total: 3,
+            previousUuid: 'a1',
+            lastUuid: 'a3',
+            messages: [msg('a2', null, 'toolu_a'), { bad: 1 }, msg('a3', null)],
+          }
         : { total: 'many' },
     );
     const h = harness({ history });
@@ -1728,7 +1868,10 @@ describe('SdkBackend – history (A.3, F.15)', () => {
     expect(slice).toMatchObject({ total: 3, previousUuid: 'a1', lastUuid: 'a3' });
     expect(slice.messages.map((m) => m.uuid)).toEqual(['a2', 'a3']);
     expect(history.runs).toEqual([
-      { launch: l, op: { op: 'subagentSlice', sessionId: SAMPLE_IDS.sessionId, agentId: 'agent-a', from: 1 } },
+      {
+        launch: l,
+        op: { op: 'subagentSlice', sessionId: SAMPLE_IDS.sessionId, agentId: 'agent-a', from: 1 },
+      },
     ]);
     await expect(h.backend.readSubagentHistory({ ...req, agentId: 'agent-b' })).resolves.toEqual({
       total: 0,
@@ -1895,7 +2038,10 @@ describe('SdkBackend – login and output styles (WP-70)', () => {
       },
     });
     const session = h.backend.start(request());
-    await expect(session.readOutputStyles()).resolves.toEqual({ current: 'Concise', available: ['default', 'Concise'] });
+    await expect(session.readOutputStyles()).resolves.toEqual({
+      current: 'Concise',
+      available: ['default', 'Concise'],
+    });
     const old = harness().backend.start(request());
     await expect(old.readOutputStyles()).resolves.toBeNull();
   });
@@ -1931,13 +2077,25 @@ describe('SdkBackend – login and output styles (WP-70)', () => {
             automaticUrl: 'http://localhost:1234/callback',
           });
         q.claudeOAuthWaitForCompletion = () =>
-          Promise.resolve({ account: { email: 'someone@example.invalid', organization: 'Secret Org', subscriptionType: 'max' } });
-        q.claudeOAuthCallback = () => Promise.reject(new Error('Login blocked: managed settings (someone@example.invalid)'));
+          Promise.resolve({
+            account: {
+              email: 'someone@example.invalid',
+              organization: 'Secret Org',
+              subscriptionType: 'max',
+            },
+          });
+        q.claudeOAuthCallback = () =>
+          Promise.reject(new Error('Login blocked: managed settings (someone@example.invalid)'));
       },
     });
     const login = h.backend.startLogin({ launch: launch(), cwd: 'C:\\px-home\\login' });
     const options = h.queries[0]?.options;
-    expect(options).toMatchObject({ cwd: 'C:\\px-home\\login', settingSources: [], strictMcpConfig: true, persistSession: false });
+    expect(options).toMatchObject({
+      cwd: 'C:\\px-home\\login',
+      settingSources: [],
+      strictMcpConfig: true,
+      persistSession: false,
+    });
     expect(options?.includeHookEvents).toBeUndefined();
     await expect(login.authenticate()).resolves.toEqual({
       ok: true,
@@ -1945,7 +2103,10 @@ describe('SdkBackend – login and output styles (WP-70)', () => {
       automaticUrl: null,
     });
     await expect(login.waitForCompletion()).resolves.toEqual({ ok: true, subscriptionType: 'max' });
-    await expect(login.submitCode('c', 's1')).resolves.toEqual({ ok: false, error: { code: 'LOGIN_BLOCKED', params: {} } });
+    await expect(login.submitCode('c', 's1')).resolves.toEqual({
+      ok: false,
+      error: { code: 'LOGIN_BLOCKED', params: {} },
+    });
     await login.close();
     await login.exited;
     const log = lines.join('\n');
@@ -1956,8 +2117,14 @@ describe('SdkBackend – login and output styles (WP-70)', () => {
   it('startLogin: missing methods → LOGIN_UNAVAILABLE (never thrown)', async () => {
     const h = harness();
     const login = h.backend.startLogin({ launch: launch(), cwd: 'C:\\px-home\\login' });
-    await expect(login.authenticate()).resolves.toMatchObject({ ok: false, error: { code: 'LOGIN_UNAVAILABLE' } });
-    await expect(login.waitForCompletion()).resolves.toMatchObject({ ok: false, error: { code: 'LOGIN_UNAVAILABLE' } });
+    await expect(login.authenticate()).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'LOGIN_UNAVAILABLE' },
+    });
+    await expect(login.waitForCompletion()).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'LOGIN_UNAVAILABLE' },
+    });
     await login.close();
   });
 });

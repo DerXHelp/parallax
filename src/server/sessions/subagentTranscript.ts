@@ -91,11 +91,7 @@ function newAccumulator(core: EngineCore, s: EntryState, conversation: Conversat
 }
 
 /** The cached transcript of `key` (LRU order refreshed, idle and surplus entries dropped). */
-function cachedTranscript(
-  core: EngineCore,
-  key: string,
-  create: () => HistoryAccumulator,
-): CachedTranscript {
+function cachedTranscript(core: EngineCore, key: string, create: () => HistoryAccumulator): CachedTranscript {
   const { transcripts } = cachesOf(core);
   const now = core.now().getTime();
   for (const [k, entry] of transcripts) {
@@ -137,7 +133,9 @@ async function launchFor(core: EngineCore, s: EntryState): Promise<LaunchSpec> {
 
 /** The subagent's own messages are its top level (their `parent_tool_use_id` is the Agent call outside). */
 function topLevel(messages: readonly HistoryMessage[]): HistoryMessage[] {
-  return messages.map((message) => (message.parentToolUseId === null ? message : { ...message, parentToolUseId: null }));
+  return messages.map((message) =>
+    message.parentToolUseId === null ? message : { ...message, parentToolUseId: null },
+  );
 }
 
 async function refresh(
@@ -167,7 +165,10 @@ async function refresh(
   let slice = await read(cache.messages);
   if (slice.total < cache.messages || slice.previousUuid !== cache.lastUuid) {
     // Not the file read before (rewritten, another chain): read it again from the start.
-    core.log.debug({ entryId: s.id, agentId, known: cache.messages, total: slice.total }, 'subagent transcript re-read');
+    core.log.debug(
+      { entryId: s.id, agentId, known: cache.messages, total: slice.total },
+      'subagent transcript re-read',
+    );
     cache.acc = newAccumulator(core, s, conversation);
     cache.messages = 0;
     cache.lastUuid = null;

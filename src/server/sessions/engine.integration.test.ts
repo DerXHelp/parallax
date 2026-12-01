@@ -1392,6 +1392,7 @@ describe('start and stop edges', () => {
         readInfo: closed,
         mcpAction: closed,
         reload: closed,
+        kill: () => Promise.resolve(),
         close: () => Promise.resolve(),
       };
     };

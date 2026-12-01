@@ -91,7 +91,10 @@ export function activityTarget(toolName: string, input: unknown): string | null 
     case 'TodoWrite':
       return null;
     default:
-      value = Object.values(o).map(str).find((v) => v !== null) ?? null;
+      value =
+        Object.values(o)
+          .map(str)
+          .find((v) => v !== null) ?? null;
   }
   return value === null ? null : firstLine(value, TARGET_CHARS);
 }
@@ -162,7 +165,9 @@ export class ActivityTracker {
         (tool.awaiting === newest.awaiting && tool.order >= newest.order);
       if (wins) newest = tool;
     }
-    return newest === null ? { kind: 'thinking' } : { kind: 'tool', tool: newest.tool, target: newest.target };
+    return newest === null
+      ? { kind: 'thinking' }
+      : { kind: 'tool', tool: newest.tool, target: newest.target };
   }
 }
 

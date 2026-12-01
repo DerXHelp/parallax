@@ -24,7 +24,8 @@ export const remoteControlAnswerSchema = z.looseObject({
 /** Turns the raw answer of `enableRemoteControl(true)` into the port result. */
 export function toRemoteControlInfo(raw: unknown): RemoteControlResult {
   const parsed = remoteControlAnswerSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: makeError('REMOTE_CONTROL_UNAVAILABLE', { reason: 'answer' }) };
+  if (!parsed.success)
+    return { ok: false, error: makeError('REMOTE_CONTROL_UNAVAILABLE', { reason: 'answer' }) };
   const url = parsed.data.session_url;
   const info: RemoteControlInfo = {
     bridgeSessionId: parsed.data.bridge_session_id,
@@ -64,7 +65,8 @@ export function remoteControlErrorOf(error: unknown): ErrorPayload {
     default:
       return makeError('REMOTE_CONTROL_FAILED', { reason: shape.errorCode, detail: message }, message);
   }
-  if (shape.name === 'TimeoutError') return makeError('REMOTE_CONTROL_FAILED', { reason: 'timeout' }, message);
+  if (shape.name === 'TimeoutError')
+    return makeError('REMOTE_CONTROL_FAILED', { reason: 'timeout' }, message);
   if (UNSUPPORTED_SUBTYPE.test(message)) {
     return makeError('REMOTE_CONTROL_UNAVAILABLE', { reason: 'cli' }, message);
   }

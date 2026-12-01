@@ -25,7 +25,8 @@
  *   later attach replays the end.
  * - `closeEntry`/`closeAll`: every console of the entry/computer ends with `exit {reason}`
  *   (`archived`, `removed`, `shutdown`); `closeEntry` pushes the empty list. Opens in flight for
- *   that entry fail. If a shell still runs `KILL_FALLBACK_MS` after `close()` (seen through the
+ *   that entry fail. `stopWork` (WP-123, WP-76 §B.15.3) ends the terminals with Claude or a setup/teardown
+ *   command, their trees at once. If a shell still runs `KILL_FALLBACK_MS` after `close()` (seen through the
  *   pty's `exitCode()`, never the bare pid) and `killTree` is given, it gets the pid
  *   (ClosePseudoConsole normally ends everything, WP-98 #3).
  * - Backpressure per socket (checked every tick): over `pauseBytes` queued → the terminals it has
@@ -128,7 +129,7 @@ export interface TerminalServiceOptions extends TerminalServiceDeps {
   /** Timer seam (default: unref'd real timers). */
   timers?: Timers;
   /** Fallback for a shell still running `KILL_FALLBACK_MS` after `close()` (e.g. `killProcessTree`); none if missing. */
-  killTree?: (pid: number) => Promise<void>;
+  killTree?: (pid: number, options?: { graceMs?: number }) => Promise<void>;
   /** Overrides the launch resolution (tests). */
   launch?: TerminalLaunch;
   /** Default `checkCwd` of `lib/paths.ts`. */
@@ -236,6 +237,8 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
   let pendingRemoteTotal = 0;
   /** Security review WP-109: +1 per `closeRemote` (remote starts in flight compare it). */
   let remoteEpoch = 0;
+  /** WP-123: +1 per `stopWork` (starts of Claude or a script in flight compare it). */
+  let stopEpoch = 0;
   /** Bumped by `closeEntry`: an open in flight for an older epoch fails. */
   const epochs = new Map<EntryId, { epoch: number; reason: TerminalEndReason }>();
   /** Liveness watches after `close()` (awaited by `closeAll`). */
@@ -381,9 +384,17 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
     if (!(await waitEnded(pty, KILL_FALLBACK_MS))) log.warn({ pid }, 'shell survived the tree kill');
   };
 
-  /** `close()` of a pty, then a watch until it is gone (kill fallback) when a pid is known. */
-  const stopPty = (pty: PtyProcess): void => {
+  /**
+   * `close()` of a pty, then a watch until it is gone (kill fallback) when a pid is known. `hard` (WP-123):
+   * the tree gets `killTree` at once – closing the console alone lets the program end in its own time.
+   */
+  const stopPty = (pty: PtyProcess, hard = false): void => {
     const pid = pty.pid;
+    if (hard && pid !== null) {
+      killTree?.(pid, { graceMs: 0 }).catch((error: unknown) => {
+        log.warn({ err: error, pid }, 'killing the tree of a stopped terminal failed');
+      });
+    }
     try {
       pty.close();
     } catch (error) {
@@ -406,13 +417,13 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
   };
 
   /** Ends and forgets a terminal; every socket of the entry gets `exit {reason}`. */
-  const endTerminal = (t: Terminal, reason: TerminalExitReason): void => {
+  const endTerminal = (t: Terminal, reason: TerminalExitReason, hard = false): void => {
     const { terminalId, entryId } = t.info;
     terminals.delete(terminalId);
     let exitCode = t.info.exitCode;
     if (t.info.state === 'running') {
       exitCode = exitCodeOf(t);
-      stopPty(t.pty);
+      stopPty(t.pty, hard);
     }
     for (const conn of t.attached.keys()) conn.channels.delete(terminalId);
     t.attached.clear();
@@ -587,6 +598,15 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
     pendingRemoteTotal += delta;
   };
 
+  /** Ends every terminal `which` selects (`closed`) and pushes the lists; how many they were. */
+  const endAll = (which: (t: Terminal) => boolean, hard = false): number => {
+    const ended = [...terminals.values()].filter(which);
+    const entries = new Set(ended.map((t) => t.info.entryId));
+    for (const t of ended) endTerminal(t, 'closed', hard);
+    for (const entryId of entries) pushList(entryId);
+    return ended.length;
+  };
+
   /** Why an open in flight must not start any more (state changed during its awaits); null = go. */
   const stillAllowed = (entryId: EntryId, epoch: number, allowArchived = false): ErrorPayload | null => {
     if (!canStart()) return unavailable();
@@ -633,6 +653,9 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
     // Security review WP-109: a remote start from before the last `closeRemote` never starts.
     const remoteSince = plan.remoteSince ?? remoteEpoch;
     const revoked = (): boolean => plan.origin === 'remote' && remoteEpoch !== remoteSince;
+    // WP-123: Claude or a script from before the last emergency stop never starts.
+    const stopSince = stopEpoch;
+    const stopped = (): boolean => plan.command !== 'shell' && stopEpoch !== stopSince;
     if (revoked()) return { kind: 'failed', error: makeError('HOST_REVOKED') };
     const refused = admission(entryId, plan.origin, plan.allowArchived);
     if (refused !== null) return { kind: 'failed', error: refused };
@@ -655,6 +678,8 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
       const late = stillAllowed(entryId, epoch, plan.allowArchived);
       if (late !== null) return { kind: 'failed', error: late };
       if (revoked()) return { kind: 'failed', error: makeError('HOST_REVOKED') };
+      if (stopped())
+        return { kind: 'failed', error: makeError('SESSION_NOT_RUNNING', { reason: 'stopped' }) };
       if (!plan.wanted() || factory === null) return { kind: 'dropped' };
       let pty: PtyProcess;
       try {
@@ -924,7 +949,7 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
       const t = terminals.get(terminalId);
       return t?.info.state === 'running' && t.ending === null ? 'running' : 'ended';
     },
-    async runScript(entryId, spec, origin = 'local'): Promise<TerminalScriptResult> {
+    async runScript(entryId, spec, origin = 'local', since?: number): Promise<TerminalScriptResult> {
       try {
         const outcome = await startTerminal({
           entryId,
@@ -946,6 +971,7 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
           ...CLAUDE_TERMINAL_SIZE,
           wanted: () => true,
           allowArchived: true,
+          ...(since === undefined ? {} : { remoteSince: since }),
         });
         if (outcome.kind === 'failed') return outcome;
         if (outcome.kind === 'dropped') return { kind: 'failed', error: unavailable() };
@@ -968,11 +994,13 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
     remoteEpoch: () => remoteEpoch,
     closeRemote() {
       remoteEpoch += 1;
-      const remote = [...terminals.values()].filter((t) => t.origin === 'remote');
-      const entries = new Set(remote.map((t) => t.info.entryId));
-      for (const t of remote) endTerminal(t, 'closed');
-      for (const entryId of entries) pushList(entryId);
-      if (remote.length > 0) log.info({ count: remote.length }, 'remote terminals closed');
+      const count = endAll((t) => t.origin === 'remote');
+      if (count > 0) log.info({ count }, 'remote terminals closed');
+    },
+    stopWork() {
+      stopEpoch += 1;
+      const count = endAll((t) => t.info.command !== 'shell' && t.info.state === 'running', true);
+      if (count > 0) log.info({ count }, 'emergency stop: terminals with Claude or a script closed');
     },
     closeEntry(entryId, reason) {
       epochs.set(entryId, { epoch: (epochs.get(entryId)?.epoch ?? 0) + 1, reason });

@@ -902,6 +902,126 @@ describe('createTerminalService – closeRemote (WP-76 §B.13)', () => {
   });
 });
 
+describe('createTerminalService – stopWork (WP-123, WP-76 §B.15.3)', () => {
+  const CLAUDE = { executablePath: EXE.bash, args: [], env: {} };
+  const SCRIPT = { title: 'Setup', shell: 'cmd' as const, command: 'echo ready', env: {} };
+
+  /** Every pseudo console gets a pid; nothing ends on its own. */
+  function withPids() {
+    const fake = createFakePtyFactory();
+    const closed: number[] = [];
+    let next = 5000;
+    const pty: PtyFactory = {
+      spawn: (options) => {
+        const pid = next++;
+        const inner = fake.spawn(options);
+        return {
+          ...inner,
+          pid,
+          close: () => {
+            closed.push(pid);
+            inner.close();
+          },
+        };
+      },
+    };
+    const killTree = vi.fn<(pid: number, options?: { graceMs?: number }) => Promise<void>>(() =>
+      Promise.resolve(),
+    );
+    return { pty, killTree, closed };
+  }
+
+  it('ends Claude and scripts with their trees at once, wherever they were started; shells stay', async () => {
+    const { pty, killTree, closed } = withPids();
+    const { service, connect, open } = setup({ pty, killTree, platform: 'win32' });
+    const local = connect();
+    const remote = connect(ENTRY, 'remote');
+    const shell = await open(local, 'l1'); // 5000
+    const theirs = await open(remote, 'r1'); // 5001
+    const claude = await service.openClaude(ENTRY, CLAUDE); // 5002
+    const script = await service.runScript(ENTRY, SCRIPT); // 5003
+    const far = await service.openClaude(OTHER, CLAUDE, 'remote'); // 5004
+    if (claude.kind !== 'opened' || script.kind !== 'started' || far.kind !== 'opened') {
+      throw new Error('not started');
+    }
+    service.stopWork();
+    // Hard, and not only by closing the console (which lets a program end in its own time).
+    expect(killTree.mock.calls).toEqual([
+      [5002, { graceMs: 0 }],
+      [5003, { graceMs: 0 }],
+      [5004, { graceMs: 0 }],
+    ]);
+    expect(closed).toEqual([5002, 5003, 5004]);
+    expect(service.list(ENTRY).map((t) => t.terminalId)).toEqual([shell.terminalId, theirs.terminalId]);
+    expect(service.list(OTHER)).toEqual([]);
+    expect(local.sink.of('exit').map((m) => [m.terminalId, m.reason])).toEqual([
+      [claude.terminalId, 'closed'],
+      [script.terminalId, 'closed'],
+    ]);
+    expect(
+      local.sink
+        .of('terminals')
+        .at(-1)
+        ?.items.map((t) => t.terminalId),
+    ).toEqual([shell.terminalId, theirs.terminalId]);
+    expect(await script.exit).toBeNull();
+    expect(service.claudeState(claude.terminalId)).toBe('ended');
+  });
+
+  it('without a kill the console is still closed; an ended script stays listed', async () => {
+    const { service, timers, lastPty } = setup({ platform: 'win32' });
+    const done = await service.runScript(ENTRY, SCRIPT);
+    if (done.kind !== 'started') throw new Error(done.error.code);
+    for (let i = 0; i < 20; i += 1) timers.advance(POLL_ACTIVE_MS);
+    expect(await done.exit).toBe(0);
+    await service.openClaude(ENTRY, CLAUDE);
+    const pty = lastPty();
+    service.stopWork();
+    expect(service.list(ENTRY).map((t) => t.terminalId)).toEqual([done.terminalId]);
+    expect(pty.closed).toBe(true);
+  });
+
+  it('a start of Claude or a script that is still checking does not start; a shell does', async () => {
+    const waiting: (() => void)[] = [];
+    const { service, connect, fake } = setup({
+      platform: 'win32',
+      checkCwd: () =>
+        new Promise<void>((resolve) => {
+          waiting.push(resolve);
+        }),
+    });
+    const client = connect();
+    const claude = service.openClaude(ENTRY, CLAUDE);
+    const script = service.runScript(ENTRY, SCRIPT);
+    client.conn.handle({ type: 'open', requestId: 'r1', shell: 'cmd', cols: 80, rows: 24 });
+    service.stopWork();
+    for (const release of waiting.splice(0)) release();
+    const stopped = { kind: 'failed', error: makeError('SESSION_NOT_RUNNING', { reason: 'stopped' }) };
+    expect(await claude).toEqual(stopped);
+    expect(await script).toEqual(stopped);
+    await flush();
+    expect(client.sink.of('opened')).toHaveLength(1);
+    expect(fake.spawned).toHaveLength(1);
+    // What comes after it starts as usual.
+    const later = service.openClaude(ENTRY, CLAUDE);
+    for (const release of waiting.splice(0)) release();
+    expect((await later).kind).toBe('opened');
+  });
+
+  it('a script of a paired computer does not start when its command came before the last closeRemote', async () => {
+    const { service, fake } = setup({ platform: 'win32' });
+    const since = service.remoteEpoch();
+    service.closeRemote();
+    expect(await service.runScript(ENTRY, SCRIPT, 'remote', since)).toEqual({
+      kind: 'failed',
+      error: makeError('HOST_REVOKED'),
+    });
+    expect(fake.spawned).toEqual([]);
+    expect((await service.runScript(ENTRY, SCRIPT, 'remote', service.remoteEpoch())).kind).toBe('started');
+    expect((await service.runScript(ENTRY, SCRIPT, 'local', since)).kind).toBe('started');
+  });
+});
+
 describe('createTerminalService – remote sockets (follow-up of the security review WP-109)', () => {
   it('a remote socket sees and works only with remote terminals; a local window sees all', async () => {
     const { connect, open, lastPty, timers } = setup();

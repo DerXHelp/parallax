@@ -265,7 +265,7 @@ export function settingsSleepPolicy(settings: () => Settings): SleepPolicy {
  * (optional: engine tests pass fakes without them – no setup/teardown then).
  */
 export type EngineTerminal = Pick<TerminalService, 'openClaude' | 'claudeState' | 'remoteEpoch'> &
-  Partial<Pick<TerminalService, 'runScript' | 'closeEntry'>>;
+  Partial<Pick<TerminalService, 'runScript' | 'closeEntry' | 'stopWork'>>;
 
 /** WP-111: a start prompt that waits for the worktree's setup (ADR-251; runtime only, lost on a restart). */
 export interface HeldStart {
@@ -274,6 +274,9 @@ export interface HeldStart {
   pastes: readonly string[];
   clientId: ClientId;
 }
+
+/** `EngineCore.stopEpoch()` at the arrival of a command, timer … (stopWork.ts). */
+export type StopEpoch = number;
 
 export interface EngineCore {
   readonly backend: AgentBackend;
@@ -300,6 +303,12 @@ export interface EngineCore {
   shuttingDown(): boolean;
   /** Throws CommandError(SERVER_SHUTTING_DOWN) once the shutdown began. */
   assertRunning(): void;
+  /**
+   * WP-123 (WP-76 §B.15.3): +1 per emergency stop. Whatever starts something remembers the value when its
+   * command, timer … arrived and checks it right before the effect (`assertNotStopped`): nothing that
+   * arrived before a stop starts after it.
+   */
+  stopEpoch(): StopEpoch;
   /** Logs and reports an unexpected error (tests collect them, WP-20 ignores). */
   reportError(error: unknown, context: string): void;
   publishHostState(): void;
@@ -1534,6 +1543,16 @@ export function assertEntryGate(s: EntryState, name: EntryCommandName): void {
   if (s.entry.archived && !ARCHIVED_ALLOWED.has(name)) {
     throw commandError('SESSION_ARCHIVED', { entryId: s.id });
   }
+}
+
+/** WP-123: what a command gets that an emergency stop overtook. */
+export function stoppedError(entryId: EntryId): ErrorPayload {
+  return makeError('SESSION_NOT_RUNNING', { entryId, reason: 'stopped' });
+}
+
+/** WP-123: throws when an emergency stop came since `since` (the arrival of the command, timer …). */
+export function assertNotStopped(core: EngineCore, since: StopEpoch, entryId: EntryId): void {
+  if (core.stopEpoch() !== since) throw new CommandError(stoppedError(entryId));
 }
 
 /**

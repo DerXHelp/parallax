@@ -154,8 +154,9 @@ describe('launcher command line', () => {
       '--server',
       '--key-store=file',
       'service install|uninstall|status',
-      'remote status|enable|disable|pair',
-      '--level',
+      'remote status|enable|disable|cancel',
+      'remote pair [--level control|manage] [--replace]',
+      'remote unpair [--stop-work]',
     ]) {
       expect(LAUNCHER_USAGE).toContain(flag);
     }
@@ -367,8 +368,26 @@ describe('launcher --server and the subcommands (WP-107)', () => {
     expect(args.command).toBeNull();
   });
 
-  it('--level belongs to pair only (elsewhere a server flag the server refuses)', () => {
-    expect(parseLauncherArgs(['remote', 'status', '--level=manage']).serverArgv).toEqual(['--level=manage']);
+  it('WP-123: pair --replace and unpair --stop-work, never without being asked for', () => {
+    expect(parseLauncherArgs(['remote', 'pair', '--replace', '--level=manage'])).toMatchObject({
+      command: { kind: 'remote', request: { action: 'pair', level: 'manage', replace: true } },
+      serverArgv: [],
+    });
+    expect(parseLauncherArgs(['remote', 'unpair', '--stop-work', `--home=${PX}`])).toMatchObject({
+      command: { kind: 'remote', request: { action: 'unpair', stopWork: true } },
+      serverArgv: [`--home=${PX}`],
+    });
+  });
+
+  it('--level and --replace belong to pair, --stop-work to unpair (elsewhere server flags it refuses)', () => {
+    for (const argv of [
+      ['status', '--level=manage'],
+      ['unpair', '--replace'],
+      ['pair', '--stop-work'],
+      ['disable', '--stop-work'],
+    ]) {
+      expect(parseLauncherArgs(['remote', ...argv]).serverArgv).toEqual(argv.slice(1));
+    }
   });
 
   it('serverArgsFor passes --key-store=file on, never the default', () => {

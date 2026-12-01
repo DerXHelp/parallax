@@ -145,8 +145,11 @@ export interface Broker {
    * duplicate ids).
    */
   annotatePlan(decisionId: DecisionId, annotations: readonly PlanAnnotation[]): void;
-  /** Cancel open decisions; 'deny-interrupt' answers the SDK with {deny, interrupt:true}. */
-  cancel(scope: 'all' | 'main', reason: CancelReason, answer: 'deny' | 'deny-interrupt'): void;
+  /**
+   * Cancel open decisions; 'deny-interrupt' answers the SDK with {deny, interrupt:true}, 'none' does not
+   * answer at all (WP-123: its process is being killed – an answer would let it work on until then).
+   */
+  cancel(scope: 'all' | 'main', reason: CancelReason, answer: 'deny' | 'deny-interrupt' | 'none'): void;
   /** Server start: open records → expired cards (with snapshot) or counted-only (without). */
   restore(records: DecisionRecord[]): { hadOpen: boolean };
   /** Session start: every expired card → decision.resolved {expired}; counter → 0. */
@@ -724,7 +727,12 @@ export function createBroker(deps: BrokerDeps): Broker {
       );
       if (targets.length === 0) return;
       for (const slot of targets)
-        finish(slot, { type: 'cancelled', reason }, null, cancelResult(reason, answer));
+        finish(
+          slot,
+          { type: 'cancelled', reason },
+          null,
+          answer === 'none' ? null : cancelResult(reason, answer),
+        );
       persist();
       notifyCounts(null);
     },

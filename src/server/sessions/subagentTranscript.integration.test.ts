@@ -43,7 +43,11 @@ async function untilIdle(h: EngineHarness, entryId: EntryId): Promise<void> {
  * FakeBackend timing that holds the two long waits of `fake:background` until the test releases
  * them (`release()`), every short delay on the next macrotask.
  */
-function heldBackground(): { timing: EngineHarnessOptions['fakeTiming']; held: () => number; release: () => void } {
+function heldBackground(): {
+  timing: EngineHarnessOptions['fakeTiming'];
+  held: () => number;
+  release: () => void;
+} {
   const gates: (() => void)[] = [];
   return {
     timing: {
@@ -170,7 +174,11 @@ describe('session.subagentTranscript (WP-69)', () => {
     await untilIdle(h, entryId);
     const agent = h.publisher
       .opsOf(entryId)
-      .flatMap((op) => (op.op === 'item.upsert' && op.item.kind === 'tool_call' && op.item.toolName === 'Agent' ? [op.item] : []))
+      .flatMap((op) =>
+        op.op === 'item.upsert' && op.item.kind === 'tool_call' && op.item.toolName === 'Agent'
+          ? [op.item]
+          : [],
+      )
       .at(-1);
     const agentId = agent?.kind === 'tool_call' ? agent.task?.taskId : undefined;
     if (agentId === undefined) throw new Error('no agent task');
@@ -244,7 +252,12 @@ describe('session.subagentTranscript (WP-69)', () => {
         'text:They are in notes.md.',
       ]);
     }
-    expect(await page(h, archived.id, 'agent-unknown')).toEqual({ items: [], offset: 0, total: 0, running: false });
+    expect(await page(h, archived.id, 'agent-unknown')).toEqual({
+      items: [],
+      offset: 0,
+      total: 0,
+      running: false,
+    });
 
     const entryId = await h.create('fake:subagent');
     await untilIdle(h, entryId);
@@ -273,7 +286,10 @@ describe('session.subagentTranscript (WP-69)', () => {
       params: { conversationId: sampleId('cv', 99) },
     });
     const dormant = await h.create(null);
-    expect(await h.cmdError(cmd(dormant))).toEqual({ code: 'SESSION_NOT_STARTED', params: { entryId: dormant } });
+    expect(await h.cmdError(cmd(dormant))).toEqual({
+      code: 'SESSION_NOT_STARTED',
+      params: { entryId: dormant },
+    });
 
     h.backend.readSubagentHistory = () => Promise.reject(new Error('worker timed out'));
     expect(await h.cmdError(cmd(SAMPLE_IDS.entry))).toEqual({

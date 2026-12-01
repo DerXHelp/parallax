@@ -104,7 +104,12 @@ describe('Remote Control: switching (WP-64 §1.3)', () => {
   it('on while running: connecting → connected, bridge + link on the conversation, name = title', async () => {
     const h = await setup();
     const entryId = await idleEntry(h);
-    expect(h.summary(entryId).remoteControl).toEqual({ state: 'off', sessionUrl: null, error: null, wanted: false });
+    expect(h.summary(entryId).remoteControl).toEqual({
+      state: 'off',
+      sessionUrl: null,
+      error: null,
+      wanted: false,
+    });
 
     await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: true });
     await untilRemote(h, entryId, 'connected');
@@ -129,7 +134,12 @@ describe('Remote Control: switching (WP-64 §1.3)', () => {
     expect(first).not.toBeNull();
 
     await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: false });
-    expect(h.summary(entryId).remoteControl).toEqual({ state: 'off', sessionUrl: null, error: null, wanted: false });
+    expect(h.summary(entryId).remoteControl).toEqual({
+      state: 'off',
+      sessionUrl: null,
+      error: null,
+      wanted: false,
+    });
     expect(conversationOf(h, entryId)).toMatchObject({ bridgeSessionId: null, sessionUrl: null });
     expect(h.session(entryId).remoteControl).toBeNull();
     expect(remoteCalls(h, entryId).at(-1)).toEqual([false, { name: null, reattachSessionId: null }]);
@@ -158,7 +168,10 @@ describe('Remote Control: switching (WP-64 §1.3)', () => {
     await untilRemote(h, entryId, 'connected');
     expect(h.sessions(entryId)).toHaveLength(2);
     expect(h.session(entryId).controls.filter((c) => c.method === 'setRemoteControl')).toEqual([
-      { method: 'setRemoteControl', args: [true, { name: h.summary(entryId).title, reattachSessionId: bridgeSessionId }] },
+      {
+        method: 'setRemoteControl',
+        args: [true, { name: h.summary(entryId).title, reattachSessionId: bridgeSessionId }],
+      },
     ]);
     expect(h.summary(entryId).remoteControl.sessionUrl).toBe(sessionUrl);
   });
@@ -169,7 +182,12 @@ describe('Remote Control: switching (WP-64 §1.3)', () => {
     const { bridgeSessionId, sessionUrl } = conversationOf(h, entryId);
 
     const next = await restart(h);
-    expect(next.summary(entryId).remoteControl).toEqual({ state: 'off', sessionUrl, error: null, wanted: true });
+    expect(next.summary(entryId).remoteControl).toEqual({
+      state: 'off',
+      sessionUrl,
+      error: null,
+      wanted: true,
+    });
     await next.cmd({ name: 'session.sendPrompt', entryId, prompt: { text: 'Reply with exactly: OK' } });
     await untilRemote(next, entryId, 'connected');
     expect(remoteCalls(next, entryId)).toEqual([
@@ -187,12 +205,19 @@ describe('Remote Control: switching (WP-64 §1.3)', () => {
 
     await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: true });
     expect(h.sessions(entryId)).toHaveLength(1);
-    expect(h.summary(entryId).remoteControl).toEqual({ state: 'off', sessionUrl: null, error: null, wanted: true });
+    expect(h.summary(entryId).remoteControl).toEqual({
+      state: 'off',
+      sessionUrl: null,
+      error: null,
+      wanted: true,
+    });
     expect(entryOf(h, entryId).remoteControlWanted).toBe(true);
 
     await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text: 'Reply with exactly: OK' } });
     await untilRemote(h, entryId, 'connected');
-    expect(remoteCalls(h, entryId)).toEqual([[true, { name: h.summary(entryId).title, reattachSessionId: null }]]);
+    expect(remoteCalls(h, entryId)).toEqual([
+      [true, { name: h.summary(entryId).title, reattachSessionId: null }],
+    ]);
   });
 
   it('a failed reattach (REMOTE_CONTROL_FAILED) is tried once more without it – a new link', async () => {
@@ -241,7 +266,9 @@ describe('Remote Control: switching (WP-64 §1.3)', () => {
     const g = await setup({ consoleLauncher: createTestConsoleLauncher({ now: () => clock.now() }) });
     clock.now = () => g.now();
     const external = await idleEntry(g);
-    expect(await g.cmd({ name: 'session.openExternal', entryId: external })).toEqual({ pid: TEST_CONSOLE_FIRST_PID });
+    expect(await g.cmd({ name: 'session.openExternal', entryId: external })).toEqual({
+      pid: TEST_CONSOLE_FIRST_PID,
+    });
     expect(await g.cmdError({ name: 'session.setRemoteControl', entryId: external, enabled: true })).toEqual({
       code: 'SESSION_EXTERNAL',
       params: { entryId: external },
@@ -302,16 +329,29 @@ describe('Remote Control: errors (WP-64 §1.3/§1.4)', () => {
     ['unavailable', makeError('REMOTE_CONTROL_UNAVAILABLE', { reason: 'sdk' })],
     ['auth', makeError('REMOTE_CONTROL_AUTH')],
     ['policy', makeError('REMOTE_CONTROL_POLICY_DISABLED')],
-  ] as const)('enable %s → state failed with the error, the command succeeds, the wish stays', async (mode, error) => {
-    const h = await setup({ remoteControl: { enable: mode } });
-    const entryId = await idleEntry(h);
-    expect(await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: true })).toEqual({});
-    expect(h.summary(entryId).remoteControl).toEqual({ state: 'failed', sessionUrl: null, error, wanted: true });
-    expect(conversationOf(h, entryId).bridgeSessionId).toBeNull();
-    // Off clears the error.
-    await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: false });
-    expect(h.summary(entryId).remoteControl).toEqual({ state: 'off', sessionUrl: null, error: null, wanted: false });
-  });
+  ] as const)(
+    'enable %s → state failed with the error, the command succeeds, the wish stays',
+    async (mode, error) => {
+      const h = await setup({ remoteControl: { enable: mode } });
+      const entryId = await idleEntry(h);
+      expect(await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: true })).toEqual({});
+      expect(h.summary(entryId).remoteControl).toEqual({
+        state: 'failed',
+        sessionUrl: null,
+        error,
+        wanted: true,
+      });
+      expect(conversationOf(h, entryId).bridgeSessionId).toBeNull();
+      // Off clears the error.
+      await h.cmd({ name: 'session.setRemoteControl', entryId, enabled: false });
+      expect(h.summary(entryId).remoteControl).toEqual({
+        state: 'off',
+        sessionUrl: null,
+        error: null,
+        wanted: false,
+      });
+    },
+  );
 
   it('fake:remote-fail (terminal) → failed REMOTE_CONTROL_FAILED; the idle sleep applies again', async () => {
     const h = await setup({ sleepPolicy: 'settings' });
@@ -322,7 +362,10 @@ describe('Remote Control: errors (WP-64 §1.3/§1.4)', () => {
     await untilIdle(h, entryId);
     expect(h.summary(entryId).remoteControl).toMatchObject({
       state: 'failed',
-      error: { code: 'REMOTE_CONTROL_FAILED', params: { reason: 'terminal', detail: 'Remote Control session ended (fake)' } },
+      error: {
+        code: 'REMOTE_CONTROL_FAILED',
+        params: { reason: 'terminal', detail: 'Remote Control session ended (fake)' },
+      },
       wanted: true,
     });
     expect(pendingMs(h)).toEqual([30 * MINUTE]);
@@ -381,7 +424,11 @@ describe('Remote Control: turns from the Claude app (WP-64 §1.3)', () => {
     const during = h.publisher.summaries.slice(summariesBefore).filter((s) => s.summary.entryId === entryId);
     expect(during.some((s) => s.summary.status.runState === 'working')).toBe(true);
     const users = userItems(h, entryId);
-    expect(users.at(-1)).toMatchObject({ text: { text: 'Hallo vom Handy' }, source: 'remote', origin: 'human' });
+    expect(users.at(-1)).toMatchObject({
+      text: { text: 'Hallo vom Handy' },
+      source: 'remote',
+      origin: 'human',
+    });
     expect(users.filter((u) => u.source === 'remote')).toHaveLength(1);
     const texts = h.stores.transcripts
       .items(entryId, conversationOf(h, entryId).id)
@@ -394,7 +441,11 @@ describe('Remote Control: turns from the Claude app (WP-64 §1.3)', () => {
   it('fake:remote-prompt: the own prompt appears once (its echo is dropped), then the app prompt with source remote', async () => {
     const h = await setup();
     const entryId = await connectedEntry(h);
-    await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text: 'fake:remote-prompt Wie spät ist es?' } });
+    await h.cmd({
+      name: 'session.sendPrompt',
+      entryId,
+      prompt: { text: 'fake:remote-prompt Wie spät ist es?' },
+    });
     await untilIdle(h, entryId);
     const users = userItems(h, entryId).slice(-2);
     expect(users.map((u) => [u.text.text, u.source])).toEqual([
@@ -442,7 +493,10 @@ describe('Remote Control: conversations, archive, remove (WP-64 §1.3)', () => {
     const after = conversationOf(h, entryId);
     expect(after.id).not.toBe(before.id);
     expect(after).toMatchObject({ bridgeSessionId: before.bridgeSessionId, sessionUrl: before.sessionUrl });
-    expect(h.summary(entryId).remoteControl).toMatchObject({ state: 'connected', sessionUrl: before.sessionUrl });
+    expect(h.summary(entryId).remoteControl).toMatchObject({
+      state: 'connected',
+      sessionUrl: before.sessionUrl,
+    });
     expect(remoteCalls(h, entryId)).toHaveLength(1);
   });
 
@@ -466,9 +520,12 @@ describe('Remote Control: conversations, archive, remove (WP-64 §1.3)', () => {
     const after = conversationOf(h, entryId);
     expect(after.id).not.toBe(before.id);
     expect(after).toMatchObject({ bridgeSessionId: before.bridgeSessionId, sessionUrl: before.sessionUrl });
-    expect(h.session(entryId).controls.filter((c) => c.method === 'setRemoteControl').map((c) => c.args)).toEqual([
-      [true, expect.objectContaining({ reattachSessionId: before.bridgeSessionId })],
-    ]);
+    expect(
+      h
+        .session(entryId)
+        .controls.filter((c) => c.method === 'setRemoteControl')
+        .map((c) => c.args),
+    ).toEqual([[true, expect.objectContaining({ reattachSessionId: before.bridgeSessionId })]]);
   });
 
   it('archive: the bridge is switched off before the process closes and forgotten; the wish stays', async () => {
@@ -482,7 +539,12 @@ describe('Remote Control: conversations, archive, remove (WP-64 §1.3)', () => {
       false,
     ]);
     expect(conversationOf(h, entryId)).toMatchObject({ bridgeSessionId: null, sessionUrl: null });
-    expect(h.summary(entryId).remoteControl).toEqual({ state: 'off', sessionUrl: null, error: null, wanted: true });
+    expect(h.summary(entryId).remoteControl).toEqual({
+      state: 'off',
+      sessionUrl: null,
+      error: null,
+      wanted: true,
+    });
   });
 
   it('remove: the bridge is switched off before the process closes', async () => {

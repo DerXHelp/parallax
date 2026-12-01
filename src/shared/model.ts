@@ -1211,7 +1211,8 @@ export type PendingRemovalRecord = z.infer<typeof pendingRemovalRecordSchema>;
 
 export const hostsSecurityFileSchema = z.object({
   schemaVersion: z.literal(HOSTS_SECURITY_SCHEMA_VERSION),
-  couplings: z.array(hostSecurityRecordSchema).max(LIMITS.hostsMax * 2),
+  /** Computers, pending removals and – for the moment – the old coupling of one that is paired again. */
+  couplings: z.array(hostSecurityRecordSchema).max(LIMITS.hostsMax * 2 + 1),
   pendingRemovals: z.array(pendingRemovalRecordSchema).max(LIMITS.hostsMax),
 });
 export type HostsSecurityFile = z.infer<typeof hostsSecurityFileSchema>;

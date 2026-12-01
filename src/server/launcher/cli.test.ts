@@ -362,6 +362,7 @@ describe('WP-107: --server, parallax service, parallax remote', () => {
       'Sharing is on - listening on port 47200.',
       'Computer: demo-server; addresses: 192.0.2.10.',
       'Coupled with demo-laptop (level manage, since 2026-11-20T10:00:00.000Z), connected.',
+      'The coupling ends on 2026-12-20T10:00:00.000Z (90 days after the pairing, 30 days without a connection).',
       'Check keystore: warning.',
       'Rejected attempts since last seen: 2.',
     ]);
@@ -401,6 +402,44 @@ describe('WP-107: --server, parallax service, parallax remote', () => {
       'No computer is coupled.',
     );
     expect(remoteRefusal(makeError('REMOTE_NOT_ALLOWED'))).toBe('Refused (REMOTE_NOT_ALLOWED).');
+    expect(remoteRefusal(makeError('VALIDATION_FAILED', { reason: 'paired' }))).toMatch(
+      /parallax remote pair --replace/,
+    );
+  });
+
+  it('remoteLines: an ended coupling and every security notice (WP-76 §B.15)', () => {
+    const peer = STATE.peer;
+    if (peer === null) throw new Error('no peer');
+    const linesOf = (p: Partial<typeof STATE>): string[] =>
+      remoteLines({ action: 'status' }, { remoteAccess: { ...STATE, ...p }, code: null, expiresAt: null });
+    expect(linesOf({ peer: { ...peer, validity: 'expired' } })[3]).toBe(
+      'The coupling has expired - pair again.',
+    );
+    expect(linesOf({ peer: { ...peer, validity: 'clock' } })[3]).toMatch(/clock of this computer/);
+    expect(linesOf({ peer: { ...peer, expiresAt: null } })[3]).toBe('Check keystore: warning.');
+    const at = '2026-12-01T10:00:00.000Z';
+    const notice = { id: 'n1', at, address: '192.0.2.7', name: 'demo-laptop', detail: null };
+    const told = linesOf({
+      peer: null,
+      notices: [
+        { ...notice, kind: 'misuse', detail: 'wrong_secret' },
+        { ...notice, kind: 'misuse', detail: 'two_instances', address: null },
+        { ...notice, kind: 'misuse', detail: 'reported' },
+        { ...notice, kind: 'misuse' },
+        { ...notice, kind: 'expired', address: null },
+        { ...notice, kind: 'removed_remotely' },
+        { ...notice, kind: 'address_changed', detail: '192.0.2.6' },
+      ],
+    }).filter((line) => line.startsWith('Notice'));
+    expect(told).toEqual([
+      `Notice ${at}: the coupling was ended because of misuse - its key was used with a wrong secret (192.0.2.7).`,
+      `Notice ${at}: the coupling was ended because of misuse - it was used by two programs at the same time.`,
+      `Notice ${at}: the coupling was ended because of misuse - the other computer reported a copy of itself (192.0.2.7).`,
+      `Notice ${at}: the coupling was ended because of misuse - unknown (192.0.2.7).`,
+      `Notice ${at}: the coupling expired.`,
+      `Notice ${at}: the other computer ended the coupling (192.0.2.7).`,
+      `Notice ${at}: the coupled computer connected from another address (192.0.2.7).`,
+    ]);
   });
 
   it('remoteLines: sharing off, not listening', () => {

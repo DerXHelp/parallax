@@ -1,7 +1,7 @@
 /**
  * `POST /api/launcher/remote` (WP-107, docs/wp/WP-76.md §B.13): "Share" and the coupling from the
- * command line – `parallax remote status|enable|disable|pair [--level manage]|cancel|unpair|level
- * <level>`, e.g. on a computer without a desktop. Guarded like `/api/launcher/code` (origin.ts class
+ * command line – `parallax remote status|enable|disable|pair [--level manage] [--replace]|cancel|
+ * unpair [--stop-work]|level <level>`, e.g. on a computer without a desktop. Guarded like `/api/launcher/code` (origin.ts class
  * `launcher`: no Origin, Sec-Fetch-Site absent or `none`; here the bearer launcher token and no
  * cookie), so only a process that can read the lock file of this data folder gets here.
  *
@@ -51,11 +51,15 @@ export function launcherRemoteCommand(request: LauncherRemoteRequest): Command |
     case 'disable':
       return { name: 'multiHost.configure', role: 'off' };
     case 'pair':
-      return { name: 'remoteAccess.pair', level: request.level };
+      return {
+        name: 'remoteAccess.pair',
+        level: request.level,
+        ...(request.replace === true ? { replace: true } : {}),
+      };
     case 'cancel':
       return { name: 'remoteAccess.cancelPairing' };
     case 'unpair':
-      return { name: 'remoteAccess.unpair' };
+      return { name: 'remoteAccess.unpair', ...(request.stopWork === true ? { stopWork: true } : {}) };
     case 'level':
       return { name: 'remoteAccess.setPeerLevel', level: request.level };
   }

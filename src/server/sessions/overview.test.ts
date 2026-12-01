@@ -46,7 +46,11 @@ describe('activityTarget (the transcript line wording)', () => {
     // WP-71: the tools behind a question / a plan decision.
     ['AskUserQuestion', { questions: [{ question: 'Which database?', options: [] }] }, 'Which database?'],
     ['AskUserQuestion', { questions: [] }, null],
-    ['ExitPlanMode', { plan: '\n# Plan: add the login\n\n1. Step', planFilePath: 'C:\\p.md' }, 'Plan: add the login'],
+    [
+      'ExitPlanMode',
+      { plan: '\n# Plan: add the login\n\n1. Step', planFilePath: 'C:\\p.md' },
+      'Plan: add the login',
+    ],
     ['ExitPlanMode', { plan: '#' }, null],
   ])('%s %j → %s', (name, input, expected) => {
     expect(activityTarget(name, input)).toBe(expected);
@@ -57,14 +61,32 @@ describe('ActivityTracker', () => {
   it('thinking → newest running main-thread tool → the CLI sentence wins; ended tools drop out', () => {
     const t = new ActivityTracker();
     expect(t.current()).toEqual({ kind: 'thinking' });
-    expect(t.apply(tool({ toolUseId: 'a', order: 1, toolName: 'Read', input: { file_path: 'a.md' }, status: 'running' }))).toBe(true);
-    expect(t.apply(tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'pending' }))).toBe(true);
+    expect(
+      t.apply(
+        tool({ toolUseId: 'a', order: 1, toolName: 'Read', input: { file_path: 'a.md' }, status: 'running' }),
+      ),
+    ).toBe(true);
+    expect(
+      t.apply(
+        tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'pending' }),
+      ),
+    ).toBe(true);
     expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'ls' });
     // Same call again (status pending → running): no change.
-    expect(t.apply(tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'running' }))).toBe(false);
+    expect(
+      t.apply(
+        tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'running' }),
+      ),
+    ).toBe(false);
     // Subagent calls never count.
-    expect(t.apply(tool({ toolUseId: 'c', order: 3, toolName: 'Grep', parentToolUseId: 'b', status: 'running' }))).toBe(false);
-    expect(t.apply(tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'background' }))).toBe(true);
+    expect(
+      t.apply(tool({ toolUseId: 'c', order: 3, toolName: 'Grep', parentToolUseId: 'b', status: 'running' })),
+    ).toBe(false);
+    expect(
+      t.apply(
+        tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'background' }),
+      ),
+    ).toBe(true);
     expect(t.current()).toEqual({ kind: 'tool', tool: 'Read', target: 'a.md' });
     expect(t.setSentence('Reading the notes')).toBe(true);
     expect(t.current()).toEqual({ kind: 'claude', text: 'Reading the notes' });
@@ -80,7 +102,11 @@ describe('ActivityTracker', () => {
     expect(t.apply(tool({ ...bash, status: 'awaiting_decision' }))).toBe(true);
     expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'pnpm test' });
     // A newer running tool does not hide the one that waits.
-    expect(t.apply(tool({ toolUseId: 'r', order: 2, toolName: 'Read', input: { file_path: 'a.md' }, status: 'running' }))).toBe(true);
+    expect(
+      t.apply(
+        tool({ toolUseId: 'r', order: 2, toolName: 'Read', input: { file_path: 'a.md' }, status: 'running' }),
+      ),
+    ).toBe(true);
     expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'pnpm test' });
     // Approved: it runs like the others – the newest wins again.
     expect(t.apply(tool({ ...bash, status: 'running' }))).toBe(true);
@@ -123,7 +149,9 @@ describe('title descriptions', () => {
   it('auto: first prompt + start of the first answer', () => {
     expect(autoTitleDescription(items)).toBe('Fix the login bug\n\nThe token expired too early.');
     expect(autoTitleDescription([answer(1, 'only an answer')])).toBeNull();
-    expect(autoTitleDescription([user(1, 'x'.repeat(5000))])?.length).toBeLessThanOrEqual(TITLE_DESCRIPTION_CHARS);
+    expect(autoTitleDescription([user(1, 'x'.repeat(5000))])?.length).toBeLessThanOrEqual(
+      TITLE_DESCRIPTION_CHARS,
+    );
     // The composer's slash guard (R5W-03) in front of a pasted "/…" is no part of the description.
     expect(autoTitleDescription([user(1, '\u200b/clear --all\nlog line 2')])).toBe('/clear --all log line 2');
   });
@@ -151,7 +179,10 @@ describe('mergeUsage', () => {
     const merged = mergeUsage(
       prev,
       {
-        windows: { seven_day: { utilization: 0.83, resetsAt: SAMPLE_TIME }, five_hour: { utilization: 0.2, resetsAt: null } },
+        windows: {
+          seven_day: { utilization: 0.83, resetsAt: SAMPLE_TIME },
+          five_hour: { utilization: 0.2, resetsAt: null },
+        },
         cleared: ['seven_day_opus'],
       },
       SAMPLE_TIME,

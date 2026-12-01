@@ -672,8 +672,16 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     { name: 'update', run: () => update?.close(), timeoutMs: 12_000 },
     { name: 'stores', run: () => stores.close(), timeoutMs: 10_000 },
     { name: 'lock', run: () => lock?.release() },
-    // After the lock file: from here on another server may open this home (R2-05).
-    { name: 'homeLock', run: () => homeLock?.release() },
+    // After the lock file: from here on another server may open this home (R2-05). WP-122 (WP-76
+    // §B.15.5): right before, nothing of this process may speak for this home to another computer any
+    // more – also when the step `multiHost` failed or timed out. Synchronously, in the same tick.
+    {
+      name: 'homeLock',
+      run: () => {
+        controlHosts?.seal();
+        return homeLock?.release();
+      },
+    },
   ];
 
   const cleanupAfterFailure = async (): Promise<void> => {
@@ -819,6 +827,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         }),
       currentRole: () => roles.config().role,
       warnings: stores.warnings,
+      // WP-123 (WP-76 §B.15.3): the emergency stop – "unpair and stop", always on misuse.
+      stopWork: () => {
+        void manager?.stopWork();
+      },
       ...loggerOption,
     });
     remoteAccess = share;
