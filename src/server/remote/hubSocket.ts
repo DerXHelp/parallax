@@ -6,11 +6,16 @@
  *
  * WP-107 (§B.13): `remote` tells the hub the coupling level at the moment of each command (null once
  * the generation is stale) and takes the report of commands it ran (connection log).
+ *
+ * WP-120 (§B.15.7): once the hub closed it, the socket is not terminated but left to send its close
+ * frame (with the reason); whatever still comes in is dropped. The listener cuts it after `closeLingerMs`.
  */
 import type { RawData, WebSocket } from 'ws';
 import type { HubSocket, RemoteSocketAccess } from '../sync/hub';
 
 export class GuardedHubSocket implements HubSocket {
+  private closing = false;
+
   constructor(
     private readonly ws: WebSocket,
     private readonly current: () => boolean,
@@ -32,14 +37,20 @@ export class GuardedHubSocket implements HubSocket {
 
   send(data: string): void {
     if (!this.current()) {
-      this.ws.terminate();
+      this.cut();
       return;
     }
     this.ws.send(data);
   }
 
   close(code?: number, reason?: string): void {
+    this.closing = true;
     this.ws.close(code, reason);
+  }
+
+  /** Ends a stale socket – unless its close frame is already on the way. */
+  private cut(): void {
+    if (!this.closing) this.ws.terminate();
   }
 
   terminate(): void {
@@ -48,7 +59,7 @@ export class GuardedHubSocket implements HubSocket {
 
   ping(): void {
     if (!this.current()) {
-      this.ws.terminate();
+      this.cut();
       return;
     }
     this.ws.ping();
@@ -70,7 +81,7 @@ export class GuardedHubSocket implements HubSocket {
       const onMessage = listener as (data: RawData, isBinary: boolean) => void;
       this.ws.on('message', (data, isBinary) => {
         if (!this.current()) {
-          this.ws.terminate();
+          this.cut();
           return;
         }
         onMessage(data, isBinary);

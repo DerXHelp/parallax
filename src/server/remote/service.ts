@@ -11,6 +11,18 @@
  * Mutating operations (activate, deactivate, unpair, renew, check, pairing commit) run one after the
  * other.
  *
+ * WP-120 (docs/wp/WP-76.md §B.15, ADR-259 … 263):
+ * - Ending the coupling (`endCoupling`) is synchronous in memory – generation, peer, connections, remote
+ *   terminals, kAuth, pairing window – and never waits for another operation; only the files follow. It
+ *   also raises the identity epoch, so a pairing that began before it stores nothing.
+ * - Lifetime: an expired coupling (or an unbelievable clock) is refused at once; it is deleted only when
+ *   it is still expired 15 minutes later on the monotonic clock.
+ * - Every pairing window begins with a new identity key (and ends an existing coupling, which must be
+ *   asked for: `replace`).
+ * - The process behind every connection is admitted (`instances.ts`); a copy, a wrong secret or a report
+ *   of the other side is misuse: the coupling ends, `stopWork`, event and notice.
+ * - Security events, notices and processes live in `remote/security.json` (`securityStore.ts`).
+ *
  * WP-107 (docs/wp/WP-76.md §B.13):
  * - Level of the coupling: chosen on site with the pairing window (`remoteAccess.pair {level}` from a
  *   local window or `parallax remote pair --level manage`), written into the peer on success.
@@ -25,6 +37,7 @@
  *   them (`TerminalService.closeRemote`); local terminals stay.
  */
 import type { Logger } from 'pino';
+import { LIMITS } from '@shared/common';
 import { couplingExpiresAt, couplingValidity } from '@shared/coupling';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import type {
@@ -32,6 +45,8 @@ import type {
   MultiHostRole,
   RemoteAccessCheck,
   RemoteAccessState,
+  RemoteEvent,
+  RemoteMisuseReason,
   RemotePeerLevel,
 } from '@shared/model';
 import {
@@ -40,11 +55,13 @@ import {
   type CommandName,
   type HostCommand,
   type HostCommandName,
+  type HostRevokedReason,
 } from '@shared/protocol';
 import type { ServerInstance } from '../config';
 import { toError } from '../lib/async';
 import { logger as rootLogger } from '../lib/logger';
 import { createIdentityStore, type FileIdentityStore } from '../secure/identityStore';
+import { pinsEqual } from '../secure/pins';
 import { KeyStoreError, type Identity, type KeyStore } from '../secure/ports';
 import { tlsSelfTest, type SelfTestFailure } from '../secure/selfTest';
 import { SECRET_BYTES } from '../secure/tlsProfile';
@@ -55,15 +72,17 @@ import { computerName, detectIpv4Addresses, listenerAddresses } from './addresse
 import { runRemoteChecks, type PortProbe } from './checks';
 import { createRemoteEventLog, type FileRemoteEventLog, type RemoteEventRecord } from './eventLog';
 import { GuardedHubSocket } from './hubSocket';
+import { InstanceAdmission } from './instances';
 import { REMOTE_LIMITS, type RemoteLimits } from './limits';
 import { RemoteListenError, RemoteListener, type RemoteSocketInfo } from './listener';
 import { PairingResponder, type PairingCommit } from './pairing';
 import { createPairingHttp } from './pairingHttp';
 import { PairingWindow, type PairingWindowCloseReason } from './pairingWindow';
 import { createPeerHttp, type PeerHttp, type RegisterRemoteContent } from './peerHttp';
-import { createPeerStore, type FilePeerStore } from './peerStore';
+import { PeerSupersededError, createPeerStore, type FilePeerStore } from './peerStore';
 import { createPeerTerminalBridge, type PeerTerminalBridge } from './peerTerminal';
 import type { RemoteAccessService, RemoteHubAttach } from './ports';
+import { createRemoteSecurityStore, isSecurityEventKind, type RemoteSecurityStore } from './securityStore';
 
 /** Key store purpose of kAuth on the sharing computer (`remotePeerRecordSchema.authKey`). */
 export const PEER_AUTH_PURPOSE = 'auth:peer';
@@ -77,7 +96,15 @@ export const REMOTE_ACCESS_COMMANDS = [
   'remoteAccess.events',
   'remoteAccess.eventsSeen',
   'remoteAccess.setPeerLevel',
+  'remoteAccess.dismissNotice',
 ] as const satisfies readonly HostCommandName[];
+
+/** An expired coupling is deleted once it is still expired after this time (monotonic clock, §B.15.1). */
+export const EXPIRY_CONFIRM_MS = 15 * 60_000;
+/** A standing connection counts as a contact this often. */
+export const STANDING_CONTACT_MS = 15 * 60_000;
+/** How often the lifetime and the standing connections are looked at. */
+export const COUPLING_TICK_MS = 30_000;
 
 const MANAGE_COMMANDS: ReadonlySet<string> = new Set(REMOTE_MANAGE_COMMANDS);
 
@@ -85,6 +112,9 @@ const MANAGE_COMMANDS: ReadonlySet<string> = new Set(REMOTE_MANAGE_COMMANDS);
 export function levelChangeDetail(from: RemotePeerLevel, to: RemotePeerLevel): string {
   return `${from}>${to}`;
 }
+
+/** Who did it, for what the user did at this computer (log rows). */
+const LOCAL = { address: 'local', port: null } as const;
 
 /** The pairing code is only for a local window or the local command line (§B.2 no. 7). */
 function isLocal(ctx: CommandContext | undefined): boolean {
@@ -114,6 +144,16 @@ export interface RemoteAccessServiceOptions {
   pairingWindowMs?: number;
   /** WP-107: the terminal service (or later via `attachTerminal`). */
   terminal?: TerminalService;
+  securityStore?: RemoteSecurityStore;
+  /**
+   * WP-120 (§B.15.3): ends all Claude work of this computer. Called right after the coupling ended – on
+   * misuse always, otherwise when the user asked for it. Must not wait for anything here.
+   */
+  stopWork?: () => void;
+  /** Monotonic milliseconds (default `performance.now`). */
+  monotonic?: () => number;
+  /** Default COUPLING_TICK_MS. */
+  tickMs?: number;
 }
 
 export interface RemoteAccess extends RemoteAccessService {
@@ -166,6 +206,8 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
   const identityStore = options.identityStore ?? createIdentityStore({ ...storeOptions, keyStore });
   const peerStore = options.peerStore ?? createPeerStore(storeOptions);
   const eventLog = options.eventLog ?? createRemoteEventLog(storeOptions);
+  const security = options.securityStore ?? createRemoteSecurityStore({ ...storeOptions, now });
+  const monotonic = options.monotonic ?? (() => performance.now());
 
   let active: MultiHostConfig | null = null;
   let error: ErrorPayload | null = null;
@@ -173,6 +215,16 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
   let addresses: string[] = [];
   let identity: Identity | null = null;
   let generation = 1;
+  /** Raised by every change of the identity and every end of the coupling (§B.15.2). */
+  let identityEpoch = 1;
+  /** The pairing window a commit must belong to, with the epoch it was opened in. */
+  let openWindow: { id: string; epoch: number } | null = null;
+  /** The coupling is refused right now (expired or the clock is unbelievable). */
+  let refused = false;
+  /** Since when it is expired without a break (monotonic). */
+  let expiredSince: number | null = null;
+  let standingSince = 0;
+  let ticker: NodeJS.Timeout | null = null;
   let secret: PeerSecret | null = null;
   let peerLive: { appVersion: string | null; compatible: boolean } = { appVersion: null, compatible: true };
   let websockets = 0;
@@ -209,7 +261,8 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
 
   const record = (event: RemoteEventRecord): void => {
     if (active === null) return;
-    eventLog.record(event, now());
+    if (isSecurityEventKind(event.kind)) security.record(event, now());
+    else eventLog.record(event, now());
   };
 
   /** Ends every terminal started through remote access (§B.13 lifecycle); local ones stay. */
@@ -257,11 +310,17 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       coupling: () => {
         const peer = peerStore.get();
         const current = secret;
-        if (peer === null || current?.pin !== peer.pin) return null;
+        if (peer === null || current?.pin !== peer.pin || !valid()) return null;
         return { pin: peer.pin, generation, authKey: current.authKey };
       },
       generation: () => generation,
-      isRevoked: (pin) => peerStore.isRevoked(pin),
+      valid: () => valid(),
+      // The key of an expired coupling is a revoked one for the log, too.
+      isRevoked: (pin) =>
+        peerStore.isRevoked(pin) || security.isArchived(pin) || pinsEqual(peerStore.get()?.pin ?? '', pin),
+      onWrongSecret: (info) => {
+        settleLater(misuse('wrong_secret', info, null));
+      },
       pairingWindowId: () => {
         const open = window.current();
         return open !== null && !window.isExpired(open.id) ? open.id : null;
@@ -287,17 +346,219 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
     },
   });
 
+  /** The coupling exists and is neither expired nor from the future (§B.15.1). */
+  const valid = (): boolean => {
+    const peer = peerStore.get();
+    return peer !== null && couplingValidity(peer, now()) === 'valid';
+  };
+
+  const admission = new InstanceAdmission({
+    store: security,
+    info: (socket) => listener.info(socket),
+    isCurrent: (socket) => listener.isCurrentPeer(socket),
+    pin: () => peerStore.get()?.pin ?? null,
+    generation: () => generation,
+    lastAccepted: () => listener.lastAccepted(),
+    place: (socket, id, fresh) => listener.admitPeer(socket, id, fresh),
+    endInstance: (id) => {
+      listener.destroyInstance(id);
+    },
+    onTwoInstances: (socket) => {
+      settleLater(misuse('two_instances', listener.info(socket), socket));
+    },
+    now,
+    ...(options.logger === undefined ? {} : { logger: options.logger }),
+  });
+
+  interface CouplingEnd {
+    kind: 'unpaired' | 'expired' | 'misuse';
+    who: { address: string; port: number | null };
+    detail?: RemoteMisuseReason;
+    notice?: 'misuse' | 'expired' | 'removed_remotely';
+    /** The socket that still gets its answer. */
+    except?: object | null;
+  }
+
+  /** Every connection of the coupled computer ends; its windows may still send the close frame. */
+  const endConnections = (code: number, reason?: HostRevokedReason, except?: object | null): void => {
+    hub.closeRemote(code, reason);
+    listener.destroyPeerSockets({
+      except: except ?? null,
+      linger: (socket) => peerHttp?.isHubSocket(socket) ?? false,
+    });
+    closeRemoteTerminals();
+  };
+
+  /**
+   * Ends the coupling (§B.15.0 no. 3): synchronous in memory, without waiting for anything. Returns the
+   * write of `peer.json`, which is already on its way. Also without a coupling: a pairing that began
+   * before stores nothing.
+   */
+  const endCoupling = (end: CouplingEnd): Promise<void> => {
+    const peer = peerStore.get();
+    generation += 1;
+    identityEpoch += 1;
+    const written = peerStore.clear();
+    // The caller settles it, maybe later: a failure must not count as unhandled until then.
+    written.catch(() => undefined);
+    if (peer !== null) {
+      const reason = end.kind === 'unpaired' ? undefined : end.kind;
+      endConnections(WS_CLOSE.HOST_REVOKED, reason, end.except);
+    }
+    wipeSecret();
+    admission.forget();
+    openWindow = null;
+    window.close('revoked');
+    peerLive = { appVersion: null, compatible: true };
+    refused = false;
+    expiredSince = null;
+    if (peer !== null) {
+      security.archive(now());
+      if (end.kind === 'misuse') stopWork();
+      record({ kind: end.kind, ...end.who, claimedName: peer.name, detail: end.detail ?? null });
+      if (end.notice !== undefined) {
+        const { address } = end.who;
+        security.addNotice(
+          { kind: end.notice, address: address.slice(0, 64), name: peer.name, detail: end.detail ?? null },
+          now(),
+        );
+      }
+    }
+    emitChange();
+    return written;
+  };
+
+  /** The user's emergency stop or misuse (§B.15.3); never waits and never fails the revocation. */
+  const stopWork = (): void => {
+    try {
+      options.stopWork?.();
+    } catch (failure) {
+      log.error({ err: failure }, 'running work not stopped');
+    }
+  };
+
+  const misuse = (
+    reason: RemoteMisuseReason,
+    info: RemoteSocketInfo | undefined,
+    except: object | null,
+  ): Promise<void> =>
+    endCoupling({
+      kind: 'misuse',
+      who: { address: info?.address ?? 'unknown', port: info?.port ?? null },
+      detail: reason,
+      notice: 'misuse',
+      except,
+    });
+
+  /**
+   * The end of a coupling is on the disk – or the listener stops: the revoked coupling would come back
+   * after a restart (§B.8 step 3). `inline` = called from within an operation.
+   */
+  const settle = async (written: Promise<void>, inline: boolean): Promise<void> => {
+    const run = inline ? <T>(fn: () => Promise<T>): Promise<T> => fn() : serial;
+    try {
+      await written;
+    } catch (failure) {
+      log.error({ err: failure }, 'end of the coupling not stored – remote access stopped');
+      await run(() => stopListener());
+      throw failWith(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
+    }
+    const config = active;
+    if (config !== null && !listener.listening && isStoreError(error)) {
+      await run(async () => {
+        if (active === config && !listener.listening) await startListening(config);
+      });
+    }
+    emitChange();
+  };
+
+  const settleLater = (written: Promise<void>): void => {
+    settle(written, false).catch((failure: unknown) => {
+      log.error({ err: failure }, 'end of the coupling not completed');
+    });
+  };
+
+  /** A contact of the coupled computer: an admitted request, or a standing connection (§B.15.1). */
+  const contact = (info: RemoteSocketInfo | undefined): void => {
+    const peer = peerStore.get();
+    if (peer === null || info?.cls !== 'peer' || info.instance === null) return;
+    const at = now();
+    peerStore.touch(info.address, at);
+    const change = security.contact(peer.pin, info.instance, info.address, at);
+    if (change !== null) {
+      const { address, port } = info;
+      record({ kind: 'address_changed', address, port, claimedName: peer.name, detail: change.from });
+      security.addNotice({ kind: 'address_changed', address, name: peer.name, detail: change.from }, at);
+    }
+    emitChange();
+  };
+
+  /** Lifetime (§B.15.1): refuse at once, delete only what is still expired after 15 minutes. */
+  const checkLifetime = (): void => {
+    const peer = peerStore.get();
+    const validity = peer === null ? 'valid' : couplingValidity(peer, now());
+    if (validity === 'valid') {
+      const before = refused;
+      refused = false;
+      expiredSince = null;
+      if (before) emitChange();
+      return;
+    }
+    if (!refused) {
+      refused = true;
+      generation += 1;
+      log.warn({ validity }, 'coupling refused');
+      if (validity === 'expired') endConnections(WS_CLOSE.HOST_REVOKED, 'expired');
+      else endConnections(WS_CLOSE.SERVER_SHUTDOWN);
+      emitChange();
+    }
+    if (validity === 'clock') {
+      expiredSince = null;
+      return;
+    }
+    expiredSince ??= monotonic();
+    if (monotonic() - expiredSince < EXPIRY_CONFIRM_MS) return;
+    settleLater(
+      endCoupling({
+        kind: 'expired',
+        who: { address: peer?.lastAddress ?? 'unknown', port: null },
+        notice: 'expired',
+      }),
+    );
+  };
+
+  const tick = (): void => {
+    checkLifetime();
+    if (monotonic() - standingSince < STANDING_CONTACT_MS) return;
+    standingSince = monotonic();
+    for (const info of listener.admittedInfos()) contact(info);
+  };
+
   const commitPeer = (input: PairingCommit): Promise<void> =>
     serial(async () => {
       if (active === null || !listener.listening)
         throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'listen' }));
+      /** Still the same window, nothing revoked since, and a handshake with the key in force (§B.15.2). */
+      const current = (): boolean =>
+        openWindow?.id === input.windowId &&
+        openWindow.epoch === identityEpoch &&
+        identity !== null &&
+        input.ownPin !== null &&
+        pinsEqual(input.ownPin, identity.pin);
+      const expired = (): CommandError => new CommandError(makeError('PAIRING_EXPIRED'));
+      if (!current() || peerStore.get() !== null) throw expired();
+      // Every coupling has fresh keys on both sides: a key that was coupled before is not taken again.
+      if (peerStore.isRevoked(input.pin) || security.isArchived(input.pin))
+        throw new CommandError(makeError('PAIRING_INVALID'));
       let authKey: Buffer;
       try {
         authKey = await keyStore.protect(PEER_AUTH_PURPOSE, input.kAuth);
-      } catch {
+        await security.begin(input.pin, input.address, now());
+      } catch (failure) {
+        log.error({ err: failure }, 'coupling not prepared');
         throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
       }
-      const replacing = peerStore.get();
+      if (!current()) throw expired();
       try {
         await peerStore.set({
           name: input.name,
@@ -311,16 +572,19 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
           lastAddress: input.address,
         });
       } catch (failure) {
+        if (failure instanceof PeerSupersededError) throw expired();
         log.error({ err: failure }, 'peer not stored');
         throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
       }
-      // The new coupling is in force: new generation, the old one's connections end (§B.8).
-      generation += 1;
-      if (replacing !== null) {
-        hub.closeRemote(WS_CLOSE.HOST_REVOKED);
-        listener.destroyPeerSockets();
-        closeRemoteTerminals();
+      if (!current()) {
+        await peerStore.clear().catch(() => undefined);
+        throw expired();
       }
+      // The new coupling is in force: new generation (§B.8).
+      generation += 1;
+      openWindow = null;
+      refused = false;
+      expiredSince = null;
       wipeSecret();
       secret = { pin: input.pin, authKey: Buffer.from(input.kAuth) };
       peerLive = { appVersion: null, compatible: true };
@@ -368,10 +632,23 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
           return { address: info?.address ?? 'unknown', port: info?.port ?? null };
         },
         onVersion: (socket, appVersion, compatible) => {
-          const info = listener.info(socket);
-          if (compatible && info !== undefined) peerStore.touch(info.address, now());
+          if (!listener.isCurrentPeer(socket)) return;
           peerLive = { appVersion, compatible };
           emitChange();
+        },
+        admit: (socket, header) => admission.admit(socket, header),
+        onContact: (socket) => {
+          contact(listener.info(socket));
+        },
+        coupling: () => {
+          const peer = peerStore.get();
+          if (peer === null) return null;
+          const noted = security.coupling();
+          return {
+            expiresAt: couplingExpiresAt(peer, now()).toISOString(),
+            addressChange: noted?.pin === peer.pin ? noted.addressChange : null,
+            instances: noted?.pin === peer.pin ? noted.instances.slice(-LIMITS.remoteInstancesShown) : [],
+          };
         },
         onRejected: (socket, kind) => {
           const info = listener.info(socket);
@@ -382,12 +659,19 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
             claimedName: peerStore.get()?.name ?? null,
           });
         },
-        unpairSelf: (socket) =>
-          serial(async () => {
-            if (!listener.isCurrentPeer(socket)) return;
-            const info = listener.info(socket);
-            await unpairNow(socket, info?.address ?? 'unknown', info?.port ?? null);
-          }),
+        unpairSelf: async (socket, reported) => {
+          if (!listener.isCurrentPeer(socket)) return;
+          const info = listener.info(socket);
+          const written = reported
+            ? misuse('reported', info, socket)
+            : endCoupling({
+                kind: 'unpaired',
+                who: { address: info?.address ?? 'unknown', port: info?.port ?? null },
+                notice: 'removed_remotely',
+                except: socket,
+              });
+          await settle(written, false);
+        },
         onWebSocket: (delta) => {
           websockets = Math.max(0, websockets + delta);
           emitChange();
@@ -462,6 +746,9 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
 
   const stopListener = async (): Promise<void> => {
     generation += 1;
+    if (ticker !== null) clearInterval(ticker);
+    ticker = null;
+    openWindow = null;
     window.close('stopped');
     hub.closeRemote(WS_CLOSE.SERVER_SHUTDOWN);
     // "Share off", a role change, a new listen address: no shell keeps running for the other side.
@@ -483,6 +770,7 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
     // failed revocation and a restart the old coupling would otherwise be back without a word.
     try {
       await peerStore.persist();
+      await security.flush();
     } catch {
       throw failWith(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
     }
@@ -497,6 +785,13 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       );
     }
     error = null;
+    // Before the first connection: what is expired is refused (and only deleted later).
+    refused = false;
+    expiredSince = null;
+    standingSince = monotonic();
+    checkLifetime();
+    ticker ??= setInterval(tick, options.tickMs ?? COUPLING_TICK_MS);
+    ticker.unref();
     emitChange();
   };
 
@@ -519,31 +814,60 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
     return result.error;
   };
 
-  /** Unpair in the order of §B.8; `except` = the socket that still answers (DELETE peer/self). */
-  const unpairNow = async (except: object | null, address: string, port: number | null): Promise<void> => {
-    const peer = peerStore.get();
-    if (peer === null && !peerStore.writeFailed) return;
-    // 1. memory: coupling gone, new generation, every connection of it ends at once
-    generation += 1;
-    hub.closeRemote(WS_CLOSE.HOST_REVOKED);
-    listener.destroyPeerSockets(except ?? undefined);
-    closeRemoteTerminals();
-    wipeSecret();
-    peerLive = { appVersion: null, compatible: true };
-    if (peer !== null) record({ kind: 'unpaired', address, port, claimedName: peer.name });
-    // 2. then the file (clear() changed the memory synchronously)
-    const written = peerStore.clear();
-    emitChange();
+  /** A new identity key for new handshakes; nothing older can finish a pairing (§B.15.2). In `serial`. */
+  const renewIdentity = async (): Promise<void> => {
+    let renewed: Identity;
     try {
-      await written;
+      renewed = await identityStore.create('identity');
     } catch (failure) {
-      // 3. the revoked pin would come back after a restart → the listener stays off until a write succeeds
-      log.error({ err: failure }, 'unpair not stored – remote access stopped');
-      await stopListener();
-      throw failWith(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
+      throw failWith(
+        failure instanceof KeyStoreError
+          ? makeError('REMOTE_KEYSTORE_UNAVAILABLE')
+          : makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }),
+      );
     }
-    if (active !== null && !listener.listening && isStoreError(error)) await startListening(active);
-    emitChange();
+    identityEpoch += 1;
+    identity = renewed;
+    listener.setIdentity(renewed);
+    log.info('identity key renewed');
+  };
+
+  /**
+   * `remoteAccess.pair` (§B.15.2), one operation: window closed, coupling ended, new identity key, window
+   * open. A failure leaves no window; the old coupling stays ended.
+   */
+  const openPairing = (level: RemotePeerLevel, replace: boolean): Promise<unknown> =>
+    serial(async () => {
+      const config = requireActive();
+      const bound = listener.address();
+      if (bound === null)
+        throw new CommandError(error ?? makeError('REMOTE_ACCESS_FAILED', { reason: 'listen' }));
+      requireReplace(replace);
+      window.close('replaced');
+      const written = endCoupling({ kind: 'unpaired', who: LOCAL });
+      const epoch = identityEpoch;
+      await settle(written, true);
+      await renewIdentity();
+      if (active !== config || !listener.listening)
+        throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'listen' }));
+      // Somebody revoked meanwhile: no window opens behind it.
+      if (identityEpoch !== epoch + 1) throw new CommandError(makeError('PAIRING_EXPIRED'));
+      const opened = window.open(level);
+      openWindow = { id: opened.id, epoch: identityEpoch };
+      emitChange();
+      return {
+        code: opened.code,
+        expiresAt: opened.expiresAt.toISOString(),
+        hostName: hostName(),
+        addresses,
+        port: bound.port,
+      };
+    });
+
+  /** A window ends an existing coupling: only when that was asked for. */
+  const requireReplace = (replace: boolean): void => {
+    if (peerStore.get() !== null && !replace)
+      throw new CommandError(makeError('VALIDATION_FAILED', { reason: 'paired' }));
   };
 
   /**
@@ -559,24 +883,24 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       if (!local && !(ctx?.access === 'manage' && peer.level === 'manage' && level === 'control')) {
         throw new CommandError(makeError('REMOTE_NOT_ALLOWED', { command: 'remoteAccess.setPeerLevel' }));
       }
-      const who = local ? { address: 'local', port: null } : peerAddress(null);
+      const who = local ? LOCAL : peerAddress(null);
       try {
         await peerStore.set({ ...peer, level });
       } catch (failure) {
+        if (failure instanceof PeerSupersededError)
+          throw new CommandError(makeError('VALIDATION_FAILED', { reason: 'not_paired' }));
         log.error({ err: failure, from: peer.level, to: level }, 'coupling level not stored');
         if (level === 'manage') {
           // Raising failed: the coupling keeps `control` (the store changed nothing in memory).
           throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
         }
         // Lowering failed: fail closed – the coupling is revoked (§B.10 "Aufheben").
-        await unpairNow(null, who.address, who.port);
+        await settle(endCoupling({ kind: 'unpaired', who }), true);
         throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
       }
       // The old level must not send another command: new generation, every connection ends.
       generation += 1;
-      hub.closeRemote(WS_CLOSE.SERVER_RESTARTING);
-      listener.destroyPeerSockets();
-      closeRemoteTerminals();
+      endConnections(WS_CLOSE.SERVER_RESTARTING);
       record({
         kind: 'level_changed',
         ...who,
@@ -586,6 +910,14 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       log.info({ from: peer.level, to: level, by: local ? 'local' : 'remote' }, 'coupling level changed');
       emitChange();
     });
+
+  /** Both logs by time, newest first (§B.15.7). Older files hold security kinds in `events.json`. */
+  const listEvents = (onlyRejected: boolean, onlySecurity: boolean): RemoteEvent[] =>
+    [...eventLog.list(false), ...security.events()]
+      .filter(
+        (event) => (!onlyRejected || event.rejected) && (!onlySecurity || isSecurityEventKind(event.kind)),
+      )
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   const requireActive = (): MultiHostConfig => {
     if (active === null) throw new CommandError(makeError('REMOTE_ROLE_CONFLICT', { role: currentRole() }));
@@ -598,18 +930,8 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       case 'remoteAccess.pair': {
         // Second line behind the hub (REMOTE_DENIED_COMMANDS): the code goes only to a local window.
         if (!isLocal(ctx)) throw new CommandError(makeError('REMOTE_NOT_ALLOWED', { command: cmd.name }));
-        const bound = listener.address();
-        if (bound === null)
-          throw new CommandError(error ?? makeError('REMOTE_ACCESS_FAILED', { reason: 'listen' }));
-        const opened = window.open(cmd.level ?? 'control');
-        emitChange();
-        return {
-          code: opened.code,
-          expiresAt: opened.expiresAt.toISOString(),
-          hostName: hostName(),
-          addresses,
-          port: bound.port,
-        };
+        requireReplace(cmd.replace === true);
+        return openPairing(cmd.level ?? 'control', cmd.replace === true);
       }
       case 'remoteAccess.cancelPairing':
         if (!isLocal(ctx)) throw new CommandError(makeError('REMOTE_NOT_ALLOWED', { command: cmd.name }));
@@ -618,28 +940,28 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       case 'remoteAccess.setPeerLevel':
         await setPeerLevel(cmd.level, ctx);
         return {};
-      case 'remoteAccess.unpair':
-        await serial(() => unpairNow(null, 'local', null));
+      case 'remoteAccess.unpair': {
+        const written = endCoupling({ kind: 'unpaired', who: LOCAL });
+        if (cmd.stopWork === true) stopWork();
+        await settle(written, false);
         return {};
-      case 'remoteAccess.renewKey':
+      }
+      case 'remoteAccess.renewKey': {
+        const written = endCoupling({ kind: 'unpaired', who: LOCAL });
+        if (cmd.stopWork === true) stopWork();
         await serial(async () => {
-          window.close('cancelled');
-          await unpairNow(null, 'local', null);
-          let renewed: Identity;
-          try {
-            renewed = await identityStore.create('identity');
-          } catch (failure) {
-            throw failWith(
-              failure instanceof KeyStoreError
-                ? makeError('REMOTE_KEYSTORE_UNAVAILABLE')
-                : makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }),
-            );
-          }
-          identity = renewed;
-          listener.setIdentity(renewed);
-          log.info('identity key renewed');
+          await settle(written, true);
+          await renewIdentity();
+          record({ kind: 'key_renewed', ...LOCAL });
           emitChange();
         });
+        return {};
+      }
+      case 'remoteAccess.dismissNotice':
+        // Second line behind the hub: a notice is confirmed by somebody at this computer (§B.15.7).
+        if (!isLocal(ctx)) throw new CommandError(makeError('REMOTE_NOT_ALLOWED', { command: cmd.name }));
+        security.dismissNotice(cmd.noticeId);
+        emitChange();
         return {};
       case 'remoteAccess.check':
         return serial(async () => {
@@ -652,7 +974,7 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
           return { checks };
         });
       case 'remoteAccess.events':
-        return { events: eventLog.list(cmd.onlyRejected) };
+        return { events: listEvents(cmd.onlyRejected, cmd.onlySecurity === true) };
       case 'remoteAccess.eventsSeen':
         eventLog.markSeen(now());
         emitChange();
@@ -660,6 +982,23 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       default:
         throw new CommandError(makeError('NOT_IMPLEMENTED', { command: cmd.name }));
     }
+  };
+
+  /** After loading: `security.json` and `peer.json` speak of the same coupling (§B.15.0). */
+  const reconcile = async (): Promise<void> => {
+    const peer = peerStore.get();
+    if (peer === null) {
+      if (security.coupling() !== null) security.archive(now());
+      return;
+    }
+    if (security.isArchived(peer.pin)) {
+      log.warn('the coupling in peer.json was already ended – removed');
+      await peerStore.clear();
+      return;
+    }
+    if (security.coupling()?.pin === peer.pin) return;
+    log.warn('nothing is known about earlier processes of the coupled computer');
+    await security.begin(peer.pin, peer.lastAddress, now());
   };
 
   const commands: HostCommandHandler = {
@@ -678,11 +1017,13 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
     },
     async prepare() {
       try {
+        await security.load();
         await peerStore.load();
+        await reconcile();
         prepareError = null;
       } catch (failure) {
         prepareError = failure;
-        log.error({ err: failure }, 'peer file could not be read');
+        log.error({ err: failure }, 'files of the coupling could not be read');
       }
       await eventLog.load();
     },
@@ -714,6 +1055,9 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
         await Promise.all([
           peerStore.flush().catch((failure: unknown) => {
             log.warn({ err: toError(failure) }, 'peer file not flushed');
+          }),
+          security.flush().catch((failure: unknown) => {
+            log.warn({ err: toError(failure) }, 'security file not flushed');
           }),
           eventLog.flush(),
         ]);
@@ -748,7 +1092,7 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
         pairingExpiresAt: window.expiresAt()?.toISOString() ?? null,
         unseenRejected: eventLog.unseenRejected(),
         error,
-        notices: [],
+        notices: security.notices(),
       };
       return state;
     },

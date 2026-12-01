@@ -11,12 +11,12 @@ import { WS_CLOSE } from '@shared/protocol';
 import { nodeFsOps, type FsOps } from '../lib/fs';
 import { generateIdentity } from '../secure/identity';
 import { pairWithHost } from '../secure/pairingClient';
-import { REMOTE_WS_CLIENT_OPTIONS, remoteVersionHeaders } from '../secure/pinnedAgent';
+import { REMOTE_WS_CLIENT_OPTIONS } from '../secure/pinnedAgent';
 import { TEST_HOST } from '../secure/testKit';
 import { CommandError, type CommandContext } from '../sync/ports';
 import { PairingWindow } from './pairingWindow';
 import { createPeerStore } from './peerStore';
-import { TEST_VERSION, startHarness, type Harness } from './testKit';
+import { TEST_VERSION, agentHeaders, newInstance, startHarness, type Harness, type Paired } from './testKit';
 
 const harnesses: Harness[] = [];
 afterEach(async () => {
@@ -43,8 +43,6 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
   return 'ok';
 }
 
-type Paired = Awaited<ReturnType<Harness['pair']>>;
-
 /** Pairs a controlling computer through a window opened with `level`. */
 async function pairAt(h: Harness, level: 'control' | 'manage'): Promise<Paired> {
   const opened = (await h.command({ name: 'remoteAccess.pair', level })) as { code: string };
@@ -58,7 +56,7 @@ async function pairAt(h: Harness, level: 'control' | 'manage'): Promise<Paired> 
     appVersion: TEST_VERSION,
     timeoutMs: 5_000,
   });
-  return { ...result, identity };
+  return { ...result, identity, instance: newInstance() };
 }
 
 async function events(h: Harness): Promise<{ kind: string; detail?: string | null | undefined }[]> {
@@ -69,10 +67,11 @@ async function events(h: Harness): Promise<{ kind: string; detail?: string | nul
 }
 
 async function openSocket(h: Harness, paired: Paired): Promise<WebSocket> {
+  const agent = h.agent(paired);
   const ws = new WebSocket(`wss://${TEST_HOST}:${String(h.port())}${REMOTE_PATHS.ws}`, {
-    agent: h.agent(paired),
+    agent,
     ...REMOTE_WS_CLIENT_OPTIONS,
-    headers: remoteVersionHeaders(TEST_VERSION),
+    headers: agentHeaders(agent),
   });
   ws.on('error', () => undefined);
   await new Promise((resolve) => ws.once('open', resolve));

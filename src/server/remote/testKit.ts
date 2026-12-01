@@ -3,13 +3,13 @@
  * hub, the memory key store, and the controlling side built from `secure/` (pairWithHost,
  * PinnedAgent). Never binds 0.0.0.0 or a LAN address (Windows firewall dialog).
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:https';
 import { connect, type TLSSocket } from 'node:tls';
 import type { ClientId } from '@shared/common';
 import type { MultiHostConfig } from '@shared/model';
-import { REMOTE_PATHS } from '@shared/http';
-import type { HostCommand } from '@shared/protocol';
+import { REMOTE_HEADERS, REMOTE_PATHS } from '@shared/http';
+import type { HostCommand, HostRevokedReason } from '@shared/protocol';
 import type { ServerInstance } from '../config';
 import { makeTempHome } from '../http/testServer';
 import { generateIdentity } from '../secure/identity';
@@ -51,15 +51,37 @@ export function testInstance(): ServerInstance {
 export interface FakeHub extends RemoteHubAttach {
   readonly sockets: { socket: HubSocket; info: RemoteConnectionInfo }[];
   readonly closed: number[];
+  readonly reasons: (HostRevokedReason | null)[];
+}
+
+/** A coupled controlling computer: its keys and (`instance`) the secret of its running process. */
+export type Paired = PairWithHostResult & { identity: Identity; instance: string };
+
+/** The secret of a new process of the controlling computer (§B.15.5). */
+export function newInstance(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+const agentInstances = new WeakMap<PinnedAgent, string>();
+
+/** The headers a controlling computer sends over `agent` (versions and its process). */
+export function agentHeaders(agent: PinnedAgent): Record<string, string> {
+  const instance = agentInstances.get(agent);
+  return {
+    ...remoteVersionHeaders(TEST_VERSION),
+    ...(instance === undefined ? {} : { [REMOTE_HEADERS.instance]: instance }),
+  };
 }
 
 /** Echoes every message (`echo:<text>`), records closeRemote codes. */
 export function createFakeHub(): FakeHub {
   const sockets: { socket: HubSocket; info: RemoteConnectionInfo }[] = [];
   const closed: number[] = [];
+  const reasons: (HostRevokedReason | null)[] = [];
   return {
     sockets,
     closed,
+    reasons,
     handleRemoteConnection(socket, info) {
       sockets.push({ socket, info });
       socket.on('message', (data) => {
@@ -72,9 +94,10 @@ export function createFakeHub(): FakeHub {
       });
     },
     remoteConnections: () => sockets.filter((entry) => entry.socket.readyState === 1).length,
-    closeRemote(code) {
+    closeRemote(code, reason) {
       closed.push(code);
-      for (const entry of sockets) entry.socket.close(code);
+      reasons.push(reason ?? null);
+      for (const entry of sockets) entry.socket.close(code, reason);
     },
   };
 }
@@ -91,11 +114,12 @@ export interface Harness {
   blobHits: string[];
   port(): number;
   command(cmd: HostCommand): Promise<unknown>;
-  /** Opens a pairing window and pairs a new controlling identity. */
-  pair(overrides?: Partial<PairWithHostOptions>): Promise<PairWithHostResult & { identity: Identity }>;
+  /** Opens a pairing window (ending an existing coupling) and pairs a new controlling identity. */
+  pair(overrides?: Partial<PairWithHostOptions>): Promise<Paired>;
   /** pairWithHost against `port` with `code` (no window is opened). */
   pairTo(port: number, code: string | Uint8Array): Promise<PairWithHostResult>;
-  agent(paired: PairWithHostResult & { identity: Identity }): PinnedAgent;
+  /** An agent of the process behind `paired` (or of another one with the same keys: `instance`). */
+  agent(paired: Paired, instance?: string): PinnedAgent;
   close(): Promise<void>;
 }
 
@@ -153,7 +177,7 @@ export async function startHarness(
     port,
     command,
     async pair(overrides = {}) {
-      const opened = (await command({ name: 'remoteAccess.pair' })) as { code: string };
+      const opened = (await command({ name: 'remoteAccess.pair', replace: true })) as { code: string };
       const identity = generateIdentity('coupling:pc-b');
       const result = await pairWithHost({
         address: TEST_HOST,
@@ -165,7 +189,7 @@ export async function startHarness(
         timeoutMs: 5_000,
         ...overrides,
       });
-      return { ...result, identity };
+      return { ...result, identity, instance: newInstance() };
     },
     pairTo(target, code) {
       return pairWithHost({
@@ -178,7 +202,7 @@ export async function startHarness(
         timeoutMs: 5_000,
       });
     },
-    agent(paired) {
+    agent(paired, process = paired.instance) {
       const agent = new PinnedAgent({
         identity: paired.identity,
         peerCertificateDer: paired.peerCertificateDer,
@@ -188,6 +212,7 @@ export async function startHarness(
         proofTimeoutMs: 3_000,
       });
       agents.push(agent);
+      agentInstances.set(agent, process);
       return agent;
     },
     async close() {
@@ -218,7 +243,7 @@ export function agentRequest(
         path,
         agent,
         method: options.method ?? 'GET',
-        headers: { ...remoteVersionHeaders(TEST_VERSION), ...options.headers },
+        headers: { ...agentHeaders(agent), ...options.headers },
       },
       (res) => {
         let body = '';

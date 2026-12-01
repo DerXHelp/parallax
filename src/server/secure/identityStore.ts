@@ -39,6 +39,7 @@ import {
   writeStrictJson,
   type StrictFileOptions,
 } from './strictJsonFile';
+import { tryPinOfCertificate } from './pins';
 import { KEY_ALGORITHM } from './tlsProfile';
 
 export const KEYS_DIR = 'keys';
@@ -67,6 +68,11 @@ export function schemeOf(keyStore: KeyStore): KeyStoreScheme {
 export interface FileIdentityStore extends IdentityStore {
   /** Protects and writes `identity` (replaces an existing key of its purpose) and caches it. */
   save(identity: Identity): Promise<void>;
+  /**
+   * Pin of the stored key from its certificate, without the key itself (also while the key store does
+   * not work, WP-120); null = no usable file. Never throws.
+   */
+  pinOf(purpose: KeyFilePurpose): Promise<string | null>;
 }
 
 export function createIdentityStore(options: IdentityStoreOptions): FileIdentityStore {
@@ -181,6 +187,19 @@ export function createIdentityStore(options: IdentityStoreOptions): FileIdentity
       return identity;
     },
     save,
+    async pinOf(purpose) {
+      const cached = cache.get(purpose);
+      if (cached !== undefined) return cached.pin;
+      try {
+        const file = keyFilePath(home, purpose);
+        const read = await readStrictJson(file, keyFileSchema, KEY_FILE_SCHEMA_VERSION, options);
+        if (read.kind !== 'ok' || read.value.purpose !== purpose) return null;
+        return tryPinOfCertificate(Buffer.from(read.value.certificate, 'base64'));
+      } catch (error) {
+        log.warn({ err: error, purpose }, 'pin of a key file not readable');
+        return null;
+      }
+    },
     async remove(purpose) {
       bump(purpose);
       cache.delete(purpose);

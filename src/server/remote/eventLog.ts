@@ -75,6 +75,60 @@ function sanitizeDetail(detail: string | null | undefined): string | null {
   return clean === '' ? null : clean;
 }
 
+/**
+ * Adds one observation to `events` (newest last), merged into an equal row of the last minute. New rows
+ * also go to the server log (merged repeats do not). Shared with `remote/security.json` (WP-120).
+ */
+export function applyRemoteEvent(
+  events: readonly RemoteEvent[],
+  input: RemoteEventRecord,
+  at: Date,
+  log: Logger,
+): { events: RemoteEvent[]; added: boolean } {
+  const address = normalizeRemoteAddress(input.address);
+  const claimedName = sanitizeClaimedName(input.claimedName);
+  const detail = sanitizeDetail(input.detail);
+  const atMs = at.getTime();
+  const iso = at.toISOString();
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const row = events[index];
+    if (row === undefined) continue;
+    if (atMs - Date.parse(row.at) >= EVENT_MERGE_MS) break;
+    if (row.kind !== input.kind || row.address !== address || row.detail !== detail) continue;
+    const merged = [...events];
+    merged[index] = {
+      ...row,
+      lastAt: atMs > Date.parse(row.lastAt) ? iso : row.lastAt,
+      count: row.count + 1,
+      port: input.port ?? row.port,
+      claimedName: claimedName ?? row.claimedName,
+    };
+    return { events: merged, added: false };
+  }
+  const row: RemoteEvent = {
+    id: `ev_${randomBytes(12).toString('hex')}`,
+    kind: input.kind,
+    at: iso,
+    lastAt: iso,
+    count: 1,
+    address,
+    port: input.port,
+    claimedName,
+    detail,
+    rejected: isRejectedEventKind(input.kind),
+  };
+  const fields = {
+    kind: row.kind,
+    address: row.address,
+    port: row.port,
+    claimedName: row.claimedName,
+    detail: row.detail,
+  };
+  if (row.rejected) log.warn(fields, 'remote access rejected');
+  else log.info(fields, 'remote access event');
+  return { events: [...events, row], added: true };
+}
+
 function emptyFile(): RemoteEventsFile {
   return { schemaVersion: REMOTE_EVENTS_SCHEMA_VERSION, events: [], seenAt: null };
 }
@@ -123,49 +177,9 @@ export function createRemoteEventLog(options: RemoteEventLogOptions): FileRemote
     input: RemoteEventRecord,
     at: Date,
   ): { file: RemoteEventsFile; added: boolean } => {
-    const address = normalizeRemoteAddress(input.address);
-    const claimedName = sanitizeClaimedName(input.claimedName);
-    const detail = sanitizeDetail(input.detail);
-    const atMs = at.getTime();
-    const iso = at.toISOString();
-    for (let index = file.events.length - 1; index >= 0; index -= 1) {
-      const row = file.events[index];
-      if (row === undefined) continue;
-      if (atMs - Date.parse(row.at) >= EVENT_MERGE_MS) break;
-      if (row.kind !== input.kind || row.address !== address || row.detail !== detail) continue;
-      const merged: RemoteEvent = {
-        ...row,
-        lastAt: atMs > Date.parse(row.lastAt) ? iso : row.lastAt,
-        count: row.count + 1,
-        port: input.port ?? row.port,
-        claimedName: claimedName ?? row.claimedName,
-      };
-      const events = [...file.events];
-      events[index] = merged;
-      return { file: { ...file, events }, added: false };
-    }
-    const row: RemoteEvent = {
-      id: `ev_${randomBytes(12).toString('hex')}`,
-      kind: input.kind,
-      at: iso,
-      lastAt: iso,
-      count: 1,
-      address,
-      port: input.port,
-      claimedName,
-      detail,
-      rejected: isRejectedEventKind(input.kind),
-    };
-    const fields = {
-      kind: row.kind,
-      address: row.address,
-      port: row.port,
-      claimedName: row.claimedName,
-      detail: row.detail,
-    };
-    if (row.rejected) log.warn(fields, 'remote access rejected');
-    else log.info(fields, 'remote access event');
-    return { file: prune({ ...file, events: [...file.events, row] }, at), added: true };
+    const applied = applyRemoteEvent(file.events, input, at, log);
+    const next = { ...file, events: applied.events };
+    return { file: applied.added ? prune(next, at) : next, added: applied.added };
   };
 
   const commit = (next: RemoteEventsFile): void => {

@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { connect as connectTcp, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
+import { REMOTE_PATHS } from '@shared/http';
 import type { PinnedAgent } from '../secure/pinnedAgent';
 import { generateIdentity } from '../secure/identity';
 import { foreignCredentials, identityCredentials, TEST_HOST } from '../secure/testKit';
 import { REMOTE_LIMITS } from './limits';
-import { OPEN_LIMITS, rawExchange, startHarness, type Harness } from './testKit';
+import { OPEN_LIMITS, agentHeaders, rawExchange, startHarness, type Harness } from './testKit';
 
 const harnesses: Harness[] = [];
 const sockets: Socket[] = [];
@@ -54,6 +55,25 @@ function proven(agent: PinnedAgent, port: number): Promise<Duplex> {
       if (error === null) resolve(stream);
       else reject(error);
     });
+  });
+}
+
+/** A proven connection whose first request was answered: its process is admitted (§B.15.5). Kept open. */
+async function admitted(agent: PinnedAgent, port: number): Promise<Duplex> {
+  const socket = await proven(agent, port);
+  sockets.push(socket as Socket);
+  const head = Object.entries({ host: TEST_HOST, ...agentHeaders(agent) })
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('\r\n');
+  return new Promise((resolve, reject) => {
+    socket.once('data', (data: Buffer) => {
+      if (data.toString('utf8').startsWith('HTTP/1.1 200')) resolve(socket);
+      else reject(new Error('refused'));
+    });
+    socket.once('close', () => {
+      reject(new Error('closed'));
+    });
+    socket.write(`GET ${REMOTE_PATHS.health} HTTP/1.1\r\n${head}\r\n\r\n`);
   });
 }
 
@@ -114,7 +134,7 @@ describe('listener: classification before HTTP (§B.6, §B.12)', () => {
     expect(events.events.map((event) => event.kind)).not.toContain('pair_failed');
   });
 
-  it('the pin of the coupling with a wrong connection proof → 0 requests, proof_failed', async () => {
+  it('the pin of the coupling with a proof followed by bytes → 0 requests, proof_failed, nothing is deleted', async () => {
     const h = await harness();
     const paired = await h.pair();
     const wrongProof = Buffer.concat([Buffer.from('PXC1'), randomBytes(48), Buffer.from(EARLY_REQUEST)]);
@@ -123,6 +143,7 @@ describe('listener: classification before HTTP (§B.6, §B.12)', () => {
     expect(result.received.length).toBe(0);
     expect(h.blobHits).toEqual([]);
     expect(await kinds(h)).toContain('proof_failed');
+    expect(h.service.state()?.peer?.name).toBe('PC-A');
   });
 
   it('the pin of the coupling and HTTP without a proof → 0 requests', async () => {
@@ -144,17 +165,21 @@ describe('listener: limits before TLS (§B.10)', () => {
     expect(await kinds(h)).toContain('rate_limited');
   });
 
-  it('proven sockets of the coupled computer leave the address limits; peerSockets still counts', async () => {
-    // Real address limits (4 concurrent, burst 5): seven lasting proven sockets must fit (§B.10).
+  it('admitted sockets of the coupled computer leave the address limits; peerSockets still counts', async () => {
+    // Real address limits (4 concurrent, burst 5): seven lasting admitted sockets must fit (§B.10).
     const h = await harness({ limits: { ...OPEN_LIMITS, ...pick(REMOTE_LIMITS), peerSockets: 7 } });
     const paired = await h.pair();
     const agent = h.agent(paired);
-    const opened = await Promise.all(Array.from({ length: 7 }, () => proven(agent, h.port())));
-    for (const socket of opened) sockets.push(socket as Socket);
+    // The first request introduces the process (its token is gone); then everything else at once.
+    const first = await admitted(agent, h.port());
+    const opened = [
+      first,
+      ...(await Promise.all(Array.from({ length: 6 }, () => admitted(agent, h.port())))),
+    ];
     expect(opened.every((socket) => !socket.destroyed)).toBe(true);
     expect(await kinds(h)).not.toContain('rate_limited');
     // An eighth exceeds peerSockets; unauthenticated sockets still get the address slots.
-    await expect(proven(agent, h.port())).rejects.toThrow();
+    await expect(admitted(agent, h.port())).rejects.toThrow();
     await expect.poll(() => kinds(h)).toContain('rate_limited');
     const stranger = await tcp(h.port());
     expect(await closedWithin(stranger, 300)).toBe(false);
