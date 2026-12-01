@@ -3213,3 +3213,19 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   `claude` passt, und bringt keinen fremden Code mit.
 - **Folgen:** Parallax liegt beim SDK mindestens 14 Tage hinter der neuesten Version; das installierte `claude` ist
   meist neuer als `claudeCodeVersion` des SDK (die Versionsregel C.7 verlangt nur `>=`).
+
+## ADR-258 – Favoriten: eigene Liste in den Einstellungen, Sofortstart mit Wiederverwenden
+- **Datum/WP:** 01.12.2026, WP-119 (Plan vom Nutzer freigegeben).
+- **Entscheidung:** Häufig genutzte Verzeichnisse sind Favoriten: `settings.favorites` (geordnet, höchstens 30) mit Ordner,
+  Name, Symbol (Slug) oder 1–2 Buchstaben, Farbe (`PROFILE_COLORS`) und optional Profil, gespeichert auf dem Rechner des
+  Ordners. Ein Klick startet sofort eine Session; eine noch unbenutzte Session des Ordners mit demselben Profil wird
+  stattdessen wieder gezeigt, wenn sie ist wie eine neue (Modus, Modell, Aufwand, Fast Mode, Remote Control); ist etwas
+  zu entscheiden (Worktree-Standard des Projekts laut git, Profil nicht nutzbar), öffnet sich „Neue Session“ vorausgefüllt. Icon und Name ersetzen Ordnersymbol und Pfad an der Gruppe; die Sortierung bleibt.
+  `HostState.features.favorites` sagt, ob ein Rechner das Feld kennt; Ändern auf einem anderen Rechner braucht die Stufe
+  „Verwalten“. Kein neuer Befehl, `PROTOCOL_VERSION` bleibt 8.
+- **Begründung:** Ein eigenes Feld statt `settings.projects`: Dort stehen nur Git-Wurzeln, es gibt keine Reihenfolge, und
+  ein älterer steuernder Rechner würde beim Speichern der Projekte die neuen Felder löschen. Das Symbol ist ein Slug
+  statt eines Enums, damit ein unbekanntes Symbol einer neueren Version zum Ordner wird und `settings.json` gültig bleibt.
+  Wiederverwenden statt Nachfragen: Der Sofortstart soll ein Klick bleiben, und Fehlklicks sollen nichts anhäufen.
+- **Folgen:** Eine ältere Version verliert die Favoriten beim nächsten Speichern der Einstellungen. Alt+Umschalt+Ziffer
+  gehört der App, auch im Terminal-Tab – aber nur, soweit es an dem Platz einen Favoriten gibt.

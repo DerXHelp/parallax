@@ -5,6 +5,16 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Neu
+- Favoriten für häufig genutzte Verzeichnisse mit eigenem Symbol oder zwei Buchstaben, Farbe und Name: als Leiste oben in
+  der Seitenleiste (auch eingeklappt), und ihr Icon steht an Projekt, Session, Kopfzeile, in Strg+K und in der Suche
+  (WP-119).
+- Ein Klick auf einen Favoriten startet dort sofort eine Session, auf Wunsch mit eigenem Profil; ebenso Alt+Umschalt+1…9,
+  Strg+K und „+“ am Projektkopf. Eine noch unbenutzte Session wird dabei wiederverwendet (WP-119).
+- „Neue Session“ zeigt die Favoriten über „Zuletzt genutzt“, ein Stern dort merkt einen Ordner als Favorit (WP-119).
+- Favoriten gehen auch für Ordner gesteuerter Rechner; ändern lassen sie sich dort oder mit der Stufe „Verwalten“
+  (WP-119).
+
 ## [2.1.0] – 2026-11-22
 
 ### Neu

@@ -10,6 +10,7 @@ import {
   hostStateSchema,
   isValidGitRefName,
   liveWorktree,
+  NO_HOST_FEATURES,
   notificationSettingsSchema,
   projectSettingsSchema,
   reviewCommentSchema,
@@ -118,7 +119,7 @@ describe('older files and hosts load with defaults', () => {
     expect(settings.projects).toEqual({});
     expect(settings.notifications.mutedProjects).toEqual([]);
     const { features: _f, ...host } = sampleHostState();
-    expect(hostStateSchema.parse(host).features).toEqual({ git: false, search: false, overview: false });
+    expect(hostStateSchema.parse(host).features).toEqual(NO_HOST_FEATURES);
   });
 
   it('decision counts without elicitation count 0', () => {

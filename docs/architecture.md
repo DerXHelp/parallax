@@ -894,7 +894,7 @@ Claudes eigene `model`- und `modelPicker`-Einstellungen gelten auch in Parallax 
 ### 3.13 Ausbau 1: Git, Worktrees, Review, Suche, Elicitation (WP-110…117, ADR-250…256)
 
 Contracts v5 (`PROTOCOL_VERSION` 8, `docs/wp/WP-110.md` §4/§8). Ob ein Rechner die neuen Dienste hat, meldet
-`HostState.features {git, search, overview}` (Default `false` für ältere Gegenstellen); das Web fragt
+`HostState.features {git, search, overview, favorites}` (Default `false` für ältere Gegenstellen); das Web fragt
 `useSessionFeature(sessionKey, feature)` (`state/hosts.ts`) und blendet danach aus.
 
 - **Git-Dienst** (`src/server/git/**`, WP-111, ADR-252): Host-Befehle `git.{status,diff,fileDiff,commit,branchCreate,
@@ -919,6 +919,22 @@ Contracts v5 (`PROTOCOL_VERSION` 8, `docs/wp/WP-110.md` §4/§8). Ob ein Rechner
 - **Elicitation** (WP-112/116, ADR-256): `StartSessionRequest.onElicitation` → Broker → Entscheidung `elicitation`
   (Status `needs-answer`, Zähler `decisionCounts.elicitation`, Benachrichtigung `question`), Antwort
   `{action: 'accept' | 'decline' | 'cancel', content}`; Fixture-Ereignisse `elicitation`/`elicitationResult`.
+
+### 3.14 Favoriten (WP-119, ADR-258)
+
+`settings.favorites` (geordnet, je Rechner) hält häufig genutzte Verzeichnisse mit Name, Symbol oder Buchstaben, Farbe und
+Profil. Der Server speichert nur; alles andere macht das Web:
+
+- **Index** (`state/favorites.ts`): die Favoriten aller Rechner des Fensters in Anzeigereihenfolge, `find(hostId, path)`
+  nach den Pfadregeln des Rechners. Zweifach gemerkt (Referenzen, dann Inhalt): Jede `host.state`-Nachricht bringt eine
+  neue, gleiche Liste, und die Zeilen der Seitenleiste dürfen dafür nicht neu rendern.
+- **Sofortstart** (`lib/quick-start.ts`, `shell/favorites/quick-start.ts`): unbenutzte Session, die ist wie eine neue,
+  wieder zeigen, sonst `session.create`, sonst „Neue Session“ vorausgefüllt (Worktree-Standard des Projekts – welches,
+  sagt `worktree.list` –, Profil nicht nutzbar). Wer inzwischen eine andere Session gewählt hat, behält sie (Hinweis).
+- **Ändern** (`state/favorite-changes.ts`): die ganze Liste über `settings.update`, je Rechner eine nach der anderen;
+  nur für Rechner mit `features.favorites`, auf anderen Rechnern nur mit „Verwalten“. Dialog über die Anfrage
+  `favorite.edit`.
+- **Anzeige:** `shell/favorites/FavoriteIcon`; welcher Ordner zählt, sagt `sessionProjectPath` (Worktree → Haupt-Repo).
 
 ## 4. Source of Truth (A.3)
 

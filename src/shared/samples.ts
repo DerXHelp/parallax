@@ -38,6 +38,7 @@ import type {
   ElicitationDecision,
   Entry,
   ExternalHandoff,
+  Favorite,
   FileInfo,
   FileStatResult,
   FsListing,
@@ -270,6 +271,20 @@ export function sampleSettings(p: Partial<Settings> = {}): Settings {
     zoom: 100,
     console: { ...DEFAULT_CONSOLE_SETTINGS },
     projects: {},
+    favorites: [],
+    ...p,
+  };
+}
+
+/** WP-119: a favorite folder. */
+export function sampleFavorite(p: Partial<Favorite> = {}): Favorite {
+  return {
+    path: 'D:\\work\\sample',
+    name: 'Sample',
+    symbol: 'rocket',
+    text: '',
+    color: 'green',
+    profileId: null,
     ...p,
   };
 }

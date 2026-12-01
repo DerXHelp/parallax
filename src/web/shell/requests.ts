@@ -101,7 +101,14 @@ export type ShellRequest =
    * the item (`transcript.loadAround`), scrolls to it and marks it briefly. `itemId: null` = only the
    * conversation (title, plan, summary hits).
    */
-  | { kind: 'revealItem'; sessionKey: string; conversationId: string | null; itemId: string | null };
+  | { kind: 'revealItem'; sessionKey: string; conversationId: string | null; itemId: string | null }
+  // ---- WP-119 ----
+  /**
+   * The dialog of a favorite folder (NavigationLayer, lazy chunk): `path` of a favorite edits it, any
+   * other path remembers the folder as a new one, no path asks for it. `hostId`: the folder's computer
+   * (default this one). Only while this window may change the favorites there.
+   */
+  | { kind: 'favorite.edit'; hostId?: HostId; path?: string };
 
 export type ShellRequestKind = ShellRequest['kind'];
 export type ShellRequestOf<K extends ShellRequestKind> = Extract<ShellRequest, { kind: K }>;

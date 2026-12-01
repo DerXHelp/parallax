@@ -33,7 +33,7 @@ function show(hostState: HostState | null): string {
 
 describe('settings section "Sessions" (WP-115)', () => {
   it('"Pinned sessions do not fall asleep" only with features.overview', () => {
-    const withOverview = show(sampleHostState({ features: { git: false, search: false, overview: true } }));
+    const withOverview = show(sampleHostState({ features: { git: false, search: false, overview: true, favorites: false } }));
     expect(withOverview).toContain('A session shown in a window in front never sleeps.');
     expect(withOverview).toContain('Pinned sessions do not fall asleep.');
   });

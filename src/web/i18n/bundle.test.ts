@@ -92,6 +92,11 @@ const LAZY_NAMESPACES = [
     dir: '/src/web/shell/output-style/i18n/',
     chunk: '/src/web/shell/output-style/OutputStyleDialog.tsx',
   },
+  // WP-119: the dialog of a favorite folder (with the names of its 48 symbols).
+  {
+    dir: '/src/web/shell/favorites/i18n-lazy/',
+    chunk: '/src/web/shell/favorites/FavoriteDialog.tsx',
+  },
   // WP-99: the embedded terminal (with xterm.js only in its lazy chunk).
   {
     dir: '/src/web/features/terminal/i18n/',

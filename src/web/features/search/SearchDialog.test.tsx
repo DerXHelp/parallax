@@ -3,13 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
-import type { HostState } from '@shared/model';
+import type { Favorite, HostState } from '@shared/model';
 import type { Command, CommandOf } from '@shared/protocol';
 import {
   SAMPLE_IDS,
+  sampleFavorite,
   sampleHostState,
   sampleId,
   sampleSearchHit,
+  sampleSettings,
   sampleSummary,
   sampleTime,
   sampleWorktreeRef,
@@ -94,11 +96,16 @@ function hits(): FakeAck {
 }
 
 async function connect(
-  options: { search?: boolean; answer?: (cmd: CommandOf<'search.query'>) => FakeAck } = {},
+  options: {
+    search?: boolean;
+    favorites?: Favorite[];
+    answer?: (cmd: CommandOf<'search.query'>) => FakeAck;
+  } = {},
 ): Promise<FakeHost> {
   const transport = createMemoryTransport();
   const hostState: HostState = sampleHostState({
-    features: { git: false, search: options.search ?? true, overview: false },
+    features: { git: false, search: options.search ?? true, overview: false, favorites: false },
+    settings: sampleSettings({ favorites: options.favorites ?? [] }),
   });
   host = new FakeHost({
     transport,
@@ -195,6 +202,22 @@ describe('search dialog (WP-115)', () => {
     expect(options.map((option) => option.getAttribute('data-kind'))).toEqual(['prompt', 'title', 'answer']);
     expect(options[0]?.querySelector('mark')?.textContent).toBe('login form');
     expect(within(dialog).getByText('3 hits')).toBeTruthy();
+  });
+
+  it('a favorite folder shows its icon and name instead of the path, also for its worktrees (WP-119)', async () => {
+    await connect({ favorites: [sampleFavorite({ path: 'd:\\work\\Sample', name: 'Shop', text: 'SH' })] });
+    renderSlot();
+    open('login');
+    const dialog = await screen.findByRole('dialog', { name: 'Search in contents' });
+    const groups = () => [...dialog.querySelectorAll<HTMLElement>('[data-session]')];
+    await waitFor(() => {
+      expect(groups()).toHaveLength(2);
+    });
+    for (const group of groups()) {
+      const favorite = group.querySelector<HTMLElement>('[data-slot="search-favorite"]');
+      expect(favorite?.textContent).toBe('SHShop');
+      expect(favorite?.title).toBe('d:\\work\\Sample');
+    }
   });
 
   it('typing waits for 2 characters and a pause; the switches ask again at once', async () => {

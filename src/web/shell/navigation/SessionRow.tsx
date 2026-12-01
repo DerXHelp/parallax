@@ -36,6 +36,7 @@ import { shortModelName } from '@web/lib/model-name';
 import { sessionProjectPath } from '@web/lib/session-order';
 import { sessionTitle } from '@web/lib/session-title';
 import { cliVersionStatus, knownVersion } from '@web/lib/version';
+import type { HostFavorite } from '@web/state/favorites';
 import type { SummaryEntry } from '@web/state/hooks';
 import type { HostAvailability } from '@web/state/hosts';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@web/ui/context-menu';
@@ -44,6 +45,7 @@ import { IconButton } from '@web/ui/icon-button';
 import { StatusIcon } from '@web/ui/status-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
 import { ContextCompactIcon, useContextTexts } from '../context-display';
+import { FavoriteIcon } from '../favorites/FavoriteIcon';
 import { HostBadge } from '../hosts/HostBadge';
 import { RunningCounts, useRunningWords } from '../running-tasks';
 import { PathTail } from './PathTail';
@@ -236,6 +238,11 @@ export interface SessionRowProps {
   hostAvailability?: HostAvailability;
   /** WP-80: the badge in line 1 (false while the sidebar groups by computer: the group names it). */
   showHostBadge?: boolean;
+  /**
+   * WP-119: the favorite the session's folder is – its icon in the last line, below the status icon
+   * (null in the grouped view: the group header shows it).
+   */
+  favorite?: HostFavorite | null;
 }
 
 /**
@@ -267,6 +274,7 @@ export const SessionRow = memo(function SessionRow({
   hostColor = null,
   hostAvailability = 'available',
   showHostBadge = true,
+  favorite = null,
 }: SessionRowProps) {
   const t = useT();
   const format = useFormat();
@@ -411,8 +419,18 @@ export const SessionRow = memo(function SessionRow({
                 )}
                 <span
                   data-slot="row-details"
-                  className="text-muted-foreground flex h-4 min-w-0 items-center gap-1.5 pl-5.5 text-2xs"
+                  className={cn(
+                    'text-muted-foreground flex h-4 min-w-0 items-center gap-1.5 text-2xs',
+                    favorite === null && 'pl-5.5',
+                  )}
                 >
+                  {favorite === null ? null : (
+                    <>
+                      {/* Below the status icon, as wide as the indent of the other rows. */}
+                      <FavoriteIcon favorite={favorite.favorite} className="mr-0.5" />
+                      <span className="sr-only">{t('favorites.badge', { name: favorite.name })}</span>
+                    </>
+                  )}
                   {/* Grouped: the group header names the folder. Path and branch shrink, the model stays;
                       in the path the folder before the project folder gives way first (WP41-02). */}
                   {showPath ? (
@@ -459,6 +477,11 @@ export const SessionRow = memo(function SessionRow({
                       more={runningTaskTotal(summary.runningTasks) - summary.runningTasks.items.length}
                     />
                   </Suspense>
+                )}
+                {favorite === null ? null : (
+                  <span data-slot="row-favorite" className="text-muted-foreground">
+                    {t('favorites.badge', { name: favorite.name })}
+                  </span>
                 )}
                 <span className="text-muted-foreground font-mono break-all">{summary.cwd}</span>
                 {liveWorktree(summary.worktree) === null ? null : (

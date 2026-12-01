@@ -2,6 +2,7 @@ import { LOCAL_HOST_ID, makeSessionKey, type EntryId } from '@shared/common';
 import type {
   ContextGauge,
   Decision,
+  Favorite,
   HostState,
   PlanVersionInfo,
   SessionDetail,
@@ -17,6 +18,7 @@ import {
   sampleClaudeInstallStatus,
   sampleConversation,
   sampleDetail,
+  sampleFavorite,
   sampleHostState,
   sampleId,
   sampleModelOption,
@@ -589,6 +591,15 @@ function liveSnapshots(now: number, list: readonly SessionSummary[]): SessionSna
   });
 }
 
+function favorite(
+  path: string,
+  name: string,
+  color: Favorite['color'],
+  look: Partial<Pick<Favorite, 'symbol' | 'text'>>,
+): Favorite {
+  return { ...sampleFavorite(), path, name, color, text: '', ...look };
+}
+
 function hostState(now: number, settings: Settings): HostState {
   return sampleHostState({
     serverVersion: '0.4.0',
@@ -601,7 +612,7 @@ function hostState(now: number, settings: Settings): HostState {
     nativeNotifications: true,
     systemIntegration: true,
     // Git, search and overview (WP-110…116) like every current server.
-    features: { git: true, search: true, overview: true },
+    features: { git: true, search: true, overview: true, favorites: true },
     // German, light/dark from the system (the screenshot script emulates the color scheme); the
     // infra project is muted (bell in its group header, WP-115). Zoom 85 % (WP-96 made 100 % look
     // like the former 110 %): every session and the German filter labels fit the sidebar, and the
@@ -613,6 +624,13 @@ function hostState(now: number, settings: Settings): HostState {
       transcriptView: 'compact',
       zoom: 85,
       notifications: { ...settings.notifications, mutedProjects: [SHOWCASE_ROOTS.infra] },
+      // WP-119: the four projects are favorites (symbols and letters, each its own color).
+      favorites: [
+        favorite(SHOWCASE_ROOTS.shop, 'Nordlicht-Shop', 'amber', { symbol: 'shopping-cart' }),
+        favorite(SHOWCASE_ROOTS.api, 'Fahrplan-API', 'blue', { symbol: 'train-front' }),
+        favorite(SHOWCASE_ROOTS.app, 'Vereins-App', 'green', { text: 'VA' }),
+        favorite(SHOWCASE_ROOTS.infra, 'Infrastruktur', 'violet', { symbol: 'server' }),
+      ],
     },
     profiles: [
       sampleProfileSummary({

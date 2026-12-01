@@ -711,6 +711,9 @@ export class FakeHost {
     this.transport.serverClose(options.code ?? 1006);
   }
 
+  /** Test helper (WP-119): the repository of a folder (`worktree.list`; null = none). Not set: no git. */
+  repoRootOf: ((cwd: string) => string | null) | null = null;
+
   /**
    * Test helper (WP-54): the next command `name` fails with `error` (once per call; queued), before
    * `onCommand` and the default answer – e.g. a failed files.session or file.stat.
@@ -1498,6 +1501,10 @@ export class FakeHost {
         ]);
         return this.ok({ withdrawn: true, text: prompt.text.text });
       }
+      case 'worktree.list':
+        return this.repoRootOf === null
+          ? { ok: false, error: makeError('NOT_IMPLEMENTED', { name: cmd.name }) }
+          : this.ok({ repoRoot: this.repoRootOf(cmd.cwd), worktrees: [] });
       // Phase 2 commands (WP-30) included: the packages answer them in their tests via `onCommand`.
       case 'session.setFastMode':
       case 'session.switchConversation':
@@ -1522,7 +1529,6 @@ export class FakeHost {
       case 'git.branchCreate':
       case 'git.branchSwitch':
       case 'git.push':
-      case 'worktree.list':
       case 'worktree.inspect':
       case 'worktree.remove':
       case 'review.add':

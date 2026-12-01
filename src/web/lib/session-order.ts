@@ -290,10 +290,11 @@ function filterWords(text: string): string[] {
     .filter((word) => word !== '');
 }
 
-/** What the text filter looks at: title, folder, the worktree's repository, branch. */
-function filterHaystack(summary: SessionSummary): string {
+/** What the text filter looks at: title, the favorite's name, folder, the worktree's repository, branch. */
+function filterHaystack(summary: SessionSummary, favoriteName: string): string {
   return [
     sessionTitle(summary),
+    favoriteName,
     summary.cwd,
     summary.worktree?.repoRoot ?? '',
     summary.gitBranch ?? '',
@@ -303,16 +304,20 @@ function filterHaystack(summary: SessionSummary): string {
     .toLocaleLowerCase();
 }
 
-/** True when the entry passes the filter (status and every word of the text). */
+/**
+ * True when the entry passes the filter (status and every word of the text). WP-119: `favoriteName` =
+ * the name the sidebar shows for its folder ('' = none).
+ */
 export function matchesSidebarFilter(
   summary: SessionSummary,
   status: DisplayStatus,
   filter: SidebarFilter,
+  favoriteName = '',
 ): boolean {
   if (!matchesStatusFilter(status, filter.status)) return false;
   const words = filterWords(filter.text);
   if (words.length === 0) return true;
-  const haystack = filterHaystack(summary);
+  const haystack = filterHaystack(summary, favoriteName);
   return words.every((word) => haystack.includes(word));
 }
 
@@ -335,7 +340,8 @@ export function sidebarFilterCounts(
  * `groupSessions`; computer = one block per computer in `hostOrder` (this computer first, then the
  * list of computers; a computer without entries keeps its block, an unknown one comes last), inside
  * flat or by folder. WP-115: an active `filter` keeps only the matching entries and adds the
- * layout without it (`unfiltered`).
+ * layout without it (`unfiltered`). WP-119: `nameOf` = name of the favorite an entry's folder is ('' =
+ * none) – only the text filter looks at it, the order never does.
  */
 export function sidebarLayout<T extends WithHost>(
   entries: readonly T[],
@@ -344,11 +350,17 @@ export function sidebarLayout<T extends WithHost>(
   hostOrder: readonly string[],
   pathKey: FolderKey = WINDOWS_FOLDER_KEY,
   filter: SidebarFilter = NO_SIDEBAR_FILTER,
+  nameOf: (entry: T) => string = () => '',
 ): SidebarLayout<T> {
   const unfiltered = groupedLayout(entries, now, grouping, hostOrder, pathKey);
   if (!sidebarFilterActive(filter)) return unfiltered;
   const kept = entries.filter((entry) =>
-    matchesSidebarFilter(entry.summary, deriveDisplayStatus(entry.summary.status, now), filter),
+    matchesSidebarFilter(
+      entry.summary,
+      deriveDisplayStatus(entry.summary.status, now),
+      filter,
+      nameOf(entry),
+    ),
   );
   return { ...groupedLayout(kept, now, grouping, hostOrder, pathKey), unfiltered };
 }

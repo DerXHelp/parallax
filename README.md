@@ -13,10 +13,11 @@ Parallax auch die Sessions anderer Rechner im selben Netz.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-  <img src="docs/screenshots/overview-light.png" alt="Parallax mit acht Sessions in vier Projekten: links die Seitenleiste mit Filter, nach Projekt gruppiert, mit dem Zustand jeder Session, einer Worktree-Session und einem stummgeschalteten Projekt; rechts das Transkript einer arbeitenden Session mit Schrittgruppe, neuer Datei, Diff und laufendem Testlauf, darunter Aufgabenleiste und Eingabefeld">
+  <img src="docs/screenshots/overview-light.png" alt="Parallax mit acht Sessions in vier Projekten: links die Seitenleiste mit vier Favoriten und Filter, nach Projekt gruppiert, mit dem Zustand jeder Session, einer Worktree-Session und einem stummgeschalteten Projekt; rechts das Transkript einer arbeitenden Session mit Schrittgruppe, neuer Datei, Diff und laufendem Testlauf, darunter Aufgabenleiste und Eingabefeld">
 </picture>
 
-**Viele Sessions auf einen Blick.** Die Seitenleiste ordnet die Sessions nach Projekt und zeigt je Session, ob sie
+**Viele Sessions auf einen Blick.** Ganz oben stehen deine Favoriten: Ein Klick startet dort eine neue Session, ihr Icon
+kennzeichnet das Projekt überall. Die Seitenleiste ordnet die Sessions nach Projekt und zeigt je Session, ob sie
 arbeitet (mit dem aktuellen Schritt), auf eine Freigabe oder einen Plan wartet, fertig und noch ungelesen ist oder
 schläft – dazu Branch, Modell, Kontext und die Abo-Limits. Der Filter darüber zeigt nur Wartende, Arbeitende oder
 Ungelesene; eine Session im eigenen Worktree steht unter ihrem Repository. Rechts das Transkript: kompakte
@@ -69,7 +70,12 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   auch im Fenstertitel.
 - **„Wartet auf dich“** führt zur nächsten Session, die eine Antwort braucht (Alt+N); Alt+1…9 wählt die Sessions der
   Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
-- **Filter** über der Liste: Text (Titel, Ordner, Branch) und „Alle“, „Wartet“, „Arbeitet“, „Ungelesen“ mit Zählern.
+- **Favoriten** für die Verzeichnisse, aus denen du am meisten arbeitest: mit eigenem Symbol oder zwei Buchstaben, Farbe
+  und Name, oben in der Seitenleiste. Ein Klick (oder Alt+Umschalt+1…9) startet dort sofort eine Session, auf Wunsch mit
+  einem eigenen Profil; das Icon steht überall, wo der Ordner vorkommt. Anlegen: Rechtsklick auf den Projektkopf oder die
+  Session, der Stern in „Neue Session“ oder „+“ neben den Kacheln.
+- **Filter** über der Liste: Text (Titel, Ordner, Favorit, Branch) und „Alle“, „Wartet“, „Arbeitet“, „Ungelesen“ mit
+  Zählern.
 - **Ordnung halten:** anheften, archivieren (das Archiv bleibt durchsuchbar), „Als ungelesen markieren“ und je Projekt
   „Benachrichtigungen stummschalten“ (Rechtsklick auf den Projektkopf).
 - **Schlafen legen:** Untätige Sessions schlafen nach einer einstellbaren Zeit ein und geben ihren Claude-Prozess frei;
@@ -160,7 +166,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 |---|---|
 | Alt+N | Nächste Session, die auf dich wartet |
 | Alt+1 … Alt+9 | Session 1–9 der Seitenleiste |
-| Strg+K | Session suchen und öffnen |
+| Alt+Umschalt+1 … Alt+Umschalt+9 | Neue Session im 1.–9. Favoriten |
+| Strg+K | Session suchen und öffnen, in einem Favoriten starten |
 | Strg+Umschalt+F | In den Inhalten aller Sessions suchen |
 | Strg+Enter | In der Entscheidungsleiste antworten |
 | Umschalt+Tab | Nächster Berechtigungsmodus (im Nachrichtenfeld) |

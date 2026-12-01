@@ -182,9 +182,15 @@ describe('sample factories satisfy their schemas', () => {
         }),
     ],
     [
+      'settings with favorites (WP-119)',
+      settingsSchema,
+      () => samples.sampleSettings({ favorites: [samples.sampleFavorite()] }),
+    ],
+    [
       'hostState with the features of Ausbau 1',
       hostStateSchema,
-      () => samples.sampleHostState({ features: { git: true, search: true, overview: true } }),
+      () =>
+        samples.sampleHostState({ features: { git: true, search: true, overview: true, favorites: true } }),
     ],
     ['worktreeRef', worktreeRefSchema, () => samples.sampleWorktreeRef()],
     ['worktree entry', entrySchema, () => samples.sampleWorktreeEntry()],

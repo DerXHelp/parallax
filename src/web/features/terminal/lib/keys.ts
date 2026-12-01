@@ -1,5 +1,7 @@
+import { FAVORITE_KEYS } from '@web/shell/favorites/favorite-keys';
 import { matchesShortcut, parseShortcut } from '@web/shell/shortcuts';
 import { zoomKeyAction } from '@web/shell/zoom-input';
+import { favoriteCount } from '@web/state/favorites';
 import type { TerminalKeyHandler } from './engine';
 
 /**
@@ -8,7 +10,9 @@ import type { TerminalKeyHandler } from './engine';
  *
  * - App shortcuts registered with `allowInInputs` that make sense from a terminal: Alt+T (terminal),
  *   Alt+K (shell window), Alt+N (next waiting session), Alt+1…9 (sessions). The handler returns
- *   false, xterm ignores the key and it bubbles to the shortcut registry on the window.
+ *   false, xterm ignores the key and it bubbles to the shortcut registry on the window. WP-119:
+ *   Alt+Shift+1…9 too, as far as there is a favorite – the rest stays with the shell (readline: M-!,
+ *   M-#; emacs: M-%).
  * - The zoom keys Ctrl+Plus/Minus/0 (`shell/zoom-input.ts`).
  * - Ctrl+C with a selection copies it (and clears it, so the next Ctrl+C interrupts again);
  *   without a selection it goes to the shell as ^C. Ctrl+Shift+C always copies.
@@ -36,13 +40,20 @@ export const APP_KEYS = [
 ] as const;
 
 const APP_SHORTCUTS = APP_KEYS.map(parseShortcut);
+const FAVORITE_SHORTCUTS = FAVORITE_KEYS.map(parseShortcut);
+
+/** Alt+Shift+n with an n-th favorite. */
+function startsFavorite(event: KeyboardEvent): boolean {
+  const index = FAVORITE_SHORTCUTS.findIndex((keys) => matchesShortcut(event, keys));
+  return index >= 0 && index < favoriteCount();
+}
 
 /** app = back to the app, copy/paste = clipboard, terminal = xterm handles it. */
 export type TerminalKeyAction = 'app' | 'copy' | 'paste' | 'terminal';
 
 export function terminalKeyAction(event: KeyboardEvent, hasSelection: boolean): TerminalKeyAction {
   if (zoomKeyAction(event) !== null) return 'app';
-  if (APP_SHORTCUTS.some((keys) => matchesShortcut(event, keys))) return 'app';
+  if (APP_SHORTCUTS.some((keys) => matchesShortcut(event, keys)) || startsFavorite(event)) return 'app';
   if (event.ctrlKey && !event.altKey && !event.metaKey) {
     const key = event.key.toLowerCase();
     if (key === 'c' && (hasSelection || event.shiftKey)) return 'copy';

@@ -46,6 +46,7 @@ Navigation (Sidebar, Quick-Switcher, Kopfzeile, Fenster) von WP-35 (`navigation/
 | `server-shutdown/` | „Server beenden“ (WP-21), Namespace `serverShutdown`; seit WP-70 lädt die Bestätigung (`ShutdownConfirmation.tsx`) lazy (Start-Budget) |
 | `login/` | WP-70 (eigene README, Lazy-Namensraum `shell/login/i18n`): `LoginButton` (Start-Chunk, klein; an `CLAUDE_AUTH_FAILED`, `REMOTE_CONTROL_AUTH`, Profil-Status in Neue Session und Profiltest), `LoginDialog` (lazy, nicht-modal, aus modalen Dialogen modal – ADR-192), Shell-Anfrage `login`; Zustand aus `ProfileSummary.login` (ADR-189) |
 | `output-style/` | WP-70 (eigene README, Lazy-Namensraum `shell/output-style/i18n`): `OutputStyleDialog` (lazy, aus dem „…“-Menü) und `OutputStylePicker` (auch im Session-Info-Reiter „Status“) – `session.setOutputStyle`, Hinweis „gilt für alle Sessions in diesem Projekt“, Fehler als `Alert` |
+| `favorites/` | WP-119 (eigene README, Namensraum `favorites`, Dialog-Texte lazy): Favoriten – `FavoritesBar` (Leiste und Spalte), `FavoriteIcon`, Sofortstart, `FavoriteDialog` (Anfrage `favorite.edit`) |
 
 Regeln: Kürzel nur über die Registry (keine eigenen `keydown`-Listener auf `window`);
 Entscheidungs-Kürzel mit `scopeRef` der eigenen Leiste (die Leiste liegt in

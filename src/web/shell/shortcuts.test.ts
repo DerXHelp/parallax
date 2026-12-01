@@ -270,4 +270,35 @@ describe('Esc with event and scope, scopeRef, Alt codes (R1W-06, R1W-16)', () =>
       ),
     ).toBe(true);
   });
+
+  it('Alt+Shift with the digit row counts by the key, not by the sign the layout types (WP-119)', () => {
+    const second = parseShortcut('Alt+Shift+2');
+    const press = (init: { key: string; code?: string; altKey?: boolean; shiftKey?: boolean }) =>
+      matchesShortcut({ ctrlKey: false, altKey: true, shiftKey: true, metaKey: false, ...init }, second);
+    expect(press({ key: '"', code: 'Digit2' })).toBe(true); // German
+    expect(press({ key: '@', code: 'Digit2' })).toBe(true); // US
+    expect(press({ key: '2', code: 'Digit2' })).toBe(true); // French (digits with Shift)
+    expect(press({ key: '2' })).toBe(true);
+    expect(press({ key: '!', code: 'Digit1' })).toBe(false);
+    expect(press({ key: '2', code: 'Digit2', shiftKey: false })).toBe(false);
+    expect(press({ key: '"', code: 'Digit2', altKey: false })).toBe(false);
+    // The number pad with Shift is a cursor key, and with Alt a Windows Alt code.
+    expect(press({ key: 'ArrowDown', code: 'Numpad2' })).toBe(false);
+    expect(press({ key: '2', code: 'Numpad2' })).toBe(false);
+    // AltGr+Shift+2 arrives with Ctrl: never a shortcut.
+    expect(
+      matchesShortcut(
+        { key: '"', code: 'Digit2', ctrlKey: true, altKey: true, shiftKey: true, metaKey: false },
+        second,
+      ),
+    ).toBe(false);
+    // Alt+2 stays the second session.
+    const alt2 = parseShortcut('Alt+2');
+    expect(
+      matchesShortcut(
+        { key: '"', code: 'Digit2', ctrlKey: false, altKey: true, shiftKey: true, metaKey: false },
+        alt2,
+      ),
+    ).toBe(false);
+  });
 });

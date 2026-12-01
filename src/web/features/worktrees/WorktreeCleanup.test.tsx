@@ -62,7 +62,7 @@ async function start(options: Options = {}): Promise<NewSessionDemo> {
     immediate: true,
     hostState: sampleHostState({
       terminalAvailable: true,
-      features: { git: options.git ?? true, search: false, overview: false },
+      features: { git: options.git ?? true, search: false, overview: false, favorites: false },
       settings: sampleSettings({ projects: options.projects ?? {} }),
     }),
     summaries: [
