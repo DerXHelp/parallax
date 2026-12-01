@@ -5,7 +5,8 @@
  * | `PinnedConnectionError.reason`                      | Meaning                                              |
  * | --- | --- |
  * | `network` / `timeout` / `tls` / `destroyed`        | unreachable (HOST_UNREACHABLE `refused`/`network`/`timeout`/`tls`/`closed`) |
- * | `pin` / `unauthorized` / profile violations         | another computer answers at that address → unreachable `tls`, logged as suspect |
+ * | `pin` / `unauthorized`, a certificate that is not the pinned one | paired again over there, or another computer answers at that address → unreachable `key` (WP-120, §B.15.2), logged as suspect; never proof that a coupling is gone |
+ * | profile violations                                  | unreachable `tls`, logged as suspect |
  * | `proof_closed`                                      | the other side drops us after the handshake: unknown or revoked key – `revoked` only after a second attempt (the same close also follows a full connection table or a stopping listener) |
  * | `proof_mismatch` / `proof_excess` / `proof_transcript` | the other side has the pinned key but not the coupling secret → unreachable `tls`, logged as suspect |
  */
@@ -29,6 +30,16 @@ function networkReason(code: string | null): string {
   return 'network';
 }
 
+/** The certificate of the other side is not the pinned one (`PinnedConnectionError.code`, OpenSSL). */
+const FOREIGN_CERTIFICATE = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_SIGNATURE_FAILURE',
+]);
+
 function unreachable(reason: string, suspect = false): ConnectionFailure {
   return { kind: 'unreachable', error: makeError('HOST_UNREACHABLE', { reason }), suspect };
 }
@@ -48,13 +59,18 @@ export function connectionFailure(error: unknown): ConnectionFailure {
       case 'proof_timeout':
         return unreachable('timeout');
       case 'tls':
-        return unreachable('tls');
+        return error.code !== null && FOREIGN_CERTIFICATE.has(error.code)
+          ? unreachable('key', true)
+          : unreachable('tls');
+      case 'pin':
+      case 'unauthorized':
+        return unreachable('key', true);
       case 'destroyed':
         return unreachable('closed');
       case 'proof_closed':
         return { kind: 'refused', error: makeError('HOST_REVOKED'), suspect: false };
       default:
-        // pin, unauthorized, profile violations, proof_mismatch/excess/transcript
+        // profile violations, proof_mismatch/excess/transcript
         return unreachable('tls', true);
     }
   }
