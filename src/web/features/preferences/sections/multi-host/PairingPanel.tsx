@@ -160,7 +160,8 @@ function LevelChoice({
 
 /**
  * "Pair a computer" (`remoteAccess.pair`, WP-76 §B.7): the code comes only in the ack and stays in
- * this component (never in the store). WP-107: with the chosen access (`level`). A new pairing replaces an existing one only after asking;
+ * this component (never in the store). WP-107: with the chosen access (`level`). Every window gets a
+ * fresh key of this computer and so ends an existing pairing (`replace`, §B.15.2) – only after asking;
  * the window ends by success (newer `peer.pairedAt`), expiry, "Cancel" (`cancelPairing`) or the
  * server closing it (too many wrong codes). A window opened by another local window shows without
  * a code and can be replaced or cancelled.
@@ -177,6 +178,7 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
   // Re-renders exactly when a window expires (the card ticks on its own).
   const now = useNowUntil([shown?.expiresAt, state.pairingExpiresAt]);
   const peer = state.peer;
+  const asking = confirmReplace && peer !== null;
 
   // Follow the server's window during render (no effect): expired, seen open, closed.
   if (shown !== null) {
@@ -196,7 +198,7 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
     }
   }
 
-  const pair = () => {
+  const pair = (replace: boolean) => {
     setConfirmReplace(false);
     setBusy('pair');
     setError(null);
@@ -204,13 +206,17 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
     const peerAt = peer?.pairedAt ?? null;
     const chosen = level;
     commands
-      .pair(chosen)
+      .pair(chosen, replace)
       .then(
         (result) => {
           setShown({ ...result, peerAt, seenOpen: false, level: chosen });
         },
         (caught: unknown) => {
-          setError(errorPayloadOf(caught));
+          const failure = errorPayloadOf(caught);
+          // Paired a moment ago (this window did not know yet): ask like for any other pairing.
+          if (failure.code === 'VALIDATION_FAILED' && failure.params.reason === 'paired') {
+            setConfirmReplace(true);
+          } else setError(failure);
         },
       )
       .finally(() => {
@@ -223,7 +229,7 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
       setConfirmReplace(true);
       return;
     }
-    pair();
+    pair(false);
   };
 
   const cancel = () => {
@@ -275,7 +281,7 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
           {tError(error)}
         </Alert>
       )}
-      {confirmReplace && peer !== null ? (
+      {asking ? (
         <Alert
           tone="warning"
           data-slot="pairing-replace-confirm"
@@ -293,13 +299,20 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
               >
                 {t('preferences.multiHost.share.pairing.keep')}
               </Button>
-              <Button size="sm" variant="destructive" data-action="pairing-replace" onClick={pair}>
+              <Button
+                size="sm"
+                variant="destructive"
+                data-action="pairing-replace"
+                onClick={() => {
+                  pair(true);
+                }}
+              >
                 {t('preferences.multiHost.share.pairing.replaceConfirm')}
               </Button>
             </>
           }
         >
-          {t('preferences.multiHost.share.pairing.replaceBody')}
+          {t('preferences.multiHost.share.pairing.replaceBody', { name: peer.name })}
         </Alert>
       ) : null}
       {shown !== null ? (
@@ -337,12 +350,12 @@ export function PairingPanel({ state }: { state: RemoteAccessState }) {
         </Alert>
       ) : (
         <div className="grid gap-3">
-          <LevelChoice level={level} disabled={busy !== null || confirmReplace} onChange={setLevel} />
+          <LevelChoice level={level} disabled={busy !== null || asking} onChange={setLevel} />
           <div>
             <Button
               variant="outline"
               data-action="pairing-start"
-              disabled={busy !== null || confirmReplace || !state.listening}
+              disabled={busy !== null || asking || !state.listening}
               onClick={start}
             >
               {busy === 'pair' ? (

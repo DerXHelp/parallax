@@ -112,8 +112,18 @@ function errorParams(error: ErrorPayload): TranslationParams {
   return result;
 }
 
+/** The own text of this error's `params.reason` (`errorReasons.<CODE>.<reason>`), if it has one. */
+function reasonKey(error: ErrorPayload): TranslationKey | null {
+  const reasons = child(EN_DICTIONARY.errorReasons, error.code);
+  const { reason } = error.params;
+  if (typeof reason !== 'string' || child(reasons, reason) === undefined) return null;
+  return `errorReasons.${error.code}.${reason}` as TranslationKey;
+}
+
 /** Text of an error code (`errors.<CODE>`); every code of @shared/errors has one (tested). */
 export function translateError(language: Language, error: ErrorPayload): string {
+  const key = reasonKey(error);
+  if (key !== null) return translate(language, key, errorParams(error));
   return translate(language, `errors.${error.code}`, errorParams(error));
 }
 

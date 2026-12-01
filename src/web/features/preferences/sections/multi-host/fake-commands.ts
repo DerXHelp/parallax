@@ -2,6 +2,7 @@ import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   DEFAULT_MULTI_HOST_CONFIG,
   REJECTED_REMOTE_EVENT_KINDS,
+  SECURITY_REMOTE_EVENT_KINDS,
   type HostState,
   type MultiHostConfig,
   type RemoteAccessCheck,
@@ -41,7 +42,7 @@ export interface FakeMultiHost {
   readonly commands: MultiHostCommands;
   /**
    * Every call in order, e.g. `configure:{"role":"share"}`, `pair` (level control), `pair:manage`,
-   * `events:true`, `setPeerLevel:manage`.
+   * `pair:replace`, `unpair:stopWork`, `events:rejected`, `setPeerLevel:manage`, `dismissNotice:nt_1`.
    */
   readonly calls: string[];
   /** The next call of `name` fails with `error` (queued). */
@@ -118,6 +119,7 @@ export function fakeEvents(): RemoteEvent[] {
 }
 
 const REJECTED: ReadonlySet<RemoteEventKind> = new Set(REJECTED_REMOTE_EVENT_KINDS);
+const SECURITY: ReadonlySet<RemoteEventKind> = new Set(SECURITY_REMOTE_EVENT_KINDS);
 /** Fixed code bytes (the first character stays 0–7, the check characters are real). */
 const CODE_BYTES = Uint8Array.from({ length: 16 }, (_, i) => (i * 37 + 11) % 256);
 
@@ -244,35 +246,43 @@ export function createFakeMultiHost(
         write(next, remoteAccess);
         return next;
       }),
-    pair: (level) =>
-      run('pair', level === 'control' ? '' : level, () => {
-        const current = requireShare();
-        windowLevel = level;
-        const expiresAt = new Date(now() + PAIRING_WINDOW_MS).toISOString();
-        patchAccess({ pairingExpiresAt: expiresAt });
-        return {
-          code: formatPairingCode(CODE_BYTES),
-          expiresAt,
-          hostName: current.hostName,
-          addresses: current.addresses,
-          port: current.port ?? config().port,
-        };
-      }),
+    pair: (level, replace) =>
+      run(
+        'pair',
+        [...(level === 'control' ? [] : [level]), ...(replace ? ['replace'] : [])].join(','),
+        () => {
+          const current = requireShare();
+          if (currentPeer() !== null && !replace)
+            throw new ClientCommandError(makeError('VALIDATION_FAILED', { reason: 'paired' }));
+          windowLevel = level;
+          const expiresAt = new Date(now() + PAIRING_WINDOW_MS).toISOString();
+          // §B.15.2: every window gets a fresh key – an existing pairing ends at once.
+          setPeer(null);
+          patchAccess({ pairingExpiresAt: expiresAt, peer: null });
+          return {
+            code: formatPairingCode(CODE_BYTES),
+            expiresAt,
+            hostName: current.hostName,
+            addresses: current.addresses,
+            port: current.port ?? config().port,
+          };
+        },
+      ),
     cancelPairing: () =>
       run('cancelPairing', '', () => {
         requireShare();
         patchAccess({ pairingExpiresAt: null });
       }),
-    unpair: () =>
-      run('unpair', '', () => {
+    unpair: (stopWork) =>
+      run('unpair', stopWork ? 'stopWork' : '', () => {
         requireShare();
         const peer = currentPeer();
         if (peer !== null) addEvent('unpaired', peer.lastAddress ?? '192.0.2.10', peer.name);
         setPeer(null);
         patchAccess({ peer: null });
       }),
-    renewKey: () =>
-      run('renewKey', '', () => {
+    renewKey: (stopWork) =>
+      run('renewKey', stopWork ? 'stopWork' : '', () => {
         requireShare();
         setPeer(null);
         patchAccess({ peer: null });
@@ -284,11 +294,13 @@ export function createFakeMultiHost(
         patchAccess({ checks });
         return checks;
       }),
-    events: (onlyRejected) =>
-      run('events', String(onlyRejected), () => {
+    events: (filter) =>
+      run('events', filter, () => {
         requireShare();
         eventLoads += 1;
-        return events.filter((event) => !onlyRejected || event.rejected);
+        return events.filter(
+          (event) => filter === 'all' || (filter === 'rejected' ? event.rejected : SECURITY.has(event.kind)),
+        );
       }),
     eventsSeen: () =>
       run('eventsSeen', '', () => {
@@ -307,6 +319,11 @@ export function createFakeMultiHost(
         addEvent('level_changed', 'local', null);
         setPeer(next);
         patchAccess({ peer: next });
+      }),
+    dismissNotice: (noticeId) =>
+      run('dismissNotice', noticeId, () => {
+        const current = requireShare();
+        patchAccess({ notices: current.notices.filter((notice) => notice.id !== noticeId) });
       }),
   };
 

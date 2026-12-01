@@ -5,10 +5,11 @@ import { ConnectionLog } from './ConnectionLog';
 import { ListenerSettings } from './ListenerSettings';
 import { PairingPanel } from './PairingPanel';
 import { PeerPanel, type PeerConfirm } from './PeerPanel';
+import { ShareNotices } from './ShareNotices';
 import type { ConfigureState } from './use-configure';
 
 /**
- * Part "Share" of the section "Several computers" (WP-78b): listener state and checks, the paired
+ * Part "Share" of the section "Several computers" (WP-78b): security notices (WP-124), listener state and checks, the paired
  * computer, pairing, port and address, connection log. `state` is null while the server sets the
  * role up (the host state follows the ack).
  */
@@ -35,6 +36,7 @@ export function SharePart({
   }
   return (
     <div data-slot="multi-host-share" className="grid gap-5">
+      <ShareNotices notices={state.notices} />
       <AccessStatus state={state} config={config} />
       <PeerPanel state={state} confirm={peerConfirm} onConfirmChange={onPeerConfirmChange} />
       <PairingPanel state={state} />

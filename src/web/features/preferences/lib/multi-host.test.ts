@@ -6,6 +6,7 @@ import {
   REMOTE_PORT_RANGE,
   bindAddressChoices,
   countdownText,
+  eventDetail,
   formatEndpoint,
   isUnverifiedName,
   minutesLeft,
@@ -44,6 +45,19 @@ describe('multi-host helpers (WP-78b)', () => {
       isUnverifiedName(sampleRemoteEvent({ kind: 'pair_ok', claimedName: 'Computer A', rejected: false })),
     ).toBe(false);
     expect(isUnverifiedName(sampleRemoteEvent({ claimedName: null }))).toBe(false);
+    // Misuse comes with the key of the paired computer (WP-124).
+    expect(isUnverifiedName(sampleRemoteEvent({ kind: 'misuse', claimedName: 'Computer A' }))).toBe(false);
+  });
+
+  it('names the details that have a text, nothing else (WP-124)', () => {
+    expect(eventDetail(sampleRemoteEvent({ kind: 'misuse', detail: 'two_instances' }))).toBe('two_instances');
+    expect(eventDetail(sampleRemoteEvent({ kind: 'proof_failed', detail: 'zero_key' }))).toBe('zero_key');
+    // Details of another kind, unknown ones (a newer version) and none.
+    expect(eventDetail(sampleRemoteEvent({ kind: 'misuse', detail: 'zero_key' }))).toBeNull();
+    expect(eventDetail(sampleRemoteEvent({ kind: 'proof_failed', detail: 'wrong_secret' }))).toBeNull();
+    expect(eventDetail(sampleRemoteEvent({ kind: 'proof_failed', detail: 'new' }))).toBeNull();
+    expect(eventDetail(sampleRemoteEvent({ kind: 'address_changed', detail: '192.0.2.10' }))).toBeNull();
+    expect(eventDetail(sampleRemoteEvent({ kind: 'misuse', detail: null }))).toBeNull();
   });
 
   it('formats endpoints for IPv4, IPv6 and without port', () => {

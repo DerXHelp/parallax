@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { makeError } from '@shared/errors';
 import { DEFAULT_MULTI_HOST_CONFIG, type HostState } from '@shared/model';
-import { sampleRemoteAccessCheck, sampleRemotePeer, sampleTime } from '@shared/samples';
+import {
+  samplePendingRemoval,
+  sampleRemoteAccessCheck,
+  sampleRemoteHost,
+  sampleRemoteNotice,
+  sampleRemotePeer,
+  sampleTime,
+} from '@shared/samples';
 import { useT } from '@web/i18n';
 import { startScenario } from '@web/playground/PlaygroundScenario';
 import { useHostState } from '@web/state/hooks';
@@ -11,7 +18,11 @@ import { MultiHostCommandsProvider, type MultiHostCommands } from './commands';
 import { createFakeMultiHost, fakeChecks, sharingHostState, type FakeHostStateTarget } from './fake-commands';
 
 /** Host state variants of the playground demos (on top of the empty scenario). */
-export type MultiHostVariant = 'off' | 'share' | 'paired' | 'errors' | 'control';
+export type MultiHostVariant =
+  'off' | 'share' | 'paired' | 'errors' | 'control' | 'security' | 'controlSecurity';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const inDays = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString();
 
 export function multiHostVariant(base: HostState, variant: MultiHostVariant): HostState {
   switch (variant) {
@@ -23,9 +34,63 @@ export function multiHostVariant(base: HostState, variant: MultiHostVariant): Ho
       return sharingHostState(base, {
         addresses: ['192.0.2.20', '198.51.100.20'],
         checks: fakeChecks(),
-        peer: sampleRemotePeer({ lastSeenAt: sampleTime(400) }),
+        peer: sampleRemotePeer({ lastSeenAt: sampleTime(400), expiresAt: inDays(84) }),
         unseenRejected: 2,
       });
+    // WP-124: every security notice, and a pairing that ends in a few days.
+    case 'security':
+      return sharingHostState(base, {
+        peer: sampleRemotePeer({ expiresAt: inDays(5) }),
+        notices: [
+          sampleRemoteNotice({
+            id: 'nt_0004',
+            kind: 'address_changed',
+            address: '192.0.2.30',
+            detail: '192.0.2.10',
+          }),
+          sampleRemoteNotice({ id: 'nt_0003', kind: 'misuse', detail: 'two_instances' }),
+          sampleRemoteNotice({ id: 'nt_0002', kind: 'removed_remotely', detail: null }),
+          sampleRemoteNotice({ id: 'nt_0001', kind: 'expired', address: null, detail: null }),
+        ],
+      });
+    case 'controlSecurity':
+      return {
+        ...base,
+        multiHost: { ...DEFAULT_MULTI_HOST_CONFIG, role: 'control' },
+        remoteAccess: null,
+        remoteHosts: [
+          sampleRemoteHost({
+            couplingExpiresAt: inDays(5),
+            notice: { kind: 'address_changed', at: sampleTime(90), address: '192.0.2.30' },
+          }),
+          sampleRemoteHost({
+            hostId: 'computer-c',
+            name: 'Computer C',
+            color: 'violet',
+            address: '192.0.2.30',
+            status: 'revoked',
+            lastError: makeError('HOST_REVOKED', { reason: 'misuse' }),
+            notice: { kind: 'foreign_instance', at: sampleTime(90), address: '192.0.2.99' },
+          }),
+          sampleRemoteHost({
+            hostId: 'computer-d',
+            name: 'Computer D',
+            color: 'amber',
+            address: '192.0.2.40',
+            status: 'unreachable',
+            lastError: makeError('HOST_UNREACHABLE', { reason: 'key' }),
+            couplingExpiresAt: inDays(60),
+          }),
+        ],
+        pendingRemovals: [
+          samplePendingRemoval({
+            hostId: 'computer-e',
+            name: 'Computer E',
+            address: '192.0.2.50',
+            lastError: makeError('HOST_UNREACHABLE', { reason: 'timeout' }),
+          }),
+        ],
+      };
     case 'errors':
       return sharingHostState(base, {
         listening: false,
@@ -78,8 +143,8 @@ export function MultiHostDemo({ variant }: { variant: MultiHostVariant }) {
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const commands: MultiHostCommands = {
       ...fake.commands,
-      pair: async (level) => {
-        const result = await fake.commands.pair(level);
+      pair: async (level, replace) => {
+        const result = await fake.commands.pair(level, replace);
         for (const timer of timers) clearTimeout(timer);
         timers.clear();
         timers.add(

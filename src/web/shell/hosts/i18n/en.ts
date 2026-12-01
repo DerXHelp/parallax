@@ -44,6 +44,13 @@ export const en = {
     incompatibleUnknown: 'Parallax on {name} has another version. Update Parallax on {name} to {own}.',
     incompatiblePlain: 'Parallax on {name} has another version. Use the same version on both computers.',
     revoked: 'The pairing with {name} was removed. Pair again under Settings → Several computers.',
+    revokedReasons: {
+      misuse:
+        'The pairing with {name} was deleted because of misuse. Details in Settings → Several computers.',
+      expired: 'The pairing with {name} has expired. Pair again in Settings → Several computers.',
+    },
+    unreachableKey:
+      'A computer with another key answers at the address of {name}. Check the address or pair again in Settings → Several computers.',
     reconnect: 'Reconnect',
     settings: 'Several computers…',
   },
@@ -67,6 +74,8 @@ export const en = {
     shareConnected: 'Sharing: {name} is connected',
     shareError: 'Sharing: listener failed',
     rejected: { one: '{count} rejected attempt', other: '{count} rejected attempts' },
+    notices: { one: '{count} security notice', other: '{count} security notices' },
+    expiresSoon: 'the pairing expires soon',
     controlAll: { one: '{count} computer connected', other: 'All {count} computers connected' },
     controlSome: '{connected} of {total} computers connected',
     controlNone: 'No computer added',

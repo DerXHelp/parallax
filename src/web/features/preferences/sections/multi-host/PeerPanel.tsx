@@ -1,12 +1,17 @@
 import { KeyRoundIcon, LoaderCircleIcon, ShieldIcon, UnlinkIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { LIMITS } from '@shared/common';
+import { couplingDaysLeft, couplingEndsSoon } from '@shared/coupling';
 import type { ErrorPayload } from '@shared/errors';
-import type { RemoteAccessState } from '@shared/model';
+import type { RemoteAccessState, RemotePeer } from '@shared/model';
 import { useI18n } from '@web/i18n';
+import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
+import { Checkbox } from '@web/ui/checkbox';
+import { Label } from '@web/ui/label';
 import { useMultiHostCommands } from './commands';
 import { Part } from './Part';
 
@@ -14,18 +19,61 @@ import { Part } from './Part';
 export type PeerConfirm = 'unpair' | 'renew' | 'level' | null;
 
 type PeerAction = Exclude<PeerConfirm, null>;
-const DONE: Readonly<Record<PeerAction, 'unpaired' | 'renewed' | 'levelChanged'>> = {
-  unpair: 'unpaired',
-  renew: 'renewed',
-  level: 'levelChanged',
-};
+type Done = 'unpaired' | 'unpairedStopped' | 'renewed' | 'renewedStopped' | 'levelChanged';
+
+function doneOf(action: PeerAction, stopWork: boolean): Done {
+  if (action === 'level') return 'levelChanged';
+  if (action === 'unpair') return stopWork ? 'unpairedStopped' : 'unpaired';
+  return stopWork ? 'renewedStopped' : 'renewed';
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** WP-124 (§B.15.1): until when the pairing lasts, and why it is refused right now. */
+function PeerLifetime({ peer, expiresAt }: { peer: RemotePeer; expiresAt: string }) {
+  const { t, format } = useI18n();
+  const now = new Date(useNow(HOUR_MS));
+  const soon = peer.validity === 'valid' && couplingEndsSoon(expiresAt, now);
+  return (
+    <>
+      <dt className="text-muted-foreground">{t('preferences.multiHost.share.peer.expiresAt')}</dt>
+      <dd
+        data-slot="peer-expires"
+        data-validity={peer.validity}
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        <time dateTime={expiresAt}>{format.dateTime(expiresAt)}</time>
+        {peer.validity !== 'valid' ? (
+          <Badge variant="destructive">{t(`preferences.multiHost.share.peer.${peer.validity}`)}</Badge>
+        ) : soon ? (
+          <Badge variant="warning">{t('preferences.multiHost.share.peer.expiresSoon')}</Badge>
+        ) : null}
+      </dd>
+      {peer.validity === 'valid' && !soon ? null : (
+        <dd data-slot="peer-expires-hint" className="text-warning col-span-2 text-2xs leading-relaxed">
+          {peer.validity === 'expired'
+            ? t('preferences.multiHost.share.peer.expiredHint', { name: peer.name })
+            : peer.validity === 'clock'
+              ? t('preferences.multiHost.share.peer.clockHint', { name: peer.name })
+              : t('preferences.multiHost.share.peer.expiresIn', {
+                  count: couplingDaysLeft(expiresAt, now),
+                  maxDays: LIMITS.couplingMaxDays,
+                  idleDays: LIMITS.couplingIdleDays,
+                })}
+        </dd>
+      )}
+    </>
+  );
+}
 
 /**
  * The paired computer (name, since, last contact, connected yes/no, version) with "Remove pairing"
  * (`remoteAccess.unpair`) and "Renew key" (`remoteAccess.renewKey`), each after an inline question.
  * Both close the other computer's connections at once (WP-76 §B.8). WP-107 (§B.13): shows the
  * access of the pairing and changes it after a question (`remoteAccess.setPeerLevel`, locally
- * either way; the other computer's connections close once and come back with the new access).
+ * either way; the other computer's connections close once and come back with the new access). WP-124
+ * (§B.15.1, §B.15.3): until when the pairing lasts; both questions offer to end the running Claude work
+ * of this computer, too (off by default).
  */
 export function PeerPanel({
   state,
@@ -40,7 +88,9 @@ export function PeerPanel({
   const commands = useMultiHostCommands();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorPayload | null>(null);
-  const [done, setDone] = useState<'unpaired' | 'renewed' | 'levelChanged' | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [stopWork, setStopWork] = useState(false);
+  const stopId = useId();
   const unpairRef = useRef<HTMLButtonElement>(null);
   const renewRef = useRef<HTMLButtonElement>(null);
   const levelRef = useRef<HTMLButtonElement>(null);
@@ -50,9 +100,16 @@ export function PeerPanel({
   /** The access a change would set: the other one. */
   const nextLevel = peer?.level === 'manage' ? 'control' : 'manage';
 
-  const start = (action: PeerAction): Promise<void> => {
-    if (action === 'unpair') return commands.unpair();
-    if (action === 'renew') return commands.renewKey();
+  // Every question starts with the harmless choice.
+  const [asked, setAsked] = useState(asking);
+  if (asked !== asking) {
+    setAsked(asking);
+    setStopWork(false);
+  }
+
+  const start = (action: PeerAction, stop: boolean): Promise<void> => {
+    if (action === 'unpair') return commands.unpair(stop);
+    if (action === 'renew') return commands.renewKey(stop);
     return commands.setPeerLevel(nextLevel);
   };
 
@@ -60,11 +117,12 @@ export function PeerPanel({
     setBusy(true);
     setError(null);
     setDone(null);
-    start(action)
+    const stop = stopWork && action !== 'level';
+    start(action, stop)
       .then(
         () => {
           onConfirmChange(null);
-          setDone(DONE[action]);
+          setDone(doneOf(action, stop));
         },
         (caught: unknown) => {
           setError(errorPayloadOf(caught));
@@ -169,6 +227,7 @@ export function PeerPanel({
             <dd className="font-mono">
               {peer.lastAddress ?? t('preferences.multiHost.share.peer.noAddress')}
             </dd>
+            {peer.expiresAt === null ? null : <PeerLifetime peer={peer} expiresAt={peer.expiresAt} />}
           </dl>
         </div>
       )}
@@ -205,7 +264,32 @@ export function PeerPanel({
             </>
           }
         >
-          {question.body}
+          <span className="grid gap-2">
+            <span>{question.body}</span>
+            {asking === 'level' ? null : (
+              <span className="flex items-start gap-2">
+                <Checkbox
+                  id={stopId}
+                  data-slot="peer-stop-work"
+                  checked={stopWork}
+                  disabled={busy}
+                  aria-describedby={`${stopId}-hint`}
+                  className="mt-0.5"
+                  onCheckedChange={(checked) => {
+                    setStopWork(checked === true);
+                  }}
+                />
+                <span className="grid gap-0.5">
+                  <Label htmlFor={stopId} className="text-foreground font-normal">
+                    {t('preferences.multiHost.share.peer.stopWork')}
+                  </Label>
+                  <span id={`${stopId}-hint`} className="text-2xs leading-relaxed">
+                    {t('preferences.multiHost.share.peer.stopWorkHint')}
+                  </span>
+                </span>
+              </span>
+            )}
+          </span>
         </Alert>
       )}
       {error === null ? null : (

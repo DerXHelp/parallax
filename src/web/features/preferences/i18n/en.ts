@@ -177,6 +177,35 @@ export const en = {
     off: 'Turn on “Share” to let another computer in the same network control this one, or “Control others” to control a sharing computer from here.',
     share: {
       starting: 'Sharing is being set up…',
+      /** WP-124 (WP-76 §B.15.7): shown until somebody at this computer confirms it. */
+      notices: {
+        label: 'Security notices',
+        dismiss: 'Got it',
+        failed: 'The notice could not be confirmed.',
+        unknownName: 'The paired computer',
+        unknownAddress: 'an unknown address',
+        misuse: {
+          title: 'Pairing deleted because of misuse',
+          wrong_secret:
+            '{name} connected on {time} from {address} with the right key but a wrong secret. The pairing was deleted at once and running Claude work was ended. Check {name} before you pair again.',
+          two_instances:
+            'On {time} two processes were active as {name} at the same time, most recently from {address}: the keys were copied. The pairing was deleted at once and running Claude work was ended. Check {name} before you pair again.',
+          reported:
+            'On {time} {name} reported that a foreign process had used its pairing. The pairing was deleted at once and running Claude work was ended. Check {name} before you pair again.',
+        },
+        expired: {
+          title: 'Pairing expired',
+          body: 'The pairing with {name} expired on {time}. Pair again to go on controlling this computer.',
+        },
+        removed_remotely: {
+          title: 'Pairing removed on the other computer',
+          body: '{name} removed the pairing on {time} from {address}. If that was not you, check {name} before you pair again.',
+        },
+        address_changed: {
+          title: 'New address of the paired computer',
+          body: '{name} has connected from {address} since {time} (before: {before}). Nothing was blocked. After a change of network or address this is normal; otherwise remove the pairing.',
+        },
+      },
       status: {
         heading: 'Remote access',
         listening: 'Reachable',
@@ -254,9 +283,10 @@ export const en = {
         openElsewhere: 'A pairing window is open until {time}. Its code was shown in another window.',
         newCode: 'Show a new code',
         replaceTitle: 'Replace the pairing with {name}?',
+        // WP-124 (WP-76 §B.15.2): every window gets a fresh key.
         replaceBody:
-          'Only one computer can be paired. The current pairing stays until the new computer has paired successfully.',
-        replaceConfirm: 'Pair a new computer',
+          'Every pairing code belongs to a new key of this computer. The pairing with {name} therefore ends at once, even if you pair no computer afterwards. What runs here goes on.',
+        replaceConfirm: 'Remove and pair anew',
         keep: 'Keep the pairing',
         failed: 'Pairing could not start.',
         // WP-107 (WP-76 §B.13): the access is chosen here, before the code shows.
@@ -280,11 +310,30 @@ export const en = {
         never: 'Not yet',
         lastAddress: 'Last address',
         noAddress: 'Unknown',
+        // WP-124 (WP-76 §B.15.1)
+        expiresAt: 'Valid until',
+        expiresSoon: 'Expires soon',
+        expiresIn: {
+          one: 'The pairing expires in {count} day. After that a new pairing code is needed: {maxDays} days after the pairing at the latest, or after {idleDays} days without a connection.',
+          other:
+            'The pairing expires in {count} days. After that a new pairing code is needed: {maxDays} days after the pairing at the latest, or after {idleDays} days without a connection.',
+        },
+        expired: 'Expired',
+        expiredHint: 'The pairing has expired; {name} is refused. Pair again.',
+        clock: 'Check the clock',
+        clockHint:
+          'The clock of this computer is before the time of the pairing. {name} is refused until it is right again.',
         unpair: 'Remove pairing…',
         unpairTitle: 'Remove the pairing with {name}?',
-        unpairBody: 'Its connections close at once. To control this computer again it has to be paired anew.',
+        unpairBody:
+          'Its connections close at once. To control this computer again it has to be paired anew. What Claude does here now goes on, unless you end it as well.',
         unpairConfirm: 'Remove pairing',
         unpaired: 'The pairing was removed.',
+        // WP-124 (WP-76 §B.15.3)
+        unpairedStopped: 'The pairing was removed and the running Claude work was ended.',
+        stopWork: 'End running Claude work on this computer',
+        stopWorkHint:
+          'Ends at once everything Claude does here – in sessions, embedded terminals and worktree scripts, your own work too. Sessions can be continued afterwards; messages that have not started yet are dropped.',
         renew: 'Renew key…',
         renewTitle: 'Renew the key of this computer?',
         renewBodyPaired:
@@ -292,6 +341,7 @@ export const en = {
         renewBody: 'This computer gets a new key. Computers that were paired before can no longer connect.',
         renewConfirm: 'Renew key',
         renewed: 'The key was renewed.',
+        renewedStopped: 'The key was renewed and the running Claude work was ended.',
         cancel: 'Cancel',
         failed: 'The action failed.',
         // WP-107 (WP-76 §B.13)
@@ -320,14 +370,30 @@ export const en = {
       },
       log: {
         heading: 'Connection log',
-        hint: 'Every attempt to connect to this computer, merged per address and minute. Entries are kept for {days} days.',
-        onlyRejected: 'Only rejected attempts',
+        hint: 'Every attempt to connect to this computer, merged per address and minute. Entries are kept for {days} days, security events separately for {securityDays} days.',
+        filter: {
+          label: 'Show entries',
+          all: 'All',
+          rejected: 'Rejected attempts',
+          security: 'Security',
+        },
         refresh: 'Refresh',
         loading: 'Loading the log…',
         failed: 'The log could not be loaded.',
         retry: 'Try again',
         empty: 'No entries yet.',
         emptyRejected: 'No rejected attempts.',
+        emptySecurity: 'No security events.',
+        details: {
+          wrong_secret: 'right key, wrong secret',
+          two_instances: 'two processes active at the same time',
+          reported: 'reported by the paired computer',
+          mismatch: 'wrong proof',
+          zero_key: 'proof without a key (while closing)',
+          timeout: 'no proof in time',
+          excess: 'too much data',
+          addressBefore: 'before: {address}',
+        },
         columns: { time: 'Time', address: 'IP address', kind: 'Event', count: 'Count', name: 'Name' },
         count: '{count}×',
         rejected: 'rejected',
@@ -382,6 +448,57 @@ export const en = {
       updateHint: 'Update Parallax on {name} to {version}.',
       updateHintPlain: 'Use the same Parallax version on {name} as on this computer.',
       revokedHint: '{name} no longer accepts this computer. Pair it again with a new code from {name}.',
+      // WP-124 (WP-76 §B.15.7)
+      revokedReasons: {
+        misuse:
+          'The pairing with {name} was deleted because of misuse. Check both computers before you pair again with a new code from {name}.',
+        expired: 'The pairing with {name} has expired. Pair it again with a new code from {name}.',
+      },
+      unreachableKey:
+        'A computer with another key answers at this address: {name} was paired anew, or it is another computer. Check the address or pair again.',
+      unreachableStore:
+        'The security data of the pairing cannot be read or saved on this computer. Until that works, it does not connect to {name}.',
+      validUntil: 'Pairing valid until {time}',
+      expiresIn: {
+        one: 'The pairing with {name} expires in {count} day. Pair again with a new code from {name} before.',
+        other:
+          'The pairing with {name} expires in {count} days. Pair again with a new code from {name} before.',
+      },
+      notice: {
+        dismiss: 'Got it',
+        unknownAddress: 'an unknown address',
+        misuse: {
+          title: 'Pairing deleted because of misuse',
+          body: '{name} deleted the pairing on {time}: it was used with a wrong secret or by two processes at the same time. Check this computer and {name} before you pair again.',
+        },
+        foreign_instance: {
+          title: 'Foreign process in the pairing',
+          body: 'A process that does not belong to this computer used the pairing with {name}, most recently on {time} from {address}. This computer ended the pairing and reports it to {name}. Check both computers before you pair again.',
+        },
+        expired: {
+          title: 'Pairing expired',
+          body: 'The pairing with {name} expired on {time}. Pair it again with a new code from {name}.',
+        },
+        address_changed: {
+          title: 'New address of this computer',
+          body: '{name} has seen this computer at {address} since {time}. Nothing was blocked. After a change of network or address this is normal; otherwise remove the pairing on {name}.',
+        },
+      },
+      /** WP-124 (WP-76 §B.15.4): removed here, not confirmed there yet. */
+      pending: {
+        heading: 'Not removed there yet',
+        hint: 'These computers were removed here, but could not be asked yet. Parallax keeps trying until they remove the pairing.',
+        list: 'Pending removals',
+        since: 'Removed on {time} · trying until {until}',
+        lastError: 'Last attempt: {error}',
+        drop: 'Give up…',
+        dropTitle: 'Give up the pending removal of {name}?',
+        dropBody:
+          'This computer deletes its key and no longer asks {name}. The pairing stays on {name} until it expires or you remove it there.',
+        dropConfirm: 'Give up',
+        dropCancel: 'Keep',
+        dropFailed: 'The pending removal was not given up.',
+      },
       address: 'Address {address}, port {port}',
       lastConnected: 'Last connected {time}',
       neverConnected: 'Not connected yet',
@@ -431,17 +548,21 @@ export const en = {
         cancel: 'Cancel',
         addFailed: 'The computer was not added.',
         saveFailed: 'The changes were not saved.',
+        addressInUse:
+          '{name} already has this address and port. Pair that entry again instead of adding it a second time.',
+        pairInstead: 'Pair {name} again',
       },
       remove: {
         title: 'Remove {name}?',
         body: 'Its sessions leave this window. This computer asks {name} to drop the pairing as well.',
         bodyUnreachable:
-          '{name} cannot be reached now. It is removed here only – on {name}, remove the pairing yourself under Settings → Several computers.',
+          '{name} cannot be reached now. It is removed here at once; Parallax removes the pairing there as soon as {name} can be reached again.',
         confirm: 'Remove',
         cancel: 'Cancel',
         failed: 'The computer was not removed.',
         done: '{name} was removed.',
-        doneUnreachable: '{name} was removed here. Remove the pairing on {name} yourself.',
+        doneUnreachable:
+          '{name} was removed here, but has not confirmed the removal yet. Parallax keeps trying (see “Not removed there yet”).',
       },
     },
     /** WP-107 (WP-76 §B.13): what a paired computer may do on this one. */

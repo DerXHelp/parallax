@@ -9,21 +9,31 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { LIMITS, type HostId } from '@shared/common';
+import { couplingDaysLeft, couplingEndsSoon } from '@shared/coupling';
 import type { ErrorPayload } from '@shared/errors';
 import type { RemoteHost } from '@shared/model';
 import type { Command, CommandResult } from '@shared/protocol';
 import { useI18n } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { HOST_BG } from '@web/lib/host-colors';
+import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand } from '@web/state/hooks';
-import { useHostLabels, useOwnVersion, useRemoteHosts, type HostAvailability } from '@web/state/hosts';
+import {
+  useHostLabels,
+  useOwnVersion,
+  usePendingRemovals,
+  useRemoteHosts,
+  type HostAvailability,
+} from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
 import { HostFormDialog, type HostFormMode } from './HostFormDialog';
+import { HostNotice } from './HostNotice';
 import { Part } from './Part';
+import { PendingRemovals } from './PendingRemovals';
 
 type Status = 'connecting' | 'connected' | 'unreachable' | 'incompatible' | 'revoked';
 
@@ -44,6 +54,8 @@ interface Removing {
   host: RemoteHost;
   unreachable: boolean;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
 
 type Done = { key: 'done' | 'doneUnreachable'; name: string } | null;
 
@@ -71,6 +83,12 @@ function HostRow({
   const { t, tError, format } = useI18n();
   const own = useOwnVersion();
   const name = host.name;
+  const now = new Date(useNow(HOUR_MS));
+  // WP-124 (§B.15.1): shown while the pairing stands; `revoked` says itself what to do.
+  const expiresAt = status === 'revoked' ? null : host.couplingExpiresAt;
+  const endsSoon = expiresAt !== null && couplingEndsSoon(expiresAt, now);
+  const reason = host.lastError?.params.reason ?? null;
+  const otherKey = status === 'unreachable' && reason === 'key';
   let hint: string | null = null;
   if (status === 'incompatible') {
     hint =
@@ -78,7 +96,14 @@ function HostRow({
         ? t('preferences.multiHost.control.updateHintPlain', { name })
         : t('preferences.multiHost.control.updateHint', { name, version: own });
   } else if (status === 'revoked') {
-    hint = t('preferences.multiHost.control.revokedHint', { name });
+    hint =
+      reason === 'misuse' || reason === 'expired'
+        ? t(`preferences.multiHost.control.revokedReasons.${reason}`, { name })
+        : t('preferences.multiHost.control.revokedHint', { name });
+  } else if (otherKey) {
+    hint = t('preferences.multiHost.control.unreachableKey', { name });
+  } else if (status === 'unreachable' && reason === 'store') {
+    hint = t('preferences.multiHost.control.unreachableStore', { name });
   } else if (status === 'unreachable' && host.lastError !== null) {
     hint = tError(host.lastError);
   }
@@ -131,7 +156,27 @@ function HostRow({
                 time: format.dateTime(host.lastConnectedAt),
               })}
         </span>
+        {expiresAt === null ? null : (
+          <span data-slot="host-expires">
+            {t('preferences.multiHost.control.validUntil', { time: format.dateTime(expiresAt) })}
+          </span>
+        )}
       </div>
+      {host.notice === null ? null : (
+        <HostNotice
+          host={host}
+          notice={host.notice}
+          busy={busy}
+          onDismiss={() => {
+            onRun({ name: 'hosts.dismissNotice', hostId: host.hostId });
+          }}
+        />
+      )}
+      {expiresAt === null || !endsSoon ? null : (
+        <p data-slot="host-expires-soon" className="text-warning text-2xs leading-relaxed">
+          {t('preferences.multiHost.control.expiresIn', { name, count: couplingDaysLeft(expiresAt, now) })}
+        </p>
+      )}
       {hint === null ? null : (
         <p
           data-slot="host-hint"
@@ -144,7 +189,7 @@ function HostRow({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {status === 'revoked' ? (
+        {status === 'revoked' || otherKey || endsSoon ? (
           <Button
             size="sm"
             variant="outline"
@@ -155,7 +200,8 @@ function HostRow({
             <LinkIcon aria-hidden />
             {t('preferences.multiHost.control.actions.pairAgain')}
           </Button>
-        ) : (
+        ) : null}
+        {status === 'revoked' ? null : (
           <Button
             size="sm"
             variant="outline"
@@ -187,13 +233,14 @@ function HostRow({
  * computers this computer controls (`HostState.remoteHosts`, sidebar order) with status, version
  * and – for another version – the hint to update Parallax there (never from afar, A13); add one with
  * its pairing code, edit name/color/address/port, change the order, reconnect, pair again after the
- * other side removed the pairing, and remove one (asked first; an unreachable computer keeps its
- * pairing until it is removed there too). Every command goes to this computer; errors show here,
- * those of the form in its dialog.
+ * other side removed the pairing, and remove one (asked first). WP-124 (WP-76 §B.15): until when a
+ * pairing lasts, why it ended (notice), and below the list the computers that have not confirmed their
+ * removal yet. Every command goes to this computer; errors show here, those of the form in its dialog.
  */
 export function ControlPart() {
   const { t, tError } = useI18n();
   const hosts = useRemoteHosts();
+  const pending = usePendingRemovals();
   const labels = useHostLabels();
   const [form, setForm] = useState<HostFormMode | null>(null);
   const [removing, setRemoving] = useState<Removing | null>(null);
@@ -228,7 +275,7 @@ export function ControlPart() {
       t('preferences.multiHost.control.remove.failed'),
       ({ peerNotified }) => {
         setRemoving(null);
-        // §B.8: only a computer that was not reached keeps its pairing – remove it there by hand.
+        // §B.15.4: not confirmed – it stays below as a pending removal until it is.
         setDone({ key: peerNotified ? 'done' : 'doneUnreachable', name: target.host.name });
       },
     );
@@ -343,6 +390,17 @@ export function ControlPart() {
           </Alert>
         )}
       </Part>
+      <PendingRemovals
+        pending={pending}
+        busy={busy}
+        onDrop={(removal, after) => {
+          run(
+            { name: 'hosts.dropPending', hostId: removal.hostId },
+            t('preferences.multiHost.control.pending.dropFailed'),
+            after,
+          );
+        }}
+      />
       {form === null ? null : (
         <HostFormDialog
           mode={form}

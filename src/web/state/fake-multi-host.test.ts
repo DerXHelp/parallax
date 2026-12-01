@@ -4,6 +4,7 @@ import { formatPairingCode } from '@shared/pairing';
 import {
   sampleHostState,
   sampleRemoteHost,
+  sampleRemoteNotice,
   sampleRemotePeer,
   sampleRemoteAccessState,
 } from '@shared/samples';
@@ -135,6 +136,72 @@ describe('fake multi-host', () => {
     expect(host.hostState.remoteAccess?.pairingExpiresAt).not.toBeNull();
     fakeMultiHostCommand(host, { name: 'remoteAccess.eventsSeen' });
     expect(host.hostState.remoteAccess?.unseenRejected).toBe(0);
+  });
+
+  it('WP-124: a new pairing needs `replace`, ends the old one and lasts 30 days at first', () => {
+    const base = sampleHostState();
+    const host = target({
+      ...base,
+      multiHost: { ...base.multiHost, role: 'share' },
+      remoteAccess: sampleRemoteAccessState({ peer: sampleRemotePeer(), notices: [sampleRemoteNotice()] }),
+    });
+    expect(fakeMultiHostCommand(host, { name: 'remoteAccess.pair' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_FAILED', params: { reason: 'paired' } },
+    });
+    expect(host.hostState.remoteAccess?.peer).not.toBeNull();
+    expect(fakeMultiHostCommand(host, { name: 'remoteAccess.pair', replace: true })).toMatchObject({
+      ok: true,
+    });
+    expect(host.hostState.remoteAccess?.peer).toBeNull();
+    fakeMultiHostCommand(host, { name: 'remoteAccess.dismissNotice', noticeId: 'other' });
+    expect(host.hostState.remoteAccess?.notices).toHaveLength(1);
+    fakeMultiHostCommand(host, { name: 'remoteAccess.dismissNotice', noticeId: sampleRemoteNotice().id });
+    expect(host.hostState.remoteAccess?.notices).toEqual([]);
+  });
+
+  it('WP-124: hosts.add never adds an address twice; pairing again ends the notice', () => {
+    const notice = { kind: 'expired', at: '2026-10-15T08:00:00.000Z', address: null } as const;
+    const host = target(controlling([sampleRemoteHost({ notice, status: 'revoked' })]));
+    const add = {
+      name: 'hosts.add',
+      address: sampleRemoteHost().address,
+      port: sampleRemoteHost().port,
+      code: CODE,
+      displayName: 'Again',
+    } as const;
+    expect(fakeMultiHostCommand(host, add)).toMatchObject({
+      ok: false,
+      error: {
+        code: 'VALIDATION_FAILED',
+        params: { reason: 'address_in_use', hostId: sampleRemoteHost().hostId },
+      },
+    });
+    const before = Date.now();
+    expect(fakeMultiHostCommand(host, { ...add, replaceHostId: sampleRemoteHost().hostId })).toMatchObject({
+      ok: true,
+    });
+    const [again] = host.hostState.remoteHosts;
+    expect(again).toMatchObject({ notice: null, status: 'connected', lastError: null });
+    const days = (Date.parse(again?.couplingExpiresAt ?? '') - before) / (24 * 60 * 60 * 1000);
+    expect(Math.round(days)).toBe(30);
+  });
+
+  it('WP-124: an unreachable computer becomes a pending removal, which can be dropped', () => {
+    const host = target(controlling([sampleRemoteHost({ status: 'unreachable' })]));
+    const { hostId } = sampleRemoteHost();
+    expect(fakeMultiHostCommand(host, { name: 'hosts.remove', hostId })).toEqual({
+      ok: true,
+      result: { peerNotified: false },
+    });
+    expect(host.hostState.remoteHosts).toEqual([]);
+    expect(host.hostState.pendingRemovals.map((item) => item.hostId)).toEqual([hostId]);
+    expect(fakeMultiHostCommand(host, { name: 'hosts.dropPending', hostId: 'other' })).toMatchObject({
+      ok: false,
+      error: { code: 'HOST_NOT_FOUND' },
+    });
+    expect(fakeMultiHostCommand(host, { name: 'hosts.dropPending', hostId })).toMatchObject({ ok: true });
+    expect(host.hostState.pendingRemovals).toEqual([]);
   });
 
   it('fakeHostId keeps ids valid and unique', () => {

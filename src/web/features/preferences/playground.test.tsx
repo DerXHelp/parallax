@@ -45,6 +45,8 @@ describe('preferences playground', () => {
       'multi-host-paired',
       'multi-host-errors',
       'multi-host-control',
+      'multi-host-security',
+      'multi-host-control-security',
       'about',
       'sounds',
     ]);

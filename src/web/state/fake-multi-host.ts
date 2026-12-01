@@ -1,4 +1,5 @@
 import { LIMITS, type HostId } from '@shared/common';
+import { couplingExpiresAt } from '@shared/coupling';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   HOST_COLORS,
@@ -84,6 +85,11 @@ function nextColor(hosts: readonly RemoteHost[]): HostColor {
   return (
     HOST_COLORS.find((color) => !used.has(color)) ?? HOST_COLORS[hosts.length % HOST_COLORS.length] ?? 'blue'
   );
+}
+
+/** End of a fresh pairing (the server's `couplingExpiresAt`). */
+function couplingEnd(pairedAt: string): string {
+  return couplingExpiresAt({ pairedAt, lastSeenAt: pairedAt }, new Date(pairedAt)).toISOString();
 }
 
 function remoteAccessOf(state: HostState): RemoteAccessState {
@@ -204,6 +210,8 @@ function hosts(
                   status: 'connected',
                   lastError: null,
                   lastConnectedAt: now,
+                  couplingExpiresAt: couplingEnd(now),
+                  notice: null,
                 }
               : item,
           ),
@@ -226,7 +234,7 @@ function hosts(
           lastError: null,
           lastConnectedAt: now,
           addedAt: now,
-          couplingExpiresAt: null,
+          couplingExpiresAt: couplingEnd(now),
           notice: null,
         },
       ]);
@@ -274,7 +282,7 @@ function hosts(
                 port: removed.port,
                 removedAt: removedAt.toISOString(),
                 until: new Date(
-                  removedAt.getTime() + LIMITS.couplingIdleDays * 24 * 60 * 60 * 1000,
+                  removedAt.getTime() + LIMITS.couplingMaxDays * 24 * 60 * 60 * 1000,
                 ).toISOString(),
                 lastError: removed.lastError,
               },

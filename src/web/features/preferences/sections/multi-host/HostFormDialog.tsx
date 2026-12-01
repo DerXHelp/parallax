@@ -18,6 +18,7 @@ import { HOST_BG } from '@web/lib/host-colors';
 import { numberRange } from '@web/lib/zod-range';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand } from '@web/state/hooks';
+import { useRemoteHosts } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import {
@@ -34,9 +35,9 @@ import { RadioGroup, RadioGroupItem } from '@web/ui/radio-group';
 
 /**
  * What the dialog does (WP-80, WP-75 §4.3): add a computer with its pairing code (`hosts.add`),
- * pair a computer again whose pairing was removed (a new `hosts.add`, then the old entry's color
- * and place move to the new one and the old entry goes – `hosts.update`, `hosts.move`,
- * `hosts.remove`), or edit name, color, address and port (`hosts.update`, only what changed).
+ * pair a computer of the list again (`hosts.add` with `replaceHostId`: id, color and place stay), or
+ * edit name, color, address and port (`hosts.update`, only what changed). WP-124: when an entry already
+ * has the address and port, the dialog offers to pair that one again with the same code.
  */
 export type HostFormMode =
   | { kind: 'add' }
@@ -93,6 +94,7 @@ export function HostFormDialog({
   const [tried, setTried] = useState(false);
   const [error, setError] = useState<ErrorPayload | null>(null);
   const [pending, setPending] = useState(false);
+  const hosts = useRemoteHosts();
   const withCode = mode.kind !== 'edit';
   const hostName = mode.kind === 'add' ? '' : mode.host.name;
 
@@ -107,7 +109,12 @@ export function HostFormDialog({
     setFields((current) => ({ ...current, ...patch }));
   };
 
-  const submitAdd = async (displayName: string, hostAddress: string, hostPort: number): Promise<HostId> => {
+  const submitAdd = async (
+    displayName: string,
+    hostAddress: string,
+    hostPort: number,
+    replace: HostId | null,
+  ): Promise<HostId> => {
     const { hostId } = await sendCommand(null, {
       name: 'hosts.add',
       address: hostAddress,
@@ -115,7 +122,7 @@ export function HostFormDialog({
       code: fields.code.trim(),
       displayName,
       // Pair again in one step: hostId, color and place stay (so do the sessionKeys of its sessions).
-      ...(mode.kind === 'pairAgain' ? { replaceHostId: mode.host.hostId } : {}),
+      ...(replace === null ? {} : { replaceHostId: replace }),
     });
     return hostId;
   };
@@ -132,7 +139,8 @@ export function HostFormDialog({
     return host.hostId;
   };
 
-  const submit = async () => {
+  /** `instead`: pair this entry again (it has the address already, nothing was sent to it yet). */
+  const submit = async (instead: RemoteHost | null = null) => {
     setTried(true);
     if (!name.success || !address.success || port === null || !codeOk || pending) return;
     setPending(true);
@@ -141,7 +149,12 @@ export function HostFormDialog({
       const hostId =
         mode.kind === 'edit'
           ? await submitEdit(mode.host, name.data, address.data, port)
-          : await submitAdd(name.data, address.data, port);
+          : await submitAdd(
+              instead?.name ?? name.data,
+              address.data,
+              port,
+              instead?.hostId ?? (mode.kind === 'pairAgain' ? mode.host.hostId : null),
+            );
       onDone(hostId);
     } catch (caught) {
       setError(errorPayloadOf(caught));
@@ -149,6 +162,11 @@ export function HostFormDialog({
       setPending(false);
     }
   };
+
+  const taken =
+    error?.code === 'VALIDATION_FAILED' && error.params.reason === 'address_in_use'
+      ? (hosts.find((host) => host.hostId === error.params.hostId) ?? null)
+      : null;
 
   let title = t('preferences.multiHost.control.form.addTitle');
   let description: string | null = t('preferences.multiHost.control.form.addDescription');
@@ -325,8 +343,26 @@ export function HostFormDialog({
                   ? t('preferences.multiHost.control.form.saveFailed')
                   : t('preferences.multiHost.control.form.addFailed')
               }
+              actions={
+                taken === null ? undefined : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-action="host-form-pair-instead"
+                    disabled={pending}
+                    onClick={() => {
+                      void submit(taken);
+                    }}
+                  >
+                    {t('preferences.multiHost.control.form.pairInstead', { name: taken.name })}
+                  </Button>
+                )
+              }
             >
-              {tError(error)}
+              {taken === null
+                ? tError(error)
+                : t('preferences.multiHost.control.form.addressInUse', { name: taken.name })}
             </Alert>
           )}
           <DialogFooter>

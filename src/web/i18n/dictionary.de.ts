@@ -17,7 +17,7 @@ import { de as serverShutdownDe } from '@web/shell/server-shutdown/i18n/de';
 import { de as sidePanelDe } from '@web/shell/side-panel/i18n/de';
 import { de } from './de';
 import type { Dictionary } from './dictionaries';
-import { errorsDe } from './errors.de';
+import { errorReasonsDe, errorsDe } from './errors.de';
 
 /**
  * Every German text in ONE lazy chunk (ADR-153): `loadDictionary('de')` (dictionaries.ts) imports
@@ -27,6 +27,7 @@ import { errorsDe } from './errors.de';
 export const deDictionary: Dictionary = {
   ...de,
   errors: errorsDe,
+  errorReasons: errorReasonsDe,
   transcript: transcriptDe,
   decisions: decisionsDe,
   composer: composerDe,

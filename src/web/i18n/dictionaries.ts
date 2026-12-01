@@ -17,7 +17,7 @@ import { en as newSessionEn } from '@web/shell/new-session/i18n/en';
 import { en as serverShutdownEn } from '@web/shell/server-shutdown/i18n/en';
 import { en as sidePanelEn } from '@web/shell/side-panel/i18n/en';
 import { en } from './en';
-import { errorsEn } from './errors.en';
+import { errorReasonsEn, errorsEn } from './errors.en';
 
 /**
  * The dictionaries of all namespaces (Plan Punkt 5, architecture §2.3a, ADR-153). English – the
@@ -26,7 +26,7 @@ import { errorsEn } from './errors.en';
  * namespaces) that `loadDictionary` fetches before `setLanguage` switches (language.ts).
  *
  * Namespaces: shell (`common`, `shell`, `status`, `auth`, `connection`, `settings` – en.ts),
- * `errors` (errors.*.ts), one per feature (`transcript`, `decisions`, `composer` –
+ * `errors` and `errorReasons` (errors.*.ts), one per feature (`transcript`, `decisions`, `composer` –
  * src/web/features/<f>/i18n) and `serverShutdown` (src/web/shell/server-shutdown/i18n, WP-21).
  * Phase 2 (WP-30 §4.14 C): `navigation` (shell/navigation, WP-35), `newSession` (shell/new-session,
  * WP-36), `profiles` (features/profiles, WP-36), `preferences` (features/preferences, WP-38).
@@ -39,6 +39,7 @@ import { errorsEn } from './errors.en';
 export const EN_DICTIONARY = {
   ...en,
   errors: errorsEn,
+  errorReasons: errorReasonsEn,
   transcript: transcriptEn,
   decisions: decisionsEn,
   composer: composerEn,

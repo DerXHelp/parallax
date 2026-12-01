@@ -81,6 +81,20 @@ describe('dictionaries', () => {
     }
   });
 
+  it('a reason with a text of its own wins over the text of its code (WP-124)', () => {
+    const stopped = makeError('SESSION_NOT_RUNNING', { reason: 'stopped' });
+    expect(translateError('en', stopped)).toContain('All Claude work on this computer was ended');
+    expect(translateError('de', stopped)).toContain('Alle Claude-Arbeit');
+    for (const reason of ['other', 'toString', '__proto__', '', 3, null]) {
+      expect(translateError('en', makeError('SESSION_NOT_RUNNING', { reason }))).toBe(
+        errorsEn.SESSION_NOT_RUNNING,
+      );
+    }
+    expect(translateError('en', makeError('HOST_NOT_FOUND', { reason: 'stopped' }))).toBe(
+      errorsEn.HOST_NOT_FOUND,
+    );
+  });
+
   it('translates every display status (status.<kind>, incl. needs-resume)', () => {
     for (const kind of DISPLAY_STATUS_KINDS) {
       expect(translate('en', `status.${kind}`)).not.toBe(`status.${kind}`);

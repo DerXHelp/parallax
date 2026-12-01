@@ -164,6 +164,34 @@ export const de: typeof en = {
     off: 'Schalte „Freigeben“ ein, damit ein anderer Rechner im selben Netz diesen steuern kann, oder „Andere steuern“, um von hier einen freigebenden Rechner zu steuern.',
     share: {
       starting: 'Freigeben wird eingerichtet…',
+      notices: {
+        label: 'Sicherheitshinweise',
+        dismiss: 'Verstanden',
+        failed: 'Der Hinweis konnte nicht bestätigt werden.',
+        unknownName: 'Der gekoppelte Rechner',
+        unknownAddress: 'einer unbekannten Adresse',
+        misuse: {
+          title: 'Kopplung wegen Missbrauchs gelöscht',
+          wrong_secret:
+            '{name} hat sich am {time} von {address} mit dem richtigen Schlüssel, aber einem falschen Geheimnis verbunden. Die Kopplung wurde sofort gelöscht und laufende Claude-Arbeit beendet. Prüfe {name}, bevor du neu koppelst.',
+          two_instances:
+            'Am {time} waren zwei Prozesse gleichzeitig als {name} aktiv, zuletzt von {address}: Die Schlüssel wurden kopiert. Die Kopplung wurde sofort gelöscht und laufende Claude-Arbeit beendet. Prüfe {name}, bevor du neu koppelst.',
+          reported:
+            '{name} hat am {time} gemeldet, dass ein fremder Prozess seine Kopplung benutzt hat. Die Kopplung wurde sofort gelöscht und laufende Claude-Arbeit beendet. Prüfe {name}, bevor du neu koppelst.',
+        },
+        expired: {
+          title: 'Kopplung abgelaufen',
+          body: 'Die Kopplung mit {name} ist am {time} abgelaufen. Kopple neu, um diesen Rechner weiter zu steuern.',
+        },
+        removed_remotely: {
+          title: 'Kopplung am anderen Rechner aufgehoben',
+          body: '{name} hat die Kopplung am {time} von {address} aus aufgehoben. Warst du das nicht, prüfe {name}, bevor du neu koppelst.',
+        },
+        address_changed: {
+          title: 'Neue Adresse des gekoppelten Rechners',
+          body: '{name} verbindet sich seit {time} von {address} (vorher {before}). Gesperrt wurde nichts. Nach einem Netz- oder Adresswechsel ist das normal; sonst hebe die Kopplung auf.',
+        },
+      },
       status: {
         heading: 'Fernzugang',
         listening: 'Erreichbar',
@@ -247,8 +275,8 @@ export const de: typeof en = {
         newCode: 'Neuen Code anzeigen',
         replaceTitle: 'Kopplung mit {name} ersetzen?',
         replaceBody:
-          'Es kann nur ein Rechner gekoppelt sein. Die bisherige Kopplung bleibt, bis der neue Rechner erfolgreich gekoppelt ist.',
-        replaceConfirm: 'Neuen Rechner koppeln',
+          'Jeder Kopplungscode gehört zu einem neuen Schlüssel dieses Rechners. Die Kopplung mit {name} endet deshalb sofort, auch wenn du danach keinen Rechner koppelst. Was hier läuft, läuft weiter.',
+        replaceConfirm: 'Aufheben und neu koppeln',
         keep: 'Kopplung behalten',
         failed: 'Das Koppeln konnte nicht starten.',
         level: 'Zugriff des gekoppelten Rechners',
@@ -271,12 +299,28 @@ export const de: typeof en = {
         never: 'Noch keiner',
         lastAddress: 'Letzte Adresse',
         noAddress: 'Unbekannt',
+        expiresAt: 'Gültig bis',
+        expiresSoon: 'Läuft bald ab',
+        expiresIn: {
+          one: 'Die Kopplung läuft in {count} Tag ab. Danach ist ein neuer Kopplungscode nötig: spätestens {maxDays} Tage nach dem Koppeln oder nach {idleDays} Tagen ohne Verbindung.',
+          other:
+            'Die Kopplung läuft in {count} Tagen ab. Danach ist ein neuer Kopplungscode nötig: spätestens {maxDays} Tage nach dem Koppeln oder nach {idleDays} Tagen ohne Verbindung.',
+        },
+        expired: 'Abgelaufen',
+        expiredHint: 'Die Kopplung ist abgelaufen; {name} wird abgewiesen. Kopple neu.',
+        clock: 'Uhr prüfen',
+        clockHint:
+          'Die Uhr dieses Rechners liegt vor dem Zeitpunkt der Kopplung. {name} wird abgewiesen, bis sie wieder stimmt.',
         unpair: 'Kopplung aufheben…',
         unpairTitle: 'Kopplung mit {name} aufheben?',
         unpairBody:
-          'Seine Verbindungen werden sofort getrennt. Um diesen Rechner wieder zu steuern, muss er neu gekoppelt werden.',
+          'Seine Verbindungen werden sofort getrennt. Um diesen Rechner wieder zu steuern, muss er neu gekoppelt werden. Was Claude hier gerade tut, läuft weiter, außer du beendest es mit.',
         unpairConfirm: 'Kopplung aufheben',
         unpaired: 'Die Kopplung wurde aufgehoben.',
+        unpairedStopped: 'Die Kopplung wurde aufgehoben und die laufende Claude-Arbeit beendet.',
+        stopWork: 'Laufende Claude-Arbeit auf diesem Rechner beenden',
+        stopWorkHint:
+          'Beendet sofort alles, was Claude hier gerade tut – in Sessions, eingebetteten Terminals und Worktree-Skripten, auch deine eigene Arbeit. Sessions lassen sich danach fortsetzen; noch nicht gestartete Nachrichten werden verworfen.',
         renew: 'Schlüssel erneuern…',
         renewTitle: 'Schlüssel dieses Rechners erneuern?',
         renewBodyPaired:
@@ -285,6 +329,7 @@ export const de: typeof en = {
           'Dieser Rechner bekommt einen neuen Schlüssel. Früher gekoppelte Rechner können sich nicht mehr verbinden.',
         renewConfirm: 'Schlüssel erneuern',
         renewed: 'Der Schlüssel wurde erneuert.',
+        renewedStopped: 'Der Schlüssel wurde erneuert und die laufende Claude-Arbeit beendet.',
         cancel: 'Abbrechen',
         failed: 'Die Aktion ist fehlgeschlagen.',
         level: 'Zugriff',
@@ -312,14 +357,30 @@ export const de: typeof en = {
       },
       log: {
         heading: 'Verbindungsprotokoll',
-        hint: 'Jeder Versuch, sich mit diesem Rechner zu verbinden, zusammengefasst je Adresse und Minute. Einträge bleiben {days} Tage erhalten.',
-        onlyRejected: 'Nur abgelehnte Versuche',
+        hint: 'Jeder Versuch, sich mit diesem Rechner zu verbinden, zusammengefasst je Adresse und Minute. Einträge bleiben {days} Tage erhalten, Sicherheitsereignisse getrennt davon {securityDays} Tage.',
+        filter: {
+          label: 'Einträge anzeigen',
+          all: 'Alle',
+          rejected: 'Abgelehnte Versuche',
+          security: 'Sicherheit',
+        },
         refresh: 'Aktualisieren',
         loading: 'Protokoll wird geladen…',
         failed: 'Das Protokoll konnte nicht geladen werden.',
         retry: 'Erneut versuchen',
         empty: 'Noch keine Einträge.',
         emptyRejected: 'Keine abgelehnten Versuche.',
+        emptySecurity: 'Keine Sicherheitsereignisse.',
+        details: {
+          wrong_secret: 'richtiger Schlüssel, falsches Geheimnis',
+          two_instances: 'zwei gleichzeitig aktive Prozesse',
+          reported: 'vom gekoppelten Rechner gemeldet',
+          mismatch: 'falscher Beweis',
+          zero_key: 'Beweis ohne Schlüssel (beim Beenden)',
+          timeout: 'kein Beweis in der Zeit',
+          excess: 'zu viele Daten',
+          addressBefore: 'vorher {address}',
+        },
         columns: { time: 'Zeit', address: 'IP-Adresse', kind: 'Ereignis', count: 'Anzahl', name: 'Name' },
         count: '{count}×',
         rejected: 'abgelehnt',
@@ -372,6 +433,55 @@ export const de: typeof en = {
       updateHint: 'Parallax auf {name} auf {version} aktualisieren.',
       updateHintPlain: 'Auf {name} dieselbe Parallax-Version wie auf diesem Rechner verwenden.',
       revokedHint: '{name} nimmt diesen Rechner nicht mehr an. Mit einem neuen Code von {name} neu koppeln.',
+      revokedReasons: {
+        misuse:
+          'Die Kopplung mit {name} wurde wegen Missbrauchs gelöscht. Prüfe beide Rechner, bevor du mit einem neuen Code von {name} neu koppelst.',
+        expired: 'Die Kopplung mit {name} ist abgelaufen. Mit einem neuen Code von {name} neu koppeln.',
+      },
+      unreachableKey:
+        'An dieser Adresse antwortet ein Rechner mit einem anderen Schlüssel: Auf {name} wurde neu gekoppelt, oder es ist ein anderer Rechner. Prüfe die Adresse oder kopple neu.',
+      unreachableStore:
+        'Die Sicherheitsdaten der Kopplung lassen sich auf diesem Rechner nicht lesen oder speichern. Bis das gelingt, verbindet er sich nicht mit {name}.',
+      validUntil: 'Kopplung gültig bis {time}',
+      expiresIn: {
+        one: 'Die Kopplung mit {name} läuft in {count} Tag ab. Kopple vorher mit einem neuen Code von {name} neu.',
+        other:
+          'Die Kopplung mit {name} läuft in {count} Tagen ab. Kopple vorher mit einem neuen Code von {name} neu.',
+      },
+      notice: {
+        dismiss: 'Verstanden',
+        unknownAddress: 'einer unbekannten Adresse',
+        misuse: {
+          title: 'Kopplung wegen Missbrauchs gelöscht',
+          body: '{name} hat die Kopplung am {time} gelöscht: Sie wurde mit einem falschen Geheimnis oder von zwei Prozessen zugleich benutzt. Prüfe diesen Rechner und {name}, bevor du neu koppelst.',
+        },
+        foreign_instance: {
+          title: 'Fremder Prozess in der Kopplung',
+          body: 'Ein Prozess, der nicht von diesem Rechner stammt, hat die Kopplung mit {name} benutzt, zuletzt am {time} von {address}. Dieser Rechner hat die Kopplung beendet und meldet es {name}. Prüfe beide Rechner, bevor du neu koppelst.',
+        },
+        expired: {
+          title: 'Kopplung abgelaufen',
+          body: 'Die Kopplung mit {name} ist am {time} abgelaufen. Mit einem neuen Code von {name} neu koppeln.',
+        },
+        address_changed: {
+          title: 'Neue Adresse dieses Rechners',
+          body: '{name} sieht diesen Rechner seit {time} unter {address}. Gesperrt wurde nichts. Nach einem Netz- oder Adresswechsel ist das normal; sonst hebe die Kopplung auf {name} auf.',
+        },
+      },
+      pending: {
+        heading: 'Noch nicht aufgehoben',
+        hint: 'Diese Rechner wurden hier entfernt, konnten aber noch nicht gefragt werden. Parallax versucht es weiter, bis sie die Kopplung aufheben.',
+        list: 'Offene Entfernungen',
+        since: 'Entfernt am {time} · Versuche bis {until}',
+        lastError: 'Letzter Versuch: {error}',
+        drop: 'Verwerfen…',
+        dropTitle: 'Offenes Entfernen von {name} verwerfen?',
+        dropBody:
+          'Dieser Rechner löscht seinen Schlüssel und fragt {name} nicht mehr. Auf {name} bleibt die Kopplung stehen, bis sie abläuft oder du sie dort aufhebst.',
+        dropConfirm: 'Verwerfen',
+        dropCancel: 'Behalten',
+        dropFailed: 'Das offene Entfernen wurde nicht verworfen.',
+      },
       address: 'Adresse {address}, Port {port}',
       lastConnected: 'Zuletzt verbunden {time}',
       neverConnected: 'Noch nicht verbunden',
@@ -421,17 +531,21 @@ export const de: typeof en = {
         cancel: 'Abbrechen',
         addFailed: 'Der Rechner wurde nicht hinzugefügt.',
         saveFailed: 'Die Änderungen wurden nicht gespeichert.',
+        addressInUse:
+          'An dieser Adresse und diesem Port ist schon {name} eingetragen. Kopple diesen Eintrag neu, statt ihn ein zweites Mal hinzuzufügen.',
+        pairInstead: '{name} neu koppeln',
       },
       remove: {
         title: '{name} entfernen?',
         body: 'Seine Sessions verschwinden aus diesem Fenster. Dieser Rechner bittet {name}, die Kopplung ebenfalls aufzuheben.',
         bodyUnreachable:
-          '{name} ist gerade nicht erreichbar. Er wird nur hier entfernt – hebe die Kopplung auf {name} selbst unter Einstellungen → Mehrere Rechner auf.',
+          '{name} ist gerade nicht erreichbar. Er wird hier sofort entfernt; die Kopplung dort hebt Parallax auf, sobald {name} wieder erreichbar ist.',
         confirm: 'Entfernen',
         cancel: 'Abbrechen',
         failed: 'Der Rechner wurde nicht entfernt.',
         done: '{name} wurde entfernt.',
-        doneUnreachable: '{name} wurde hier entfernt. Hebe die Kopplung auf {name} selbst auf.',
+        doneUnreachable:
+          '{name} wurde hier entfernt, hat das Aufheben aber noch nicht bestätigt. Parallax versucht es weiter (siehe „Noch nicht aufgehoben“).',
       },
     },
     levels: {
