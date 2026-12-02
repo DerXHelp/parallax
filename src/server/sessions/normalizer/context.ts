@@ -1,10 +1,13 @@
 /**
  * Context gauge (C.1): after each turn `getContextUsage({detail:'summary'})` (no API call) →
  * `normalizeContextUsage`; during the turn an estimate from the last main-thread usage
- * (input + cache_creation + cache_read + output, signal `context_estimate`) divided by
- * rawMaxTokens resp. `modelUsage[model].contextWindow` → `estimateContextGauge`.
- * The profile override `contextWindow` (100k–1M) wins over both. WP-63: every gauge carries the
- * autocompact threshold of the last measurement (`autoCompactThreshold`, `isAutoCompactEnabled`).
+ * (input + cache_creation + cache_read + output, signal `context_estimate`) → `estimateContextGauge`.
+ * `maxTokens` is the MODEL window: the profile override `contextWindow` (100k–1M) wins; else
+ * `modelUsage[model].contextWindow` of the results (`turn_result.contextWindows`); else the CLI's
+ * `rawMaxTokens`. The CLI lowers `rawMaxTokens` to an `autoCompactWindow` setting (CLI 2.1.333:
+ * window = min(model window, setting)), `modelUsage` keeps the model's own window. WP-63: every
+ * gauge carries the autocompact threshold of the last measurement (`autoCompactThreshold`,
+ * `isAutoCompactEnabled`).
  */
 import { z } from 'zod';
 import type { ContextBreakdown, ContextGauge } from '@shared/model';
@@ -80,18 +83,51 @@ export const UNKNOWN_AUTO_COMPACT: AutoCompactInfo = {
   isAutoCompactEnabled: null,
 };
 
+/** Model id for a loose comparison: lower case, without a `[1m]`-like suffix. */
+function looseModelKey(model: string): string {
+  return model
+    .trim()
+    .toLowerCase()
+    .replace(/\[[^\]]*\]$/u, '');
+}
+
 /**
- * Raw `getContextUsage` answer → ContextBreakdown (null if unusable). `maxTokens` =
- * override ?? rawMaxTokens ?? maxTokens; the percentage is always total/max (= the SDK's own
- * value without override). Categories keep their stable SDK `id` (absent → null) and are
- * classified by id, then by their SDK `kind` (unknown kinds: deferred/used).
+ * The model window of `model` in `windows` (`turn_result.contextWindows`): the exact key, else the
+ * largest window of the keys that only differ in case or a `[1m]`-like suffix; null = unknown.
+ */
+export function modelWindowFor(
+  windows: Readonly<Record<string, number>> | undefined,
+  model: string | null | undefined,
+): number | null {
+  if (windows === undefined || model === null || model === undefined || model.trim() === '') return null;
+  const exact = Object.hasOwn(windows, model) ? validWindow(windows[model]) : null;
+  if (exact !== null) return exact;
+  const key = looseModelKey(model);
+  const loose = Object.entries(windows)
+    .filter(([name]) => looseModelKey(name) === key)
+    .map(([, window]) => validWindow(window))
+    .filter((window): window is number => window !== null);
+  return loose.length === 0 ? null : Math.max(...loose);
+}
+
+/**
+ * Raw `getContextUsage` answer → ContextBreakdown (null if unusable). `maxTokens` = override ??
+ * the model window of `usage.model` (never below the CLI's window) ?? rawMaxTokens ?? maxTokens; the
+ * percentage is always total/max. Categories keep their stable SDK `id` (absent → null) and are
+ * classified by id, then by their SDK `kind` (unknown kinds: deferred/used); they stay as the CLI
+ * counts them (its free space ends at its own window).
  */
 export const normalizeContextUsage: NormalizeContextUsage = (raw, override, at, detail) => {
   const parsed = contextUsageSchema.safeParse(raw);
   if (!parsed.success) return null;
   const usage = parsed.data;
+  const cliWindow = validWindow(usage.rawMaxTokens) ?? validWindow(usage.maxTokens);
+  const modelWindow = modelWindowFor(override.modelWindows, usage.model);
+  // A model window below the CLI's window cannot be (the CLI caps its window by the model's):
+  // another model's entry or an older result – the CLI's window is right then.
   const maxTokens =
-    validWindow(override.contextWindow) ?? validWindow(usage.rawMaxTokens) ?? validWindow(usage.maxTokens);
+    validWindow(override.contextWindow) ??
+    (modelWindow !== null && (cliWindow === null || modelWindow >= cliWindow) ? modelWindow : cliWindow);
   if (maxTokens === null || !Number.isFinite(usage.totalTokens) || usage.totalTokens < 0) return null;
   const totalTokens = Math.round(usage.totalTokens);
   return {
@@ -114,8 +150,10 @@ export const normalizeContextUsage: NormalizeContextUsage = (raw, override, at, 
 export interface ContextWindowSources {
   /** Profile override (C.1). */
   override: number | null;
-  /** `maxTokens` of the last ContextBreakdown (rawMaxTokens of getContextUsage). */
+  /** `maxTokens` of the last ContextBreakdown (its model window, else rawMaxTokens of getContextUsage). */
   lastSdkMaxTokens: number | null;
+  /** Model windows of the results (`turn_result.contextWindows`, collected by the engine). */
+  modelWindows?: Readonly<Record<string, number>>;
   /**
    * `modelUsage[model].contextWindow` of the last result. Default (absent or null): the
    * signal's own `contextWindow` (the normalizer fills it, R1-07).
@@ -130,8 +168,9 @@ export interface ContextWindowSources {
 
 /**
  * Gauge during the turn from a `context_estimate` signal (C.1): source 'estimate', window =
- * override ?? last getContextUsage maxTokens ?? modelUsage contextWindow; null without a window.
- * The autocompact fields are the last known ones (WP-63).
+ * override ?? the model window of the estimate's model ?? last getContextUsage maxTokens ??
+ * modelUsage contextWindow; null without a window. The autocompact fields are the last known ones
+ * (WP-63).
  */
 export function estimateContextGauge(
   estimate: Extract<StatusSignal, { type: 'context_estimate' }>,
@@ -140,6 +179,7 @@ export function estimateContextGauge(
 ): ContextGauge | null {
   const maxTokens =
     validWindow(windows.override) ??
+    modelWindowFor(windows.modelWindows, estimate.model) ??
     validWindow(windows.lastSdkMaxTokens) ??
     validWindow(windows.modelContextWindow ?? estimate.contextWindow);
   if (maxTokens === null || estimate.totalTokens < 0) return null;
@@ -161,6 +201,21 @@ const modelUsageOnlySchema = z.looseObject({
   type: z.literal('result'),
   modelUsage: opt(z.record(z.string(), z.looseObject({ contextWindow: opt(z.number()) }))),
 });
+
+/**
+ * Every valid `modelUsage[model].contextWindow` of a raw `result` message, by model ({} = none:
+ * no `modelUsage`, or a model without a window).
+ */
+export function contextWindowsOf(resultMessage: unknown): Record<string, number> {
+  const parsed = modelUsageOnlySchema.safeParse(resultMessage);
+  if (!parsed.success) return {};
+  const windows: Record<string, number> = {};
+  for (const [model, entry] of Object.entries(parsed.data.modelUsage ?? {})) {
+    const window = validWindow(entry.contextWindow);
+    if (window !== null && model.trim() !== '') windows[model] = window;
+  }
+  return windows;
+}
 
 /**
  * `modelUsage[model].contextWindow` of a raw `result` message (the engine passes the raw

@@ -37,6 +37,7 @@ function turn(
     userMessageUuids: [],
     synthetic: false,
     startupFailure: false,
+    contextWindows: {},
     ...p,
   };
 }

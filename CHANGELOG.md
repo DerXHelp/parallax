@@ -16,6 +16,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Ein Projektkopf in der Seitenleiste leuchtet beim Überfahren als ganze Zeile auf; der Pfad-Tooltip steht daneben und
   verdeckt Anzahl und „+“ nicht mehr (fix/gruppenkopf-hover).
 - Tooltips mit Pfaden sind nicht mehr breiter als der umbrochene Pfad (fix/gruppenkopf-hover).
+- Die Context-Anzeige nennt als Modellfenster das echte Fenster des Modells (etwa 1M bei Opus 5.5), auch wenn `autoCompactWindow`
+  in den Claude-Einstellungen das Autocompact früher auslöst (fix/kontext-modellfenster).
 
 ## [2.2.0] – 2026-12-02
 

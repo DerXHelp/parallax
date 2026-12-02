@@ -23,7 +23,7 @@ import {
   usage,
 } from '../../sessions/normalizer/synthetic/build';
 import type { EventKind, FixtureEvent } from '../fixture';
-import { FAKE_CLAUDE_VERSION, FAKE_TERMINAL_COMMANDS } from './defaults';
+import { FAKE_CLAUDE_VERSION, FAKE_CONTEXT_WINDOW, FAKE_TERMINAL_COMMANDS } from './defaults';
 import type { FakeIds } from './types';
 
 export type Step = readonly [EventKind, unknown];
@@ -183,6 +183,8 @@ function resultFrame(c: DslContext, prompt: string | null, extra: Record<string,
     c,
     result(0, {
       ...(prompt === null ? {} : { user_message_uuid: prompt, user_message_uuids: [prompt] }),
+      // The fake CLI has no autoCompactWindow: the model window is the window of getContextUsage.
+      modelUsage: { [c.model]: { contextWindow: FAKE_CONTEXT_WINDOW, costUSD: 0.001 } },
       ...extra,
     }),
   );

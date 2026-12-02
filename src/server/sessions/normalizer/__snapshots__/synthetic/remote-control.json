@@ -107,7 +107,10 @@
         "00000000-0000-4000-9000-000000000bb8"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 13,
@@ -166,7 +169,10 @@
         "21526cdc-968c-4fb8-8b09-487aa2e4113f"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 23,

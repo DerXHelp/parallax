@@ -59,7 +59,10 @@
       "resultExcerpt": "OK",
       "userMessageUuids": [],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 11,

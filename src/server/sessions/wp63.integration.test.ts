@@ -9,6 +9,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntryId } from '@shared/common';
 import { currentConversation } from '@shared/model';
 import { sampleEntry, sampleId, sampleTime } from '@shared/samples';
+import {
+  assistantMessage,
+  closeGate,
+  dslContext,
+  input,
+  events as join,
+  textBlock,
+  toEvents,
+  turnClose,
+  turnOpen,
+} from '../backend/fake/dsl';
+import { eventsScenario } from '../backend/fakeBackend';
 import { createEngineHarness, type EngineHarness, type EngineHarnessOptions } from './testing/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -172,6 +184,51 @@ describe('context gauge with the autocompact threshold (WP-63 §1.4)', () => {
       autoCompactThreshold: 167_000,
       isAutoCompactEnabled: true,
     });
+  });
+
+  it('autoCompactWindow lowers the CLI window: maxTokens is the model window of the result', async () => {
+    // CLI 2.1.333 with `autoCompactWindow: 400000` for Opus 5.5: getContextUsage reports 400 000 as its
+    // window and 367 000 as the threshold, the result's modelUsage keeps the model's 1 000 000.
+    const model = 'claude-opus-5-5';
+    const c = dslContext({ sessionId: '5e550000-0000-4000-8000-0000000000e1', model });
+    const prompt = c.ids.uuid();
+    const capped = (totalTokens: number) => ({
+      categories: [],
+      totalTokens,
+      maxTokens: 400_000,
+      rawMaxTokens: 400_000,
+      percentage: Math.round((totalTokens / 400_000) * 100),
+      model,
+      autoCompactThreshold: 367_000,
+      isAutoCompactEnabled: true,
+    });
+    const events = join(
+      input(c, prompt, 'hello'),
+      turnOpen(c, prompt),
+      assistantMessage(c, [textBlock('hi')]),
+      turnClose(c, prompt, {
+        result: { result: 'hi', modelUsage: { [model]: { contextWindow: 1_000_000, costUSD: 0.01 } } },
+      }),
+      toEvents([
+        ['call', { fn: 'getContextUsage', args: [{ detail: 'summary' }], result: capped(312_700), ms: 1 }],
+      ]),
+      closeGate(),
+    );
+    const h = await setup({ scenario: () => eventsScenario('capped-window', events) });
+    const entryId = await h.create('hello');
+    await h.waitFor(() => h.summary(entryId).context?.source === 'sdk');
+    expect(h.summary(entryId).context).toMatchObject({
+      source: 'sdk',
+      model,
+      totalTokens: 312_700,
+      maxTokens: 1_000_000,
+      percentage: 31,
+      autoCompactThreshold: 367_000,
+      isAutoCompactEnabled: true,
+    });
+    // The breakdown on a click shows the same window.
+    const { context } = await h.cmd({ name: 'session.getContext', entryId, detail: 'summary' });
+    expect(context).toMatchObject({ maxTokens: 1_000_000, autoCompactThreshold: 367_000 });
   });
 });
 

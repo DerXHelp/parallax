@@ -103,6 +103,12 @@ export type StatusSignal =
       synthetic: boolean;
       /** `result.startup_failure_reason` was set (C.5, R0-05a); `error` carries its code. */
       startupFailure: boolean;
+      /**
+       * Model window per model of this result: `modelUsage[model].contextWindow`, valid values only
+       * ({} = none reported). Unlike getContextUsage's `rawMaxTokens` it is not lowered by an
+       * `autoCompactWindow` setting – the engine keeps it for the gauge's `maxTokens`.
+       */
+      contextWindows: Readonly<Record<string, number>>;
     }
   | { type: 'conversation_reset'; trigger: string | null; correlationId: string }
   /**
@@ -199,9 +205,15 @@ export type NormalizeHistory = (
   ctx: NormalizerContext,
 ) => { items: TranscriptItem[]; unknownCounts: Record<string, number> };
 
+/**
+ * `override.contextWindow` = the profile's window (wins); `override.modelWindows` = the model windows
+ * the engine collected from `turn_result.contextWindows` (absent = none known). Without a profile
+ * window, `maxTokens` is the model window of `usage.model` – never below the CLI's `rawMaxTokens`,
+ * which is also the fallback when the model reported none.
+ */
 export type NormalizeContextUsage = (
   raw: unknown,
-  override: { contextWindow: number | null },
+  override: { contextWindow: number | null; modelWindows?: Readonly<Record<string, number>> },
   at: Date,
   detail: 'summary' | 'full',
 ) => ContextBreakdown | null;

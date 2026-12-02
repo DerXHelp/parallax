@@ -285,6 +285,7 @@ export class SessionRuntime {
           signal,
           {
             override: this.launch.contextWindow,
+            modelWindows: s.modelWindows,
             lastSdkMaxTokens: s.lastSdkMaxTokens,
             // WP-63: the last gauge carries the autocompact threshold of the last measurement
             // (null after /clear or a switch – the next measurement brings it back).
@@ -375,6 +376,10 @@ export class SessionRuntime {
   private onTurnResult(signal: Extract<StatusSignal, { type: 'turn_result' }>): void {
     const s = this.state;
     s.reduce(signal);
+    // Before the context refresh at the turn end: its gauge shows the model window (not the CLI's).
+    if (Object.keys(signal.contextWindows).length > 0) {
+      s.modelWindows = { ...s.modelWindows, ...signal.contextWindows };
+    }
     if (s.queue.onTurnResult(signal.userMessageUuids)) s.publishQueue();
     const at = this.core.now().toISOString();
     const costUsd = this.conversationCost(signal.costUsdTotal);

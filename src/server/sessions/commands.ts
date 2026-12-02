@@ -1098,7 +1098,7 @@ async function getContext(
   }
   const context = core.normalizer.normalizeContextUsage(
     raw,
-    { contextWindow: runtime.launch.contextWindow },
+    { contextWindow: runtime.launch.contextWindow, modelWindows: s.modelWindows },
     core.now(),
     detail,
   );

@@ -178,7 +178,10 @@
         "bd1413f7-fc0f-40b3-b077-d03f51996aa3"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 37,
@@ -268,7 +271,10 @@
         "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 91,
@@ -356,7 +362,10 @@
         "ff3bae69-500f-4bf6-88d1-f644a6fd200e"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 193,

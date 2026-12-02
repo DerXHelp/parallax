@@ -166,7 +166,10 @@
         "b24ce8e7-ae0f-43f7-9209-64bef4416390"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 111,
