@@ -3280,3 +3280,12 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
 - **Begründung:** Fremde können so keine wichtigen Einträge verdrängen, und eine ältere Version streicht beim Speichern
   keine neuen Felder.
 - **Folgen:** Bis zum Nachholen blockiert ein offenes Entfernen den Wechsel der Rolle (ADR-224).
+
+## ADR-264 – Stufe „Verwalten“ bleibt aus der Ferne uneingeschränkt
+- **Datum/WP:** 02.12.2026, WP-120 §5 (Nutzer), betrifft WP-76 §B.13 und §B.15.8.
+- **Entscheidung:** Die Stufe „Verwalten“ darf weiter Port und Adresse des freigebenden Rechners ändern und eine ältere
+  signierte Version einspielen. Nichts davon wird für den Fernzugang gesperrt.
+- **Begründung:** Ein Rechner ohne Desktop lässt sich nur so verwalten, und eine Shell auf dem Rechner, die es auf jeder Stufe
+  gibt, kann dasselbe.
+- **Folgen:** Eine Kopie mit dieser Stufe kann sich der Erkennung durch den steuernden Rechner entziehen; das steht als
+  Restrisiko in §B.15.8. Wer das nicht will, koppelt mit „Steuern“.
