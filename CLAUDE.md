@@ -117,6 +117,9 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
   - Wörterbücher `features/preferences/i18n/*`: WP-114 nur Unterbaum `projects` (neu, am Ende), WP-115 nur `sessions`.
 - **Favoriten (WP-119, `docs/wp/WP-119.md`):** Koordinator `src/web/shell/favorites/**`,
   `src/web/lib/{favorites,favorite-list,quick-start}.ts`, `src/web/state/{favorites,favorite-changes}.ts`.
+- **Kopplung härten (WP-120…125, `docs/wp/WP-120.md`):** Koordinator; neu `src/server/remote/{instances,securityStore}.ts`,
+  `src/server/hosts/{instances,removals,securityStore}.ts`, `src/server/sessions/stopWork.ts`, `@shared/coupling`, in
+  `features/preferences/sections/multi-host` `ShareNotices`, `HostNotice`, `PendingRemovals`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.

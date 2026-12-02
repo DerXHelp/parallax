@@ -470,7 +470,7 @@ export const de: typeof en = {
       },
       pending: {
         heading: 'Noch nicht aufgehoben',
-        hint: 'Diese Rechner wurden hier entfernt, konnten aber noch nicht gefragt werden. Parallax versucht es weiter, bis sie die Kopplung aufheben.',
+        hint: 'Diese Rechner wurden hier entfernt, konnten aber noch nicht gefragt werden. Parallax fragt weiter, bis sie bestätigen oder die Kopplung dort abläuft. Lehnt ein Rechner diesen Schlüssel einen ganzen Tag lang ab, hört Parallax auf: Meist ist die Kopplung dort schon weg – sicher ist es erst, wenn du dort nachsiehst.',
         list: 'Offene Entfernungen',
         since: 'Entfernt am {time} · Versuche bis {until}',
         lastError: 'Letzter Versuch: {error}',

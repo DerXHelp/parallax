@@ -487,7 +487,7 @@ export const en = {
       /** WP-124 (WP-76 §B.15.4): removed here, not confirmed there yet. */
       pending: {
         heading: 'Not removed there yet',
-        hint: 'These computers were removed here, but could not be asked yet. Parallax keeps trying until they remove the pairing.',
+        hint: 'These computers were removed here, but could not be asked yet. Parallax keeps asking until they confirm or the pairing expires there. If a computer refuses this key for a whole day, Parallax stops asking: usually the pairing is gone there already – to be sure, check on that computer.',
         list: 'Pending removals',
         since: 'Removed on {time} · trying until {until}',
         lastError: 'Last attempt: {error}',

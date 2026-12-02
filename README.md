@@ -238,8 +238,9 @@ kein eigenes Ziel.
   Der Kopplungscode erscheint nur in diesem Terminal. Auf dem steuernden Rechner unter „Andere steuern“ → „Rechner
   hinzufügen…“ Adresse, Port (Standard 4713) und Code eintragen. Die Stufe **„Verwalten“** erlaubt zusätzlich
   Einstellungen und Server dieses Rechners, **„Steuern“** nur die Sessions; hinauf geht die Stufe nur vor Ort
-  (`parallax remote level manage`). Weitere Befehle: `parallax remote status`, `disable`, `cancel`, `unpair`. Eine
-  Firewall (`ufw`) muss den Port im lokalen Netz zulassen; Parallax ändert sie nicht.
+  (`parallax remote level manage`). Weitere Befehle: `parallax remote status`, `disable`, `cancel`,
+  `unpair [--stop-work]` und für eine neue Kopplung anstelle der bestehenden `pair --replace`. Eine Firewall (`ufw`)
+  muss den Port im lokalen Netz zulassen; Parallax ändert sie nicht.
 - **Schlüssel für „Mehrere Rechner“:** mit Desktop im Schlüsselbund (Secret Service), ohne Desktop ab Ubuntu 26.04 über
   `systemd-creds --user`. Unter 24.04 ohne Desktop gibt es keinen geschützten Speicher; dort legt Parallax die
   Schlüssel nur mit `parallax --server --key-store=file` in einer Datei ab, die nur der eigene Benutzer lesen kann – wer
@@ -320,12 +321,27 @@ Rechner, mit dessen Claude Code, Profilen und Ordnern. **Ab Werk ist das aus.**
 - **Arbeiten:** Die Sessions des anderen Rechners tragen ein farbiges Rechner-Badge; „Gruppieren nach“ ordnet nach
   Rechner und/oder Verzeichnis. „Neue Session“ fragt zuerst nach dem Rechner. Benachrichtigungen erscheinen dort, wo
   zuletzt gearbeitet wurde, ein Klick öffnet die Session. Editor und Explorer öffnen nur Dateien eigener Sessions.
-- **Trennen:** „Kopplung aufheben“ auf dem freigebenden Rechner trennt sofort, „Aus“ schließt den Port. „Entfernen“ auf
-  dem steuernden Rechner hebt die Kopplung auch drüben auf, wenn er ihn erreicht.
+- **Gültigkeit:** Eine Kopplung endet 90 Tage nach dem Koppeln, außerdem nach 30 Tagen ohne Verbindung. Beide Rechner
+  zeigen, bis wann sie gilt, und erinnern in den letzten sieben Tagen. Danach – und nach jedem Aufheben – braucht es einen
+  neuen Code. Ein Neustart, ein Update oder eine neue IP-Adresse brauchen keinen. Jede Kopplung bekommt auf beiden Seiten
+  neue Schlüssel; „Rechner koppeln“ hebt deshalb eine bestehende Kopplung auf und fragt vorher nach.
+- **Trennen:** „Kopplung aufheben“ auf dem freigebenden Rechner trennt sofort und beendet auf Wunsch auch alle laufenden
+  Claude-Aufgaben dieses Rechners (die Sessions lassen sich danach fortsetzen). „Aus“ schließt den Port. „Entfernen“ auf
+  dem steuernden Rechner hebt die Kopplung auch drüben auf; ist der andere Rechner nicht erreichbar, holt Parallax das
+  nach, längstens bis die Kopplung dort abläuft, und zeigt den Rechner bis dahin unter „Noch nicht aufgehoben“. Lehnt der
+  andere Rechner den Schlüssel einen ganzen Tag lang ab, gilt sie als aufgehoben; sicher ist das erst mit einem Blick dort.
+- **Kopie der Schlüssel:** Parallax erkennt, wenn zwei Prozesse dieselbe Kopplung benutzen, etwa weil der Datenordner
+  kopiert wurde. Der freigebende Rechner löscht die Kopplung dann sofort und beendet seine laufenden Claude-Aufgaben;
+  ebenso, wenn sich jemand mit dem richtigen Schlüssel, aber dem falschen Geheimnis meldet. War der steuernde Rechner
+  währenddessen aus, bemerkt er die fremde Verbindung beim nächsten Verbinden und meldet sie. Beide zeigen den Grund, bis
+  ihn jemand bestätigt. Versuche ohne den richtigen Schlüssel löschen nie etwas, sie werden gebremst und protokolliert.
+  Eine zurückgespielte Sicherung des steuernden Rechners gilt ebenfalls als Kopie und braucht einen neuen Code.
 - **Verbindungsprotokoll:** Der freigebende Rechner führt jeden Verbindungsversuch mit IP-Adresse, auch abgelehnte;
-  neue abgelehnte Versuche meldet ein Hinweis in der Kopfzeile.
-- **Versionen:** Nur Rechner mit derselben Parallax-Version arbeiten zusammen; aktualisiert wird jeder Rechner selbst,
-  nie aus der Ferne. Ubuntu ohne Desktop: [Server-Modus](#server-modus-ohne-desktop).
+  neue abgelehnte Versuche meldet ein Hinweis in der Kopfzeile. Kopplungen, Aufheben, Ablauf, Missbrauch und neue
+  Adressen des steuernden Rechners bleiben 180 Tage getrennt davon erhalten (Filter „Sicherheit“). Eine neue Adresse
+  melden beide Rechner, gesperrt wird deshalb nichts.
+- **Versionen:** Nur Rechner mit derselben Parallax-Version arbeiten zusammen; aktualisiert wird jeder Rechner einzeln,
+  vor Ort oder mit der Stufe „Verwalten“ vom steuernden Rechner aus. Ubuntu ohne Desktop: [Server-Modus](#server-modus-ohne-desktop).
 
 **Sicherheit in Kürze:** nur TLS 1.3 mit hybridem, post-quanten-sicherem Schlüsseltausch (ML-KEM) und ML-DSA-Schlüsseln;
 beide Seiten prüfen den bei der Kopplung gepinnten Schlüssel der anderen, es gehen weder Passwörter noch Tokens über
