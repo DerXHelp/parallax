@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '@shared/common';
 import { sessionSummarySchema, type TitleSource } from '@shared/model';
+import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import {
   SAMPLE_TIME,
   sampleConversation,
@@ -25,7 +26,11 @@ import {
   titleChangeDecision,
   titleFromPrompt,
   withCurrentConversation,
+  withoutFolderPrefix,
 } from './summary';
+
+/** A session folder that reads the same under the rules of both hosts (Windows also splits at `/`). */
+const CWD = '/work/permissions';
 
 describe('summaryOf', () => {
   it('is schema-true (every field explicit, survives parse unchanged)', () => {
@@ -113,11 +118,37 @@ describe('parseRenameCommand', () => {
   });
 });
 
+describe('withoutFolderPrefix (CLI 2.1.333)', () => {
+  it.each<[string, string, string, string]>([
+    ['the folder in front goes', 'C:\\dev\\parallax', 'parallax: Tests reparieren', 'Tests reparieren'],
+    ['Windows compares names case-insensitively', 'C:\\dev\\Parallax', 'parallax: Tests', 'Tests'],
+    ['a trailing separator does not count', 'C:\\dev\\parallax\\', 'parallax: Tests', 'Tests'],
+    ['characters a pattern would read are just characters', 'C:\\dev\\app (2).v1', 'app (2).v1: Tests', 'Tests'],
+    ['another folder stays', 'C:\\dev\\parallax', 'other: Tests', 'other: Tests'],
+    ['only with colon and space', 'C:\\dev\\parallax', 'parallax:Tests', 'parallax:Tests'],
+    ['only at the start', 'C:\\dev\\parallax', 'Fix parallax: Tests', 'Fix parallax: Tests'],
+    ['nothing left → the title stays', 'C:\\dev\\parallax', 'parallax:  ', 'parallax:  '],
+    ['a drive root has no folder name', 'C:\\', 'C:: Tests', 'C:: Tests'],
+  ])('Windows: %s', (_name, cwd, title, expected) => {
+    expect(withoutFolderPrefix(title, cwd, WIN32_PATHS)).toBe(expected);
+  });
+
+  it.each<[string, string, string, string]>([
+    ['the folder in front goes', '/home/dev/parallax', 'parallax: Tests reparieren', 'Tests reparieren'],
+    ['Linux compares names exactly', '/home/dev/Parallax', 'parallax: Tests', 'parallax: Tests'],
+    ['a folder name with a colon', '/home/dev/a: b', 'a: b: Tests', 'Tests'],
+    ['the root has no folder name', '/', ': Tests', ': Tests'],
+  ])('Linux: %s', (_name, cwd, title, expected) => {
+    expect(withoutFolderPrefix(title, cwd, POSIX_PATHS)).toBe(expected);
+  });
+});
+
 describe('titleChangeDecision (R0-05e, architecture §5.2)', () => {
   const ctx = (titleSource: TitleSource, pendingRename: string | null = null, resetInTurn = false) => ({
     titleSource,
     pendingRename,
     resetInTurn,
+    cwd: CWD,
   });
   it.each<[string, ReturnType<typeof ctx>, string, ReturnType<typeof titleChangeDecision>]>([
     [
@@ -143,6 +174,18 @@ describe('titleChangeDecision (R0-05e, architecture §5.2)', () => {
     ],
     ['ai → ai', ctx('ai'), 'Newer', { kind: 'set', title: 'Newer', titleSource: 'ai', echo: false }],
     ['empty title', ctx('none'), '   ', { kind: 'ignore', reason: 'empty' }],
+    [
+      'CLI 2.1.333: the folder in front of the AI title goes',
+      ctx('ai'),
+      'permissions: Datei notes.txt und spike-dir anlegen',
+      { kind: 'set', title: 'Datei notes.txt und spike-dir anlegen', titleSource: 'ai', echo: false },
+    ],
+    [
+      'the echo of the own /rename stays exactly as sent',
+      ctx('custom', 'permissions: Mine'),
+      'permissions: Mine',
+      { kind: 'set', title: 'permissions: Mine', titleSource: 'custom', echo: true },
+    ],
   ])('%s', (_name, c, title, expected) => {
     expect(titleChangeDecision(c, title)).toEqual(expected);
   });
@@ -165,6 +208,7 @@ describe('AI title (C.6, F.8)', () => {
     title,
     titleSource,
     promptTitle,
+    cwd: CWD,
   });
 
   it.each<[string, BackendSessionInfo | null, ReturnType<typeof current>, string | null]>([
@@ -197,6 +241,18 @@ describe('AI title (C.6, F.8)', () => {
       'heuristic without firstPrompt',
       info({ firstPrompt: null, summary: 'Fix the parser bug please' }),
       current('prompt', 'Fix the parser…'),
+      null,
+    ],
+    [
+      'CLI 2.1.333: the folder in front of customTitle goes',
+      info({ customTitle: 'permissions: Notizdatei löschen' }),
+      current('prompt'),
+      'Notizdatei löschen',
+    ],
+    [
+      'CLI 2.1.333: the title without its folder is already shown',
+      info({ customTitle: 'permissions: Notizdatei löschen' }),
+      current('ai', 'Notizdatei löschen'),
       null,
     ],
     [
@@ -237,9 +293,11 @@ describe('AI title (C.6, F.8)', () => {
     ],
   ])('real answer (%s): the AI title replaces the prompt title', (_name, i, expected) => {
     const promptTitle = i.firstPrompt ?? '';
-    expect(aiTitleFrom(i, { title: promptTitle, titleSource: 'prompt', promptTitle })).toBe(expected);
+    expect(aiTitleFrom(i, { title: promptTitle, titleSource: 'prompt', promptTitle, cwd: CWD })).toBe(expected);
     // … but never a title the user gave (/rename, session.rename).
-    expect(aiTitleFrom(i, { title: 'WP22 Live-Abnahme', titleSource: 'custom', promptTitle })).toBeNull();
+    expect(
+      aiTitleFrom(i, { title: 'WP22 Live-Abnahme', titleSource: 'custom', promptTitle, cwd: CWD }),
+    ).toBeNull();
   });
 
   it('isPromptFallback without anything to compare is false', () => {

@@ -1323,8 +1323,13 @@ export class EntryState {
     }
   }
 
-  private titleContext(): { title: string; titleSource: Entry['titleSource']; promptTitle: string | null } {
-    return { title: this.entry.title, titleSource: this.entry.titleSource, promptTitle: this.promptTitle };
+  private titleContext(): Parameters<typeof aiTitleFrom>[1] {
+    return {
+      title: this.entry.title,
+      titleSource: this.entry.titleSource,
+      promptTitle: this.promptTitle,
+      cwd: this.entry.cwd,
+    };
   }
 
   /**

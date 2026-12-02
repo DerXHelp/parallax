@@ -793,7 +793,7 @@ SDK 0.3.322 → **0.3.327**, CLI 2.1.333, Haiku, Abo-Login (`apiKeySource: none`
   `custom-title`- und `agent-name`-Einträge; `getSessionInfo().summary`/`customTitle` liefern diesen Titel. Die Titel
   tragen meist den Ordnernamen als Präfix (`permissions: …`) und folgen nicht der Sprache des Prompts. Die
   Startargumente sind unverändert, die Änderung kommt aus der CLI. Parallax übernimmt sie als `titleSource: ai`
-  (R0-05e), solange kein eigener Titel gesetzt ist.
+  (R0-05e), solange kein eigener Titel gesetzt ist, und lässt den Ordnernamen vorne weg (fix/ki-titel-praefix).
 - **`init`** hat neu `sandbox_enabled`, `served_by_anthropic` und `written_at`, `initializationResult()` neu
   `hooks_when_unanswered_kept` und `sandbox_enabled`. Neue Capabilities: `mcp_call_soft_error_result_v1`,
   `voice_call_talk_line_v1`, `withdrawn_files_note_v2`, `withdrawn_tools_v1`, `ui_pane_widget_v1`,
