@@ -11,7 +11,7 @@
  * the SDK expects" warning. integration.test.ts checks it against the SDK, so an SDK upgrade
  * (docs/sdk-upgrade.md) flags it.
  */
-export const FAKE_CLAUDE_VERSION = '2.1.322';
+export const FAKE_CLAUDE_VERSION = '2.1.327';
 
 /** Context window of the fake answers. */
 export const FAKE_CONTEXT_WINDOW = 200_000;
