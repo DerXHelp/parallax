@@ -3289,3 +3289,16 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   gibt, kann dasselbe.
 - **Folgen:** Eine Kopie mit dieser Stufe kann sich der Erkennung durch den steuernden Rechner entziehen; das steht als
   Restrisiko in §B.15.8. Wer das nicht will, koppelt mit „Steuern“.
+
+## ADR-265 – Neue Basis für das Start-Budget (Stand Dezember 2026)
+- **Datum/WP:** 02.12.2026, Nutzer (Liste der offenen Punkte, „wir können die Basis anheben, ich möchte nichts
+  nachladen“), Koordinator.
+- **Entscheidung:** `scripts/bundle-budget.ts` misst ab jetzt gegen `ea27dc4` (Abhängigkeiten Dezember 2026: `index`
+  378 876 B, Start-Chunks 1 162 208 B roh bzw. 353 097 B gzip, 25 Dateien) statt gegen `755f607` (ADR-223). Das erlaubte
+  Wachstum bleibt +10 kB roh für `index` und für die Summe der Start-Chunks. Teile der Oberfläche werden dafür nicht
+  nachträglich lazy geladen.
+- **Begründung:** Gegen `755f607` lag der Start nach Ausbau 1, Favoriten und der Kopplungssicherheit bei +253 587 B roh
+  (+77 368 B gzip), `index` bei +119 388 B. Die App lädt vom eigenen Rechner; diese Größe ist für die Ladezeit
+  unkritisch, und der Nutzer will keine Teile nachladen. Die Regel „nur das Nötigste in den Start-Chunk“ gilt weiter für
+  neue Features.
+- **Folgen:** Das Budget ist ab hier wieder eine Bremse für Wachstum; eine weitere Basis gibt es nur per ADR.
