@@ -407,6 +407,11 @@ export class EntryState {
   private viewed = false;
   private subscriberCount = 0;
   lastSdkMaxTokens: number | null = null;
+  /**
+   * Model windows the results reported (`turn_result.contextWindows`, merged over every process of
+   * this entry – a model's window does not change): the gauge's `maxTokens` without an override.
+   */
+  modelWindows: Readonly<Record<string, number>> = {};
   /** Env of the last launch (git lookups of a dormant entry need its PATH, R1-04). */
   lastEnv: Record<string, string> | null = null;
   sleepTimer: TimerHandle | null = null;
@@ -1281,7 +1286,7 @@ export class EntryState {
       const raw = await rt.agent.getContextUsage('summary');
       const breakdown = this.core.normalizer.normalizeContextUsage(
         raw,
-        { contextWindow: rt.launch.contextWindow },
+        { contextWindow: rt.launch.contextWindow, modelWindows: this.modelWindows },
         this.core.now(),
         'summary',
       );

@@ -45,7 +45,10 @@
         "00000000-0000-4000-9000-0000000003e8"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 8,
@@ -67,7 +70,10 @@
       "resultExcerpt": "OK",
       "userMessageUuids": [],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     }
   ],
   "items": {

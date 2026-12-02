@@ -175,7 +175,10 @@
         "3e52efe7-f17a-4138-9c45-2beefd33c667"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 89,
@@ -241,7 +244,10 @@
       "resultExcerpt": "SUBAGENT SAID PONG",
       "userMessageUuids": [],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 102,

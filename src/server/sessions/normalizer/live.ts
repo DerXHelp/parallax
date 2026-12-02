@@ -71,7 +71,7 @@ import {
   type TaskNotificationText,
 } from './builders';
 import { normalizeBridgeMessage, type BridgeResult } from './bridge';
-import { modelContextWindow } from './context';
+import { contextWindowsOf, modelContextWindow } from './context';
 import { capText, fitToolCall, shareBudget } from './limits';
 import {
   apiRetryMessageSchema,
@@ -1108,6 +1108,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
       userMessageUuids: item.userMessageUuids,
       synthetic: item.synthetic,
       startupFailure,
+      contextWindows: contextWindowsOf(raw),
     });
     this.turnAssistantError = null;
   }

@@ -1523,7 +1523,7 @@ Bilder immer als Blob. Assistant-Text wird nie gekappt.
 | `user` mit `isReplay` (WP-64: `--replay-user-messages` immer an) | eigene uuid → –; fremde uuid mit `origin human` (in der Claude-App getippt) → `user_message` mit `source: 'remote'` | – |
 | `user` Text ohne `origin human` (andere Session, Koordinator, Meldung ohne `<task-notification>`, Kanal; live auch ohne `origin`) | `user_message` mit `origin: 'other'`, `originKind` = `origin.kind` (WP-72, ADR-198; Verlauf: fehlendes `origin` gilt als `human`) | – |
 | `user` „[Request interrupted by user…]“ | `system/interrupted` | – |
-| `result` | `turn_result` (synthetisch bei `num_turns 0`) | `turn_result` |
+| `result` | `turn_result` (synthetisch bei `num_turns 0`) | `turn_result` (mit `contextWindows` = `modelUsage[*].contextWindow`; die Engine sammelt sie je Eintrag als Modellfenster der Context-Anzeige, ADR-270) |
 | `system/init` | – (→ `detail.init`) | `init` |
 | `system/status` | – | `permission_mode`, `compacting` |
 | `system/session_state_changed` | – | `session_state` |

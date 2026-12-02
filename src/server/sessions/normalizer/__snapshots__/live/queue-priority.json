@@ -221,7 +221,10 @@
         "36d96bd9-6e59-4d59-96f3-55b01573c375"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 110,
@@ -327,7 +330,10 @@
         "ee4da039-f99a-4c03-ac16-abb41dc5ea66"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 139,
@@ -401,7 +407,10 @@
         "a2b64d5c-167e-4526-a3af-7b28d1956bff"
       ],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 197,
@@ -482,7 +491,10 @@
       "resultExcerpt": "The background `sleep 8` finished with exit code 0. Nothing else is pending.",
       "userMessageUuids": [],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 275,

@@ -69,7 +69,10 @@ export const contextGaugeSchema = z.object({
   /** 0–100+, rounded. */
   percentage: z.number().nonnegative(),
   totalTokens: z.number().int().nonnegative(),
-  /** rawMaxTokens or the profile's contextWindow. */
+  /**
+   * Model window: the profile's contextWindow, else `modelUsage[model].contextWindow` of the results,
+   * else getContextUsage's rawMaxTokens (which an `autoCompactWindow` setting lowers; ADR-270).
+   */
   maxTokens: z.number().int().positive(),
   /** 'sdk' = getContextUsage after the turn; 'estimate' = during the turn from usage (C.1). */
   source: z.enum(['sdk', 'estimate']),

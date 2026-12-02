@@ -67,7 +67,10 @@
       "resultExcerpt": "Invalid API key · Please run /login",
       "userMessageUuids": [],
       "synthetic": false,
-      "startupFailure": false
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
     },
     {
       "seq": 8,
@@ -95,7 +98,8 @@
       "resultExcerpt": null,
       "userMessageUuids": [],
       "synthetic": true,
-      "startupFailure": true
+      "startupFailure": true,
+      "contextWindows": {}
     }
   ],
   "items": {

@@ -3365,3 +3365,20 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
 - **Folgen:** Bilder bleiben im Blob-Speicher liegen, wenn das Icon wechselt (wie Anhänge; klein). Eine ältere Version
   verliert `folderIcons` und Bilder beim nächsten Speichern der Einstellungen; ein älterer Client mit „Verwalten“
   schickt Favoriten ohne Bild zurück. Ein Ordner-Icon startet nichts; wer den Sofortstart will, legt den Schalter um.
+
+## ADR-270 – Context-Anzeige: Modellfenster aus `modelUsage`, nicht aus `rawMaxTokens`
+- **Datum/WP:** 02.12.2026, fix/kontext-modellfenster, Nutzerbefund („312.7K of 367K until autocompact · model 400K“
+  bei Opus 5.5 mit 1M; Claude-Einstellung `modelSettings[…].autoCompactWindow: 400000`).
+- **Entscheidung:** `ContextGauge.maxTokens` ist das Fenster des Modells: das Profilfenster (C.1) gewinnt, sonst
+  `modelUsage[model].contextWindow` der Ergebnisse, sonst wie bisher `rawMaxTokens` von `getContextUsage`. Der Normalizer
+  gibt die Fenster jedes `result` als `turn_result.contextWindows` weiter; die Engine sammelt sie je Eintrag (über alle
+  Prozesse) und reicht sie an Messung und Schätzung. Gesucht wird das Modell der Messung bzw. Schätzung: genauer
+  Schlüssel, sonst ohne Groß-/Kleinschreibung und ohne `[1m]`-Endung. Ein Modellfenster unter `rawMaxTokens` gilt nicht
+  (die CLI kappt ihr Fenster nur nach unten). Die Kategorien der Aufschlüsselung bleiben, wie die CLI sie zählt.
+- **Begründung:** CLI 2.1.333 setzt `maxTokens = rawMaxTokens = min(Modellfenster, autoCompactWindow)` und die
+  Autocompact-Schwelle darunter (400K → 367K); `modelUsage[model].contextWindow` bleibt das Fenster des Modells. Die
+  Anzeige „Modell …“ und die Farbe (ADR-266: Gefahr ab 90 % des Modellfensters) brauchen das echte Fenster, die Leiste
+  läuft weiter bis zur Schwelle der CLI. Ohne gemeldetes Fenster (älteres CLI, Gateway-Modell, noch kein Ergebnis im
+  Prozess) bleibt der bisherige Wert der Rückfall.
+- **Folgen:** Bis zum ersten Ergebnis eines Modells zeigt die Anzeige das Fenster der CLI. Das FakeBackend meldet in
+  seinen Ergebnissen das Fenster seiner Messung (200K), wie ein CLI ohne `autoCompactWindow`.
