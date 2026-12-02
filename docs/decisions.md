@@ -3331,3 +3331,14 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   geht verloren, weil alles Entfallene im Tooltip, über Alt+N oder beim Überfahren erreichbar bleibt.
 - **Folgen:** Wer auf „Wartet“ klickt, sieht danach nur noch Wartende, bis er „Alle“ wählt; eine beantwortete Session
   verschwindet aus dieser Ansicht. Die Reset-Zeit der Limits sieht man erst im Tooltip.
+
+## ADR-268 – cross-spawn-Lücke bis 12.12.2026 von der Audit-Prüfung ausgenommen
+- **Datum/WP:** 02.12.2026, Release 2.2.0, `docs/wp/DEPS-2026-12.md` §3; Entscheidung des Nutzers („Ausnahme bis 12.12.“).
+- **Entscheidung:** `pnpm-workspace.yaml` führt GHSA-ghv9-86vm-4v8m (`cross-spawn` 7.0.x, kritisch) unter
+  `auditConfig.ignoreGhsas`. Das gilt für die Release-CI, den wöchentlichen Audit und `pnpm audit` vor dem Release –
+  nur für diese eine Lücke. Am 12.12.2026 wird `cross-spawn` nach der 14-Tage-Regel aktualisiert und der Eintrag entfernt.
+- **Begründung:** Die Lücke ist in Parallax nicht erreichbar (im MCP-SDK lädt nur `client/stdio.js` `cross-spawn`, weder
+  das Agent SDK noch Parallax laden es). Der Fix ist erst wenige Tage alt (ADR-257: 14 Tage); 2.1.0 enthält dieselbe
+  Version, ein Release mit ihr verschlechtert also nichts. Ein Fix vor Ablauf der 14 Tage wurde abgelehnt.
+- **Folgen:** Bis zum 12.12. meldet `pnpm audit` diese Lücke nicht; GitHub (Dependabot #14) zeigt sie weiter. Jede neue
+  Lücke hält Release und Audit weiter auf.
