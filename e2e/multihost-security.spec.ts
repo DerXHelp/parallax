@@ -257,10 +257,10 @@ test('a copy was connected while A was away: A finds it afterwards, ends the pai
 
   const again = await restart(a);
   await expectStatus(again, hostId, 'revoked');
-  expect((await hostOf(again, hostId))?.notice).toMatchObject({
-    kind: 'foreign_instance',
-    address: '127.0.0.1',
-  });
+  // The link ends the coupling at once; the notice follows once the report is written.
+  await expect
+    .poll(async () => (await hostOf(again, hostId))?.notice ?? null, { timeout: 30_000 })
+    .toMatchObject({ kind: 'foreign_instance', address: '127.0.0.1' });
   await expect.poll(() => peerOf(b), { timeout: 60_000 }).toBeNull();
   expect(await noticesOf(b)).toEqual([{ kind: 'misuse', detail: 'reported' }]);
   await expectRunState(b, entryId, 'sleeping');
