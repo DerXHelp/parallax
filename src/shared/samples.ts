@@ -40,6 +40,7 @@ import type {
   ExternalHandoff,
   Favorite,
   FileInfo,
+  FolderIcon,
   FileStatResult,
   FsListing,
   GitDiffFile,
@@ -275,6 +276,7 @@ export function sampleSettings(p: Partial<Settings> = {}): Settings {
     console: { ...DEFAULT_CONSOLE_SETTINGS },
     projects: {},
     favorites: [],
+    folderIcons: [],
     ...p,
   };
 }
@@ -288,6 +290,20 @@ export function sampleFavorite(p: Partial<Favorite> = {}): Favorite {
     text: '',
     color: 'green',
     profileId: null,
+    image: null,
+    ...p,
+  };
+}
+
+/** WP-128: the look of a folder that is no favorite. */
+export function sampleFolderIcon(p: Partial<FolderIcon> = {}): FolderIcon {
+  return {
+    path: 'D:\\work\\tools',
+    name: 'Tools',
+    symbol: 'wrench',
+    text: '',
+    color: 'teal',
+    image: null,
     ...p,
   };
 }

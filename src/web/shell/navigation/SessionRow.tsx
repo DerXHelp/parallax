@@ -454,8 +454,16 @@ export const SessionRow = memo(function SessionRow({
                   {favorite === null ? null : (
                     <>
                       {/* Below the status icon, as wide as the indent of the other rows. */}
-                      <FavoriteIcon favorite={favorite.favorite} className="mr-0.5" />
-                      <span className="sr-only">{t('favorites.badge', { name: favorite.name })}</span>
+                      <FavoriteIcon
+                        favorite={favorite.favorite}
+                        hostId={favorite.hostId}
+                        className="mr-0.5"
+                      />
+                      <span className="sr-only">
+                        {t(favorite.pinned ? 'favorites.badge' : 'favorites.badgeIcon', {
+                          name: favorite.name,
+                        })}
+                      </span>
                     </>
                   )}
                   {/* Grouped: the group header names the folder. Path and branch shrink, the model stays;
@@ -504,7 +512,7 @@ export const SessionRow = memo(function SessionRow({
                 )}
                 {favorite === null ? null : (
                   <span data-slot="row-favorite" className="text-muted-foreground">
-                    {t('favorites.badge', { name: favorite.name })}
+                    {t(favorite.pinned ? 'favorites.badge' : 'favorites.badgeIcon', { name: favorite.name })}
                   </span>
                 )}
                 <span className="text-muted-foreground font-mono break-all">{summary.cwd}</span>

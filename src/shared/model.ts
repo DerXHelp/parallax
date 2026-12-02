@@ -922,11 +922,29 @@ export const favoriteSchema = z.object({
   color: profileColorSchema.default('blue'),
   /** Profile of sessions started from here; null (or a deleted one) = the default profile. */
   profileId: profileIdSchema.nullable().default(null),
+  /**
+   * WP-128 (ADR-269): a picture of its own instead of symbol and letters – a blob on the folder's
+   * computer (uploaded like an image attachment, already scaled by the UI); null = symbol or letters.
+   * A blob that is missing there shows the symbol.
+   */
+  image: blobIdSchema.nullable().default(null),
 });
 export type Favorite = z.infer<typeof favoriteSchema>;
 /** In display order; a second spelling of the same folder is ignored by the UI (the first one wins). */
 export const favoritesSchema = z.array(favoriteSchema).max(LIMITS.favoritesMax).readonly();
 export type Favorites = z.infer<typeof favoritesSchema>;
+
+/**
+ * WP-128 (ADR-269): the look of a folder that is no favorite – name, symbol or letters or picture and
+ * color, shown wherever the UI names the folder, but no tile in the bar, no shortcut, no quick start.
+ * A list of its own (not a flag of the favorites): an older version keeps its favorites valid and only
+ * forgets these. A folder that is a favorite too shows the favorite.
+ */
+export const folderIconSchema = favoriteSchema.omit({ profileId: true });
+export type FolderIcon = z.infer<typeof folderIconSchema>;
+/** In no particular order; a second spelling of the same folder is ignored by the UI. */
+export const folderIconsSchema = z.array(folderIconSchema).max(LIMITS.folderIconsMax).readonly();
+export type FolderIcons = z.infer<typeof folderIconsSchema>;
 
 /** Fields without defaults: the base of the patch schema (a patch must never inject defaults). */
 const settingsFields = {
@@ -956,6 +974,8 @@ const settingsFields = {
   projects: projectSettingsMapSchema,
   /** WP-119: favorite folders in display order; a patch replaces the list. */
   favorites: favoritesSchema,
+  /** WP-128: looks of folders that are no favorites; a patch replaces the list. */
+  folderIcons: folderIconsSchema,
 };
 
 export const settingsSchema = z.object({
@@ -975,6 +995,7 @@ export const settingsSchema = z.object({
   console: consoleSettingsSchema.default(DEFAULT_CONSOLE_SETTINGS),
   projects: projectSettingsMapSchema.default(() => ({})),
   favorites: favoritesSchema.default(() => []),
+  folderIcons: folderIconsSchema.default(() => []),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -1619,6 +1640,8 @@ export const hostFeaturesSchema = z.object({
   overview: z.boolean().default(false),
   /** `settings.favorites` (WP-119): an older host would drop the field without a word. */
   favorites: z.boolean().default(false),
+  /** `favorite.image` and `settings.folderIcons` (WP-128): an older host would drop both. */
+  folderIcons: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1626,6 +1649,7 @@ export const NO_HOST_FEATURES = {
   search: false,
   overview: false,
   favorites: false,
+  folderIcons: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({

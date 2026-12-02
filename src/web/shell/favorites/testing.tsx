@@ -1,5 +1,11 @@
 import { act, render, screen, within } from '@testing-library/react';
-import { NO_HOST_FEATURES, type Favorite, type HostFeatures, type HostState } from '@shared/model';
+import {
+  NO_HOST_FEATURES,
+  type Favorite,
+  type FolderIcon,
+  type HostFeatures,
+  type HostState,
+} from '@shared/model';
 import type { Command, CommandOf } from '@shared/protocol';
 import { sampleFavorite } from '@shared/samples';
 import { NAVIGATION_WORK_PROFILE } from '@web/playground/navigation-scenario';
@@ -31,17 +37,19 @@ export const FAVORITES: Favorite[] = [AUTH, LANDING, SHOP];
 
 export interface FavoritesOptions {
   favorites?: Favorite[];
+  /** WP-128: looks of folders that are no favorites. */
+  folderIcons?: FolderIcon[];
   features?: Partial<HostFeatures>;
   patch?: (state: HostState) => Partial<HostState>;
 }
 
 /** Gives a fake computer favorites (and the features of a current server). */
 export function giveFavorites(host: FakeHost, options: FavoritesOptions = {}): void {
-  const { favorites = FAVORITES, features, patch } = options;
+  const { favorites = FAVORITES, folderIcons = [], features, patch } = options;
   const state: HostState = {
     ...host.hostState,
     features: { ...NO_HOST_FEATURES, favorites: true, ...features },
-    settings: { ...host.hostState.settings, favorites },
+    settings: { ...host.hostState.settings, favorites, folderIcons },
   };
   act(() => {
     host.setHostState({ ...state, ...patch?.(state) });
@@ -88,10 +96,11 @@ export function commandsOf<N extends Command['name']>(
   return from.commands.filter((cmd): cmd is CommandOf<N> => cmd.name === name);
 }
 
-/** What an icon shows: letters, else its symbol – and its color. */
+/** What an icon shows: letters, else its symbol – and its color (WP-128: `image:<blob id>` for a picture). */
 export function iconOf(element: ParentNode | null | undefined): string | null {
   const icon = element?.querySelector<HTMLElement>('[data-slot="favorite-icon"]');
   if (icon === null || icon === undefined) return null;
-  const { letters, symbol, color } = icon.dataset;
+  const { letters, symbol, color, image } = icon.dataset;
+  if (image !== undefined) return `image:${image}`;
   return `${letters ?? symbol ?? '?'}/${color ?? '?'}`;
 }

@@ -335,6 +335,8 @@ export const LIMITS = {
   favoritesMax: 30,
   favoriteNameChars: 40,
   favoriteTextChars: 8,
+  /** WP-128: looks of folders that are no favorites (`settings.folderIcons`). */
+  folderIconsMax: 100,
   /** Search text (`search.query`), trimmed. */
   searchTextMin: 2,
   searchTextMax: 200,

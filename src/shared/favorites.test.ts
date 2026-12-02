@@ -4,13 +4,14 @@ import { LIMITS } from './common';
 import {
   DEFAULT_FAVORITE_SYMBOL,
   favoriteSchema,
+  folderIconSchema,
   hostStateSchema,
   settingsFileSchema,
   settingsPatchSchema,
   settingsSchema,
 } from './model';
 import { isRemoteAllowedCommand } from './protocol';
-import { sampleFavorite, sampleHostState, sampleSettings } from './samples';
+import { sampleBlobId, sampleFavorite, sampleFolderIcon, sampleHostState, sampleSettings } from './samples';
 
 const PATH = 'D:\\work\\sample';
 
@@ -29,6 +30,7 @@ describe('favorites (ADR-258)', () => {
       text: '',
       color: 'blue',
       profileId: null,
+      image: null,
     });
   });
 
@@ -68,5 +70,58 @@ describe('favorites (ADR-258)', () => {
     expect(isRemoteAllowedCommand('session.create', 'control')).toBe(true);
     expect(isRemoteAllowedCommand('settings.update', 'control')).toBe(false);
     expect(isRemoteAllowedCommand('settings.update', 'manage')).toBe(true);
+  });
+});
+
+/** WP-128 (ADR-269): pictures of their own and looks of folders that are no favorites. */
+describe('folder icons (ADR-269)', () => {
+  it('settings of an older build load without folder icons; favorites of an older build without a picture', () => {
+    const { folderIcons: _i, ...older } = sampleSettings();
+    expect(settingsSchema.parse(older).folderIcons).toEqual([]);
+    const settings = settingsSchema.parse({ favorites: [{ path: PATH }] });
+    expect(settings.favorites[0]?.image).toBeNull();
+  });
+
+  it('a picture is a blob id – nothing else', () => {
+    expect(favoriteSchema.parse({ path: PATH, image: sampleBlobId(7) }).image).toBe(sampleBlobId(7));
+    for (const image of [
+      '',
+      'x'.repeat(64),
+      sampleBlobId(0xabc).toUpperCase(),
+      '../blob',
+      'data:image/png;base64,AA',
+    ]) {
+      expect(favoriteSchema.safeParse({ path: PATH, image }).success).toBe(false);
+    }
+  });
+
+  it('a folder icon has the look of a favorite, but no profile', () => {
+    expect(folderIconSchema.parse({ path: PATH })).toEqual({
+      path: PATH,
+      name: '',
+      symbol: DEFAULT_FAVORITE_SYMBOL,
+      text: '',
+      color: 'blue',
+      image: null,
+    });
+    // An unknown key (a profile) is dropped, not refused: the list stays valid.
+    expect(folderIconSchema.parse({ ...sampleFolderIcon(), profileId: null })).toEqual(sampleFolderIcon());
+  });
+
+  it('a patch replaces the list and never injects one; capped', () => {
+    const icon = sampleFolderIcon();
+    expect(settingsPatchSchema.parse({ folderIcons: [icon] })).toEqual({ folderIcons: [icon] });
+    expect(settingsPatchSchema.parse({ favorites: [] })).toEqual({ favorites: [] });
+    const many = Array.from({ length: LIMITS.folderIconsMax + 1 }, (_, i) =>
+      sampleFolderIcon({ path: `D:\\work\\p${String(i)}` }),
+    );
+    expect(settingsPatchSchema.safeParse({ folderIcons: many }).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ folderIcons: many.slice(1) }).success).toBe(true);
+  });
+
+  it('a host that does not name the feature has none', () => {
+    const host = sampleHostState();
+    const { folderIcons: _f, ...features } = host.features;
+    expect(hostStateSchema.parse({ ...host, features }).features.folderIcons).toBe(false);
   });
 });

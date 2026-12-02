@@ -427,7 +427,7 @@ describe('the menu of a tile', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Edit favorite…' }));
     await user.click(screen.getByRole('button', { name: 'Add favorite…' }));
     expect(requests).toEqual([
-      { kind: 'favorite.edit', hostId: LOCAL_HOST_ID, path: LANDING.path },
+      { kind: 'favorite.edit', hostId: LOCAL_HOST_ID, path: LANDING.path, bar: true },
       { kind: 'favorite.edit' },
     ]);
   });

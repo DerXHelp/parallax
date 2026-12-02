@@ -29,7 +29,7 @@ function Placeholder({ variant }: Pick<FavoritesBarProps, 'variant'>) {
   return (
     <div aria-hidden className={BAR_CLASS[variant]}>
       {list.map((item) => (
-        <FavoriteIcon key={item.key} favorite={item.favorite} size="tile" />
+        <FavoriteIcon key={item.key} favorite={item.favorite} hostId={item.hostId} size="tile" />
       ))}
       {canAdd ? <span className="size-7 shrink-0" /> : null}
     </div>

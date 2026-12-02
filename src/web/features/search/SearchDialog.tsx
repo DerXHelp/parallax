@@ -100,7 +100,7 @@ function GroupHeader({
           title={favorite.favorite.path}
           className="flex min-w-0 shrink items-center gap-1"
         >
-          <FavoriteIcon favorite={favorite.favorite} />
+          <FavoriteIcon favorite={favorite.favorite} hostId={favorite.hostId} />
           <span className="truncate">{favorite.name}</span>
         </span>
       )}

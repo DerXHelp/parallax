@@ -70,10 +70,14 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   Autocompact, darunter sein Füllstand als feine Linie. Die Zahl wartender Sessions steht auch im Fenstertitel.
 - **„Wartet“** über der Liste zählt die Sessions, die eine Antwort brauchen; jeder Klick führt zur nächsten (auch mit
   Alt+N). Alt+1…9 wählt die Sessions der Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
-- **Favoriten** für die Verzeichnisse, aus denen du am meisten arbeitest: mit eigenem Symbol oder zwei Buchstaben, Farbe
-  und Name, oben in der Seitenleiste. Ein Klick (oder Alt+Umschalt+1…9) startet dort sofort eine Session, auf Wunsch mit
-  einem eigenen Profil; das Icon steht überall, wo der Ordner vorkommt. Anlegen: Rechtsklick auf den Projektkopf oder die
-  Session, der Stern in „Neue Session“ oder „+“ neben den Kacheln.
+- **Favoriten** für die Verzeichnisse, aus denen du am meisten arbeitest: mit Symbol, zwei Buchstaben oder einem
+  eigenen Bild (PNG, JPEG, ICO, SVG …, wird passend verkleinert), Farbe und Name, oben in der Seitenleiste. Ein Klick
+  (oder Alt+Umschalt+1…9) startet dort sofort eine Session, auf Wunsch mit einem eigenen Profil; das Icon steht überall,
+  wo der Ordner vorkommt. Anlegen: Rechtsklick auf den Projektkopf oder die Session, der Stern in „Neue Session“ oder „+“
+  neben den Kacheln.
+- **Ordner-Icons** für jedes andere Verzeichnis: Rechtsklick auf den Projektkopf oder die Session, „Ordner-Icon…“ –
+  Icon, Farbe und Name wie bei einem Favoriten, nur ohne Kachel oben. Der Schalter „In der Favoritenleiste“ im selben
+  Dialog macht daraus jederzeit einen Favoriten und zurück.
 - **Filter** über der Liste: „Alle“, „Wartet“, „Arbeitet“, „Ungelesen“ mit Zählern; nach Text (Titel, Ordner, Favorit,
   Branch) über die Lupe oben oder indem du in der Liste einfach lostippst.
 - **Ordnung halten:** anheften, archivieren (das Archiv bleibt durchsuchbar), „Als ungelesen markieren“ und je Projekt

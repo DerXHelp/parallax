@@ -15,7 +15,7 @@ import {
 } from '../../decisions/lib/demo-data';
 import { startDemoHost, type DemoHost } from '../../decisions/lib/demo-host';
 import { setProjectFilesLoader } from '../lib/project-files';
-import { setAttachmentUploader } from '../lib/upload';
+import { setAttachmentUploader } from '@web/lib/upload';
 import { resetAttachments } from '../state/attachments';
 import { demoProjectFiles, demoUploader, setDemoFilesMode } from './data';
 

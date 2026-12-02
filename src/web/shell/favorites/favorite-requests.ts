@@ -10,9 +10,17 @@ import { reloadWindow } from '../SlotBoundary';
  * favorite. The start itself is a lazy chunk (`quick-start.ts`, start-chunk budget).
  */
 
-/** The dialog for a folder: edits its favorite, or remembers the folder as a new one. */
+/**
+ * The dialog for a folder: edits its favorite, or remembers the folder as a new one (WP-128: a folder
+ * with only a look starts as a favorite there, with its look).
+ */
 export function editFavorite(hostId: HostId, path: string): void {
-  requestShell({ kind: 'favorite.edit', hostId, path });
+  requestShell({ kind: 'favorite.edit', hostId, path, bar: true });
+}
+
+/** WP-128: the dialog for a folder as a look only ("Folder icon…"). */
+export function editFolderIcon(hostId: HostId, path: string): void {
+  requestShell({ kind: 'favorite.edit', hostId, path, bar: false });
 }
 
 const load = () => import('./quick-start');

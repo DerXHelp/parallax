@@ -3342,3 +3342,26 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Version, ein Release mit ihr verschlechtert also nichts. Ein Fix vor Ablauf der 14 Tage wurde abgelehnt.
 - **Folgen:** Bis zum 12.12. meldet `pnpm audit` diese Lücke nicht; GitHub (Dependabot #14) zeigt sie weiter. Jede neue
   Lücke hält Release und Audit weiter auf.
+
+## ADR-269 – Ordner-Icons ohne Favorit und eigene Bilder als Blobs
+- **Datum/WP:** 02.12.2026, WP-128, Nutzerwunsch („Icons aus Dateien … nur eine fixe Liste reicht nicht“; „für ein
+  Verzeichnis ein Icon und Farbe, auch wenn es kein Favorit ist … Rechtsklick“). Ändert den Ausschluss eigener Bilder
+  aus ADR-258.
+- **Entscheidung:** Ein Ordner-Icon ist ein Favorit ohne Kachel: eigene Liste `settings.folderIcons` (Favorit ohne
+  Profil, höchstens 100) neben `settings.favorites`; ein Ordner steht in höchstens einer der beiden. Angelegt wird es
+  über „Ordner-Icon…“ im Menü des Gruppenkopfs, der Session und der Kopfzeile; der Dialog ist derselbe wie für
+  Favoriten, ein Schalter „In der Favoritenleiste“ wechselt zwischen beiden. Ein eigenes Bild (`favorite.image`) ist
+  eine Blob-ID auf dem Rechner des Ordners: Der Browser rechnet die Datei auf höchstens 128 px in ein PNG (kleine Icons
+  ganzzahlig ohne Glättung vergrößert, große Ergebnisse als WebP, höchstens 256 KB) und lädt es über den vorhandenen
+  Anhang-Weg hoch; angezeigt wird es über `/api/blob/:id`. Das Bild ersetzt Symbol bzw. Buchstaben und die Farbe; lädt
+  es nicht, gelten diese.
+- **Begründung:** Eine eigene Liste statt eines Merkmals am Favoriten lässt die Obergrenze und die Bedeutung von
+  `favorites` (Leiste, Alt+Umschalt+1…9) unverändert; eine ältere Version auf einem gekoppelten Rechner bekommt keine
+  Einträge ohne Kachel in ihre Leiste. Ein Dialog für beides, weil das Aussehen dasselbe ist und der Weg vom
+  Ordner-Icon zum Favoriten ein Schalter sein soll. Blobs statt Daten-URLs in den Einstellungen, weil `host.state` jede
+  Änderung an alle Fenster schickt; der Blob-Speicher, das Hochladen samt Prüfung und der Vermittler zu anderen Rechnern
+  sind schon da (kein neuer Befehl, keine neue Route). Rastern im Browser, weil dort jedes Format dekodiert werden kann,
+  das er anzeigt (auch ICO und SVG), und der Server nur geprüfte Bildtypen speichert.
+- **Folgen:** Bilder bleiben im Blob-Speicher liegen, wenn das Icon wechselt (wie Anhänge; klein). Eine ältere Version
+  verliert `folderIcons` und Bilder beim nächsten Speichern der Einstellungen; ein älterer Client mit „Verwalten“
+  schickt Favoriten ohne Bild zurück. Ein Ordner-Icon startet nichts; wer den Sofortstart will, legt den Schalter um.

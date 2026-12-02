@@ -14,7 +14,7 @@ import {
 } from '@shared/samples';
 import { APP_SLOTS, App } from './App';
 import { Composer } from './features/composer/Composer';
-import { setAttachmentUploader } from './features/composer/lib/upload';
+import { setAttachmentUploader } from '@web/lib/upload';
 import { DecisionBar } from './features/decisions/DecisionBar';
 import { DecisionCard } from './features/decisions/DecisionCard';
 import { PlanSidePanel } from './features/decisions/PlanSidePanel';

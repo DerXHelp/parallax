@@ -137,7 +137,7 @@ function FavoriteTile({
                 !available && 'opacity-45',
               )}
             >
-              <FavoriteIcon favorite={favorite} size="tile" />
+              <FavoriteIcon favorite={favorite} hostId={item.hostId} size="tile" />
               {host === undefined ? null : (
                 <span
                   aria-hidden

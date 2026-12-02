@@ -104,7 +104,7 @@ async function connect(
 ): Promise<FakeHost> {
   const transport = createMemoryTransport();
   const hostState: HostState = sampleHostState({
-    features: { git: false, search: options.search ?? true, overview: false, favorites: false },
+    features: { git: false, search: options.search ?? true, overview: false, favorites: false, folderIcons: false },
     settings: sampleSettings({ favorites: options.favorites ?? [] }),
   });
   host = new FakeHost({

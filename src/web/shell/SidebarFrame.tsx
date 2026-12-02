@@ -203,6 +203,7 @@ const SidebarRail = memo(function SidebarRail({
               {favorite === null ? null : (
                 <FavoriteIcon
                   favorite={favorite.favorite}
+                  hostId={favorite.hostId}
                   size="corner"
                   className="pointer-events-none absolute right-0 bottom-0"
                 />

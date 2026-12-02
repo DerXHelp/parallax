@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   FolderIcon,
   FolderTreeIcon,
+  ImageIcon,
   MonitorIcon,
   PencilIcon,
   PlusIcon,
@@ -25,7 +26,12 @@ import {
   type SessionGroup,
   type SidebarGrouping,
 } from '@web/lib/session-order';
-import { useCanEditFavorites, type FavoriteIndex, type HostFavorite } from '@web/state/favorites';
+import {
+  useCanEditFavorites,
+  useCanEditFolderIcons,
+  type FavoriteIndex,
+  type HostFavorite,
+} from '@web/state/favorites';
 import type { ProfilesByHost, SummaryEntry } from '@web/state/hooks';
 import type { HostLabels } from '@web/state/hosts';
 import {
@@ -45,7 +51,7 @@ import {
 import { IconButton } from '@web/ui/icon-button';
 import { Toggle } from '@web/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
-import { editFavorite, startFavoriteWithOptions } from '../favorites/favorite-requests';
+import { editFavorite, editFolderIcon, startFavoriteWithOptions } from '../favorites/favorite-requests';
 import { FavoriteIcon } from '../favorites/FavoriteIcon';
 import { HostBadge } from '../hosts/HostBadge';
 import { openNewSession } from '../NewSessionDialog';
@@ -205,6 +211,8 @@ function MutedMarker() {
  * (`project-mute.ts`, only with `features.overview` and the right to change its settings), a bell
  * symbol marks a muted project. WP-119: a favorite folder shows its icon and name instead of symbol and
  * path, its "+" starts a session at once; the context menu remembers the folder as a favorite or edits it.
+ * WP-128: a folder with only a look shows it the same way, its "+" stays "New session…"; the menu also
+ * offers "Folder icon…" (a look without a tile in the bar).
  */
 export function FolderGroupSection({
   group,
@@ -220,9 +228,12 @@ export function FolderGroupSection({
   const listId = useId();
   const key = folderGroupKey(group);
   const collapsed = context.collapsed.has(key);
-  const favorite = context.favorites.find(hostId, group.cwd);
+  const look = context.favorites.find(hostId, group.cwd);
+  // WP-128: only a favorite starts at once; a folder with only a look keeps the dialog.
+  const favorite = look?.pinned === true ? look : null;
   const canEditFavorites = useCanEditFavorites(hostId);
-  const groupName = t('navigation.sidebar.group', { name: favorite?.name ?? group.cwd });
+  const canEditLooks = useCanEditFolderIcons(hostId);
+  const groupName = t('navigation.sidebar.group', { name: look?.name ?? group.cwd });
   const host = hostId === LOCAL_HOST_ID ? undefined : context.hosts.get(hostId);
   const mute = useProjectMute(hostId, group.cwd);
   const newHere = () => {
@@ -255,26 +266,27 @@ export function FolderGroupSection({
               }}
             >
               <Chevron expanded={!collapsed} />
-              {favorite === null ? (
+              {look === null ? (
                 <FolderIcon aria-hidden className="size-3 shrink-0" />
               ) : (
-                <FavoriteIcon favorite={favorite.favorite} />
+                <FavoriteIcon favorite={look.favorite} hostId={look.hostId} />
               )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="flex min-w-0 flex-1">
                     <span id={labelId} className="flex min-w-0">
                       <span className="sr-only">{groupName}</span>
-                      {favorite === null ? (
+                      {look === null ? (
                         // WP41-02: the project folder (last segment) stays visible, the parent shrinks.
                         <PathTail aria-hidden path={group.cwd} />
                       ) : (
                         <span
                           aria-hidden
                           data-slot="group-favorite"
+                          data-pinned={look.pinned || undefined}
                           className="text-sidebar-foreground truncate"
                         >
-                          {favorite.name}
+                          {look.name}
                         </span>
                       )}
                     </span>
@@ -344,12 +356,24 @@ export function FolderGroupSection({
               <ContextMenuItem
                 data-action={favorite === null ? 'favorite-add' : 'favorite-edit'}
                 onSelect={() => {
-                  editFavorite(hostId, favorite?.favorite.path ?? group.cwd);
+                  editFavorite(hostId, look?.favorite.path ?? group.cwd);
                 }}
               >
                 {favorite === null ? <StarIcon aria-hidden /> : <PencilIcon aria-hidden />}
                 {t(favorite === null ? 'favorites.actions.add' : 'favorites.actions.edit')}
               </ContextMenuItem>
+              {/* WP-128: a look without a tile in the bar – a favorite changes its look in its own dialog. */}
+              {canEditLooks && favorite === null ? (
+                <ContextMenuItem
+                  data-action={look === null ? 'folder-icon-add' : 'folder-icon-edit'}
+                  onSelect={() => {
+                    editFolderIcon(hostId, look?.favorite.path ?? group.cwd);
+                  }}
+                >
+                  <ImageIcon aria-hidden />
+                  {t(look === null ? 'favorites.actions.icon' : 'favorites.actions.editIcon')}
+                </ContextMenuItem>
+              ) : null}
             </>
           ) : null}
           {mute.available ? (

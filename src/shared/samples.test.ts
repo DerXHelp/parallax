@@ -196,7 +196,9 @@ describe('sample factories satisfy their schemas', () => {
       'hostState with the features of Ausbau 1',
       hostStateSchema,
       () =>
-        samples.sampleHostState({ features: { git: true, search: true, overview: true, favorites: true } }),
+        samples.sampleHostState({
+          features: { git: true, search: true, overview: true, favorites: true, folderIcons: true },
+        }),
     ],
     ['worktreeRef', worktreeRefSchema, () => samples.sampleWorktreeRef()],
     ['worktree entry', entrySchema, () => samples.sampleWorktreeEntry()],

@@ -3,16 +3,22 @@ import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
 import { API_PATHS, hostAttachmentsPath } from '@shared/http';
 import { SAMPLE_IDS, SAMPLE_REMOTE_HOST_ID, sampleBlobRef } from '@shared/samples';
-import type { PreparedImage } from './images';
-import { httpUploader, UPLOAD_NAME_MAX, UploadError, uploadName, uploadQuery } from './upload';
+import {
+  httpUploader,
+  UPLOAD_NAME_MAX,
+  UploadError,
+  uploadName,
+  uploadQuery,
+  type UploadRequest,
+} from './upload';
 
-const IMAGE: PreparedImage = {
+const IMAGE = {
   blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
   type: 'image/png',
   name: 'Bildschirmfoto 1.png',
   width: 1568,
   height: 882,
-};
+} as const satisfies UploadRequest;
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -52,6 +58,17 @@ describe('httpUploader (ADR-103, WP-33 route)', () => {
     });
     expect(remote.startsWith(`${hostAttachmentsPath(SAMPLE_REMOTE_HOST_ID)}?`)).toBe(true);
     expect(remote).toContain('name=');
+  });
+
+  it('WP-128: without a session, to the given computer', () => {
+    expect(
+      uploadQuery({ ...IMAGE, hostId: SAMPLE_REMOTE_HOST_ID }).startsWith(
+        `${hostAttachmentsPath(SAMPLE_REMOTE_HOST_ID)}?`,
+      ),
+    ).toBe(true);
+    expect(uploadQuery({ ...IMAGE, hostId: LOCAL_HOST_ID }).startsWith(`${API_PATHS.attachments}?`)).toBe(
+      true,
+    );
   });
 
   it.each([

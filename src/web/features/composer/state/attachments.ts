@@ -11,7 +11,7 @@ import {
   type ImageDecoder,
   type ImageProblem,
 } from '../lib/images';
-import { UploadError, uploadAttachment, type UploadRequest } from '../lib/upload';
+import { UploadError, uploadAttachment, type UploadRequest } from '@web/lib/upload';
 
 /**
  * Attachments of the composer per session (ADR-103, ADR-146; WP-37 §4, WP-57): every added file
