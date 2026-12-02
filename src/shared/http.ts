@@ -25,6 +25,8 @@ import {
   blobRefSchema,
   hostNameSchema,
   remoteAccessStateSchema,
+  remoteAddressChangeSchema,
+  remoteInstanceSchema,
   remotePeerLevelSchema,
 } from './model';
 import { PRODUCT_ID } from './product';
@@ -265,9 +267,18 @@ export const launcherRemoteRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status') }),
   z.object({ action: z.literal('enable') }),
   z.object({ action: z.literal('disable') }),
-  z.object({ action: z.literal('pair'), level: remotePeerLevelSchema.default('control') }),
+  z.object({
+    action: z.literal('pair'),
+    level: remotePeerLevelSchema.default('control'),
+    /** WP-120: end an existing coupling for the new window (§B.15.2). */
+    replace: z.boolean().optional(),
+  }),
   z.object({ action: z.literal('cancel') }),
-  z.object({ action: z.literal('unpair') }),
+  z.object({
+    action: z.literal('unpair'),
+    /** WP-120: also end all running Claude work of this computer (§B.15.3). */
+    stopWork: z.boolean().optional(),
+  }),
   z.object({ action: z.literal('level'), level: remotePeerLevelSchema }),
 ]);
 export type LauncherRemoteRequest = z.infer<typeof launcherRemoteRequestSchema>;
@@ -626,7 +637,18 @@ export const REMOTE_PATHS = {
 export const REMOTE_HEADERS = {
   version: 'parallax-version',
   protocol: 'parallax-protocol',
+  /**
+   * WP-120 (§B.15.5): `s`, the secret of the sending process (32 bytes, base64url). Never logged or
+   * stored; the sharing computer keeps only its SHA-384.
+   */
+  instance: 'parallax-instance',
+  /** WP-120 (§B.15.6): with `DELETE peerSelf`, value REMOTE_REASON_MISUSE = report a copy. */
+  reason: 'parallax-reason',
 } as const;
+
+/** Header value of REMOTE_HEADERS.instance. */
+export const remoteInstanceSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+export const REMOTE_REASON_MISUSE = 'misuse';
 
 /** Largest body of `POST /remote/v1/pair` (§B.10). */
 export const REMOTE_PAIR_BODY_MAX_BYTES = 4096;
@@ -657,5 +679,14 @@ export const remoteHealthResponseSchema = z.object({
   buildId: z.string().min(1).max(LIMITS.buildIdChars),
   hostName: z.string().min(1).max(LIMITS.hostAddressChars),
   serverInstanceId: z.uuid(),
+  /** WP-120 (§B.15.5, §B.15.7): what the sharing computer knows about the coupling of the caller. */
+  coupling: z
+    .object({
+      expiresAt: isoDateTimeSchema,
+      addressChange: remoteAddressChangeSchema.nullable(),
+      instances: z.array(remoteInstanceSchema).max(LIMITS.remoteInstancesShown),
+    })
+    .nullable()
+    .default(null),
 });
 export type RemoteHealthResponse = z.infer<typeof remoteHealthResponseSchema>;

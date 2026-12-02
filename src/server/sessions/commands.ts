@@ -25,7 +25,8 @@
  * the start prompt before the entry – a failure is the command's error; then asynchronously
  * `.worktreeinclude` and the setup, state `worktreeSetup`, the start prompt waits for the setup); start
  * commands answer SESSION_BUSY while it runs, "Start anyway" (`session.resume`/`sendPrompt` after a
- * failed setup) releases the held prompt.
+ * failed setup) releases the held prompt. WP-123: every command remembers the stop epoch of its arrival;
+ * after an emergency stop (stopWork.ts) it starts nothing and sends nothing any more.
  */
 import { rm, rmdir } from 'node:fs/promises';
 import { LIMITS, type ClientId, type ProfileId } from '@shared/common';
@@ -56,6 +57,7 @@ import { applyModelSettings, claudeModelOf, updateClaudeModel } from './claudeSe
 import { cancelContinue, planContinue } from './continuePlan';
 import {
   assertEntryGate,
+  assertNotStopped,
   assertWithoutWork,
   commandError,
   errorMessage,
@@ -64,6 +66,8 @@ import {
   type EngineCore,
   type EntryCommand,
   type EntryState,
+  type HeldStart,
+  type StopEpoch,
 } from './entryState';
 import { consoleCommand, openExternal, openInTerminal, returnFromExternal } from './external';
 import { approveFreshContext } from './freshContext';
@@ -76,6 +80,7 @@ import { askSideQuestion, cancelSideQuestion, deleteSideQuestionThread } from '.
 import { readSubagentTranscript } from './subagentTranscript';
 import { capTitle, implementPlanPrompt, newConversation, titleFromPrompt } from './summary';
 import { handleReviewCommand, isReviewCommand } from './review';
+import { reportUndelivered } from './stopWork';
 import { regenerateTitle } from './titles';
 import { setUnread } from './unread';
 import {
@@ -84,6 +89,7 @@ import {
   finishSessionWorktree,
   handleGitCommand,
   releaseHeldStart,
+  scriptArrival,
   scriptOrigin,
   sessionBaseSha,
   setupBusy,
@@ -227,6 +233,8 @@ async function createSession(
 ): Promise<CommandResult<'session.create'>> {
   const core = engine.core;
   const { clientId } = ctx;
+  // WP-123: what arrived before an emergency stop starts nothing after it.
+  const arrival = scriptArrival(core, ctx);
   const profileId = cmd.profileId ?? core.claude.profiles.getDefault().id;
   const profile = core.profile(profileId);
   if (profile === undefined) throw commandError('PROFILE_NOT_FOUND', { profileId });
@@ -329,21 +337,25 @@ async function createSession(
     // WP-111 (ADR-251): the worktree is finished (and set up) now; the first prompt waits for it.
     s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null });
     if (prompt !== undefined && held !== null) {
-      s.heldStart = { text: prompt.text, attachments: held, pastes, clientId };
+      const start: HeldStart = { text: prompt.text, attachments: held, pastes, clientId };
+      if (core.stopEpoch() === arrival.since) s.heldStart = start;
+      else reportUndelivered(core, s, start.text);
     }
-    void finishSessionWorktree(core, s, plan, scriptOrigin(ctx));
+    void finishSessionWorktree(core, s, plan, arrival);
     return { entryId: entry.id, messageUuid: null };
   }
   if (prompt === undefined) return { entryId: entry.id, messageUuid: null };
+  const { since } = arrival;
   try {
     const messageUuid = await s.lifecycle.run(async () => {
       const attachments = await materializeForNewEntry(core, s, checked);
-      await startRuntime(s, core, { byClientId: clientId });
-      return deliverPrompt(s, core, prompt.text, 'next', { attachments, pastes });
+      await startRuntime(s, core, { byClientId: clientId, since });
+      return deliverPrompt(s, core, prompt.text, 'next', since, { attachments, pastes });
     });
     return { entryId: entry.id, messageUuid };
   } catch (error) {
     if (error instanceof CommandError && error.error.code === 'SERVER_SHUTTING_DOWN') throw error;
+    if (core.stopEpoch() !== since) reportUndelivered(core, s, prompt.text);
     // The entry exists; the start failure shows as status `error` in its summary.
     core.log.warn({ err: error, entryId: entry.id }, 'session.create: start failed');
     return { entryId: entry.id, messageUuid: null };
@@ -387,6 +399,8 @@ async function materializeForNewEntry(
 
 async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: CommandContext): Promise<unknown> {
   const { clientId } = ctx;
+  // WP-123: what arrived before an emergency stop starts nothing after it.
+  const since = engine.core.stopEpoch();
   const s = engine.state(cmd.entryId);
   if (s === undefined) throw commandError('ENTRY_NOT_FOUND', { entryId: cmd.entryId });
   // Checked again inside the lifecycle lock by every command that waits for it (R4-01).
@@ -397,8 +411,8 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
   switch (cmd.name) {
     case 'session.sendPrompt':
       // "Start anyway" after a failed setup: the held prompt first.
-      if (s.worktreeSetup?.state === 'failed') await releaseHeldStart(core, s);
-      return sendPrompt(core, s, cmd, clientId);
+      if (s.worktreeSetup?.state === 'failed') await releaseHeldStart(core, s, since);
+      return sendPrompt(core, s, cmd, clientId, since);
     case 'session.interrupt':
       return interrupt(core, s);
     case 'session.setModel': {
@@ -457,7 +471,7 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     case 'session.setArchived':
       return setArchived(core, s, cmd.archived);
     case 'session.rename':
-      return rename(core, s, cmd.title);
+      return rename(core, s, cmd.title, since);
     case 'session.close':
       s.cancelRetry();
       await s.lifecycle.run(() => closeRuntime(s, core, 'user'));
@@ -465,14 +479,14 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     case 'session.resume':
       s.cancelRetry();
       // WP-111: "Start anyway" after a failed setup (the held start prompt goes out with the start).
-      if (s.worktreeSetup?.state === 'failed') await releaseHeldStart(core, s);
+      if (s.worktreeSetup?.state === 'failed') await releaseHeldStart(core, s, since);
       await s.lifecycle.run(async () => {
         assertEntryGate(s, cmd.name);
-        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId });
+        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
       });
       return {} satisfies CommandResult<'session.resume'>;
     case 'decision.respond':
-      return respond(core, s, cmd, clientId);
+      return respond(core, s, cmd, clientId, since);
     // WP-93 (ADR-234): annotations of an open plan decision (no answer, no lifecycle lock).
     case 'decision.annotatePlan':
       s.broker.annotatePlan(cmd.decisionId, cmd.annotations);
@@ -500,10 +514,10 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
       return switchConversation(core, s, cmd.conversationId, clientId);
     // Phase 2 (WP-34): external console (ADR-104), continue after the rate limit (ADR-112).
     case 'session.openExternal':
-      return openExternal(core, s, clientId);
+      return openExternal(core, s, clientId, since);
     // 102e: "Continue in terminal" – the same handoff into an embedded terminal.
     case 'session.openInTerminal':
-      return openInTerminal(core, s, clientId, (ctx.access ?? 'local') === 'local' ? 'local' : 'remote');
+      return openInTerminal(core, s, clientId, since, scriptOrigin(ctx));
     case 'session.reclaim':
       return returnFromExternal(core, s, 'command');
     case 'session.consoleCommand':
@@ -525,9 +539,9 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
       await s.lifecycle.run(async () => {
         assertEntryGate(s, cmd.name);
         // generateSessionTitle needs a process: a dormant session starts like session.resume.
-        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId });
+        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
       });
-      await regenerateTitle(s, core);
+      await regenerateTitle(s, core, since);
       return {} satisfies CommandResult<'session.regenerateTitle'>;
     case 'plan.list':
       return planList(core, s);
@@ -553,7 +567,7 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
       const itemId = await s.lifecycle.run(async () => {
         assertEntryGate(s, cmd.name);
         // Like a prompt: a dormant session is started (no turn) – the CLI answers from its state.
-        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId });
+        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
         return askSideQuestion(core, s, cmd.question, cmd.threadId);
       });
       return { itemId } satisfies CommandResult<'session.askSideQuestion'>;
@@ -581,7 +595,7 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
       s.cancelRetry();
       await s.lifecycle.run(async () => {
         assertEntryGate(s, cmd.name);
-        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId });
+        if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
       });
       await setOutputStyle(core, s, cmd.style);
       return {} satisfies CommandResult<'session.setOutputStyle'>;
@@ -787,6 +801,7 @@ async function sendPrompt(
   s: EntryState,
   cmd: CommandOf<'session.sendPrompt'>,
   clientId: ClientId,
+  since: StopEpoch,
 ): Promise<CommandResult<'session.sendPrompt'>> {
   const text = cmd.prompt.text;
   const list = cmd.prompt.attachments;
@@ -816,11 +831,12 @@ async function sendPrompt(
       files: core.stores.attachments !== null,
     });
     const attachments = await materializeAttachments(core.stores.attachments, s.id, checked);
+    assertNotStopped(core, since, s.id);
     // CR2-04: only a prompt past both checks changes plan, retry and title (the title still shows
     // before its own start waits for an orphan check).
     accept();
-    if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId });
-    return deliverPrompt(s, core, text, cmd.priority, { attachments, pastes });
+    if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
+    return deliverPrompt(s, core, text, cmd.priority, since, { attachments, pastes });
   });
   if (draftAtSend !== null && s.draft === draftAtSend) s.setDraft(null);
   return { messageUuid };
@@ -878,6 +894,7 @@ async function rename(
   core: EngineCore,
   s: EntryState,
   title: string | null,
+  since: StopEpoch,
 ): Promise<CommandResult<'session.rename'>> {
   if (title === null) {
     // Back to the automatic title (no CLI call).
@@ -894,12 +911,12 @@ async function rename(
   // §4.12: in an external console only the local title (the console owns the Claude session).
   if (s.facts.runState === 'external') return {};
   if (running(s) !== null) {
-    renameRunning(core, s, next);
+    renameRunning(core, s, next, since);
     return {};
   }
   await s.lifecycle.run(async () => {
     if (running(s) !== null) {
-      renameRunning(core, s, next);
+      renameRunning(core, s, next, since);
       return;
     }
     const sessionId = currentSessionId(s.entry);
@@ -921,9 +938,9 @@ async function rename(
  * Running: the CLI renames itself through its `/rename` command (F.8); the echo is recognized.
  * deliverPrompt sets `pendingRename` – and resets it when send() refuses the prompt (CR2 follow-up).
  */
-function renameRunning(core: EngineCore, s: EntryState, title: string): void {
+function renameRunning(core: EngineCore, s: EntryState, title: string, since: StopEpoch): void {
   try {
-    deliverPrompt(s, core, `/rename ${title}`, 'next');
+    deliverPrompt(s, core, `/rename ${title}`, 'next', since);
   } catch (error) {
     core.log.warn({ err: error, entryId: s.id }, '/rename prompt could not be sent – the local title stays');
   }
@@ -1009,6 +1026,7 @@ async function respond(
   s: EntryState,
   cmd: CommandOf<'decision.respond'>,
   clientId: ClientId,
+  since: StopEpoch,
 ): Promise<CommandResult<'decision.respond'>> {
   const response = cmd.response;
   // ADR-147: while "implement with a fresh context" runs, nothing else is answered (double click).
@@ -1019,7 +1037,13 @@ async function respond(
   if (response.kind === 'plan') {
     const approval = response.response;
     if (approval.behavior === 'approve_fresh_context') {
-      return approveFreshContext(core, s, { decisionId: cmd.decisionId, response, approval }, clientId);
+      return approveFreshContext(
+        core,
+        s,
+        { decisionId: cmd.decisionId, response, approval },
+        clientId,
+        since,
+      );
     }
   }
   const result = s.broker.respond(cmd.decisionId, response, clientId);
@@ -1033,7 +1057,7 @@ async function respond(
       assertEntryGate(s, 'decision.respond');
       const runtime = running(s);
       if (runtime === null) {
-        await startRuntime(s, core, { byClientId: clientId, permissionMode: result.mode });
+        await startRuntime(s, core, { byClientId: clientId, since, permissionMode: result.mode });
       } else {
         await controlCall(
           'setPermissionMode',
@@ -1043,7 +1067,7 @@ async function respond(
         );
         s.patch((e) => ({ ...e, permissionMode: result.mode }));
       }
-      deliverPrompt(s, core, planPrompt(result.decision), 'next');
+      deliverPrompt(s, core, planPrompt(result.decision), 'next', since);
     });
   } catch (error) {
     s.broker.releaseExpired(cmd.decisionId);

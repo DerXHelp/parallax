@@ -369,7 +369,9 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
     if (running === undefined) {
       const status = this.endedTasks.get(taskId);
       throw new Error(
-        status === undefined ? `No task found with ID: ${taskId}` : `Task ${taskId} is not running (status: ${status})`,
+        status === undefined
+          ? `No task found with ID: ${taskId}`
+          : `Task ${taskId} is not running (status: ${status})`,
       );
     }
     this.endTask(taskId, 'killed');
@@ -385,7 +387,10 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
   async setRemoteControl(enabled: boolean, req: RemoteControlRequest): Promise<RemoteControlResult> {
     this.controls.push({ method: 'setRemoteControl', args: [enabled, { ...req }] });
     if (this.exited || this.closeRequested) {
-      return { ok: false, error: makeError('REMOTE_CONTROL_FAILED', { reason: 'control', detail: 'session closed' }) };
+      return {
+        ok: false,
+        error: makeError('REMOTE_CONTROL_FAILED', { reason: 'control', detail: 'session closed' }),
+      };
     }
     if (!enabled) {
       this.bridge = null;
@@ -416,7 +421,8 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
   async generateTitle(description: string, opts: { persist: boolean }): Promise<TitleResult> {
     this.calls.push({ fn: 'generateTitle', args: [description, { ...opts }] });
     const mode = this.deps.overview.titles ?? 'ok';
-    if (this.deps.scenario.kind === 'events' || mode === 'unavailable') return { ok: false, reason: 'unavailable' };
+    if (this.deps.scenario.kind === 'events' || mode === 'unavailable')
+      return { ok: false, reason: 'unavailable' };
     if (this.exited || mode === 'failed') return { ok: false, reason: 'failed' };
     return Promise.resolve(fakeTitle(this.deps.history, this.currentSessionId, description, opts.persist));
   }
@@ -465,7 +471,8 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
       args: [question, { history: opts.history.map((turn) => ({ ...turn })) }],
     });
     const mode = fakeSideMode(question, this.deps.sideQuestions.mode);
-    if (this.deps.scenario.kind === 'events' || mode === 'unavailable') return { ok: false, reason: 'unavailable' };
+    if (this.deps.scenario.kind === 'events' || mode === 'unavailable')
+      return { ok: false, reason: 'unavailable' };
     if (this.exited || this.closeRequested || mode === 'failed') return { ok: false, reason: 'failed' };
     if (mode === 'busy') return { ok: false, reason: 'busy' };
     if (opts.signal.aborted) return { ok: false, reason: 'cancelled' };
@@ -479,7 +486,11 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
         this.emitProgress({ requestId, status: 'api_retry', ...retry });
         opts.onRetry?.(retry);
       }
-      await this.sideWait(mode === 'slow' ? FAKE_SIDE_SLOW_MS : FAKE_SIDE_ANSWER_MS, opts.signal, mode === 'slow');
+      await this.sideWait(
+        mode === 'slow' ? FAKE_SIDE_SLOW_MS : FAKE_SIDE_ANSWER_MS,
+        opts.signal,
+        mode === 'slow',
+      );
     } catch {
       // The wait rejected: our signal (cancelled) or the session ended (failed).
       const { signal } = opts;
@@ -526,14 +537,20 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
    */
   async readOutputStyles(): Promise<OutputStyles | null> {
     if (this.deps.scenario.kind === 'events' || this.exited) return Promise.resolve(null);
-    return Promise.resolve({ current: this.deps.outputStyles.get(this.deps.req.cwd), available: [...FAKE_OUTPUT_STYLES] });
+    return Promise.resolve({
+      current: this.deps.outputStyles.get(this.deps.req.cwd),
+      available: [...FAKE_OUTPUT_STYLES],
+    });
   }
 
   /** WP-70: `updateSettings('localSettings', { outputStyle })` – the project's style from the next turn. */
   async setOutputStyle(style: string): Promise<{ ok: true } | { ok: false; error: ErrorPayload }> {
     this.controls.push({ method: 'updateSettings', args: ['localSettings', { outputStyle: style }] });
     if (this.exited || this.deps.outputStyleError) {
-      return Promise.resolve({ ok: false, error: makeError('CLAUDE_CONTROL_FAILED', { method: 'updateSettings' }) });
+      return Promise.resolve({
+        ok: false,
+        error: makeError('CLAUDE_CONTROL_FAILED', { method: 'updateSettings' }),
+      });
     }
     this.deps.outputStyles.set(this.deps.req.cwd, style);
     return Promise.resolve({ ok: true });
@@ -655,6 +672,13 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
       }
       this.exit(0, null, true);
     }
+    return this.exitDone.promise;
+  }
+
+  /** Like a killed process tree: nothing of the scenario comes any more. */
+  kill(): Promise<void> {
+    this.controls.push({ method: 'kill', args: [] });
+    this.exit(null, 'SIGKILL', true);
     return this.exitDone.promise;
   }
 
@@ -949,7 +973,8 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
       },
     );
     return gate.promise.then((result) => {
-      if (this.openElicitations.get(request.requestId) === open) this.openElicitations.delete(request.requestId);
+      if (this.openElicitations.get(request.requestId) === open)
+        this.openElicitations.delete(request.requestId);
       if (!this.lastElicitations.has(request.requestId) || result !== null) {
         this.lastElicitations.set(request.requestId, result);
       }
@@ -1294,7 +1319,9 @@ class ScriptContext implements FakeScriptContext {
   /** WP-64: the turn of a prompt typed in the Claude app, once no other turn runs (not interruptible). */
   async remoteTurn(o: { text: string; answer: string; totalCostUsd?: number }): Promise<string> {
     const uuid = this.ids.uuid();
-    await this.betweenTurns(remotePromptTurn(contextFor(this, this.session.sessionId ?? this.sessionId), { uuid, ...o }));
+    await this.betweenTurns(
+      remotePromptTurn(contextFor(this, this.session.sessionId ?? this.sessionId), { uuid, ...o }),
+    );
     this.state.turns += 1;
     return uuid;
   }
@@ -1346,7 +1373,10 @@ class ScriptContext implements FakeScriptContext {
   }
 
   async elicit(request: ElicitationRequestInfo): Promise<ElicitationAnswer> {
-    const answer = await this.session.blockOn('waiting-decision', this.session.startElicitation(request, null));
+    const answer = await this.session.blockOn(
+      'waiting-decision',
+      this.session.startElicitation(request, null),
+    );
     return answer ?? ELICITATION_HANDLER_ERROR;
   }
 

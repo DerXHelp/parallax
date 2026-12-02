@@ -8,9 +8,15 @@ import { errorPayloadOf } from '@web/state/connection';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
-import { Checkbox } from '@web/ui/checkbox';
 import { Label } from '@web/ui/label';
-import { formatEndpoint, isUnverifiedName } from '../../lib/multi-host';
+import { RadioGroup, RadioGroupItem } from '@web/ui/radio-group';
+import {
+  LOG_FILTERS,
+  eventDetail,
+  formatEndpoint,
+  isUnverifiedName,
+  type LogFilter,
+} from '../../lib/multi-host';
 import { useMultiHostCommands } from './commands';
 import { Part } from './Part';
 
@@ -23,6 +29,13 @@ interface LoadResult {
 function EventRow({ event }: { event: RemoteEvent }) {
   const { t, format } = useI18n();
   const unverified = isUnverifiedName(event);
+  const known = eventDetail(event);
+  const detail =
+    known !== null
+      ? t(`preferences.multiHost.share.log.details.${known}`)
+      : event.kind === 'address_changed' && event.detail !== null
+        ? t('preferences.multiHost.share.log.details.addressBefore', { address: event.detail })
+        : null;
   return (
     <tr
       data-event={event.kind}
@@ -40,6 +53,11 @@ function EventRow({ event }: { event: RemoteEvent }) {
             <Badge variant="destructive">{t('preferences.multiHost.share.log.rejected')}</Badge>
           ) : null}
         </span>
+        {detail === null ? null : (
+          <span data-slot="event-detail" className="text-muted-foreground block">
+            {detail}
+          </span>
+        )}
       </td>
       <td className="py-1.5 pr-3 text-right tabular-nums">
         {t('preferences.multiHost.share.log.count', { count: format.number(event.count) })}
@@ -68,15 +86,16 @@ function EventRow({ event }: { event: RemoteEvent }) {
 }
 
 /**
- * Connection log of this computer (`remoteAccess.events`, newest first) with the filter "only
- * rejected". It loads when shown, on the filter, on new rejected attempts, on connect/disconnect
- * and on "Refresh"; showing it marks rejected attempts as seen (`remoteAccess.eventsSeen`).
+ * Connection log of this computer (`remoteAccess.events`, newest first) with a filter: everything,
+ * rejected attempts, security events (WP-124; these are kept longer and apart, WP-76 §B.15.7). It loads
+ * when shown, on the filter, on new rejected attempts and notices, on connect/disconnect and on
+ * "Refresh"; showing it marks rejected attempts as seen (`remoteAccess.eventsSeen`).
  */
 export function ConnectionLog({ state }: { state: RemoteAccessState }) {
   const { t, tError } = useI18n();
   const commands = useMultiHostCommands();
   const filterId = useId();
-  const [onlyRejected, setOnlyRejected] = useState(false);
+  const [filter, setFilter] = useState<LogFilter>('all');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
   // New rejected attempts load the log again; marking them seen (back to 0) does not.
@@ -88,13 +107,14 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
   }
   const peer = state.peer;
   const key = [
-    String(onlyRejected),
+    filter,
     String(attempt),
     String(arrivals),
+    state.notices[0]?.id ?? 'none',
     peer === null ? 'none' : `${peer.pairedAt}|${String(peer.connected)}`,
   ].join('#');
 
-  const load = useEffectEvent((rejectedOnly: boolean) => commands.events(rejectedOnly));
+  const load = useEffectEvent((shown: LogFilter) => commands.events(shown));
   const markSeen = useEffectEvent(() => {
     if (state.unseenRejected === 0) return;
     // A failed mark only keeps the header hint; the next view tries again.
@@ -103,7 +123,7 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
 
   useEffect(() => {
     let alive = true;
-    load(onlyRejected).then(
+    load(filter).then(
       (events) => {
         if (!alive) return;
         setResult({ key, events, error: null });
@@ -116,7 +136,7 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
     return () => {
       alive = false;
     };
-  }, [key, onlyRejected]);
+  }, [key, filter]);
 
   const loading = result?.key !== key;
   // While loading again the previous rows stay (no flicker); the first load shows a line.
@@ -130,7 +150,10 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
     <Part
       name="log"
       heading={t('preferences.multiHost.share.log.heading')}
-      hint={t('preferences.multiHost.share.log.hint', { days: LIMITS.remoteEventsDays })}
+      hint={t('preferences.multiHost.share.log.hint', {
+        days: LIMITS.remoteEventsDays,
+        securityDays: LIMITS.remoteSecurityEventsDays,
+      })}
       actions={
         <Button variant="ghost" size="sm" data-action="log-refresh" disabled={loading} onClick={refresh}>
           {loading ? (
@@ -142,19 +165,25 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
         </Button>
       }
     >
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={filterId}
-          data-slot="log-only-rejected"
-          checked={onlyRejected}
-          onCheckedChange={(checked) => {
-            setOnlyRejected(checked === true);
-          }}
-        />
-        <Label htmlFor={filterId} className="font-normal">
-          {t('preferences.multiHost.share.log.onlyRejected')}
-        </Label>
-      </div>
+      <RadioGroup
+        data-slot="log-filter"
+        aria-label={t('preferences.multiHost.share.log.filter.label')}
+        value={filter}
+        onValueChange={(value) => {
+          const next = LOG_FILTERS.find((candidate) => candidate === value);
+          if (next !== undefined) setFilter(next);
+        }}
+        className="flex flex-wrap items-center gap-x-4 gap-y-1.5"
+      >
+        {LOG_FILTERS.map((option) => (
+          <div key={option} className="flex items-center gap-2">
+            <RadioGroupItem id={`${filterId}-${option}`} value={option} />
+            <Label htmlFor={`${filterId}-${option}`} className="font-normal">
+              {t(`preferences.multiHost.share.log.filter.${option}`)}
+            </Label>
+          </div>
+        ))}
+      </RadioGroup>
       {error === null ? null : (
         <Alert
           tone="error"
@@ -174,9 +203,11 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
         ) : null
       ) : events.length === 0 ? (
         <p data-slot="log-empty" className="text-muted-foreground text-xs">
-          {onlyRejected
+          {filter === 'rejected'
             ? t('preferences.multiHost.share.log.emptyRejected')
-            : t('preferences.multiHost.share.log.empty')}
+            : filter === 'security'
+              ? t('preferences.multiHost.share.log.emptySecurity')
+              : t('preferences.multiHost.share.log.empty')}
         </p>
       ) : (
         <div className="overflow-x-auto">

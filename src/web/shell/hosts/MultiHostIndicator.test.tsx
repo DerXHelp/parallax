@@ -2,13 +2,18 @@ import { act, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeError } from '@shared/errors';
-import { sampleRemoteAccessState, sampleRemotePeer } from '@shared/samples';
+import {
+  sampleRemoteAccessState,
+  sampleRemoteHost,
+  sampleRemoteNotice,
+  sampleRemotePeer,
+} from '@shared/samples';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import { resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { registerShellRequestHandler } from '../requests';
 import { DEMO_HOSTS, startHostsDemo, type RunningHostsDemo } from './hosts-demo';
-import { MultiHostIndicator } from './MultiHostIndicator';
+import { MultiHostIndicator, securityStatus } from './MultiHostIndicator';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -125,5 +130,82 @@ describe('MultiHostIndicator (WP-80)', () => {
       expect(indicator()?.getAttribute('aria-label')).toContain('1 of 2 computers connected');
     });
     expect(indicator()?.dataset.tone).toBe('warn');
+  });
+});
+
+describe('MultiHostIndicator: security of the pairing (WP-124)', () => {
+  const now = new Date('2026-10-15T08:00:00.000Z');
+  const inDays = (days: number) => new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+
+  it('counts what nobody confirmed yet; warns before a pairing ends, never about one that is gone', () => {
+    expect(securityStatus(null, [], now)).toEqual({ notices: 0, endsSoon: false });
+    expect(
+      securityStatus(
+        sampleRemoteAccessState({
+          notices: [sampleRemoteNotice(), sampleRemoteNotice({ id: 'nt_2' })],
+          peer: sampleRemotePeer({ expiresAt: inDays(8) }),
+        }),
+        [],
+        now,
+      ),
+    ).toEqual({ notices: 2, endsSoon: false });
+    expect(
+      securityStatus(sampleRemoteAccessState({ peer: sampleRemotePeer({ expiresAt: inDays(7) }) }), [], now),
+    ).toEqual({ notices: 0, endsSoon: true });
+    const notice = { kind: 'misuse', at: now.toISOString(), address: null } as const;
+    const hosts = [
+      sampleRemoteHost({ notice }),
+      sampleRemoteHost({ hostId: 'computer-c', couplingExpiresAt: inDays(40) }),
+      sampleRemoteHost({ hostId: 'computer-d', couplingExpiresAt: inDays(1), status: 'revoked' }),
+    ];
+    expect(securityStatus(null, hosts, now)).toEqual({ notices: 1, endsSoon: false });
+    expect(securityStatus(null, [...hosts, sampleRemoteHost({ couplingExpiresAt: inDays(1) })], now)).toEqual(
+      { notices: 1, endsSoon: true },
+    );
+  });
+
+  it('sharing: a notice warns and counts together with the rejected attempts', async () => {
+    await startSharing({
+      peer: sampleRemotePeer({ expiresAt: new Date(Date.now() + 60_000).toISOString() }),
+      notices: [sampleRemoteNotice()],
+      unseenRejected: 2,
+    });
+    expect(indicator()?.dataset.tone).toBe('warn');
+    expect(indicator()?.getAttribute('aria-label')).toBe(
+      'Sharing: Computer A is connected · 2 rejected attempts · 1 security notice · the pairing expires soon · Several computers – open settings',
+    );
+    expect(document.querySelector('[data-slot="multi-host-rejected"]')?.textContent).toBe('3');
+  });
+
+  it('controlling: a notice of any computer warns, although all are connected', async () => {
+    demo = startHostsDemo({ select: null });
+    const running = demo;
+    render(
+      <TooltipProvider>
+        <MultiHostIndicator />
+      </TooltipProvider>,
+    );
+    await waitFor(() => {
+      expect(indicator()?.dataset.tone).toBe('ok');
+    });
+    const { host } = running.scenario;
+    act(() => {
+      host.setHostState({
+        ...host.hostState,
+        remoteHosts: host.hostState.remoteHosts.map((item, index) =>
+          index === 0
+            ? {
+                ...item,
+                notice: { kind: 'address_changed', at: new Date().toISOString(), address: '192.0.2.66' },
+              }
+            : item,
+        ),
+      });
+    });
+    await waitFor(() => {
+      expect(indicator()?.dataset.tone).toBe('warn');
+    });
+    expect(indicator()?.getAttribute('aria-label')).toContain('1 security notice');
+    expect(document.querySelector('[data-slot="multi-host-rejected"]')?.textContent).toBe('1');
   });
 });

@@ -120,7 +120,7 @@ export function remoteTerminalView(service: TerminalService, onOpen: () => void)
     list: (entryId) => service.list(entryId),
     openClaude: (entryId, launch, _origin, since) => service.openClaude(entryId, launch, 'remote', since),
     // WP-110: a setup/teardown started through remote access is a remote terminal too.
-    runScript: (entryId, spec) => service.runScript(entryId, spec, 'remote'),
+    runScript: (entryId, spec, _origin, since) => service.runScript(entryId, spec, 'remote', since),
     remoteEpoch: () => service.remoteEpoch(),
     claudeState: (terminalId) => service.claudeState(terminalId),
     closeEntry: (entryId, reason) => {
@@ -128,6 +128,9 @@ export function remoteTerminalView(service: TerminalService, onOpen: () => void)
     },
     closeRemote: () => {
       service.closeRemote();
+    },
+    stopWork: () => {
+      service.stopWork();
     },
     closeAll: () => service.closeAll(),
   };

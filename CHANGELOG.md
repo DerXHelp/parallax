@@ -14,6 +14,21 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - „Neue Session“ zeigt die Favoriten über „Zuletzt genutzt“, ein Stern dort merkt einen Ordner als Favorit (WP-119).
 - Favoriten gehen auch für Ordner gesteuerter Rechner; ändern lassen sie sich dort oder mit der Stufe „Verwalten“
   (WP-119).
+- Eine Kopplung „Mehrere Rechner“ gilt höchstens 90 Tage und endet nach 30 Tagen ohne Verbindung; beide Rechner zeigen,
+  bis wann sie gilt, und erinnern in den letzten sieben Tagen (WP-121, WP-124).
+- Jede neue Kopplung bekommt auf beiden Seiten neue Schlüssel; „Rechner koppeln“ fragt nach, bevor es eine bestehende
+  Kopplung aufhebt (WP-121, WP-124).
+- „Kopplung aufheben“ kann auf Wunsch alle laufenden Claude-Aufgaben des freigebenden Rechners beenden, auch mit
+  `parallax remote unpair --stop-work` (WP-123).
+- „Entfernen“ auf dem steuernden Rechner wird nachgeholt, wenn der andere Rechner gerade nicht erreichbar ist (WP-122).
+- Parallax erkennt kopierte Schlüssel des steuernden Rechners und ein falsches Geheimnis zum richtigen Schlüssel, löscht
+  die Kopplung dann sofort und beendet die laufenden Claude-Aufgaben; beide Rechner zeigen den Grund (WP-121, WP-122).
+- Kopplungen, Aufheben, Ablauf, Missbrauch und neue Adressen stehen 180 Tage im Verbindungsprotokoll, Filter
+  „Sicherheit“; eine neue Adresse melden beide Rechner (WP-121, WP-124).
+
+### Geändert
+- Bestehende Kopplungen bleiben erhalten und laufen 90 Tage nach ihrem Kopplungsdatum ab; beide Rechner brauchen dafür
+  diese Version (WP-120).
 
 ## [2.1.0] – 2026-11-22
 

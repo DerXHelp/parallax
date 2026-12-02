@@ -7,6 +7,7 @@
  * ADR-205): HTTPS with the TLS profile of §B.3, mutual pins, only the REMOTE_PATHS of @shared/http.
  */
 import type { RemoteAccessState, RemoteEvent, RemoteEventKind, RemotePeerRecord } from '@shared/model';
+import type { HostRevokedReason } from '@shared/protocol';
 import type { HubSocket } from '../sync/hub';
 import type { HostCommandHandler } from '../sync/ports';
 import type { RoleSide } from '../multihost/ports';
@@ -31,8 +32,11 @@ export interface RemoteHubAttach {
   handleRemoteConnection(socket: HubSocket, info: RemoteConnectionInfo): void;
   /** Open remote connections (windows + relay). */
   remoteConnections(): number;
-  /** Closes every remote connection (unpair, key renewed, role left) with `code`. */
-  closeRemote(code: number): void;
+  /**
+   * Closes every remote connection (unpair, key renewed, role left) with `code`. WP-120 (§B.15.7):
+   * `reason` goes into the close frame so that the controlling computer can show why.
+   */
+  closeRemote(code: number, reason?: HostRevokedReason): void;
 }
 
 /** The sharing side of the role switch (`RoleSide.role === 'share'`). */

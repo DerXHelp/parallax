@@ -1,4 +1,5 @@
 import type { ErrorCode } from '@shared/errors';
+import type { errorReasonsEn } from './errors.en';
 
 /** German texts of all error codes (same rules as errors.en.ts). */
 export const errorsDe: Record<ErrorCode, string> = {
@@ -156,4 +157,20 @@ export const errorsDe: Record<ErrorCode, string> = {
   WORKTREE_DIRTY: 'Der Worktree hat Änderungen, die noch nicht committet oder gepusht sind.',
   SEARCH_FAILED: 'Die Suche konnte nicht abgeschlossen werden.',
   ELICITATION_UNSUPPORTED: 'Dieses Eingabeformular wird nicht unterstützt.',
+};
+
+/** German texts of `errorReasonsEn`. */
+export const errorReasonsDe: typeof errorReasonsEn = {
+  SESSION_NOT_RUNNING: {
+    stopped:
+      'Alle Claude-Arbeit auf diesem Rechner wurde beendet. Starte die Session neu, um weiterzuarbeiten.',
+  },
+  HOST_UNREACHABLE: {
+    key: 'An dieser Adresse antwortet ein Rechner mit einem anderen Schlüssel.',
+    store: 'Die Sicherheitsdaten dieser Kopplung lassen sich auf diesem Rechner nicht lesen oder speichern.',
+  },
+  HOST_REVOKED: {
+    misuse: 'Die Kopplung wurde wegen Missbrauchs gelöscht.',
+    expired: 'Die Kopplung ist abgelaufen. Kopple neu.',
+  },
 };

@@ -540,7 +540,7 @@ describe('hosts service: list changes', () => {
     expect(a.service.couplings()).toBe(0);
   });
 
-  it('remove while the other computer is unreachable → removed here, peerNotified false', async () => {
+  it('remove while the other computer is unreachable → removed here, asked for later', async () => {
     const b = await sharing();
     const a = await control();
     const hostId = await a.add(b);
@@ -549,7 +549,9 @@ describe('hosts service: list changes', () => {
     await a.waitFor(hostId, 'unreachable');
     expect(await hostCommand(a, { name: 'hosts.remove', hostId })).toEqual({ peerNotified: false });
     expect(await hostsFile(a.home)).toEqual([]);
-    expect(a.service.couplings()).toBe(0);
+    expect(a.service.list()).toEqual([]);
+    expect(a.service.pendingRemovals()).toMatchObject([{ hostId, name: 'PC B' }]);
+    expect(a.service.couplings()).toBe(1);
   });
 });
 
@@ -586,8 +588,9 @@ describe('hosts service: pairing again', () => {
       hostId,
       color: 'blue',
       addedAt: before?.addedAt,
-      peerPin: before?.peerPin,
     });
+    // WP-120: every window of the other computer has a new key
+    expect(after?.peerPin).not.toBe(before?.peerPin);
     expect(after?.authKey).not.toBe(before?.authKey);
     expect(await readFile(keyFilePath(a.home, 'coupling:pc-b'), 'utf8')).not.toBe(keyBefore);
     expect(a.service.couplings()).toBe(2);
@@ -597,15 +600,26 @@ describe('hosts service: pairing again', () => {
     expect(await nextMessage(fresh, 'hello')).toMatchObject({ type: 'hello' });
   });
 
-  it('the same computer paired again without replaceHostId replaces its entry (no duplicate)', async () => {
+  it('an address that is in the list already: pair that entry again instead (WP-120, §B.15.2)', async () => {
     const b = await sharing();
     const a = await control();
     const hostId = await a.add(b, 'PC B');
     await a.waitFor(hostId, 'connected');
-    expect(await a.add(b, 'Other name')).toBe(hostId);
-    await a.waitFor(hostId, 'connected');
-    expect(a.service.list().map((host) => [host.hostId, host.name])).toEqual([['pc-b', 'Other name']]);
+    const refused = await rejection(
+      hostCommand(a, {
+        name: 'hosts.add',
+        address: TEST_HOST,
+        port: b.port(),
+        code: formatPairingCode(randomBytes(16)),
+        displayName: 'Other name',
+      }),
+    );
+    expect(refused.error).toEqual({
+      code: 'VALIDATION_FAILED',
+      params: { reason: 'address_in_use', hostId },
+    });
     expect(existsSync(keyFilePath(a.home, 'coupling:other-name'))).toBe(false);
+    expect(a.service.list()).toMatchObject([{ hostId, name: 'PC B', status: 'connected' }]);
     expect(a.service.couplings()).toBe(1);
   });
 
@@ -635,7 +649,8 @@ describe('hosts service: pairing again', () => {
     expect(wrong.error.code).toBe('PAIRING_INVALID');
     expect(await readFile(path.join(a.home, HOSTS_FILE), 'utf8')).toBe(before);
     expect(await readFile(keyFilePath(a.home, 'coupling:pc-b'), 'utf8')).toBe(keyBefore);
-    expect(a.service.list()[0]).toMatchObject({ hostId, name: 'PC B', status: 'connected' });
+    // WP-120 (§B.15.2): the window over there already ended the coupling
+    expect(a.service.list()[0]).toMatchObject({ hostId, name: 'PC B', status: 'revoked' });
 
     const unknown = await rejection(
       hostCommand(a, {

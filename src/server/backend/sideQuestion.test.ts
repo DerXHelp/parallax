@@ -15,14 +15,21 @@ describe('sideAnswerOf (askSideQuestion answer)', () => {
       fallbackModel: null,
     });
     expect(
-      sideAnswerOf({ response: 'No.', synthetic: true, refusalFallback: { fallbackModel: ' sonnet ', originalModel: 'opus' }, x: 1 }),
+      sideAnswerOf({
+        response: 'No.',
+        synthetic: true,
+        refusalFallback: { fallbackModel: ' sonnet ', originalModel: 'opus' },
+        x: 1,
+      }),
     ).toEqual({ response: 'No.', synthetic: true, fallbackModel: 'sonnet' });
     expect(sideAnswerOf({ response: 'a', refusalFallback: 42 })).toEqual({
       response: 'a',
       synthetic: false,
       fallbackModel: null,
     });
-    expect(sideAnswerOf({ response: 'a', refusalFallback: { fallbackModel: '   ' } })?.valueOf()).toMatchObject({
+    expect(
+      sideAnswerOf({ response: 'a', refusalFallback: { fallbackModel: '   ' } })?.valueOf(),
+    ).toMatchObject({
       fallbackModel: null,
     });
   });
@@ -40,7 +47,9 @@ describe('sideAnswerOf (askSideQuestion answer)', () => {
 describe('sideQuestionFailure', () => {
   it('our abort → cancelled; side_question_busy (errorCode, code, message) → busy; else failed', () => {
     expect(sideQuestionFailure(new Error('x'), true)).toBe('cancelled');
-    expect(sideQuestionFailure(Object.assign(new Error('x'), { errorCode: 'side_question_busy' }), false)).toBe('busy');
+    expect(
+      sideQuestionFailure(Object.assign(new Error('x'), { errorCode: 'side_question_busy' }), false),
+    ).toBe('busy');
     expect(sideQuestionFailure({ code: 'side_question_busy' }, false)).toBe('busy');
     expect(sideQuestionFailure(new Error('Control error: side_question_busy'), false)).toBe('busy');
     expect(sideQuestionFailure(new Error('model error'), false)).toBe('failed');

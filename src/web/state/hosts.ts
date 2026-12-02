@@ -6,6 +6,7 @@ import type {
   HostColor,
   HostFeatures,
   MultiHostRole,
+  PendingRemoval,
   RemoteAccessState,
   RemoteHost,
   RemotePeerLevel,
@@ -29,6 +30,16 @@ export { selectRemoteHosts };
 /** Computers this one controls, in display order (sidebar groups after this computer). */
 export function useRemoteHosts(): readonly RemoteHost[] {
   return useStore(clientStore, selectRemoteHosts);
+}
+
+const NO_REMOVALS: readonly PendingRemoval[] = [];
+
+/** WP-124: computers that were removed here and have not confirmed it yet. */
+export function usePendingRemovals(): readonly PendingRemoval[] {
+  return useStore(
+    clientStore,
+    (state) => state.hosts[LOCAL_HOST_ID]?.hostState?.pendingRemovals ?? NO_REMOVALS,
+  );
 }
 
 /** At least one other computer is part of this window (badge and "Group by computer" only then). */

@@ -178,12 +178,13 @@ export interface TerminalService {
    * WP-110 (ADR-251): starts `spec` as a new terminal of the entry (`command: 'script'`, title
    * `spec.title`) with the limits of `open` and pushes `terminals`; also for archived entries (teardown
    * before deleting a worktree). The terminal stays listed after it ended ("Show output"). Never throws;
-   * errors like `openClaude`.
+   * errors like `openClaude` (also the meaning of `remoteEpoch`).
    */
   runScript(
     entryId: EntryId,
     spec: TerminalScriptSpec,
     origin?: TerminalOrigin,
+    remoteEpoch?: number,
   ): Promise<TerminalScriptResult>;
   /** Ends every terminal of the entry (`exit` with the reason) and forgets them. */
   closeEntry(entryId: EntryId, reason: TerminalEndReason): void;
@@ -193,6 +194,12 @@ export interface TerminalService {
    * relay closes its own).
    */
   closeRemote(): void;
+  /**
+   * WP-123 (WP-76 §B.15.3): the emergency stop – ends every terminal with Claude or a setup/teardown
+   * command, wherever it was started (`exit` reason `closed`, a new list); a start of one that is still
+   * checking does not start any more (SESSION_NOT_RUNNING {reason: 'stopped'}). Shells stay.
+   */
+  stopWork(): void;
   /** Ends every terminal (`exit` reason `shutdown`); resolves once all consoles are closed. */
   closeAll(): Promise<void>;
 }

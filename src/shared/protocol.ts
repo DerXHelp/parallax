@@ -106,8 +106,11 @@ import { notificationKindSchema } from './status';
  *   session.setUnread, the ops review.upsert/review.remove, the decision kind `elicitation`, the cancel
  *   reason `user`, GIT_* / WORKTREE_* / BRANCH_EXISTS / SEARCH_FAILED / ELICITATION_UNSUPPORTED,
  *   `HostState.features`.
+ * 9 (WP-120, WP-76 §B.15): `parallax-instance` is required on remote access, lifetime of couplings,
+ *   remote event kinds misuse/expired/key_renewed/address_changed, `hosts.dismissNotice`,
+ *   `hosts.dropPending`, `remoteAccess.dismissNotice`.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 /** WP-70: longest pasted sign-in code (`profile.loginCode`; a link with code and state fits). */
 export const LOGIN_CODE_CHARS = 4000;
 /**
@@ -133,6 +136,10 @@ export const WS_CLOSE = {
   /** The coupling was revoked (by either side) or the computer was removed – no retry. */
   HOST_REVOKED: 4403,
 } as const;
+
+/** WP-120 (§B.15.7): why a coupling ended – close reason of HOST_REVOKED and `params.reason` of the error. */
+export const HOST_REVOKED_REASONS = ['misuse', 'expired'] as const;
+export type HostRevokedReason = (typeof HOST_REVOKED_REASONS)[number];
 
 // =====================================================================================
 // 7.2 Presence (A.9)
@@ -714,19 +721,33 @@ export const commandSchema = z.discriminatedUnion('name', [
   /**
    * Host (role share): open a pairing window – a new code replaces an open one; the code only in the ack.
    * WP-102: `level` (absent = `control`) binds the coupling level to this window (WP-76 §B.13); never
-   * over remote access.
+   * over remote access. WP-120 (§B.15.2): every window gets a fresh identity key and ends an existing
+   * coupling – without `replace` then VALIDATION_FAILED {reason:'paired'}.
    */
-  z.object({ name: z.literal('remoteAccess.pair'), level: remotePeerLevelSchema.optional() }),
+  z.object({
+    name: z.literal('remoteAccess.pair'),
+    level: remotePeerLevelSchema.optional(),
+    replace: z.boolean().optional(),
+  }),
   /** Host (role share): close an open pairing window; none open → no-op. */
   z.object({ name: z.literal('remoteAccess.cancelPairing') }),
-  /** Host (role share): revoke the one coupling – its connections close at once. */
-  z.object({ name: z.literal('remoteAccess.unpair') }),
-  /** Host (role share): new identity key – revokes the coupling (pair again). */
-  z.object({ name: z.literal('remoteAccess.renewKey') }),
+  /**
+   * Host (role share): revoke the one coupling – its connections close at once. WP-120 (§B.15.3):
+   * `stopWork` = also end all running Claude work of this computer.
+   */
+  z.object({ name: z.literal('remoteAccess.unpair'), stopWork: z.boolean().optional() }),
+  /** Host (role share): new identity key – revokes the coupling (pair again); `stopWork` like unpair. */
+  z.object({ name: z.literal('remoteAccess.renewKey'), stopWork: z.boolean().optional() }),
   /** Host (role share): run the checks again (port, keys, key store, TLS, addresses). */
   z.object({ name: z.literal('remoteAccess.check') }),
-  /** Host (role share): the connection log, newest first. */
-  z.object({ name: z.literal('remoteAccess.events'), onlyRejected: z.boolean().default(false) }),
+  /** Host (role share): connection log and security events (WP-120: or only these), newest first. */
+  z.object({
+    name: z.literal('remoteAccess.events'),
+    onlyRejected: z.boolean().default(false),
+    onlySecurity: z.boolean().optional(),
+  }),
+  /** WP-120: a security notice was seen at this computer; unknown → no-op. Never over remote access. */
+  z.object({ name: z.literal('remoteAccess.dismissNotice'), noticeId: z.string().min(1).max(64) }),
   /** Host (role share): mark the rejected attempts as seen (`HostState.remoteAccess.unseenRejected` → 0). */
   z.object({ name: z.literal('remoteAccess.eventsSeen') }),
   /**
@@ -740,7 +761,8 @@ export const commandSchema = z.discriminatedUnion('name', [
    * Host (role control): pair with a sharing computer and add it. `code` as typed (tolerant, checked
    * locally first: VALIDATION_FAILED {reason:'code'}); PAIRING_INVALID, PAIRING_EXPIRED,
    * PAIRING_RATE_LIMITED, HOST_UNREACHABLE, HOST_INCOMPATIBLE; VALIDATION_FAILED {reason:'limit'} at
-   * LIMITS.hostsMax. The ack comes after the pairing finished.
+   * LIMITS.hostsMax; WP-120: {reason:'address_in_use', hostId} when an entry already has this address and
+   * port (pair that one again). The ack comes after the pairing finished.
    * `replaceHostId` (WP-80 wish, 18.11.2026): pair an existing entry again (e.g. after `revoked` or a
    * renewed key) – only after a successful pairing the new coupling replaces that entry's key, pin and
    * address; `hostId`, color, place and thus the sessionKeys of its sessions stay (HOST_NOT_FOUND).
@@ -771,11 +793,16 @@ export const commandSchema = z.discriminatedUnion('name', [
   /**
    * Host (role control): remove a computer – asks it to drop the coupling when reachable, then deletes
    * key, certificate and pin here. Open windows of it close with HOST_REVOKED. Result `peerNotified`:
-   * false = the other computer was not reached, its pairing must be removed there by hand (§B.8).
+   * false = the other computer was not reached; WP-120 (§B.15.4): it becomes a pending removal, which is
+   * asked for again until it succeeds, is dropped or the coupling has expired anyway.
    */
   z.object({ name: z.literal('hosts.remove'), hostId: hostIdSchema }),
   /** Host (role control): try to connect now (also after `incompatible` or `unreachable`). */
   z.object({ name: z.literal('hosts.reconnect'), hostId: hostIdSchema }),
+  /** WP-120: the notice of this computer was seen; none → no-op. HOST_NOT_FOUND. */
+  z.object({ name: z.literal('hosts.dismissNotice'), hostId: hostIdSchema }),
+  /** WP-120: give a pending removal up (its key goes; the other computer keeps the coupling). HOST_NOT_FOUND. */
+  z.object({ name: z.literal('hosts.dropPending'), hostId: hostIdSchema }),
   /**
    * WP-94 (ADR-235): create the folder `folderName` in `parent` (folder browser, "New folder"). One
    * level, never recursive. PATH_REJECTED {reason} (path or name, `windowsNameIssue`), CWD_NOT_FOUND,
@@ -962,11 +989,14 @@ export const HOST_COMMAND_NAMES = [
   'remoteAccess.events',
   'remoteAccess.eventsSeen',
   'remoteAccess.setPeerLevel',
+  'remoteAccess.dismissNotice',
   'hosts.add',
   'hosts.update',
   'hosts.move',
   'hosts.remove',
   'hosts.reconnect',
+  'hosts.dismissNotice',
+  'hosts.dropPending',
   'fs.createDirectory',
   'session.openShell',
   'shell.detect',
@@ -1118,11 +1148,15 @@ export const REMOTE_DENIED_COMMANDS = [
   'link.open',
   'remoteAccess.pair',
   'remoteAccess.cancelPairing',
+  // WP-120: security notices are confirmed by somebody at this computer.
+  'remoteAccess.dismissNotice',
   'hosts.add',
   'hosts.update',
   'hosts.move',
   'hosts.remove',
   'hosts.reconnect',
+  'hosts.dismissNotice',
+  'hosts.dropPending',
   // WP-97: a visible shell on this computer's desktop.
   'session.openShell',
 ] as const satisfies readonly CommandName[];
@@ -1256,11 +1290,14 @@ export const commandResultSchemas = {
   'remoteAccess.events': z.object({ events: z.array(remoteEventSchema) }),
   'remoteAccess.eventsSeen': z.object({}),
   'remoteAccess.setPeerLevel': z.object({}),
+  'remoteAccess.dismissNotice': z.object({}),
   'hosts.add': z.object({ hostId: hostIdSchema }),
   'hosts.update': z.object({}),
   'hosts.move': z.object({}),
   'hosts.remove': z.object({ peerNotified: z.boolean() }),
   'hosts.reconnect': z.object({}),
+  'hosts.dismissNotice': z.object({}),
+  'hosts.dropPending': z.object({}),
   /** The created folder: `parent` + separator + `folderName`, in the spelling of `parent`. */
   'fs.createDirectory': z.object({ path: z.string() }),
   /** PID of the started window process (null = unknown). */

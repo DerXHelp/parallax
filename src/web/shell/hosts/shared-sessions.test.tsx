@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseSessionKey } from '@shared/common';
-import { makeError } from '@shared/errors';
+import { makeError, type ErrorPayload } from '@shared/errors';
 import { sampleSummary } from '@shared/samples';
 import { NAVIGATION_SESSION_KEYS } from '@web/playground/navigation-scenario';
 import { ClientCommandError } from '@web/state/connection';
@@ -187,5 +187,36 @@ describe('header and banner', () => {
     );
     await userEvent.setup().click(within(revoked).getByRole('button', { name: 'Several computers…' }));
     expect(requests).toContainEqual({ kind: 'settings', section: 'multiHost' });
+  });
+
+  it('WP-124: the banner says why a pairing is gone, and when another key answers', async () => {
+    const running = await startWith(DEMO_HOST_KEYS.pipeline);
+    const { host } = running.scenario;
+    const setError = (lastError: ErrorPayload) => {
+      act(() => {
+        host.setHostState({
+          ...host.hostState,
+          remoteHosts: host.hostState.remoteHosts.map((item) =>
+            item.hostId === DEMO_HOSTS.b ? { ...item, lastError } : item,
+          ),
+        });
+      });
+    };
+    const expectBanner = (text: string) =>
+      waitFor(() => {
+        expect(document.querySelector('[data-slot="pane-host"]')?.textContent).toContain(text);
+      });
+    act(() => {
+      running.computers.setReachable(DEMO_HOSTS.b, false);
+    });
+    setError(makeError('HOST_UNREACHABLE', { reason: 'key' }));
+    await expectBanner('A computer with another key answers at the address of Computer B.');
+    act(() => {
+      running.computers.revoke(DEMO_HOSTS.b);
+    });
+    setError(makeError('HOST_REVOKED', { reason: 'misuse' }));
+    await expectBanner('The pairing with Computer B was deleted because of misuse.');
+    setError(makeError('HOST_REVOKED', { reason: 'expired' }));
+    await expectBanner('The pairing with Computer B has expired.');
   });
 });

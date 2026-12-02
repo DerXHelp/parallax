@@ -84,13 +84,14 @@ async function fireContinue(core: EngineCore, s: EntryState, at: string): Promis
   }
   cancelContinue(s);
   if (s.entry.archived || s.facts.runState === 'external') return;
+  const since = core.stopEpoch();
   s.cancelRetry();
   try {
     await s.lifecycle.run(async () => {
       // Archived or handed off while waiting for the lock: nothing to continue here.
       if (s.entry.archived || s.facts.runState === 'external') return;
-      if (s.runtime === null) await startRuntime(s, core, { byClientId: null });
-      deliverPrompt(s, core, CONTINUE_PROMPT, 'next');
+      if (s.runtime === null) await startRuntime(s, core, { byClientId: null, since });
+      deliverPrompt(s, core, CONTINUE_PROMPT, 'next', since);
     });
     core.log.info({ entryId: s.id }, 'scheduled continue sent');
   } catch (error) {

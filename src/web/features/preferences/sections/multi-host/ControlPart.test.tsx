@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HostId } from '@shared/common';
 import { makeError } from '@shared/errors';
+import type { HostState, RemoteHost, RemoteHostNotice } from '@shared/model';
 import { formatPairingCode } from '@shared/pairing';
+import { samplePendingRemoval } from '@shared/samples';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import { DEMO_HOSTS, startHostsDemo, type RunningHostsDemo } from '@web/shell/hosts/hosts-demo';
 import { resetClientStore } from '@web/state/store';
@@ -55,6 +58,42 @@ function row(hostId: string): HTMLElement {
 
 function commands(running: RunningHostsDemo, prefix = 'hosts.'): unknown[] {
   return running.scenario.host.commands.filter((cmd) => cmd.name.startsWith(prefix));
+}
+
+function pendingRow(hostId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-pending-removal="${hostId}"]`);
+}
+
+/** Changes the list entry of one computer (what the server would broadcast). */
+function patchHost(running: RunningHostsDemo, hostId: HostId, patch: Partial<RemoteHost>): void {
+  const { host } = running.scenario;
+  act(() => {
+    host.setHostState({
+      ...host.hostState,
+      remoteHosts: host.hostState.remoteHosts.map((item) =>
+        item.hostId === hostId ? { ...item, ...patch } : item,
+      ),
+    });
+  });
+}
+
+function patchState(running: RunningHostsDemo, patch: Partial<HostState>): void {
+  const { host } = running.scenario;
+  act(() => {
+    host.setHostState({ ...host.hostState, ...patch });
+  });
+}
+
+function inDays(days: number): string {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000 - 60 * 60 * 1000).toISOString();
+}
+
+async function slotOf(hostId: string, slot: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const found = row(hostId).querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+    if (found === null) throw new Error(`${slot} missing`);
+    return found;
+  });
 }
 
 async function openAdd(): Promise<HTMLElement> {
@@ -207,7 +246,7 @@ describe('ControlPart (WP-80)', () => {
     });
   });
 
-  it('removes a computer after asking; an unreachable one with the hint to remove the pairing there', async () => {
+  it('removes a computer after asking; an unreachable one is told later (WP-124)', async () => {
     const running = await start();
     const user = userEvent.setup();
     await user.click(within(row(DEMO_HOSTS.b)).getByRole('button', { name: 'Remove…' }));
@@ -227,15 +266,18 @@ describe('ControlPart (WP-80)', () => {
     await user.click(within(row(DEMO_HOSTS.c)).getByRole('button', { name: 'Remove…' }));
     const second = document.querySelector<HTMLElement>('[data-slot="host-remove-confirm"]');
     if (second === null) throw new Error('confirmation missing');
-    expect(second.textContent).toContain('remove the pairing yourself');
+    expect(second.textContent).toContain(
+      'Parallax removes the pairing there as soon as Computer C can be reached again',
+    );
     await user.click(within(second).getByRole('button', { name: 'Remove' }));
     await waitFor(() => {
       expect(rows().map((element) => element.dataset.hostRow)).toEqual([DEMO_HOSTS.b]);
     });
     expect(commands(running)).toEqual([{ name: 'hosts.remove', hostId: DEMO_HOSTS.c }]);
     expect(document.querySelector('[data-slot="host-done"]')?.textContent).toBe(
-      'Computer C was removed here. Remove the pairing on Computer C yourself.',
+      'Computer C was removed here, but has not confirmed the removal yet. Parallax keeps trying (see “Not removed there yet”).',
     );
+    expect(pendingRow(DEMO_HOSTS.c)?.textContent).toContain('Computer C');
   });
 
   it('another version: the hint to update Parallax there; a failed action shows its error', async () => {
@@ -295,6 +337,199 @@ describe('ControlPart (WP-80)', () => {
     await waitFor(() => {
       expect(row(DEMO_HOSTS.b).dataset.status).toBe('connected');
     });
+    expect(rows().map((element) => element.dataset.hostRow)).toEqual([DEMO_HOSTS.b, DEMO_HOSTS.c]);
+  });
+});
+
+describe('ControlPart: security of the pairing (WP-124, WP-76 §B.15)', () => {
+  const notice = (
+    kind: RemoteHostNotice['kind'],
+    address: string | null = '192.0.2.66',
+  ): RemoteHostNotice => ({
+    kind,
+    at: '2026-10-15T08:00:00.000Z',
+    address,
+  });
+
+  it.each([
+    ['misuse', 'Pairing deleted because of misuse', 'Computer B deleted the pairing on '],
+    ['foreign_instance', 'Foreign process in the pairing', 'most recently on '],
+    ['expired', 'Pairing expired', 'Computer B'],
+    ['address_changed', 'New address of this computer', '192.0.2.66'],
+  ] as const)('notice %s: says what happened, until it is confirmed here', async (kind, title, text) => {
+    const running = await start();
+    patchHost(running, DEMO_HOSTS.b, { notice: notice(kind) });
+    const shown = await slotOf(DEMO_HOSTS.b, 'host-notice');
+    expect(shown.dataset.notice).toBe(kind);
+    expect(shown.textContent).toContain(title);
+    expect(shown.textContent).toContain(text);
+    expect(shown.textContent).not.toMatch(/[{}]/);
+    expect(row(DEMO_HOSTS.c).querySelector('[data-slot="host-notice"]')).toBeNull();
+    await userEvent.setup().click(within(shown).getByRole('button', { name: 'Got it' }));
+    await waitFor(() => {
+      expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-notice"]')).toBeNull();
+    });
+    expect(commands(running)).toEqual([{ name: 'hosts.dismissNotice', hostId: DEMO_HOSTS.b }]);
+  });
+
+  it('a notice without an address says so; one that cannot be confirmed stays', async () => {
+    const running = await start();
+    patchHost(running, DEMO_HOSTS.b, { notice: notice('foreign_instance', null) });
+    const shown = await slotOf(DEMO_HOSTS.b, 'host-notice');
+    expect(shown.textContent).toContain('an unknown address');
+    running.scenario.host.failNext('hosts.dismissNotice', makeError('INTERNAL_ERROR'));
+    await userEvent.setup().click(within(shown).getByRole('button', { name: 'Got it' }));
+    expect(await screen.findByText('The change was not saved.')).toBeTruthy();
+    expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-notice"]')).not.toBeNull();
+  });
+
+  it('shows until when a pairing lasts; in the last 7 days it warns and offers to pair again', async () => {
+    const running = await start();
+    expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-expires"]')).toBeNull();
+    patchHost(running, DEMO_HOSTS.b, { couplingExpiresAt: inDays(60) });
+    expect((await slotOf(DEMO_HOSTS.b, 'host-expires')).textContent).toContain('Pairing valid until ');
+    expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-expires-soon"]')).toBeNull();
+    expect(within(row(DEMO_HOSTS.b)).queryByRole('button', { name: 'Pair again…' })).toBeNull();
+
+    patchHost(running, DEMO_HOSTS.b, { couplingExpiresAt: inDays(7) });
+    expect((await slotOf(DEMO_HOSTS.b, 'host-expires-soon')).textContent).toBe(
+      'The pairing with Computer B expires in 7 days. Pair again with a new code from Computer B before.',
+    );
+    expect(within(row(DEMO_HOSTS.b)).getByRole('button', { name: 'Reconnect' })).toBeTruthy();
+    patchHost(running, DEMO_HOSTS.b, { couplingExpiresAt: inDays(1) });
+    await waitFor(() => {
+      expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-expires-soon"]')?.textContent).toContain(
+        'expires in 1 day.',
+      );
+    });
+    await userEvent.setup().click(within(row(DEMO_HOSTS.b)).getByRole('button', { name: 'Pair again…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pair Computer B again' });
+    await userEvent.setup().type(within(dialog).getByRole('textbox', { name: 'Pairing code' }), CODE);
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Pair again' }));
+    // The new pairing lasts again – no warning left.
+    await waitFor(() => {
+      expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-expires-soon"]')).toBeNull();
+    });
+    expect(commands(running)).toMatchObject([{ name: 'hosts.add', replaceHostId: DEMO_HOSTS.b }]);
+  });
+
+  it.each([
+    ['misuse', 'The pairing with Computer B was deleted because of misuse.'],
+    ['expired', 'The pairing with Computer B has expired.'],
+    [undefined, 'Computer B'],
+  ] as const)('pairing gone (%s): says why, no end of it, only "Pair again"', async (reason, text) => {
+    const running = await start();
+    act(() => {
+      running.computers.revoke(DEMO_HOSTS.b);
+    });
+    patchHost(running, DEMO_HOSTS.b, {
+      lastError: makeError('HOST_REVOKED', reason === undefined ? {} : { reason }),
+      couplingExpiresAt: inDays(2),
+    });
+    await waitFor(() => {
+      expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-hint"]')?.textContent).toContain(text);
+    });
+    expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-expires"]')).toBeNull();
+    expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-expires-soon"]')).toBeNull();
+    expect(within(row(DEMO_HOSTS.b)).getByRole('button', { name: 'Pair again…' })).toBeTruthy();
+    expect(within(row(DEMO_HOSTS.b)).queryByRole('button', { name: 'Reconnect' })).toBeNull();
+  });
+
+  it('another key at the address: never claims that the pairing was removed; both ways are offered', async () => {
+    const running = await start();
+    act(() => {
+      running.computers.setReachable(DEMO_HOSTS.b, false);
+    });
+    patchHost(running, DEMO_HOSTS.b, { lastError: makeError('HOST_UNREACHABLE', { reason: 'key' }) });
+    await waitFor(() => {
+      expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-hint"]')?.textContent).toContain(
+        'Computer B was paired anew, or it is another computer',
+      );
+    });
+    expect(within(row(DEMO_HOSTS.b)).getByRole('button', { name: 'Pair again…' })).toBeTruthy();
+    expect(within(row(DEMO_HOSTS.b)).getByRole('button', { name: 'Reconnect' })).toBeTruthy();
+
+    patchHost(running, DEMO_HOSTS.b, { lastError: makeError('HOST_UNREACHABLE', { reason: 'store' }) });
+    await waitFor(() => {
+      expect(row(DEMO_HOSTS.b).querySelector('[data-slot="host-hint"]')?.textContent).toContain(
+        'cannot be read or saved on this computer',
+      );
+    });
+    expect(within(row(DEMO_HOSTS.b)).queryByRole('button', { name: 'Pair again…' })).toBeNull();
+  });
+
+  it('pending removals: listed with the last error; giving up is asked first', async () => {
+    const running = await start();
+    expect(document.querySelector('[data-slot="multi-host-pendingRemovals"]')).toBeNull();
+    patchState(running, {
+      pendingRemovals: [
+        samplePendingRemoval({
+          hostId: 'computer-d',
+          name: 'Computer D',
+          lastError: makeError('HOST_UNREACHABLE', { reason: 'timeout' }),
+        }),
+        samplePendingRemoval({ hostId: 'computer-e', name: 'Computer E' }),
+      ],
+    });
+    await screen.findByRole('list', { name: 'Pending removals' });
+    expect(pendingRow('computer-d')?.querySelector('[data-slot="pending-error"]')?.textContent).toContain(
+      'Last attempt: ',
+    );
+    expect(pendingRow('computer-e')?.querySelector('[data-slot="pending-error"]')).toBeNull();
+    const user = userEvent.setup();
+    const dropButton = (hostId: string) => {
+      const found = pendingRow(hostId);
+      if (found === null) throw new Error(`${hostId} missing`);
+      return within(found).getByRole('button', { name: 'Give up…' });
+    };
+    await user.click(dropButton('computer-d'));
+    const confirm = () => {
+      const found = document.querySelector<HTMLElement>('[data-slot="pending-drop-confirm"]');
+      if (found === null) throw new Error('confirmation missing');
+      return found;
+    };
+    expect(confirm().textContent).toContain('Give up the pending removal of Computer D?');
+    expect(confirm().textContent).toContain('The pairing stays on Computer D until it expires');
+    await user.click(within(confirm()).getByRole('button', { name: 'Keep' }));
+    expect(commands(running)).toEqual([]);
+
+    await user.click(dropButton('computer-d'));
+    running.scenario.host.failNext('hosts.dropPending', makeError('INTERNAL_ERROR'));
+    await user.click(within(confirm()).getByRole('button', { name: 'Give up' }));
+    expect(await screen.findByText('The pending removal was not given up.')).toBeTruthy();
+    expect(pendingRow('computer-d')).not.toBeNull();
+    await user.click(within(confirm()).getByRole('button', { name: 'Give up' }));
+    await waitFor(() => {
+      expect(pendingRow('computer-d')).toBeNull();
+    });
+    expect(document.querySelector('[data-slot="pending-drop-confirm"]')).toBeNull();
+    expect(pendingRow('computer-e')).not.toBeNull();
+    expect(commands(running)).toEqual([
+      { name: 'hosts.dropPending', hostId: 'computer-d' },
+      { name: 'hosts.dropPending', hostId: 'computer-d' },
+    ]);
+  });
+
+  it('adding an address that is listed already: pairs that entry again with the same code', async () => {
+    const running = await start();
+    const dialog = await openAdd();
+    const user = userEvent.setup();
+    const field = (name: string) => within(dialog).getByRole('textbox', { name });
+    await user.type(field('Name'), 'Another name');
+    await user.type(field('Address'), '192.0.2.20');
+    await user.type(field('Pairing code'), CODE);
+    await user.click(within(dialog).getByRole('button', { name: 'Pair and add' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('Computer B already has this address and port.');
+    await user.click(within(alert).getByRole('button', { name: 'Pair Computer B again' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    // The entry keeps its id and name – nothing was added.
+    expect(commands(running)).toMatchObject([
+      { name: 'hosts.add', displayName: 'Another name' },
+      { name: 'hosts.add', displayName: 'Computer B', replaceHostId: DEMO_HOSTS.b, code: CODE },
+    ]);
     expect(rows().map((element) => element.dataset.hostRow)).toEqual([DEMO_HOSTS.b, DEMO_HOSTS.c]);
   });
 });

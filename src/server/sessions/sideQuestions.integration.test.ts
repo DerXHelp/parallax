@@ -64,10 +64,17 @@ async function sideItem(h: EngineHarness, entryId: EntryId, itemId: string): Pro
 function upserts(h: EngineHarness, entryId: EntryId, itemId: string): SideQuestionItem[] {
   return h.publisher
     .opsOf(entryId)
-    .flatMap((op) => (op.op === 'item.upsert' && op.item.id === itemId && op.item.kind === 'side_question' ? [op.item] : []));
+    .flatMap((op) =>
+      op.op === 'item.upsert' && op.item.id === itemId && op.item.kind === 'side_question' ? [op.item] : [],
+    );
 }
 
-async function ask(h: EngineHarness, entryId: EntryId, question: string, threadId: string | null = null): Promise<string> {
+async function ask(
+  h: EngineHarness,
+  entryId: EntryId,
+  question: string,
+  threadId: string | null = null,
+): Promise<string> {
   const { itemId } = await h.cmd({ name: 'session.askSideQuestion', entryId, question, threadId });
   return itemId;
 }
@@ -119,7 +126,13 @@ describe('side questions (§1.1)', () => {
     await h.waitFor(() => upserts(h, entryId, itemId).at(-1)?.status === 'answered');
     await h.settle();
     const item = await sideItem(h, entryId, itemId);
-    expect(item).toMatchObject({ status: 'answered', synthetic: false, fallbackModel: null, retry: null, error: null });
+    expect(item).toMatchObject({
+      status: 'answered',
+      synthetic: false,
+      fallbackModel: null,
+      retry: null,
+      error: null,
+    });
     expect(item.response).toContain('What does the config do?');
     expect(item.response).toContain('Claude is idle');
     expect(item.answeredAt).not.toBeNull();
@@ -135,7 +148,9 @@ describe('side questions (§1.1)', () => {
     const before = (await h.manager.loadView(entryId))?.items.at(-1)?.order ?? 0;
     const item = await asked(h, entryId, 'Quick one');
     expect(item.order).toBeGreaterThan(before);
-    expect(item.id).toBe(`px:${(await h.manager.loadView(entryId))?.conversationId ?? ''}:${String(item.order)}`);
+    expect(item.id).toBe(
+      `px:${(await h.manager.loadView(entryId))?.conversationId ?? ''}:${String(item.order)}`,
+    );
     await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text: 'next turn' } });
     await untilIdle(h, entryId);
     const items = (await h.manager.loadView(entryId))?.items ?? [];
@@ -181,7 +196,10 @@ describe('side questions (§1.1)', () => {
     const third = await asked(h, entryId, 'Third question', first.id);
     expect(third.threadId).toBe(first.id);
     const calls = sideCalls(h, entryId);
-    expect(calls[2]).toEqual(['Second question', { history: [{ question: 'First question', response: first.response }] }]);
+    expect(calls[2]).toEqual([
+      'Second question',
+      { history: [{ question: 'First question', response: first.response }] },
+    ]);
     expect(calls[3]).toEqual([
       'Third question',
       {
@@ -216,7 +234,11 @@ describe('side questions (§1.1)', () => {
     expect(synthetic).toMatchObject({ status: 'answered', synthetic: true });
     expect(sideCalls(h, entryId).at(-1)).toEqual(['fake:synthetic', { history: [] }]);
     const fallback = await asked(h, entryId, 'fake:fallback');
-    expect(fallback).toMatchObject({ status: 'answered', synthetic: false, fallbackModel: FAKE_FALLBACK_MODEL });
+    expect(fallback).toMatchObject({
+      status: 'answered',
+      synthetic: false,
+      fallbackModel: FAKE_FALLBACK_MODEL,
+    });
   });
 
   it('busy → failed with SESSION_BUSY; unavailable/failed → CLAUDE_CONTROL_FAILED (the command succeeds)', async () => {
@@ -236,7 +258,10 @@ describe('side questions (§1.1)', () => {
   it('the backend option works like the keyword', async () => {
     const h = await setup({ sideQuestions: { mode: 'busy' } });
     const entryId = await idleEntry(h);
-    expect(await asked(h, entryId, 'plain')).toMatchObject({ status: 'failed', error: { code: 'SESSION_BUSY' } });
+    expect(await asked(h, entryId, 'plain')).toMatchObject({
+      status: 'failed',
+      error: { code: 'SESSION_BUSY' },
+    });
   });
 
   it('api_retry progress shows at the open question, then the answer clears it', async () => {
@@ -384,7 +409,10 @@ describe('side questions (§1.1)', () => {
 describe('withdraw a queued prompt (§1.5)', () => {
   async function queued(h: EngineHarness, entryId: EntryId, text: string): Promise<string> {
     await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text } });
-    await h.waitFor(() => h.manager.inspect(entryId)?.queue.some((p) => p.text.text === text && p.state === 'queued') === true);
+    await h.waitFor(
+      () =>
+        h.manager.inspect(entryId)?.queue.some((p) => p.text.text === text && p.state === 'queued') === true,
+    );
     const entry = h.manager.inspect(entryId)?.queue.find((p) => p.text.text === text);
     if (entry === undefined) throw new Error('not queued');
     return entry.messageUuid;
@@ -404,7 +432,9 @@ describe('withdraw a queued prompt (§1.5)', () => {
     expect(h.facts(entryId).queuedPrompts).toBe(0);
     await endTurn(h, entryId);
     const view = await h.manager.loadView(entryId);
-    expect(view?.items.some((i) => i.kind === 'user_message' && i.text.text.includes('Then do this'))).toBe(false);
+    expect(view?.items.some((i) => i.kind === 'user_message' && i.text.text.includes('Then do this'))).toBe(
+      false,
+    );
   });
 
   it('already taken over (fake:taken) → not withdrawn, the queue stays', async () => {
@@ -424,7 +454,11 @@ describe('withdraw a queued prompt (§1.5)', () => {
     const h = await setup();
     const entryId = await idleEntry(h);
     expect(
-      await h.cmd({ name: 'session.withdrawQueued', entryId, messageUuid: '00000000-0000-4000-8000-000000000009' }),
+      await h.cmd({
+        name: 'session.withdrawQueued',
+        entryId,
+        messageUuid: '00000000-0000-4000-8000-000000000009',
+      }),
     ).toEqual({ withdrawn: false, text: null });
     expect(h.session(entryId).controls.filter((c) => c.method === 'cancelAsyncMessage')).toEqual([]);
   });

@@ -53,7 +53,11 @@ export function threadHistory(items: readonly SideQuestionItem[], threadId: stri
 }
 
 /** The finished item for a backend result. */
-export function finishedItem(item: SideQuestionItem, result: SideQuestionResult, at: string): SideQuestionItem {
+export function finishedItem(
+  item: SideQuestionItem,
+  result: SideQuestionResult,
+  at: string,
+): SideQuestionItem {
   const base = { ...item, retry: null };
   if (result.ok) {
     const answer = result.answer;
@@ -83,13 +87,23 @@ function endedError(s: EntryState, reason: 'exited' | 'shutdown'): ErrorPayload 
 }
 
 /** Publishes (current conversation) or only logs (an older one) the changed item. */
-function publish(core: EngineCore, s: EntryState, conversationId: ConversationId, item: SideQuestionItem): void {
+function publish(
+  core: EngineCore,
+  s: EntryState,
+  conversationId: ConversationId,
+  item: SideQuestionItem,
+): void {
   if (s.removed) return;
   if (s.conversationId() === conversationId) {
     s.emit([{ op: 'item.upsert', item }]);
     return;
   }
-  core.stores.transcripts.append(s.id, conversationId, { v: 1, at: core.now().toISOString(), op: 'upsert', item });
+  core.stores.transcripts.append(s.id, conversationId, {
+    v: 1,
+    at: core.now().toISOString(),
+    op: 'upsert',
+    item,
+  });
 }
 
 /**
@@ -129,7 +143,10 @@ export async function askSideQuestion(
   const pending: PendingSideQuestion = { item, conversationId, controller: new AbortController(), runtime };
   s.sideQuestions.set(id, pending);
   s.emit([{ op: 'item.upsert', item }]);
-  core.log.info({ entryId: s.id, itemId: id, followUp: threadId !== null, history: history.length }, 'side question');
+  core.log.info(
+    { entryId: s.id, itemId: id, followUp: threadId !== null, history: history.length },
+    'side question',
+  );
   void run(core, s, pending, history);
   return id;
 }
@@ -181,7 +198,11 @@ export function cancelSideQuestion(core: EngineCore, s: EntryState, itemId: stri
 }
 
 /** `session.deleteSideQuestion`: every item of the thread leaves Parallax (`item.remove`). */
-export async function deleteSideQuestionThread(core: EngineCore, s: EntryState, threadId: string): Promise<void> {
+export async function deleteSideQuestionThread(
+  core: EngineCore,
+  s: EntryState,
+  threadId: string,
+): Promise<void> {
   const conversationId = s.conversationId();
   const items = (await sideItems(core, s)).filter((item) => item.threadId === threadId);
   const ids = new Set(items.map((item) => item.id));

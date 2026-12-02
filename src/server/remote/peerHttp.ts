@@ -7,8 +7,13 @@
  * 1. the socket must be a proven `peer` socket of the CURRENT coupling generation (else destroyed,
  *    no answer – second layer, default deny);
  * 2. `Origin`, `Sec-Fetch-*` or `Cookie` → 403 ORIGIN_REJECTED and close (`browser_rejected`);
- * 3. `parallax-version`/`parallax-protocol` must equal this server's → else 409 HOST_INCOMPATIBLE
- *    {version, protocol} and close (`version_mismatch`).
+ * 3. exactly `DELETE peer/self` is done here: it only takes rights away, whatever version or process
+ *    asks (WP-120, §B.15.4);
+ * 4. `parallax-version`/`parallax-protocol` must equal this server's → else 409 HOST_INCOMPATIBLE
+ *    {version, protocol} and close (`version_mismatch`);
+ * 5. the process behind it is admitted (`parallax-instance`, `instances.ts`, §B.15.5): refused → the
+ *    socket ends without an answer, a second living process → HOST_REVOKED {reason:'misuse'};
+ * 6. still current → the contact is noted, and only now anything has an effect.
  *
  * Routes: only REMOTE_PATHS except `pair` (an `onRoute` allowlist refuses any other route, also
  * from `registerContent`); unknown → 404. The WebSocket upgrade exists only on REMOTE_PATHS.ws
@@ -30,7 +35,7 @@ import type { Logger } from 'pino';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { LIMITS } from '@shared/common';
 import { ERROR_CATALOG, makeError, type ErrorPayload } from '@shared/errors';
-import { REMOTE_PATHS, type RemoteHealthResponse } from '@shared/http';
+import { REMOTE_HEADERS, REMOTE_PATHS, type RemoteHealthResponse } from '@shared/http';
 import type { RemotePeerLevel } from '@shared/model';
 import { PROTOCOL_VERSION, type CommandName } from '@shared/protocol';
 import type { ServerInstance } from '../config';
@@ -38,8 +43,9 @@ import { sendError } from '../http/reply';
 import { logger as rootLogger } from '../lib/logger';
 import type { RemoteSocketAccess } from '../sync/hub';
 import { CommandError } from '../sync/ports';
-import { hasBrowserHeaders, pathOf, remoteVersionOf } from './headers';
+import { hasBrowserHeaders, isPeerSelfDelete, pathOf, remoteVersionOf, reportsMisuse } from './headers';
 import { GuardedHubSocket } from './hubSocket';
+import type { Admission } from './instances';
 import { REMOTE_LIMITS } from './limits';
 import type { RemoteConnectionInfo, RemoteHubAttach } from './ports';
 
@@ -72,8 +78,17 @@ export interface PeerHttpHooks {
   /** A request (or upgrade) of the coupled computer passed the browser check. */
   onVersion(socket: object, appVersion: string | null, compatible: boolean): void;
   onRejected(socket: object, kind: 'browser_rejected' | 'version_mismatch'): void;
-  /** DELETE peer/self: unpair in the order of §B.8, sparing `socket` for the answer; throws CommandError. */
-  unpairSelf(socket: object): Promise<void>;
+  /** The process behind a request (the first one of a socket decides it, at once; §B.15.5). */
+  admit(socket: object, header: string | string[] | undefined): Promise<Admission>;
+  /** An admitted request of the current coupling: the contact counts (§B.15.1). */
+  onContact(socket: object): void;
+  /** What the sharing computer knows about the coupling (`health`, §B.15.5); null without one. */
+  coupling(): RemoteHealthResponse['coupling'];
+  /**
+   * DELETE peer/self: the coupling ends at once, sparing `socket` for the answer; resolves once that is
+   * written, throws CommandError. `misuse` = the other computer reports a copy of itself (§B.15.6).
+   */
+  unpairSelf(socket: object, misuse: boolean): Promise<void>;
   /** A WebSocket of the coupled computer opened (+1) or closed (-1). */
   onWebSocket(delta: 1 | -1): void;
   /** WP-107: the level of the current coupling (absent = `control`). */
@@ -101,8 +116,13 @@ export interface PeerHttp {
   readonly app: FastifyInstance;
   /** Hands a proven socket to HTTP. */
   emit(socket: Duplex): void;
+  /** A socket that became a hub WebSocket (its close frame may still leave, §B.15.7). */
+  isHubSocket(socket: object): boolean;
   close(): Promise<void>;
 }
+
+/** A refused socket whose coupling just ended gets at most this long for its answer. */
+const REJECT_LINGER_MS = 2_000;
 
 function body(error: ErrorPayload): string {
   return JSON.stringify(error);
@@ -140,30 +160,59 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
   const incompatible = (): ErrorPayload =>
     makeError('HOST_INCOMPATIBLE', { version: instance.serverVersion, protocol: PROTOCOL_VERSION });
 
-  /** The checks before Fastify / the upgrade; false = already answered or destroyed. */
-  const admit = (req: IncomingMessage, socket: Duplex, reject: (error: ErrorPayload) => void): boolean => {
+  /** The checks before Fastify / the upgrade, in the order of §B.15.5; `run` = everything passed. */
+  const admit = (
+    req: IncomingMessage,
+    socket: Duplex,
+    reject: (error: ErrorPayload) => void,
+    run: () => void,
+  ): void => {
     if (!hooks.isCurrent(socket)) {
       socket.destroy();
-      return false;
+      return;
     }
     if (hasBrowserHeaders(req.headers)) {
       hooks.onRejected(socket, 'browser_rejected');
       reject(makeError('ORIGIN_REJECTED'));
-      return false;
+      return;
+    }
+    if (isPeerSelfDelete(req.method, req.url)) {
+      run();
+      return;
     }
     const version = remoteVersionOf(req.headers, instance.serverVersion);
     hooks.onVersion(socket, version.version, version.compatible);
     if (!version.compatible) {
       hooks.onRejected(socket, 'version_mismatch');
       reject(incompatible());
-      return false;
+      return;
     }
-    return true;
+    hooks
+      .admit(socket, req.headers[REMOTE_HEADERS.instance])
+      .then((admission) => {
+        if (admission === 'misuse') {
+          reject(makeError('HOST_REVOKED', { reason: 'misuse' }));
+          // The answer is all this socket still gets to do.
+          setTimeout(() => socket.destroy(), REJECT_LINGER_MS).unref();
+          return;
+        }
+        if (admission !== 'admitted' || !hooks.isCurrent(socket)) {
+          socket.destroy();
+          return;
+        }
+        hooks.onContact(socket);
+        run();
+      })
+      .catch((error: unknown) => {
+        log.error({ err: error }, 'request not admitted');
+        socket.destroy();
+      });
   };
 
   const holder: { server: Server | null } = { server: null };
   /** Sockets that started a request or an upgrade (the first-request deadline is over for them). */
   const started = new WeakSet<object>();
+  const hubSockets = new WeakSet<object>();
   const firstRequestMs = options.firstRequestMs ?? REMOTE_LIMITS.peerFirstRequestMs;
   // Typed as the base logger so the app is a plain FastifyInstance (like http/app.ts).
   const fastifyLogger: FastifyBaseLogger = log;
@@ -173,12 +222,16 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
     serverFactory: (handler) => {
       const created = createServer((req, res) => {
         started.add(req.socket);
-        if (
-          admit(req, req.socket, (error) => {
+        admit(
+          req,
+          req.socket,
+          (error) => {
             rejectRequest(res, req.socket, error);
-          })
-        )
-          handler(req, res);
+          },
+          () => {
+            handler(req, res);
+          },
+        );
       });
       holder.server = created;
       return created;
@@ -212,6 +265,7 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
     buildId: instance.buildId,
     hostName: options.hostName(),
     serverInstanceId: instance.serverInstanceId,
+    coupling: hooks.coupling(),
   }));
 
   app.delete(REMOTE_PATHS.peerSelf, async (request, reply) => {
@@ -226,7 +280,7 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
       socket.destroy();
     });
     try {
-      await hooks.unpairSelf(socket);
+      await hooks.unpairSelf(socket, reportsMisuse(request.raw.headers));
     } catch (error) {
       return sendError(
         reply,
@@ -252,12 +306,18 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     started.add(socket);
     socket.on('error', () => undefined);
-    if (
-      !admit(req, socket, (error) => {
+    admit(
+      req,
+      socket,
+      (error) => {
         rejectUpgrade(socket, error);
-      })
-    )
-      return;
+      },
+      () => {
+        upgrade(req, socket, head);
+      },
+    );
+  });
+  const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     const target = pathOf(req.url);
     const terminal = target === REMOTE_PATHS.terminalWs && hooks.onTerminal !== undefined;
     if ((target !== REMOTE_PATHS.ws && !terminal) || req.method !== 'GET') {
@@ -284,12 +344,13 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
           hooks.onCommand?.(socket, command);
         },
       };
+      hubSockets.add(socket);
       hooks.hub.handleRemoteConnection(
         new GuardedHubSocket(ws, current, access),
         hooks.connectionInfo(socket),
       );
     });
-  });
+  };
   http.on('connect', (_req: IncomingMessage, socket: Duplex) => {
     socket.destroy();
   });
@@ -310,6 +371,7 @@ export async function createPeerHttp(options: PeerHttpOptions): Promise<PeerHttp
       });
       http.emit('connection', socket);
     },
+    isHubSocket: (socket) => hubSockets.has(socket),
     async close() {
       wss.close();
       await app.close();

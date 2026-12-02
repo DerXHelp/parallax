@@ -75,6 +75,7 @@ import type { ConsoleLauncher, SystemIntegration } from '../system/ports';
 import { createMemoryCatalogStore } from './catalogStore';
 import { createMemoryCommandCatalogStore } from './commandCatalog';
 import { handleCommand, type CommandEngine } from './commands';
+import { stopAllWork } from './stopWork';
 import { restoreContinue } from './continuePlan';
 import {
   EntryState,
@@ -225,7 +226,7 @@ export interface SessionManagerDeps {
     app?: () => AppInfo | null;
     update?: () => UpdateState;
     /** WP-76: role, controlled computers and remote access (the multi-host service). Absent → defaults. */
-    multiHost?: () => Pick<HostState, 'multiHost' | 'remoteHosts' | 'remoteAccess'>;
+    multiHost?: () => Pick<HostState, 'multiHost' | 'remoteHosts' | 'pendingRemovals' | 'remoteAccess'>;
   };
   /** Phase 2 (ADR-101): handlers of the host commands (`profile.*`, `fs.listDirectory`); default []. */
   hostCommands?: readonly HostCommandHandler[];
@@ -307,6 +308,12 @@ export interface SessionManager extends SessionSource {
   start(): Promise<void>;
   /** §3.5.14: close all processes (≤ shutdownTimeoutMs, then taskkill), flush the stores, dispose the backend. */
   shutdown(): Promise<void>;
+  /**
+   * WP-123 (WP-76 §B.15.3): the emergency stop – ends all Claude work of this computer (stopWork.ts).
+   * Everything that could start something is gone when the call returns; resolves once the processes
+   * ended. Never rejects. Also during a shutdown (it would let them end softly).
+   */
+  stopWork(): Promise<void>;
   /** E.g. after warnings.onChange / checkProfile (WP-20), a profile change (WP-40). */
   publishHostState(): void;
   /**
@@ -405,6 +412,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
   let externalChecks: Promise<void> = Promise.resolve();
   let publisher: SessionPublisher | null = null;
   let shuttingDown = false;
+  /** WP-123: emergency stops of this run (`EngineCore.stopEpoch`). */
+  let stopEpoch = 0;
   let shutdownPromise: Promise<void> | null = null;
   let hostTimer: TimerHandle | null = null;
   /** ADR-113: the 60-s git refresh of entries a visible window shows. */
@@ -492,6 +501,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       ...(deps.host.multiHost?.() ?? {
         multiHost: DEFAULT_MULTI_HOST_CONFIG,
         remoteHosts: [],
+        pendingRemovals: [],
         remoteAccess: null,
       }),
     };
@@ -700,6 +710,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     assertRunning: () => {
       if (shuttingDown) throw new CommandError(makeError('SERVER_SHUTTING_DOWN'));
     },
+    stopEpoch: () => stopEpoch,
     reportError,
     publishHostState,
     scheduleHostState: () => {
@@ -1181,6 +1192,18 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         }
       })();
       return shutdownPromise;
+    },
+
+    async stopWork() {
+      stopEpoch += 1;
+      log.warn({ stopEpoch }, 'emergency stop: ending all Claude work');
+      await stopAllWork(core, [...states.values()]);
+      log.info({ stopEpoch }, 'emergency stop: done');
+      // The dropped plans ("continue") must not come back after a crash.
+      if (storesFlushed) return;
+      await stores.registry.flush().catch((error: unknown) => {
+        log.error({ err: error }, 'emergency stop: registry not flushed');
+      });
     },
 
     publishHostState,

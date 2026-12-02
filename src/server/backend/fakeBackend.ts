@@ -52,7 +52,12 @@ export type { FakeLoginHandle, FakeLoginOptions } from './fake/login';
 export { FAKE_LOGIN_EXPIRED_CODE, FAKE_LOGIN_HOST, FAKE_LOGIN_REFUSED_CODE } from './fake/login';
 export { FAKE_OUTPUT_STYLES, FakeOutputStyles } from './fake/outputStyle';
 export type { FakeClaudeSettingsOptions, FakeModelPicker, FakeModelPickerRow } from './fake/claudeSettings';
-export { FAKE_MODEL_PICKER, FAKE_OPUSPLAN_ROW, FakeClaudeSettings, fakeModelList } from './fake/claudeSettings';
+export {
+  FAKE_MODEL_PICKER,
+  FAKE_OPUSPLAN_ROW,
+  FakeClaudeSettings,
+  fakeModelList,
+} from './fake/claudeSettings';
 
 export const DEFAULT_FAKE_PID_BASE = 40_000;
 export const DEFAULT_FAKE_MAX_DELAY_MS = 3_000;
@@ -177,7 +182,9 @@ export function createFakeBackend(options: FakeBackendOptions = {}): FakeBackend
 
     /** WP-69: like the SdkBackend's worker slice, from the FakeHistoryStore (grows while a fake agent runs). */
     readSubagentHistory(req) {
-      return Promise.resolve(sliceSubagentMessages(history.subagentMessages(req.sessionId, req.agentId), req.from));
+      return Promise.resolve(
+        sliceSubagentMessages(history.subagentMessages(req.sessionId, req.agentId), req.from),
+      );
     },
 
     renameSession(req) {

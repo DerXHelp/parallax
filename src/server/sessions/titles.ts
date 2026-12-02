@@ -15,7 +15,7 @@
  *   back); after an auto title only while a bridge is active.
  */
 import { isRemoteControlActive } from '@shared/model';
-import { commandError, type EngineCore, type EntryState } from './entryState';
+import { commandError, type EngineCore, type EntryState, type StopEpoch } from './entryState';
 import { autoTitleDescription, regenerateTitleDescription } from './overview';
 import { deliverPrompt } from './runtime';
 import { capTitle } from './summary';
@@ -57,6 +57,7 @@ export function autoTitle(s: EntryState, core: EngineCore): boolean {
   }
   s.titleGeneratedFor = conversationId;
   s.titleGenerating = true;
+  const since = core.stopEpoch();
   void (async () => {
     let titled = false;
     try {
@@ -72,12 +73,16 @@ export function autoTitle(s: EntryState, core: EngineCore): boolean {
       titled = true;
       const current = s.entry.titleSource;
       // The user renamed meanwhile (custom wins) or a reset began another conversation.
-      if (s.removed || s.conversationId() !== conversationId || (current !== 'none' && current !== 'prompt' && current !== 'ai')) {
+      if (
+        s.removed ||
+        s.conversationId() !== conversationId ||
+        (current !== 'none' && current !== 'prompt' && current !== 'ai')
+      ) {
         return;
       }
       const title = capTitle(result.title);
       if (title !== s.entry.title || current !== 'ai') s.patch((e) => ({ ...e, title, titleSource: 'ai' }));
-      if (isRemoteControlActive(s.remote.state)) sendTitleToCli(s, core, title);
+      if (isRemoteControlActive(s.remote.state)) sendTitleToCli(s, core, title, since);
     } catch (error) {
       core.log.debug({ err: error, entryId: s.id }, 'auto title failed');
     } finally {
@@ -92,13 +97,16 @@ export function autoTitle(s: EntryState, core: EngineCore): boolean {
  * `session.regenerateTitle`: the running process (the caller started a dormant one) generates a new
  * title; failures → CLAUDE_CONTROL_FAILED (also when the method is missing or no title came).
  */
-export async function regenerateTitle(s: EntryState, core: EngineCore): Promise<void> {
+export async function regenerateTitle(s: EntryState, core: EngineCore, since: StopEpoch): Promise<void> {
   const rt = s.runtime;
   if (rt === null || !rt.alive || rt.closing) throw commandError('SESSION_NOT_RUNNING', { entryId: s.id });
   const view = await s.loadView();
   const description = regenerateTitleDescription(view.items, s.entry.title);
   if (description === null) {
-    throw commandError('CLAUDE_CONTROL_FAILED', { method: 'generateSessionTitle', detail: 'nothing to describe' });
+    throw commandError('CLAUDE_CONTROL_FAILED', {
+      method: 'generateSessionTitle',
+      detail: 'nothing to describe',
+    });
   }
   const conversationId = s.conversationId();
   const result = await rt.agent.generateTitle(description, { persist: false });
@@ -112,13 +120,13 @@ export async function regenerateTitle(s: EntryState, core: EngineCore): Promise<
   const title = capTitle(result.title);
   s.titleGeneratedFor = conversationId;
   s.patch((e) => ({ ...e, title, titleSource: 'ai' }));
-  sendTitleToCli(s, core, title);
+  sendTitleToCli(s, core, title, since);
 }
 
 /** `/rename <title>` to the running process – the echo keeps `ai` (deliverPrompt `renameSource`). */
-function sendTitleToCli(s: EntryState, core: EngineCore, title: string): void {
+function sendTitleToCli(s: EntryState, core: EngineCore, title: string, since: StopEpoch): void {
   try {
-    deliverPrompt(s, core, `/rename ${title}`, 'next', { renameSource: 'ai' });
+    deliverPrompt(s, core, `/rename ${title}`, 'next', since, { renameSource: 'ai' });
   } catch (error) {
     core.log.warn({ err: error, entryId: s.id }, '/rename with the generated title could not be sent');
   }

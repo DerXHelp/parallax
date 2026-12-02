@@ -12,8 +12,16 @@ import { TEST_HOST } from '../secure/testKit';
 import { CommandError } from '../sync/ports';
 import { REMOTE_DIR } from './eventLog';
 import { GuardedHubSocket } from './hubSocket';
+import { instanceIdOf } from './instances';
 import { PEER_FILE, createPeerStore } from './peerStore';
-import { SHARE_CONFIG, TEST_VERSION, agentRequest, startHarness, type Harness } from './testKit';
+import {
+  SHARE_CONFIG,
+  TEST_VERSION,
+  agentHeaders,
+  agentRequest,
+  startHarness,
+  type Harness,
+} from './testKit';
 
 const harnesses: Harness[] = [];
 afterEach(async () => {
@@ -36,11 +44,7 @@ async function commandError(promise: Promise<unknown>): Promise<CommandError> {
   throw new Error('expected a CommandError');
 }
 
-function openWebSocket(
-  agent: ReturnType<Harness['agent']>,
-  port: number,
-  headers = remoteVersionHeaders(TEST_VERSION),
-) {
+function openWebSocket(agent: ReturnType<Harness['agent']>, port: number, headers = agentHeaders(agent)) {
   return new WebSocket(`wss://${TEST_HOST}:${String(port)}${REMOTE_PATHS.ws}`, {
     agent,
     ...REMOTE_WS_CLIENT_OPTIONS,
@@ -90,6 +94,18 @@ describe('remote access service', () => {
       buildId: 'test',
       hostName: 'PC-B',
       serverInstanceId: h.instance.serverInstanceId,
+      coupling: {
+        expiresAt: expect.any(String) as string,
+        addressChange: null,
+        instances: [
+          {
+            id: instanceIdOf(paired.instance),
+            firstAt: expect.any(String) as string,
+            lastAt: expect.any(String) as string,
+            address: TEST_HOST,
+          },
+        ],
+      },
     });
 
     const ws = openWebSocket(agent, h.port());

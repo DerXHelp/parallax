@@ -23,7 +23,7 @@ import { registerSecret, unregisterSecret } from '../lib/logger';
  * `failures` the caller still answers on its own socket and ends the others itself.
  */
 export type PairingWindowCloseReason =
-  'replaced' | 'expired' | 'lapsed' | 'failures' | 'used' | 'cancelled' | 'stopped';
+  'replaced' | 'expired' | 'lapsed' | 'failures' | 'used' | 'cancelled' | 'revoked' | 'stopped';
 
 /** Failed attempts of one window from all addresses together before it closes. */
 export const PAIRING_MAX_FAILURES_TOTAL = 20;

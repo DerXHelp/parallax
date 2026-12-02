@@ -27,7 +27,7 @@ import {
   type LauncherRemoteRequest,
   type LauncherRemoteResponse,
 } from '@shared/http';
-import { DEFAULT_AUTOSTART } from '@shared/model';
+import { DEFAULT_AUTOSTART, type RemoteNotice } from '@shared/model';
 import { ConfigError, loadConfig, readSettingsFile, type ServerConfig, type SettingsPeek } from '../config';
 import { APPLY_UPDATE_FLAG, handshakeLine, readyTimeoutMs } from '../update/handoff';
 import type { ApplyUpdateRequest } from './applyUpdate';
@@ -316,11 +316,42 @@ export function remoteRefusal(error: ErrorPayload): string {
     case 'VALIDATION_FAILED':
       return reason === 'not_paired'
         ? 'No computer is coupled.'
-        : reason === 'role'
-          ? 'Sharing is off - "parallax remote enable" first.'
-          : `Refused (${error.code}${reason === null ? '' : `: ${reason}`}).`;
+        : reason === 'paired'
+          ? 'A computer is coupled. "parallax remote pair --replace" ends that coupling (it needs the new ' +
+            'code to connect again) and opens a pairing window.'
+          : reason === 'role'
+            ? 'Sharing is off - "parallax remote enable" first.'
+            : `Refused (${error.code}${reason === null ? '' : `: ${reason}`}).`;
     default:
       return `Refused (${error.code}${reason === null ? '' : `: ${reason}`}).`;
+  }
+}
+
+/** A security notice of "Share" (WP-76 §B.15.7); it is confirmed in the settings page. */
+function noticeLine(notice: RemoteNotice): string {
+  const from = notice.address === null ? '' : ` (${notice.address})`;
+  switch (notice.kind) {
+    case 'misuse':
+      return `Notice ${notice.at}: the coupling was ended because of misuse - ${misuseText(notice.detail)}${from}.`;
+    case 'expired':
+      return `Notice ${notice.at}: the coupling expired.`;
+    case 'removed_remotely':
+      return `Notice ${notice.at}: the other computer ended the coupling${from}.`;
+    case 'address_changed':
+      return `Notice ${notice.at}: the coupled computer connected from another address${from}.`;
+  }
+}
+
+function misuseText(detail: string | null): string {
+  switch (detail) {
+    case 'wrong_secret':
+      return 'its key was used with a wrong secret';
+    case 'two_instances':
+      return 'it was used by two programs at the same time';
+    case 'reported':
+      return 'the other computer reported a copy of itself';
+    default:
+      return 'unknown';
   }
 }
 
@@ -358,6 +389,16 @@ export function remoteLines(request: LauncherRemoteRequest, response: LauncherRe
       : `Coupled with ${state.peer.name} (level ${state.peer.level}, since ${state.peer.pairedAt})` +
           `${state.peer.connected ? ', connected' : ''}.`,
   );
+  if (state.peer !== null && state.peer.validity === 'clock') {
+    lines.push('It is refused: the clock of this computer is behind the time of the coupling.');
+  } else if (state.peer !== null && state.peer.validity !== 'valid') {
+    lines.push('The coupling has expired - pair again.');
+  } else if (state.peer !== null && state.peer.expiresAt !== null) {
+    lines.push(
+      `The coupling ends on ${state.peer.expiresAt} (90 days after the pairing, 30 days without a connection).`,
+    );
+  }
+  for (const notice of state.notices) lines.push(noticeLine(notice));
   if (state.pairingExpiresAt !== null && request.action !== 'pair') {
     lines.push(`A pairing window is open until ${state.pairingExpiresAt}.`);
   }

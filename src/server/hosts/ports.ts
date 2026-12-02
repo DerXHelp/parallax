@@ -13,7 +13,7 @@ import type { Readable } from 'node:stream';
 import type { WebSocket } from 'ws';
 import type { EntryId, HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
-import type { RemoteHost } from '@shared/model';
+import type { PendingRemoval, RemoteHost } from '@shared/model';
 import type { Notification } from '@shared/protocol';
 import type { RoleSide } from '../multihost/ports';
 import type { HostCommandHandler } from '../sync/ports';
@@ -72,6 +72,8 @@ export interface HostsService extends RoleSide {
   readonly role: 'control';
   /** `HostState.remoteHosts` – [] while the role is not `control`. */
   list(): RemoteHost[];
+  /** WP-120: `HostState.pendingRemovals` (§B.15.4) – [] while the role is not `control`. */
+  pendingRemovals(): PendingRemoval[];
   /** hosts.* (REMOTE_ROLE_CONFLICT when the role is not `control`). */
   readonly commands: HostCommandHandler;
   readonly forwarder: HostForwarder;

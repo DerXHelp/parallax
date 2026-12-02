@@ -34,7 +34,7 @@ import {
   wipePairingMaterial,
   type PairingMaterial,
 } from '../secure/pairingCrypto';
-import { pinOfCertificate } from '../secure/pins';
+import { pinOfCertificate, tryPinOfCertificate } from '../secure/pins';
 import { CommandError } from '../sync/ports';
 import { normalizeRemoteAddress, normalizeRemotePort, sanitizeClaimedName } from './addresses';
 import { MinuteWindow, REMOTE_LIMITS, type RemoteLimits } from './limits';
@@ -54,6 +54,9 @@ export interface PairingCommit {
   address: string;
   /** WP-107 (§B.13): the level chosen on site when the window opened. */
   level: RemotePeerLevel;
+  /** WP-120 (§B.15.2): the window whose code was proven, and the own certificate the connection uses. */
+  windowId: string;
+  ownPin: string | null;
 }
 
 export interface PairingResponderDeps {
@@ -193,6 +196,8 @@ export class PairingResponder {
           kAuth,
           address,
           level,
+          windowId,
+          ownPin: tryPinOfCertificate(socket.getX509Certificate()?.raw),
         });
       } catch (error) {
         this.log.error({ err: error }, 'pairing not stored');

@@ -21,6 +21,8 @@ export interface FsOps {
   copyFile(from: string, to: string): Promise<void>;
   unlink(file: string): Promise<void>;
   mkdir(dir: string): Promise<void>;
+  /** WP-120: makes a finished rename durable (`privateFsOps` on POSIX also its folder); absent = nothing to do. */
+  flush?(file: string): Promise<void>;
 }
 
 export const nodeFsOps: FsOps = {
@@ -39,6 +41,16 @@ export const nodeFsOps: FsOps = {
   unlink: (file) => unlink(file),
   mkdir: async (dir) => {
     await mkdir(dir, { recursive: true });
+  },
+  flush: async (file) => {
+    // Flushing the renamed file also writes the journal up to the rename (NTFS). POSIX only promises
+    // that for the folder: secure/privateFiles.ts.
+    const handle = await open(file, 'r+');
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
   },
 };
 
@@ -75,13 +87,14 @@ let tmpCounter = 0;
 /**
  * Atomic replace: write `<file>.<pid>.<n>.tmp` (fsync), optionally copy the current file to
  * `<file>.bak`, then rename over the target (retried on EPERM/EBUSY). The temp file is removed on
- * failure. Readers never see a half-written target. Used by JsonStore, the plan/blob files and the
+ * failure. `durable`: the rename itself is flushed, too (a failed flush is a failed write, although the
+ * new content is already in place). Readers never see a half-written target. Used by JsonStore, the plan/blob files and the
  * lock file.
  */
 export async function writeFileAtomic(
   file: string,
   data: string | Uint8Array,
-  options: { fs?: FsOps; backup?: boolean; retryDelaysMs?: readonly number[] } = {},
+  options: { fs?: FsOps; backup?: boolean; durable?: boolean; retryDelaysMs?: readonly number[] } = {},
 ): Promise<void> {
   const fs = options.fs ?? nodeFsOps;
   await fs.mkdir(path.dirname(file));
@@ -100,5 +113,10 @@ export async function writeFileAtomic(
   } catch (error) {
     await fs.unlink(tmp).catch(() => undefined);
     throw error;
+  }
+  // WP-120 (§B.15.0): a power loss right after this must not bring the previous content back.
+  if (options.durable === true && fs.flush !== undefined) {
+    const flush = fs.flush.bind(fs);
+    await withFsRetry(() => flush(file), options.retryDelaysMs);
   }
 }

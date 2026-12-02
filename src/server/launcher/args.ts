@@ -18,9 +18,11 @@
  * WP-107 (docs/wp/WP-100.md §5.3/§5.8, WP-76 §B.13): `--server` runs the server in the foreground
  * without Chrome (systemd, SSH; `--print-url` prints the sign-in address for a tunnel). Two
  * subcommands as the FIRST argument: `parallax service install|uninstall|status` (systemd user
- * service, Linux) and `parallax remote status|enable|disable|pair [--level <level>]|cancel|unpair|
- * level <level>` (the running server's "Share" over `POST /api/launcher/remote`). Their remaining
- * flags are server flags (`--home`, `--port`, `--key-store` …).
+ * service, Linux) and `parallax remote status|enable|disable|pair [--level <level>] [--replace]|cancel|
+ * unpair [--stop-work]|level <level>` (the running server's "Share" over `POST /api/launcher/remote`;
+ * WP-123: `--replace` ends an existing coupling for the new window, `--stop-work` also ends all running
+ * Claude work of this computer). Their remaining flags are server flags (`--home`, `--port`,
+ * `--key-store` …).
  */
 import { z } from 'zod';
 import { launcherRemoteRequestSchema, type LauncherRemoteRequest } from '@shared/http';
@@ -149,6 +151,9 @@ function applyUpdateArgs(
 }
 
 const LEVEL_FLAG = '--level';
+/** WP-123: `remote pair --replace`, `remote unpair --stop-work`. */
+const REPLACE_FLAG = '--replace';
+const STOP_WORK_FLAG = '--stop-work';
 
 /** `--install-root`'s value into `args` (false = refused, `args.problem` says why). */
 function takeInstallRoot(value: string | undefined, args: LauncherArgs): boolean {
@@ -180,6 +185,8 @@ function parseCommand(rest: readonly string[], args: LauncherArgs): void {
       return;
     }
     let level: string | undefined;
+    let replace = false;
+    let stopWork = false;
     if (parsed.data === 'level') {
       level = rest[2];
       i = 3;
@@ -199,11 +206,21 @@ function parseCommand(rest: readonly string[], args: LauncherArgs): void {
         }
         continue;
       }
+      if (parsed.data === 'pair' && rest[i] === REPLACE_FLAG) {
+        replace = true;
+        continue;
+      }
+      if (parsed.data === 'unpair' && rest[i] === STOP_WORK_FLAG) {
+        stopWork = true;
+        continue;
+      }
       if (!collectCommandFlag(rest[i] ?? '', args)) return;
     }
     const request = launcherRemoteRequestSchema.safeParse({
       action: parsed.data,
       ...(level === undefined ? {} : { level }),
+      ...(replace ? { replace } : {}),
+      ...(stopWork ? { stopWork } : {}),
     });
     if (!request.success) {
       args.problem = `remote ${parsed.data}: invalid arguments`;
@@ -370,7 +387,9 @@ export const LAUNCHER_USAGE = [
   '                [--open <parallax://session/<id>>]',
   '       parallax --server [--print-url] [server options]',
   '       parallax service install|uninstall|status [server options]',
-  '       parallax remote status|enable|disable|pair [--level control|manage]|cancel|unpair',
+  '       parallax remote status|enable|disable|cancel',
+  '       parallax remote pair [--level control|manage] [--replace]',
+  '       parallax remote unpair [--stop-work]',
   '       parallax remote level control|manage',
   '',
   'Starts the Parallax server in the background (building it first if needed) and opens a Chrome',
@@ -411,5 +430,7 @@ export const LAUNCHER_USAGE = [
   '                 (and start), uninstall, status',
   '  remote ...     "Share" of the running server from the command line: status, enable,',
   '                 disable, pair (shows the pairing code here; --level manage also allows',
-  '                 settings, profiles and updates), cancel, unpair, level control|manage',
+  '                 settings, profiles and updates; --replace ends the coupling there is), cancel,',
+  '                 unpair (--stop-work also ends all running Claude work of this computer),',
+  '                 level control|manage',
 ].join('\n');

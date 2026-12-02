@@ -38,6 +38,16 @@ export const privateFsOps: FsOps = {
   mkdir: async (dir) => {
     await mkdir(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
   },
+  flush: async (file) => {
+    await nodeFsOps.flush?.(file);
+    // POSIX: a rename is durable only once its folder is flushed (WP-120, §B.15.0).
+    const dir = await open(path.dirname(file), 'r');
+    try {
+      await dir.sync();
+    } finally {
+      await dir.close();
+    }
+  },
 };
 
 /** The file system ops for security-relevant files on `platform` (POSIX: private modes). */

@@ -3,17 +3,25 @@ import type { HostId } from '@shared/common';
 import { useT } from '@web/i18n';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand } from '@web/state/hooks';
-import { hostIdOf, useHostLabels, useHostVersion, useOwnVersion, type HostLabel } from '@web/state/hosts';
+import {
+  hostIdOf,
+  useHostLabels,
+  useHostVersion,
+  useOwnVersion,
+  useRemoteHost,
+  type HostLabel,
+} from '@web/state/hosts';
 import { showErrorNotice } from '@web/state/notices';
 import { Banner } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { requestShell } from '../requests';
 
-/** The text of an unavailable computer (incompatible: with both versions when known). */
+/** The text of an unavailable computer (incompatible: with both versions when known; WP-124: the reason). */
 function useBannerText(host: HostLabel): string {
   const t = useT();
   const version = useHostVersion(host.hostId);
   const own = useOwnVersion();
+  const reason = useRemoteHost(host.hostId)?.lastError?.params.reason ?? null;
   const name = host.name;
   switch (host.availability) {
     case 'incompatible':
@@ -22,8 +30,11 @@ function useBannerText(host: HostLabel): string {
         ? t('hosts.unavailable.incompatibleUnknown', { name, own })
         : t('hosts.unavailable.incompatible', { name, version, own });
     case 'revoked':
-      return t('hosts.unavailable.revoked', { name });
+      return reason === 'misuse' || reason === 'expired'
+        ? t(`hosts.unavailable.revokedReasons.${reason}`, { name })
+        : t('hosts.unavailable.revoked', { name });
     default:
+      if (reason === 'key') return t('hosts.unavailable.unreachableKey', { name });
       return t('hosts.unavailable.unreachable', { name });
   }
 }

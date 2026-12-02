@@ -98,7 +98,7 @@ export async function readStrictJson<T>(
   return { kind: 'ok', value: parsed.data };
 }
 
-/** Atomic write without `.bak`; throws on failure (nothing half-written is ever visible). */
+/** Atomic, durable write without `.bak`; throws on failure (nothing half-written is ever visible). */
 export async function writeStrictJson(
   file: string,
   value: unknown,
@@ -108,6 +108,7 @@ export async function writeStrictJson(
     // POSIX (WP-107): these files hold keys or kAuth – 0600 in 0700 folders.
     fs: options.fs ?? secureFsOps(),
     backup: false,
+    durable: true,
     retryDelaysMs: options.retryDelaysMs,
   });
 }

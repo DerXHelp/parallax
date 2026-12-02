@@ -14,7 +14,7 @@ Server-Fehlercodes (`@shared/errors`) werden hier übersetzt (`errors.en.ts`/`er
 | `language.ts` | `getLanguage`, `setLanguage` (schaltet sofort, wenn das Wörterbuch da ist, sonst nach dem Laden; die letzte Anfrage gewinnt; setzt `<html lang>`), `useLanguage`, `LANGUAGES`, `getLanguageLoadFailure`/`useLanguageLoadFailure` (erster Ladefehler des Fensters → die Shell meldet ihn einmal, `ShellEffects`), `preloadLanguage` (lädt ohne umzuschalten), `createLanguageController` (testbarer Kern). Importiert keine App-Module (auch nicht `lib/storage`): sonst legt Rolldown den i18n-Kern in einen eigenen Start-Chunk; Merken und Vorladen der zuletzt genutzten Sprache: `state/language.ts` |
 | `format.ts` | `Intl`: `formatNumber`, `formatPercent`, `formatCompactNumber`, `formatDate`, `formatDateTime`, `formatTime`, `formatRelativeTime`, `formatDuration`, `formatList` (statt `join(', ')`), `pluralCategory` |
 | `en.ts`, `de.ts` | Shell-Namespaces `common`, `shell`, `status` (= `status.<DisplayStatusKind>`), `auth`, `connection`, `settings` |
-| `errors.en.ts`, `errors.de.ts` | `errors.<CODE>` |
+| `errors.en.ts`, `errors.de.ts` | `errors.<CODE>`; `errorReasons.<CODE>.<reason>` für Gründe (`params.reason`) mit eigenem Text (WP-124) – sonst gilt der Text des Codes |
 | `types.ts` | `PluralForms`, `KeyPaths`, `TranslationParams` |
 
 **Syntax:** Platzhalter `{name}` (Zahlen werden sprachgerecht formatiert, unbekannte Platzhalter

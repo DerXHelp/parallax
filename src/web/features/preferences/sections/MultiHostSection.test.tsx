@@ -2,7 +2,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeError } from '@shared/errors';
+import type { RemoteEvent, RemotePeer } from '@shared/model';
 import { PAIRING_WINDOW_MS, parsePairingCode } from '@shared/pairing';
+import { sampleRemoteEvent, sampleRemoteNotice, sampleRemotePeer } from '@shared/samples';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import { useHostState } from '@web/state/hooks';
 import { resetClientStore } from '@web/state/store';
@@ -31,12 +33,15 @@ function Section() {
 /** The section over the FakeHost; its commands answer through the fake sharing computer. */
 async function start(
   variant: MultiHostVariant,
-  options: { now?: () => number; real?: boolean } = {},
+  options: { now?: () => number; real?: boolean; events?: RemoteEvent[] } = {},
 ): Promise<{ scenario: RunningScenario; fake: FakeMultiHost }> {
   running = startScenario('empty', { select: null });
   const scenario = running;
   scenario.host.setHostState(multiHostVariant(scenario.host.hostState, variant));
-  const fake = createFakeMultiHost(scenario.host, options.now === undefined ? {} : { now: options.now });
+  const fake = createFakeMultiHost(scenario.host, {
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.events === undefined ? {} : { events: options.events }),
+  });
   render(
     <TooltipProvider>
       {options.real === true ? (
@@ -75,7 +80,7 @@ describe('settings section "Several computers" (WP-78b)', () => {
     await user.click(screen.getByRole('radio', { name: 'Share' }));
     // The log loads at once; its rejected attempts count as seen.
     await waitFor(() => {
-      expect(fake.calls).toEqual(['configure:{"role":"share"}', 'events:false', 'eventsSeen']);
+      expect(fake.calls).toEqual(['configure:{"role":"share"}', 'events:all', 'eventsSeen']);
     });
     expect(await screen.findByText('Reachable')).toBeTruthy();
     expect(screen.getByText('Listening on port 4713.')).toBeTruthy();
@@ -176,9 +181,41 @@ describe('settings section "Several computers" (WP-78b)', () => {
     expect(document.querySelector('[data-slot="pairing-replace-confirm"]')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Pair a computer' }));
-    await user.click(screen.getByRole('button', { name: 'Pair a new computer' }));
+    expect(document.querySelector('[data-slot="pairing-replace-confirm"]')?.textContent).toContain(
+      'The pairing with Computer A therefore ends at once',
+    );
+    await user.click(screen.getByRole('button', { name: 'Remove and pair anew' }));
     expect(await screen.findByRole('group', { name: 'Pairing code' })).toBeTruthy();
-    expect(fake.calls.filter((call) => call === 'pair')).toHaveLength(1);
+    expect(fake.calls.filter((call) => call.startsWith('pair'))).toEqual(['pair:replace']);
+    // §B.15.2: the old pairing is gone as soon as the code shows.
+    expect(within(part('peer')).getByText('No computer is paired yet.')).toBeTruthy();
+    act(() => {
+      fake.completePairing('Computer C');
+    });
+    expect(await screen.findByText('Paired with Computer C.')).toBeTruthy();
+  });
+
+  it('paired a moment ago without this window knowing: asks instead of failing (WP-124)', async () => {
+    const user = userEvent.setup();
+    const { scenario, fake } = await start('share');
+    fake.failNext('pair', makeError('VALIDATION_FAILED', { reason: 'paired' }));
+    await user.click(screen.getByRole('button', { name: 'Pair a computer' }));
+    await waitFor(() => {
+      expect(fake.calls).toContain('pair');
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Nothing is stuck while the state is on its way.
+    expect(screen.getByRole('button', { name: 'Pair a computer' }).hasAttribute('disabled')).toBe(false);
+    act(() => {
+      const access = scenario.host.hostState.remoteAccess;
+      if (access === null) throw new Error('no remote access');
+      scenario.host.setHostState({
+        ...scenario.host.hostState,
+        remoteAccess: { ...access, peer: sampleRemotePeer() },
+      });
+    });
+    expect(await screen.findByRole('button', { name: 'Remove and pair anew' })).toBeTruthy();
+    expect(fake.calls.filter((call) => call.startsWith('pair'))).toEqual(['pair']);
   });
 
   it('a window opened in another window shows without a code (new code or cancel)', async () => {
@@ -323,11 +360,19 @@ describe('settings section "Several computers" (WP-78b)', () => {
     });
     expect(scenario.host.hostState.remoteAccess?.unseenRejected).toBe(0);
 
-    await user.click(within(log).getByRole('checkbox', { name: 'Only rejected attempts' }));
+    await user.click(within(log).getByRole('radio', { name: 'Security' }));
+    await waitFor(() => {
+      expect([...table.querySelectorAll<HTMLElement>('tbody tr')].map((line) => line.dataset.event)).toEqual([
+        'pair_ok',
+      ]);
+    });
+    expect(fake.calls).toContain('events:security');
+
+    await user.click(within(log).getByRole('radio', { name: 'Rejected attempts' }));
     await waitFor(() => {
       expect(table.querySelectorAll('tbody tr')).toHaveLength(3);
     });
-    expect(fake.calls).toContain('events:true');
+    expect(fake.calls).toContain('events:rejected');
 
     const loads = fake.eventLoads;
     act(() => {
@@ -349,7 +394,7 @@ describe('settings section "Several computers" (WP-78b)', () => {
     expect(alert.textContent).toContain('The log could not be loaded.');
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(await within(log).findByRole('table')).toBeTruthy();
-    expect(fake.calls.filter((call) => call === 'events:false')).toHaveLength(2);
+    expect(fake.calls.filter((call) => call === 'events:all')).toHaveLength(2);
   });
 
   it('uses the real host commands by default (FakeHost: not implemented → alert, role unchanged)', async () => {
@@ -452,5 +497,191 @@ describe('access of the pairing (WP-107, WP-76 §B.13)', () => {
     const alert = await within(peer).findByRole('alert');
     expect(alert.textContent).toContain('The action failed.');
     expect(peer.querySelector('[data-slot="peer-level"]')?.textContent).toBe('Control');
+  });
+});
+
+describe('security of the pairing (WP-124, WP-76 §B.15)', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  /** Puts another peer into the host state. */
+  function setPeer(scenario: RunningScenario, change: Partial<RemotePeer>): void {
+    act(() => {
+      const access = scenario.host.hostState.remoteAccess;
+      if (access === null) throw new Error('no remote access');
+      scenario.host.setHostState({
+        ...scenario.host.hostState,
+        remoteAccess: { ...access, peer: sampleRemotePeer(change) },
+      });
+    });
+  }
+
+  it('shows every notice with who, when and where; each goes only when it is confirmed', async () => {
+    const user = userEvent.setup();
+    const { fake } = await start('security');
+    const region = screen.getByRole('region', { name: 'Security notices' });
+    const notice = (kind: string): HTMLElement => {
+      const found = region.querySelector<HTMLElement>(`[data-notice="${kind}"]`);
+      if (found === null) throw new Error(`notice ${kind} missing`);
+      return found;
+    };
+    expect(notice('misuse').getAttribute('role')).toBe('alert');
+    expect(notice('misuse').textContent).toContain('two processes were active as Computer A');
+    expect(notice('misuse').textContent).toContain('192.0.2.10');
+    expect(notice('misuse').textContent).toContain('running Claude work was ended');
+    expect(notice('expired').textContent).toContain('The pairing with Computer A expired on');
+    expect(notice('removed_remotely').textContent).toContain('If that was not you, check Computer A');
+    expect(notice('address_changed').textContent).toContain('from 192.0.2.30 since');
+    expect(notice('address_changed').textContent).toContain('(before: 192.0.2.10)');
+
+    fake.failNext('dismissNotice', makeError('STORE_WRITE_FAILED'));
+    await user.click(within(notice('misuse')).getByRole('button', { name: 'Got it' }));
+    expect(await within(region).findByText('The notice could not be confirmed.')).toBeTruthy();
+    expect(region.querySelectorAll('[data-notice]')).toHaveLength(4);
+
+    await user.click(within(notice('misuse')).getByRole('button', { name: 'Got it' }));
+    await waitFor(() => {
+      expect(region.querySelector('[data-notice="misuse"]')).toBeNull();
+    });
+    expect(fake.calls.filter((call) => call.startsWith('dismissNotice'))).toEqual([
+      'dismissNotice:nt_0003',
+      'dismissNotice:nt_0003',
+    ]);
+    for (const kind of ['address_changed', 'removed_remotely', 'expired']) {
+      await user.click(within(notice(kind)).getByRole('button', { name: 'Got it' }));
+    }
+    expect(screen.queryByRole('region', { name: 'Security notices' })).toBeNull();
+  });
+
+  it('names each kind of misuse, also one without details', async () => {
+    const { scenario } = await start('security');
+    const set = (detail: string | null, name: string | null, address: string | null): void => {
+      act(() => {
+        const access = scenario.host.hostState.remoteAccess;
+        if (access === null) throw new Error('no remote access');
+        scenario.host.setHostState({
+          ...scenario.host.hostState,
+          remoteAccess: { ...access, notices: [sampleRemoteNotice({ detail, name, address })] },
+        });
+      });
+    };
+    const text = (): string => document.querySelector('[data-notice="misuse"]')?.textContent ?? '';
+    set('wrong_secret', 'Computer A', '192.0.2.99');
+    expect(text()).toContain('from 192.0.2.99 with the right key but a wrong secret');
+    set('reported', 'Computer A', null);
+    expect(text()).toContain('Computer A reported that a foreign process had used its pairing');
+    set('something_new', null, null);
+    expect(text()).toContain('The paired computer reported');
+    set('two_instances', 'Computer A', null);
+    expect(text()).toContain('most recently from an unknown address');
+  });
+
+  it('removing the pairing can end the running work, but only when chosen – every time anew', async () => {
+    const user = userEvent.setup();
+    const { fake, scenario } = await start('paired');
+    const peer = part('peer');
+    await user.click(within(peer).getByRole('button', { name: 'Remove pairing…' }));
+    const box = (): HTMLElement =>
+      within(peer).getByRole('checkbox', { name: 'End running Claude work on this computer' });
+    expect(box().getAttribute('aria-checked')).toBe('false');
+    expect(peer.textContent).toContain('your own work too');
+    await user.click(box());
+    expect(box().getAttribute('aria-checked')).toBe('true');
+    await user.click(within(peer).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(peer).getByRole('button', { name: 'Remove pairing…' }));
+    expect(box().getAttribute('aria-checked')).toBe('false');
+    await user.click(within(peer).getByRole('button', { name: 'Remove pairing' }));
+    expect(await within(peer).findByText('The pairing was removed.')).toBeTruthy();
+
+    setPeer(scenario, {});
+    await user.click(within(peer).getByRole('button', { name: 'Remove pairing…' }));
+    await user.click(box());
+    await user.click(within(peer).getByRole('button', { name: 'Remove pairing' }));
+    expect(
+      await within(peer).findByText('The pairing was removed and the running Claude work was ended.'),
+    ).toBeTruthy();
+
+    setPeer(scenario, {});
+    await user.click(within(peer).getByRole('button', { name: 'Renew key…' }));
+    await user.click(box());
+    await user.click(within(peer).getByRole('button', { name: 'Renew key' }));
+    expect(
+      await within(peer).findByText('The key was renewed and the running Claude work was ended.'),
+    ).toBeTruthy();
+    expect(fake.calls.filter((call) => /^(unpair|renewKey)/u.test(call))).toEqual([
+      'unpair',
+      'unpair:stopWork',
+      'renewKey:stopWork',
+    ]);
+    // Changing the access never ends anything.
+    setPeer(scenario, {});
+    await user.click(within(peer).getByRole('button', { name: 'Allow managing…' }));
+    expect(within(peer).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('until when the pairing lasts: warned a week before, named when it is refused', async () => {
+    const { scenario } = await start('paired');
+    const line = (): HTMLElement | null => part('peer').querySelector('[data-slot="peer-expires"]');
+    const hint = (): string | null =>
+      part('peer').querySelector('[data-slot="peer-expires-hint"]')?.textContent ?? null;
+    const at = (ms: number): string => new Date(Date.now() + ms).toISOString();
+
+    setPeer(scenario, { expiresAt: at(8 * DAY_MS) });
+    expect(line()?.textContent).not.toContain('Expires soon');
+    expect(hint()).toBeNull();
+    setPeer(scenario, { expiresAt: at(7 * DAY_MS - 60_000) });
+    expect(line()?.textContent).toContain('Expires soon');
+    expect(hint()).toContain('The pairing expires in 7 days.');
+    expect(hint()).toContain(
+      '90 days after the pairing at the latest, or after 30 days without a connection',
+    );
+    setPeer(scenario, { expiresAt: at(DAY_MS - 60_000) });
+    expect(hint()).toContain('The pairing expires in 1 day.');
+    setPeer(scenario, { expiresAt: at(-60_000), validity: 'expired' });
+    expect(line()?.textContent).toContain('Expired');
+    expect(hint()).toContain('The pairing has expired; Computer A is refused.');
+    setPeer(scenario, { expiresAt: at(60 * DAY_MS), validity: 'clock' });
+    expect(line()?.textContent).toContain('Check the clock');
+    expect(hint()).toContain('is refused until it is right again');
+    // An older server says nothing about it.
+    setPeer(scenario, { expiresAt: null });
+    expect(line()).toBeNull();
+  });
+
+  it('the log says what happened exactly; the name behind a misuse is not "unverified"', async () => {
+    await start('paired', {
+      events: [
+        sampleRemoteEvent({
+          id: 'ev_5',
+          kind: 'misuse',
+          detail: 'two_instances',
+          claimedName: 'Computer A',
+          rejected: true,
+        }),
+        sampleRemoteEvent({ id: 'ev_4', kind: 'proof_failed', detail: 'timeout', rejected: true }),
+        sampleRemoteEvent({
+          id: 'ev_3',
+          kind: 'address_changed',
+          detail: '192.0.2.10',
+          address: '192.0.2.30',
+          rejected: false,
+        }),
+        sampleRemoteEvent({ id: 'ev_2', kind: 'expired', rejected: false }),
+        sampleRemoteEvent({ id: 'ev_1', kind: 'proof_failed', detail: 'unheard_of', rejected: true }),
+      ],
+    });
+    const table = await within(part('log')).findByRole('table');
+    const details = [...table.querySelectorAll('tbody tr')].map(
+      (line) => line.querySelector('[data-slot="event-detail"]')?.textContent ?? null,
+    );
+    expect(details).toEqual([
+      'two processes active at the same time',
+      'no proof in time',
+      'before: 192.0.2.10',
+      null,
+      null,
+    ]);
+    expect(table.querySelector('tr[data-event="misuse"]')?.textContent).toContain('Computer A');
+    expect(table.querySelector('tr[data-event="misuse"] [data-slot="unverified-name"]')).toBeNull();
+    expect(part('log').textContent).toContain('security events separately for 180 days');
   });
 });

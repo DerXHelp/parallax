@@ -152,3 +152,21 @@ export const errorsEn: Record<ErrorCode, string> = {
   SEARCH_FAILED: 'The search could not be completed.',
   ELICITATION_UNSUPPORTED: 'This input form is not supported.',
 };
+
+/**
+ * WP-124: own texts for a `params.reason` (`errorReasons.<CODE>.<reason>`) where the reason changes what
+ * the user should do; every other reason shows the text of its code.
+ */
+export const errorReasonsEn = {
+  SESSION_NOT_RUNNING: {
+    stopped: 'All Claude work on this computer was ended. Start the session again to go on.',
+  },
+  HOST_UNREACHABLE: {
+    key: 'A computer with another key answers at this address.',
+    store: 'The security data of this pairing cannot be read or saved on this computer.',
+  },
+  HOST_REVOKED: {
+    misuse: 'The pairing was deleted because of misuse.',
+    expired: 'The pairing has expired. Pair again.',
+  },
+};

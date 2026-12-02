@@ -57,7 +57,15 @@ import { guiEnvironment } from '../lib/process';
 import { getEnvVar } from '../lib/windows';
 import { CommandError, type CommandContext, type HostCommandHandler } from '../sync/ports';
 import type { TerminalOrigin } from '../terminal/ports';
-import { commandError, isExternal, type EngineCore, type EntryState } from './entryState';
+import {
+  assertNotStopped,
+  commandError,
+  isExternal,
+  stoppedError,
+  type EngineCore,
+  type EntryState,
+  type StopEpoch,
+} from './entryState';
 import { deliverPrompt, startRuntime } from './runtime';
 
 /** ADR-251: blocks of 10 ports, the first at 41000, the last at 49990. */
@@ -100,6 +108,27 @@ function withPath(env: Record<string, string>): Record<string, string> {
 /** Origin of a project command: a window of this computer or remote access (ADR-251, WP-76 §B.13). */
 export function scriptOrigin(ctx: Pick<CommandContext, 'access'>): TerminalOrigin {
   return (ctx.access ?? 'local') === 'local' ? 'local' : 'remote';
+}
+
+/**
+ * What a setup or teardown remembers of the arrival of its command (WP-123): a script of a paired
+ * computer never starts once that one was unpaired meanwhile (`remoteSince`, WP-76 §B.13), no script and
+ * no held prompt after an emergency stop (`since`, §B.15.3).
+ */
+export interface ScriptArrival {
+  readonly origin: TerminalOrigin;
+  readonly since: StopEpoch;
+  readonly remoteSince: number | undefined;
+}
+
+/** Call it synchronously when the command arrives. */
+export function scriptArrival(core: EngineCore, ctx: Pick<CommandContext, 'access'>): ScriptArrival {
+  const origin = scriptOrigin(ctx);
+  return {
+    origin,
+    since: core.stopEpoch(),
+    remoteSince: origin === 'remote' ? core.terminal?.remoteEpoch() : undefined,
+  };
 }
 
 // ---- project settings and ports ----
@@ -459,7 +488,7 @@ export async function finishSessionWorktree(
   core: EngineCore,
   s: EntryState,
   plan: WorktreePlan,
-  origin: TerminalOrigin,
+  arrival: ScriptArrival,
 ): Promise<void> {
   const { ref } = plan;
   const ctx: repo.GitContext = { runner: engineGitRunner(), env: plan.env, rules: HOST_PATH_RULES };
@@ -480,7 +509,7 @@ export async function finishSessionWorktree(
     core.log.info({ entryId: s.id, portBase: ref.portBase }, 'worktree created');
     void s.refreshGitBranch();
     if (s.removed) return;
-    await runSetup(core, s, plan.project, ref, origin);
+    await runSetup(core, s, plan.project, ref, arrival);
   } catch (error) {
     core.reportError(error, 'worktree setup');
     failSetup(s, null, null, null);
@@ -492,11 +521,11 @@ async function runSetup(
   s: EntryState,
   project: ProjectSettings | null,
   ref: WorktreeRef,
-  origin: TerminalOrigin,
+  arrival: ScriptArrival,
 ): Promise<void> {
   const command = project?.setup ?? '';
   if (project === null || command.trim() === '') {
-    await releaseHeldStart(core, s);
+    await releaseHeldStart(core, s, arrival.since);
     return;
   }
   const runScript = core.terminal?.runScript;
@@ -505,10 +534,15 @@ async function runSetup(
     return;
   }
   const shell = project.shell ?? core.stores.settings.get().console.defaultShell;
+  if (core.stopEpoch() !== arrival.since) {
+    failSetup(s, null, null, stoppedError(s.id));
+    return;
+  }
   const started = await runScript(
     s.id,
     { title: SETUP_TITLE, shell, command, env: worktreePortEnv(ref.portBase) },
-    origin,
+    arrival.origin,
+    arrival.remoteSince,
   );
   if (started.kind === 'failed') {
     failSetup(s, null, null, started.error);
@@ -519,7 +553,7 @@ async function runSetup(
   if (s.removed || s.worktreeSetup?.state !== 'setup') return;
   if (code === 0) {
     core.log.info({ entryId: s.id }, 'worktree setup done');
-    await releaseHeldStart(core, s);
+    await releaseHeldStart(core, s, arrival.since);
     return;
   }
   core.log.info({ entryId: s.id, exitCode: code }, 'worktree setup failed');
@@ -535,8 +569,13 @@ export function setupRunning(s: EntryState): boolean {
 /**
  * The setup is done (or "Start anyway"): the state goes, a held start prompt starts the session and
  * goes out. Returns its message uuid (null = none held, or the start failed – shown on the entry).
+ * `since`: the stop epoch when the command that releases it arrived (WP-123).
  */
-export async function releaseHeldStart(core: EngineCore, s: EntryState): Promise<string | null> {
+export async function releaseHeldStart(
+  core: EngineCore,
+  s: EntryState,
+  since: StopEpoch,
+): Promise<string | null> {
   s.setWorktreeSetup(null);
   const held = s.heldStart;
   s.heldStart = null;
@@ -544,8 +583,8 @@ export async function releaseHeldStart(core: EngineCore, s: EntryState): Promise
   try {
     return await s.lifecycle.run(async () => {
       if (s.removed || s.entry.archived || isExternal(s)) return null;
-      if (s.runtime === null) await startRuntime(s, core, { byClientId: held.clientId });
-      return deliverPrompt(s, core, held.text, 'next', {
+      if (s.runtime === null) await startRuntime(s, core, { byClientId: held.clientId, since });
+      return deliverPrompt(s, core, held.text, 'next', since, {
         attachments: held.attachments,
         pastes: held.pastes,
       });
@@ -562,7 +601,7 @@ async function runTeardown(
   core: EngineCore,
   s: EntryState,
   ref: WorktreeRef,
-  origin: TerminalOrigin,
+  arrival: ScriptArrival,
 ): Promise<void> {
   const project = projectSettingsOf(core.stores.settings.get().projects, ref.repoRoot);
   const command = project?.teardown ?? '';
@@ -572,10 +611,12 @@ async function runTeardown(
     throw commandError('GIT_FAILED', { op: 'teardown', detail: 'TERMINAL_UNAVAILABLE' });
   }
   const shell = project.shell ?? core.stores.settings.get().console.defaultShell;
+  assertNotStopped(core, arrival.since, s.id);
   const started = await runScript(
     s.id,
     { title: TEARDOWN_TITLE, shell, command, env: worktreePortEnv(ref.portBase) },
-    origin,
+    arrival.origin,
+    arrival.remoteSince,
   );
   if (started.kind === 'failed')
     throw commandError('GIT_FAILED', { op: 'teardown', detail: started.error.code });
@@ -593,6 +634,7 @@ export async function removeSessionWorktree(
 ): Promise<void> {
   const core = engine.core;
   const s = engine.state(cmd.entryId);
+  const arrival = scriptArrival(core, context);
   if (s === undefined || s.removed) throw commandError('ENTRY_NOT_FOUND', { entryId: cmd.entryId });
   if (liveWorktree(s.entry.worktree) === null)
     throw commandError('VALIDATION_FAILED', { field: 'worktree', reason: 'none' });
@@ -620,7 +662,7 @@ export async function removeSessionWorktree(
     if (losing && !cmd.force) {
       throw commandError('WORKTREE_DIRTY', { dirtyFiles: loss.dirtyFiles, unpushedCommits: unpushed ?? 0 });
     }
-    if (!cmd.skipTeardown) await runTeardown(core, s, ref, scriptOrigin(context));
+    if (!cmd.skipTeardown) await runTeardown(core, s, ref, arrival);
     // The entry's shells hold the folder (Windows refuses to delete it); the HEAD watch too.
     core.terminal?.closeEntry?.(s.id, 'removed');
     s.stopHeadWatch();

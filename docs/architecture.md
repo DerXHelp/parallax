@@ -936,6 +936,23 @@ Profil. Der Server speichert nur; alles andere macht das Web:
   `favorite.edit`.
 - **Anzeige:** `shell/favorites/FavoriteIcon`; welcher Ordner zählt, sagt `sessionProjectPath` (Worktree → Haupt-Repo).
 
+### 3.15 Sicherheit der Kopplung (WP-120…125, ADR-259…263)
+
+Normativ ist `docs/wp/WP-76.md` §B.15. A = steuernder, B = freigebender Rechner.
+
+- **Aufheben** ist auf B eine synchrone Sache des Speichers (`remote/service.ts`: Generation, Epoche der Identität, Sockets,
+  Terminals, `kAuth`); die Dateien folgen in einer Reihe. Kein Schreiben, das vorher begann, holt eine Kopplung zurück.
+- **Ablauf** (`@shared/coupling`, beide Seiten): 90 Tage fest, 30 Tage ohne Verbindung. B weist sofort ab und löscht nach
+  15 min auf der monotonen Uhr.
+- **Kennung des Prozesses** (`hosts/instances.ts`, `remote/instances.ts`): A hat je Prozess und Kopplung ein Geheimnis nur im
+  Speicher, sein Hash steht vor der ersten Verbindung auf der Platte. B nimmt Kennungen der Reihe nach auf; meldet sich eine
+  abgelöste auf einer späteren Verbindung, gibt es zwei Prozesse: Missbrauch. A prüft umgekehrt die Liste aus `health` und
+  meldet Fremde. `HostsService.seal()` beendet alle Verbindungen synchron, bevor die Sperre des Datenordners frei wird.
+- **Missbrauch** löscht auf B sofort und ruft `SessionManager.stopWork()` (`sessions/stopWork.ts`): eine Epoche sperrt alles,
+  was vorher ankam, dann enden die Prozessbäume. Dasselbe tut „Aufheben“ mit „Laufende Claude-Arbeit beenden“.
+- **Offene Entfernungen** (`hosts/removals.ts`): was B noch nicht bestätigt hat, fragt A weiter, nur mit `DELETE peer/self`.
+- **Dateien:** A `hosts-security.json`, B `remote/security.json` – streng geprüft, dauerhaft geschrieben, nie in einer Sicherung.
+
 ## 4. Source of Truth (A.3)
 
 | Daten | maßgeblich | persistiert in | live über |

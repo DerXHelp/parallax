@@ -295,6 +295,12 @@ export interface AgentSession {
   setOutputStyle(style: string): Promise<{ ok: true } | { ok: false; error: ErrorPayload }>;
   /** close(), wait ≤ 5 s for exit, then taskkill /T /F (C.8). Resolves after 'exit'. */
   close(): Promise<void>;
+  /**
+   * WP-123 (WP-76 §B.15.3): ends the process tree at once. No close() before it – the CLI would work off
+   * what still waits (queued prompts, the rest of a turn). Requests after it are refused, the exit counts
+   * as expected. Resolves after 'exit', bounded like close().
+   */
+  kill(): Promise<void>;
 }
 
 /** WP-73: the curated model list of Claude's `modelPicker` setting. */

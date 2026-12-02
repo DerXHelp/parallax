@@ -3,9 +3,10 @@
  * (docs/wp/WP-76.md §B.7 step 7.3, §B.8). A strict file (no `.bak`, every important write awaited).
  *
  * - `set()` writes first and changes the memory only after the write succeeded (a failed pairing
- *   stores nothing).
+ *   stores nothing; if the failed write reached the file, the state in memory is written again).
  * - `clear()` changes the memory first (the coupling is gone at once), then writes; a failed write
- *   leaves `writeFailed` set until a later write succeeds (`flush()`).
+ *   leaves `writeFailed` set until a later write succeeds (`flush()`). It also ends every `set()` that
+ *   is still writing or waiting (`PeerSupersededError`, WP-120 §B.15.0): a revocation never loses.
  * - `touch()` updates last contact in memory at most once a minute and writes debounced.
  * - All writes are serialized and write the state of their own moment, so a late `touch` write can
  *   never bring back a cleared coupling.
@@ -62,6 +63,14 @@ export interface FilePeerStore extends PeerStore {
   persist(): Promise<void>;
 }
 
+/** The coupling was cleared while `set()` was writing: nothing of it is stored (§B.15.0 no. 3). */
+export class PeerSupersededError extends Error {
+  constructor() {
+    super('the coupling was revoked while it was written');
+    this.name = 'PeerSupersededError';
+  }
+}
+
 interface State {
   peer: RemotePeerRecord | null;
   revoked: string[];
@@ -97,6 +106,9 @@ export function createPeerStore(options: PeerStoreOptions): FilePeerStore {
   let dirty = false;
   let writeFailed = false;
   let timer: NodeJS.Timeout | null = null;
+  /** Raised by every clear(): a set() that began before it stores nothing. */
+  let epoch = 0;
+  let pendingSets = 0;
 
   const snapshot = (value: State): RemotePeerFile => ({
     schemaVersion: REMOTE_PEER_SCHEMA_VERSION,
@@ -104,9 +116,11 @@ export function createPeerStore(options: PeerStoreOptions): FilePeerStore {
     revoked: value.revoked,
   });
 
-  /** Queues a write of `value()` (evaluated when the write starts). */
+  /** Queues a write of `value()` (evaluated when the write starts; may throw → nothing is written). */
   const enqueue = (value: () => State): Promise<void> => {
-    const job = queue.then(() => writeStrictJson(file, snapshot(value()), options));
+    const job = queue.then(() =>
+      writeStrictJson(file, remotePeerFileSchema.parse(snapshot(value())), options),
+    );
     queue = job.catch(() => undefined);
     return job;
   };
@@ -184,24 +198,49 @@ export function createPeerStore(options: PeerStoreOptions): FilePeerStore {
     async set(peer) {
       const record = remotePeerRecordSchema.parse(peer);
       if (!recordConsistent(record)) throw new Error('peer certificate does not match its pin');
-      const base = state;
-      const next: State = {
-        peer: record,
-        revoked:
-          base.peer === null || base.peer.pin === record.pin
-            ? base.revoked.filter((pin) => pin !== record.pin)
-            : withRevoked(base.revoked, base.peer.pin, revokedMax).filter((pin) => pin !== record.pin),
+      const begun = epoch;
+      /** Evaluated when the write starts, and again for the memory: a contact in between is kept. */
+      const next = (): State => {
+        const current = state.peer;
+        const same = current?.pin === record.pin ? current : null;
+        const kept = state.revoked.filter((pin) => pin !== record.pin);
+        return {
+          peer:
+            same === null
+              ? record
+              : { ...record, lastSeenAt: same.lastSeenAt, lastAddress: same.lastAddress },
+          revoked: current === null || same !== null ? kept : withRevoked(kept, current.pin, revokedMax),
+        };
       };
       clearTimer();
-      await enqueue(() => next);
-      state = next;
-      dirty = false;
+      pendingSets += 1;
+      const write = { started: false };
+      try {
+        await enqueue(() => {
+          if (epoch !== begun) throw new PeerSupersededError();
+          write.started = true;
+          dirty = false;
+          return next();
+        });
+      } catch (error) {
+        // The file may hold the new record although the write failed (the flush after the rename).
+        if (write.started) await writeCurrent().catch(() => undefined);
+        throw toError(error);
+      } finally {
+        pendingSets -= 1;
+      }
+      // Superseded while writing: the write of clear() is already queued behind this one.
+      if (epoch !== begun) throw new PeerSupersededError();
+      state = next();
       writeFailed = false;
+      // Noted while the write ran (touch): not in the file yet.
+      if (dirty) schedule();
     },
     async clear() {
       const peer = state.peer;
+      epoch += 1;
       if (peer !== null) state = { peer: null, revoked: withRevoked(state.revoked, peer.pin, revokedMax) };
-      else if (!dirty && !writeFailed) return;
+      else if (!dirty && !writeFailed && pendingSets === 0) return;
       try {
         await writeCurrent();
       } catch (error) {
@@ -224,7 +263,9 @@ export function createPeerStore(options: PeerStoreOptions): FilePeerStore {
       const peer = state.peer;
       if (peer === null) return;
       const last = peer.lastSeenAt === null ? Number.NEGATIVE_INFINITY : Date.parse(peer.lastSeenAt);
-      if (peer.lastAddress === address && at.getTime() - last < PEER_TOUCH_INTERVAL_MS) return;
+      const since = at.getTime() - last;
+      // A last contact in the future (clock set back) counts as none.
+      if (peer.lastAddress === address && since >= 0 && since < PEER_TOUCH_INTERVAL_MS) return;
       state = {
         ...state,
         peer: { ...peer, lastSeenAt: at.toISOString(), lastAddress: address.slice(0, 64) },

@@ -56,4 +56,32 @@ describe('lib/fs (R2-10, moved from store/jsonStore.ts)', () => {
     expect(await readFile(file, 'utf8')).toBe('two');
     expect((await readdir(path.dirname(file))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
+
+  it('durable: flushes the target after the rename, and a failed flush is a failed write (WP-120)', async () => {
+    const dir = await makeTempHome('wp120-libfs-');
+    dirs.push(dir);
+    const file = path.join(dir, 'sub', 'data.json');
+    const steps: string[] = [];
+    const traced: FsOps = {
+      ...nodeFsOps,
+      rename: async (from, to) => {
+        await nodeFsOps.rename(from, to);
+        steps.push('rename');
+      },
+      flush: async (target) => {
+        await nodeFsOps.flush?.(target);
+        steps.push(`flush ${path.basename(target)}`);
+      },
+    };
+    await writeFileAtomic(file, 'one', { fs: traced });
+    expect(steps).toEqual(['rename']);
+    steps.length = 0;
+    await writeFileAtomic(file, 'two', { fs: traced, durable: true });
+    expect(steps).toEqual(['rename', 'flush data.json']);
+    expect(await readFile(file, 'utf8')).toBe('two');
+    const failing: FsOps = { ...nodeFsOps, flush: () => Promise.reject(fsError('EIO')) };
+    await expect(writeFileAtomic(file, 'three', { fs: failing, durable: true })).rejects.toMatchObject({
+      code: 'EIO',
+    });
+  });
 });

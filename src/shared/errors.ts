@@ -237,11 +237,14 @@ export const ERROR_CATALOG = {
   /** `params.version`, `reason` ∈ UPDATE_RESTART_FAILED_REASONS. */
   UPDATE_RESTART_FAILED: { category: 'internal', http: 500, severity: 'error', retryable: true },
   // several computers (WP-76, docs/wp/WP-76.md §C.4) – never category `setup` (no setup screen)
-  /** The other computer cannot be reached (`params.reason`: network, timeout, refused, tls, closed). */
+  /** The other computer cannot be reached (`params.reason`: network, timeout, refused, tls, closed; WP-120: key, store). */
   HOST_UNREACHABLE: { category: 'internal', http: 502, severity: 'warning', retryable: true },
   /** Other Parallax or protocol version (`params.version`, `protocol` of the other side). */
   HOST_INCOMPATIBLE: { category: 'conflict', http: 409, severity: 'warning', retryable: false },
-  /** The other computer no longer accepts this coupling (unpaired, key renewed, coupled elsewhere). */
+  /**
+   * The other computer no longer accepts this coupling (unpaired, key renewed, coupled elsewhere; WP-120:
+   * `params.reason` HOST_REVOKED_REASONS when it said why).
+   */
   HOST_REVOKED: { category: 'auth', http: 403, severity: 'warning', retryable: false },
   /** Unknown `hostId` of the controlling computer's list. */
   HOST_NOT_FOUND: { category: 'not_found', http: 404, severity: 'error', retryable: false },

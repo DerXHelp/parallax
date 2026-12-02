@@ -47,6 +47,8 @@ describe('store schema list', () => {
       'hosts.json',
       'remote/peer.json',
       'remote/events.json',
+      'remote/security.json',
+      'hosts-security.json',
       'keys/*.json',
     ]);
     expect(STORE_SCHEMAS.find((store) => store.kind === 'jsonl')?.backup).toBe(true);

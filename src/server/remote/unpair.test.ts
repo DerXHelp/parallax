@@ -4,11 +4,11 @@ import { WebSocket } from 'ws';
 import { REMOTE_PATHS } from '@shared/http';
 import { WS_CLOSE } from '@shared/protocol';
 import { nodeFsOps, type FsOps } from '../lib/fs';
-import { PinnedConnectionError, REMOTE_WS_CLIENT_OPTIONS, remoteVersionHeaders } from '../secure/pinnedAgent';
+import { PinnedConnectionError, REMOTE_WS_CLIENT_OPTIONS } from '../secure/pinnedAgent';
 import { TEST_HOST } from '../secure/testKit';
 import { CommandError } from '../sync/ports';
 import { createPeerStore } from './peerStore';
-import { OPEN_LIMITS, TEST_VERSION, agentRequest, startHarness, type Harness } from './testKit';
+import { OPEN_LIMITS, agentHeaders, agentRequest, startHarness, type Harness } from './testKit';
 
 const harnesses: Harness[] = [];
 afterEach(async () => {
@@ -32,7 +32,7 @@ function openWebSocket(h: Harness, agent: ReturnType<Harness['agent']>): Promise
   const ws = new WebSocket(`wss://${TEST_HOST}:${String(h.port())}${REMOTE_PATHS.ws}`, {
     agent,
     ...REMOTE_WS_CLIENT_OPTIONS,
-    headers: remoteVersionHeaders(TEST_VERSION),
+    headers: agentHeaders(agent),
   });
   return new Promise((resolve, reject) => {
     ws.once('open', () => {
@@ -206,10 +206,11 @@ describe('unpair, replace, renew (§B.8)', () => {
     const fresh = await h.pair();
     expect(await wsClosed).toBeGreaterThan(0);
     expect((await agentRequest(h.agent(fresh), h.port(), REMOTE_PATHS.health)).status).toBe(200);
-    await expect(agentRequest(h.agent(old), h.port(), REMOTE_PATHS.health)).rejects.toBeInstanceOf(
-      PinnedConnectionError,
-    );
-    expect(await rejectedKinds(h)).toContain('revoked_key');
+    // The window gave this computer a new key (§B.15.2): the old coupling finds a foreign pin.
+    expect(fresh.peerPin).not.toBe(old.peerPin);
+    const error = await agentRequest(h.agent(old), h.port(), REMOTE_PATHS.health).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PinnedConnectionError);
+    expect(await rejectedKinds(h)).toContain('unpaired');
   });
 
   it('renewKey: new identity, coupling revoked, the old pin no longer matches', async () => {

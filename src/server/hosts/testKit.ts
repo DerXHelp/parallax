@@ -10,7 +10,8 @@ import type { Notification } from '@shared/protocol';
 import { makeTempHome } from '../http/testServer';
 import type { RegisterRemoteContent } from '../remote/peerHttp';
 import type { RemoteHubAttach } from '../remote/ports';
-import { startHarness, testInstance, type Harness } from '../remote/testKit';
+import type { RemoteAccessServiceOptions } from '../remote/service';
+import { SHARE_CONFIG, startHarness, testInstance, type Harness } from '../remote/testKit';
 import { createMemoryKeyStore, type MemoryKeyStore } from '../secure/memoryKeyStore';
 import { TEST_HOST } from '../secure/testKit';
 import { createSyncHub, type SyncHub } from '../sync/hub';
@@ -29,7 +30,11 @@ export const TEST_TIMING: NonNullable<HostsServiceOptions['timing']> = {
   healthTimeoutMs: 3_000,
   unpairTimeoutMs: 2_000,
   requestIdleMs: 5_000,
+  revokedRetryMs: 200,
 };
+
+/** Fast repetitions of pending removals. */
+export const TEST_REMOVAL_BACKOFF_MS = [100, 200, 400];
 
 export interface SharingSide {
   harness: Harness;
@@ -39,6 +44,9 @@ export interface SharingSide {
   port(): number;
   /** Opens a pairing window and returns its code. */
   code(): Promise<string>;
+  /** Stops listening (the coupling stays) and starts again on the same port. */
+  offline(): Promise<void>;
+  online(): Promise<void>;
   /** Client id of the relay that is connected now (from the hub's presence), or null. */
   relayClientId(): ClientId | null;
   close(): Promise<void>;
@@ -56,6 +64,8 @@ export async function startSharing(
     terminal?: TerminalService;
     /** WP-107: the remote-access service's logger (log spies). */
     logger?: Logger;
+    /** Clocks, stores and limits of the remote-access service. */
+    remote?: Partial<Omit<RemoteAccessServiceOptions, 'keyStore'>> & { keyStore?: MemoryKeyStore };
   } = {},
 ): Promise<SharingSide> {
   const instance = {
@@ -71,15 +81,26 @@ export async function startSharing(
     ...(options.registerContent === undefined ? {} : { registerContent: options.registerContent }),
     ...(options.terminal === undefined ? {} : { terminal: options.terminal }),
     ...(options.logger === undefined ? {} : { logger: options.logger }),
+    ...options.remote,
   });
+  let lastPort = harness.port();
   return {
     harness,
     hub,
     source,
     version: instance.serverVersion,
     port: () => harness.port(),
+    async offline() {
+      lastPort = harness.port();
+      await harness.service.deactivate();
+    },
+    async online() {
+      await harness.service.activate({ ...SHARE_CONFIG, port: lastPort });
+    },
     async code() {
-      const opened = (await harness.command({ name: 'remoteAccess.pair' })) as { code: string };
+      const opened = (await harness.command({ name: 'remoteAccess.pair', replace: true })) as {
+        code: string;
+      };
       return opened.code;
     },
     relayClientId() {
@@ -129,6 +150,7 @@ export async function startControl(
     currentRole: () => 'control',
     deviceName: () => 'PC-A',
     timing: TEST_TIMING,
+    removalBackoffMs: TEST_REMOVAL_BACKOFF_MS,
     agentOptions: { connectTimeoutMs: 3_000, proofTimeoutMs: 3_000 },
     ...serviceOptions,
     keyStore,

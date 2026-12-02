@@ -64,7 +64,9 @@ async function connect(h: EngineHarness, entryId: EntryId): Promise<void> {
 
 /** Every published activity of the entry, consecutive duplicates folded. */
 function activities(h: EngineHarness, entryId: EntryId): (SessionActivity | null)[] {
-  const list = h.publisher.summaries.filter((s) => s.summary.entryId === entryId).map((s) => s.summary.activity);
+  const list = h.publisher.summaries
+    .filter((s) => s.summary.entryId === entryId)
+    .map((s) => s.summary.activity);
   return list.filter((a, i) => i === 0 || JSON.stringify(list[i - 1]) !== JSON.stringify(a));
 }
 
@@ -75,13 +77,15 @@ function titleCalls(h: EngineHarness, entryId: EntryId): unknown[][] {
 }
 
 function sentTexts(h: EngineHarness, entryId: EntryId): string[] {
-  return h.sessions(entryId).flatMap((s) =>
-    s.sent.map((p) =>
-      typeof p.content === 'string'
-        ? p.content
-        : p.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''),
-    ),
-  );
+  return h
+    .sessions(entryId)
+    .flatMap((s) =>
+      s.sent.map((p) =>
+        typeof p.content === 'string'
+          ? p.content
+          : p.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''),
+      ),
+    );
 }
 
 function viewer(entryId: EntryId | null, visible = true): ClientPresence {
@@ -115,7 +119,9 @@ describe('live activity and turn summary (§1.1)', () => {
     await prompt(h, entryId, 'fake:summary');
     const seen = activities(h, entryId);
     expect(seen).toContainEqual({ kind: 'thinking' });
-    expect(seen.some((a) => a?.kind === 'tool' && a.tool === 'Read' && a.target?.endsWith('notes.md') === true)).toBe(true);
+    expect(
+      seen.some((a) => a?.kind === 'tool' && a.tool === 'Read' && a.target?.endsWith('notes.md') === true),
+    ).toBe(true);
     expect(seen.some((a) => a?.kind === 'claude')).toBe(false);
     expect(h.summary(entryId).activity).toBeNull();
     expect(h.summary(entryId).turnSummary).toMatchObject({
@@ -133,7 +139,12 @@ describe('live activity and turn summary (§1.1)', () => {
     await prompt(h, entryId, 'fake:summary');
     const seen = activities(h, entryId);
     for (const text of FAKE_SUMMARY_SENTENCES) expect(seen).toContainEqual({ kind: 'claude', text });
-    const summary = { source: 'claude', text: FAKE_SUMMARY_DETAIL, category: 'completed', needsAction: false };
+    const summary = {
+      source: 'claude',
+      text: FAKE_SUMMARY_DETAIL,
+      category: 'completed',
+      needsAction: false,
+    };
     expect(h.summary(entryId).turnSummary).toMatchObject(summary);
     h = await restart(h);
     expect(h.summary(entryId).turnSummary).toMatchObject(summary);
@@ -195,7 +206,10 @@ describe('generated titles (§1.3)', () => {
     await prompt(h, entryId, 'another prompt');
     const calls = titleCalls(h, entryId);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual([expect.stringMatching(/^hello first world\n\nEcho: hello first world/), { persist: true }]);
+    expect(calls[0]).toEqual([
+      expect.stringMatching(/^hello first world\n\nEcho: hello first world/),
+      { persist: true },
+    ]);
     // No /rename without a bridge.
     expect(sentTexts(h, entryId).some((t) => t.startsWith('/rename'))).toBe(false);
   });
@@ -277,10 +291,14 @@ describe('background moves (§1.5)', () => {
     await h.waitFor(() => h.facts(entryId).lastTurn !== null && h.facts(entryId).runState !== 'working');
     await h.settle();
     const view = await h.manager.loadView(entryId);
-    const moved = view?.items.find((i): i is ToolCallItem => i.kind === 'tool_call' && i.toolUseId === call.toolUseId);
+    const moved = view?.items.find(
+      (i): i is ToolCallItem => i.kind === 'tool_call' && i.toolUseId === call.toolUseId,
+    );
     // Speed 0: the background task ends at once (completed) – it ran as a background task.
     expect(moved?.task).toMatchObject({ taskType: 'local_bash', isBackgrounded: true, status: 'completed' });
-    expect(view?.items.some((i) => i.kind === 'assistant_text' && i.text === FAKE_LONG_BASH_MOVED)).toBe(true);
+    expect(view?.items.some((i) => i.kind === 'assistant_text' && i.text === FAKE_LONG_BASH_MOVED)).toBe(
+      true,
+    );
     expect(h.session(entryId).controls.filter((c) => c.method === 'backgroundTasks')).toEqual([
       { method: 'backgroundTasks', args: [call.toolUseId] },
     ]);
@@ -289,9 +307,9 @@ describe('background moves (§1.5)', () => {
   it('all at once (null); unknown call → TASK_NOT_FOUND; dormant → SESSION_NOT_RUNNING', async () => {
     let h = await setup();
     const entryId = await idleEntry(h);
-    expect((await h.cmdError({ name: 'session.backgroundTasks', entryId, toolUseId: 'toolu_nope' })).code).toBe(
-      'TASK_NOT_FOUND',
-    );
+    expect(
+      (await h.cmdError({ name: 'session.backgroundTasks', entryId, toolUseId: 'toolu_nope' })).code,
+    ).toBe('TASK_NOT_FOUND');
     await runningBash(h, entryId);
     expect(await h.cmd({ name: 'session.backgroundTasks', entryId, toolUseId: null })).toEqual({});
     await h.waitFor(() => h.facts(entryId).runState !== 'working');
@@ -313,7 +331,9 @@ describe('background moves (§1.5)', () => {
 });
 
 describe('usage query (§1.4)', () => {
-  const usageOptions = { options: { usagePollMs: 300_000, usageFirstMs: 10_000 } } satisfies EngineHarnessOptions;
+  const usageOptions = {
+    options: { usagePollMs: 300_000, usageFirstMs: 10_000 },
+  } satisfies EngineHarnessOptions;
 
   function readUsageCalls(h: EngineHarness, entryId: EntryId): number {
     return h.sessions(entryId).flatMap((s) => s.calls.filter((c) => c.fn === 'readUsage')).length;

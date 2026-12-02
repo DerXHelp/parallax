@@ -11,9 +11,18 @@
  * Failures:
  * - unreachable → retry with backoff (no loop: one timer, growing delays);
  * - other version (409, `hello`) → `incompatible`, no retry until `hosts.reconnect`;
- * - our key refused after the handshake twice in a row, or close HOST_REVOKED over the proven
- *   connection → `revoked`, no retry (pair again).
+ * - our key refused after the handshake twice in a row → `revoked`; that could also be somebody on the
+ *   way, so the watcher goes on asking every `revokedRetryMs` (WP-120, §B.15.4) until it was refused at
+ *   least FINAL_REFUSALS times over FINAL_REFUSALS_MS;
+ * - HOST_REVOKED over the proven connection → `revoked` for good (pair again), except `expired`, which
+ *   the other computer may still take back for 15 minutes (§B.15.1).
  * `incompatible` and `revoked` also end the window connections (HOST_INCOMPATIBLE/HOST_REVOKED).
+ *
+ * WP-120 (§B.15.5): every request carries this process (REMOTE_HEADERS.instance); the list of processes
+ * in the `health` answer is compared (`inspect`) on every connect, once the relay is accepted and every
+ * `couplingCheckMs`. A process that is not ours ends everything here (`foreign`). Until the first answer
+ * proved that the other computer took this process in, windows and requests wait (otherwise all of
+ * them would come as "new process" at once).
  */
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -22,9 +31,22 @@ import type { Readable } from 'node:stream';
 import type { Logger } from 'pino';
 import { WebSocket, type RawData } from 'ws';
 import { errorPayloadSchema, makeError, type ErrorPayload } from '@shared/errors';
-import { REMOTE_PATHS, remoteHealthResponseSchema } from '@shared/http';
-import type { HostRecord, RemoteHost, RemoteHostStatus } from '@shared/model';
-import { PROTOCOL_VERSION, WS_CLOSE, parseServerMessage, type ClientHelloMessage } from '@shared/protocol';
+import {
+  REMOTE_HEADERS,
+  REMOTE_PATHS,
+  REMOTE_REASON_MISUSE,
+  remoteHealthResponseSchema,
+  type RemoteHealthResponse,
+} from '@shared/http';
+import type { HostRecord, RemoteHost, RemoteHostStatus, RemoteInstance } from '@shared/model';
+import {
+  HOST_REVOKED_REASONS,
+  PROTOCOL_VERSION,
+  WS_CLOSE,
+  parseServerMessage,
+  type ClientHelloMessage,
+  type HostRevokedReason,
+} from '@shared/protocol';
 import { shouldLogRepeated } from '../lib/logger';
 import {
   PinnedConnectionError,
@@ -58,7 +80,18 @@ export interface HostsTiming {
   requestIdleMs: number;
   /** The relay hears nothing (no message, no ping) this long → closed and connected again. */
   relayIdleMs: number;
+  /** Next question while `revoked` is not proven (§B.15.4). */
+  revokedRetryMs: number;
+  /** The list of processes is compared this often while connected (§B.15.5). */
+  couplingCheckMs: number;
+  /** A coupling whose process could not be written down is tried again. */
+  storeRetryMs: number;
 }
+
+/** So many refusals after the handshake … */
+export const FINAL_REFUSALS = 3;
+/** … over at least this long count as "the coupling is gone" (§B.15.4). */
+export const FINAL_REFUSALS_MS = 24 * 60 * 60_000;
 
 export const HOSTS_TIMING: HostsTiming = {
   backoffMs: [1_000, 2_000, 5_000, 10_000, 30_000, 60_000],
@@ -69,6 +102,9 @@ export const HOSTS_TIMING: HostsTiming = {
   requestIdleMs: 30_000,
   // The hub pings every 30 s (HubTiming.heartbeatMs): two missed pings and a margin.
   relayIdleMs: 75_000,
+  revokedRetryMs: 15 * 60_000,
+  couplingCheckMs: 15 * 60_000,
+  storeRetryMs: 60_000,
 };
 
 export interface HostLimits {
@@ -91,6 +127,8 @@ export const HOST_LIMITS: HostLimits = { windows: 12, httpSockets: 2 };
 export interface LinkAgents {
   http: PinnedAgent;
   ws: PinnedAgent;
+  /** Secret of this process for this coupling (REMOTE_HEADERS.instance); written down before (§B.15.5). */
+  instance: string;
 }
 
 export function destroyAgents(agents: LinkAgents | null): void {
@@ -108,15 +146,34 @@ export interface HostLinkDeps {
   limits: HostLimits;
   logger: Logger;
   now: () => Date;
+  /** Milliseconds that never jump (refusals over 24 h). */
+  monotonic: () => number;
   /** Status, version or error changed. */
   changed: () => void;
   /** The relay connected (its `hello` was accepted). */
   connected: (at: Date) => void;
+  /** Compares what the other computer knows about this coupling; a process that is not ours, or null. */
+  inspect: (coupling: NonNullable<RemoteHealthResponse['coupling']>) => RemoteInstance | null;
+  /** `inspect` found a copy (everything here has ended already): store and report it. */
+  foreign: (instance: RemoteInstance) => void;
+  /** The other computer said over a proven connection why it ended the coupling. */
+  revoked: (reason: HostRevokedReason) => void;
   relay: RelayEvents;
 }
 
 /** Status, versions and error of a computer as `HostState.remoteHosts` shows them. */
 type LinkState = Pick<RemoteHost, 'status' | 'appVersion' | 'protocolVersion' | 'lastError'>;
+
+/** What the answer to `health` means. */
+type HealthResult =
+  | { kind: 'ok'; coupling: RemoteHealthResponse['coupling'] }
+  | { kind: 'incompatible'; version: string | null; protocol: number | null }
+  | { kind: 'revoked'; revocation: Revocation }
+  | { kind: 'failure'; failure: ConnectionFailure };
+
+function revokedError(revoked: Revocation): ErrorPayload {
+  return makeError('HOST_REVOKED', revoked.reason === null ? {} : { reason: revoked.reason });
+}
 
 /** Reads at most `max` bytes of `stream` (more → null, stream destroyed). Never rejects. */
 export function readSmallBody(stream: Readable, max = SMALL_BODY_BYTES): Promise<Buffer | null> {
@@ -170,6 +227,21 @@ function incompatibleVersions(body: Buffer | null): { version: string | null; pr
   };
 }
 
+export interface Revocation {
+  reason: HostRevokedReason | null;
+}
+
+function revocation(reason: unknown): Revocation {
+  return { reason: HOST_REVOKED_REASONS.find((known) => known === reason) ?? null };
+}
+
+/** A HOST_REVOKED answer over a proven connection (null = something else). */
+export function revokedAnswer(body: Buffer | null): Revocation | null {
+  const parsed = errorPayloadSchema.safeParse(parseJson(body));
+  if (!parsed.success || parsed.data.code !== 'HOST_REVOKED') return null;
+  return revocation(parsed.data.params.reason);
+}
+
 function unreachable(reason: string): ErrorPayload {
   return makeError('HOST_UNREACHABLE', { reason });
 }
@@ -206,15 +278,16 @@ export function hostTarget(record: Pick<HostRecord, 'address' | 'port'>): { host
 
 /**
  * One HTTPS request to a coupled computer over its agent (all TLS options, pins and the connection
- * proof live there); only the version headers, `content-type` and `content-length` are sent.
- * `timeoutMs` bounds the whole request, `idleMs` the longest pause of the socket.
+ * proof live there); only the version headers, the process (`instance`), `content-type` and
+ * `content-length` are sent. `timeoutMs` bounds the whole request, `idleMs` the longest pause of the
+ * socket.
  */
 export function upstreamRequest(
   agent: PinnedAgent,
   target: { host: string; port: number },
   appVersion: string,
   request: LinkRequest,
-  options: { timeoutMs?: number; idleMs?: number } = {},
+  options: { timeoutMs?: number; idleMs?: number; instance?: string; reason?: string } = {},
 ): Promise<UpstreamResponse> {
   const signals = [
     ...(request.signal === undefined ? [] : [request.signal]),
@@ -225,6 +298,8 @@ export function upstreamRequest(
   const contentLength = request.headers['content-length'];
   if (contentType !== undefined) headers['content-type'] = contentType;
   if (contentLength !== undefined) headers['content-length'] = contentLength;
+  if (options.instance !== undefined) headers[REMOTE_HEADERS.instance] = options.instance;
+  if (options.reason !== undefined) headers[REMOTE_HEADERS.reason] = options.reason;
   const signal = signals.length <= 1 ? signals[0] : AbortSignal.any(signals);
   return new Promise<UpstreamResponse>((resolve, reject) => {
     const req = httpsRequest(
@@ -261,6 +336,37 @@ export function upstreamRequest(
   });
 }
 
+/**
+ * `DELETE /remote/v1/peer/self` over `agent` (§B.8, §B.15.4): it needs neither a version nor a process.
+ * `confirmed` only for a 2xx answer or HOST_REVOKED – both over a proven connection. Rejects like
+ * `upstreamRequest`.
+ */
+export async function requestUnpair(
+  agent: PinnedAgent,
+  target: { host: string; port: number },
+  appVersion: string,
+  options: { timeoutMs: number; misuse?: boolean },
+): Promise<{ confirmed: boolean; status: number }> {
+  const response = await upstreamRequest(
+    agent,
+    target,
+    appVersion,
+    { method: 'DELETE', path: REMOTE_PATHS.peerSelf, query: '', headers: {} },
+    {
+      timeoutMs: options.timeoutMs,
+      ...(options.misuse === true ? { reason: REMOTE_REASON_MISUSE } : {}),
+    },
+  );
+  const { status } = response;
+  if (status >= 200 && status < 300) {
+    response.body.resume();
+    return { confirmed: true, status };
+  }
+  const revoked = revokedAnswer(await readSmallBody(response.body));
+  // `expired` may be taken back for 15 minutes (§B.15.1), everything else is final.
+  return { confirmed: revoked !== null && revoked.reason !== 'expired', status };
+}
+
 export class HostLink {
   record: HostRecord;
   private readonly deps: HostLinkDeps;
@@ -277,6 +383,16 @@ export class HostLink {
   private timer: NodeJS.Timeout | null = null;
   private attempt = 0;
   private refusals = 0;
+  /** Monotonic time of the first of `refusals`. */
+  private refusedSince = 0;
+  /** The coupling is over – proven, or refused long enough. Nothing is tried until `attach`. */
+  private over = false;
+  /** The key is being loaded (at first) or an attempt of the watcher is under way. */
+  private attempting = true;
+  /** The other computer answered a request of this process once. */
+  private introduced = false;
+  private readonly introductions = new Set<() => void>();
+  private checkTimer: NodeJS.Timeout | null = null;
   /** Raised by every new attempt and by stop(): callbacks of an older attempt do nothing. */
   private cycle = 0;
   private stopped = false;
@@ -305,6 +421,9 @@ export class HostLink {
       ...this.state,
       lastConnectedAt: this.lastConnectedAt,
       addedAt,
+      // Filled in by the service (from hosts-security.json).
+      couplingExpiresAt: null,
+      notice: null,
     };
   }
 
@@ -330,11 +449,19 @@ export class HostLink {
     }
     destroyAgents(this.agents);
     this.agents = agents;
-    this.connect('connecting');
+    this.over = false;
+    this.introduced = false;
+    this.reconnect();
   }
 
-  /** The coupling could not be loaded (key store, key file) – no agent, no retry. */
+  /** The other computer confirmed a report (§B.15.5): there is nothing left to ask it for. */
+  settled(): void {
+    if (this.agents === null) this.over = true;
+  }
+
+  /** The coupling could not be loaded (key store, key file) or was reported – no agent, no retry. */
   failLoad(status: 'unreachable' | 'revoked', error: ErrorPayload): void {
+    this.attemptEnded();
     this.setState({ ...this.state, status, lastError: error });
   }
 
@@ -361,12 +488,23 @@ export class HostLink {
   /** Ends everything (role left, computer removed, shutdown); windows close with `code`. */
   stop(code: number): void {
     this.stopped = true;
+    this.halt(code);
+  }
+
+  /** Ends every connection and the agents at once (kAuth is zeroed); `attach` brings new ones. */
+  private halt(code: number): void {
     this.cycle += 1;
     this.clearTimer();
     this.closeRelay();
     this.closeWindows(code);
     destroyAgents(this.agents);
     this.agents = null;
+    this.attemptEnded();
+  }
+
+  private haltAsRevoked(error: ErrorPayload): void {
+    this.halt(WS_CLOSE.HOST_REVOKED);
+    this.setState({ ...this.state, status: 'revoked', lastError: error });
   }
 
   closeWindows(code: number): void {
@@ -383,26 +521,34 @@ export class HostLink {
    * Opens a window connection (open, version-checked by the other side) – or, WP-107 (E3), a
    * terminal connection (`REMOTE_PATHS.terminalWs`; counted like windows). Throws HostForwarderError.
    */
-  connectWindow(signal?: AbortSignal, path: RemoteSocketPath = REMOTE_PATHS.ws): Promise<WebSocket> {
-    const refusal = this.refusal();
-    if (refusal !== null) return Promise.reject(new HostForwarderError(refusal));
+  async connectWindow(signal?: AbortSignal, path: RemoteSocketPath = REMOTE_PATHS.ws): Promise<WebSocket> {
+    this.requireUsable();
     if (this.windows.size + this.pendingWindows >= this.deps.limits.windows) {
       this.log.warn({ limit: this.deps.limits.windows }, 'too many window connections to this computer');
-      return Promise.reject(new HostForwarderError(unreachable('limit')));
+      throw new HostForwarderError(unreachable('limit'));
     }
+    this.pendingWindows += 1;
+    try {
+      await this.introduction(signal);
+      this.requireUsable();
+      return await this.openWindow(signal, path);
+    } finally {
+      this.pendingWindows -= 1;
+    }
+  }
+
+  private openWindow(signal: AbortSignal | undefined, path: RemoteSocketPath): Promise<WebSocket> {
     let ws: WebSocket;
     try {
       ws = this.openSocket(path);
     } catch (error) {
       return Promise.reject(new HostForwarderError(connectionFailure(error).error));
     }
-    this.pendingWindows += 1;
     return new Promise<WebSocket>((resolve, reject) => {
       let settled = false;
       const settle = (outcome: () => void): void => {
         if (settled) return;
         settled = true;
-        this.pendingWindows -= 1;
         signal?.removeEventListener('abort', onAbort);
         outcome();
       };
@@ -423,8 +569,10 @@ export class HostLink {
             return;
           }
           this.windows.add(ws);
-          ws.once('close', () => {
-            this.windows.delete(ws);
+          ws.once('close', (code: number, reason: Buffer) => {
+            const own = !this.windows.delete(ws);
+            // Over the proven connection, like the relay (which may not be there right now).
+            if (!own && code === WS_CLOSE.HOST_REVOKED) this.setRevoked(revocation(reason.toString('utf8')));
           });
           resolve(ws);
         });
@@ -436,6 +584,12 @@ export class HostLink {
             const versions = incompatibleVersions(body);
             this.setIncompatible(versions.version, versions.protocol);
             fail(this.incompatibleError(versions.version, versions.protocol));
+            return;
+          }
+          const revoked = revokedAnswer(body);
+          if (revoked !== null) {
+            this.setRevoked(revoked);
+            fail(revokedError(revoked));
           } else fail(unreachable(`status_${String(res.statusCode ?? 0)}`));
         });
       });
@@ -461,8 +615,9 @@ export class HostLink {
   /** A forwarded request (fixed paths only). Throws HostForwarderError; a 4xx/5xx is a normal answer. */
   async request(request: UpstreamRequest): Promise<UpstreamResponse> {
     if (!forwardable(request)) throw new TypeError('request not forwarded');
-    const refusal = this.refusal();
-    if (refusal !== null) throw new HostForwarderError(refusal);
+    this.requireUsable();
+    await this.introduction(request.signal);
+    this.requireUsable();
     try {
       return await this.send(request, { idleMs: this.deps.timing.requestIdleMs });
     } catch (error) {
@@ -479,25 +634,31 @@ export class HostLink {
 
   /**
    * `DELETE /remote/v1/peer/self` (§B.8 step 1): true when the other computer confirmed or had
-   * already dropped this coupling; false when it could not be asked (then the user unpairs there).
+   * already dropped this coupling, proven; false when that is not known (WP-120: the service asks
+   * again later, §B.15.4).
    */
   async unpairRemote(): Promise<boolean> {
+    if (this.isOver()) return true;
     if (this.agents === null) return false;
-    if (this.state.status === 'revoked') return true;
     try {
-      const response = await this.send(
-        { method: 'DELETE', path: REMOTE_PATHS.peerSelf, query: '', headers: {} },
-        { timeoutMs: this.deps.timing.unpairTimeoutMs },
-      );
-      response.body.resume();
-      return response.status === 200;
+      const answer = await requestUnpair(this.agents.http, this.target(), this.deps.appVersion, {
+        timeoutMs: this.deps.timing.unpairTimeoutMs,
+      });
+      return answer.confirmed;
     } catch (error) {
+      // The other computer closes the relay before it answers: that HOST_REVOKED (proven) ended the
+      // agents and with them this request.
+      if (this.isOver()) return true;
       this.log.info(
         { reason: connectionFailure(error).error.params.reason ?? 'refused' },
         'unpair not delivered',
       );
       return false;
     }
+  }
+
+  private isOver(): boolean {
+    return this.over;
   }
 
   // ---- watcher ----
@@ -508,7 +669,27 @@ export class HostLink {
     this.closeRelay();
     if (this.stopped || this.agents === null) return;
     if (status === 'connecting') this.setState({ ...this.state, status, lastError: null });
+    this.attempting = true;
     void this.runCycle(cycle);
+  }
+
+  /** Windows and requests wait for the first answer to this process (§B.15.5), never after a failure. */
+  private introduction(signal?: AbortSignal): Promise<void> {
+    if (this.introduced || !this.attempting || signal?.aborted === true) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = (): void => {
+        this.introductions.delete(done);
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      this.introductions.add(done);
+      signal?.addEventListener('abort', done, { once: true });
+    });
+  }
+
+  private attemptEnded(): void {
+    this.attempting = false;
+    for (const done of [...this.introductions]) done();
   }
 
   private current(cycle: number): boolean {
@@ -522,18 +703,54 @@ export class HostLink {
       this.onFailure(health.failure);
       return;
     }
-    if (health.kind === 'incompatible') {
-      this.setIncompatible(health.version, health.protocol);
-      return;
-    }
+    if (!this.accept(health)) return;
+    this.introduced = true;
+    this.attemptEnded();
     this.openRelay(cycle);
   }
 
-  private async health(): Promise<
-    | { kind: 'ok' }
-    | { kind: 'incompatible'; version: string | null; protocol: number | null }
-    | { kind: 'failure'; failure: ConnectionFailure }
-  > {
+  /** What an answer of `health` means; false = the watcher is done. */
+  private accept(health: Exclude<HealthResult, { kind: 'failure' }>): boolean {
+    if (health.kind === 'incompatible') {
+      this.setIncompatible(health.version, health.protocol);
+      return false;
+    }
+    if (health.kind === 'revoked') {
+      this.setRevoked(health.revocation);
+      return false;
+    }
+    const foreign = health.coupling === null ? null : this.deps.inspect(health.coupling);
+    if (foreign !== null) {
+      this.log.warn('the other computer was used by a process that is not ours – a copy of this computer');
+      this.haltAsRevoked(makeError('HOST_REVOKED', { reason: 'misuse' }));
+      this.deps.foreign(foreign);
+      return false;
+    }
+    // Not refused any more: refusals count from the start, and a `revoked` from refusals was none.
+    this.refusals = 0;
+    this.setState({
+      ...this.state,
+      appVersion: this.deps.appVersion,
+      protocolVersion: PROTOCOL_VERSION,
+      ...(this.state.status === 'revoked' ? { status: 'connecting', lastError: null } : {}),
+    });
+    return true;
+  }
+
+  /** Compares the processes once more (§B.15.5); a failed request changes nothing, the relay decides. */
+  private async recheck(cycle: number): Promise<void> {
+    const health = await this.health();
+    if (!this.current(cycle)) return;
+    if (health.kind !== 'failure' && !this.accept(health)) return;
+    if (this.checkTimer !== null) clearTimeout(this.checkTimer);
+    this.checkTimer = setTimeout(() => {
+      this.checkTimer = null;
+      if (this.current(cycle)) void this.recheck(cycle);
+    }, this.deps.timing.couplingCheckMs);
+    this.checkTimer.unref();
+  }
+
+  private async health(): Promise<HealthResult> {
     let response: UpstreamResponse;
     try {
       response = await this.send(
@@ -549,15 +766,19 @@ export class HostLink {
       kind: 'failure',
       failure: { kind: 'unreachable', error: unreachable(reason), suspect: false },
     });
-    if (response.status !== 200) return failure(`status_${String(response.status)}`);
+    if (response.status !== 200) {
+      const revoked = revokedAnswer(body);
+      return revoked === null
+        ? failure(`status_${String(response.status)}`)
+        : { kind: 'revoked', revocation: revoked };
+    }
     const parsed = remoteHealthResponseSchema.safeParse(parseJson(body));
     if (!parsed.success) return failure('closed');
-    const { appVersion, protocolVersion } = parsed.data;
+    const { appVersion, protocolVersion, coupling } = parsed.data;
     if (appVersion !== this.deps.appVersion || protocolVersion !== PROTOCOL_VERSION) {
       return { kind: 'incompatible', version: appVersion, protocol: protocolVersion };
     }
-    this.setState({ ...this.state, appVersion, protocolVersion });
-    return { kind: 'ok' };
+    return { kind: 'ok', coupling };
   }
 
   private openRelay(cycle: number): void {
@@ -592,7 +813,11 @@ export class HostLink {
         if (res.statusCode === 409) {
           const versions = incompatibleVersions(body);
           this.setIncompatible(versions.version, versions.protocol);
-        } else {
+          return;
+        }
+        const revoked = revokedAnswer(body);
+        if (revoked !== null) this.setRevoked(revoked);
+        else {
           this.onFailure({
             kind: 'unreachable',
             error: unreachable(`status_${String(res.statusCode ?? 0)}`),
@@ -623,21 +848,26 @@ export class HostLink {
         accepted = true;
         acceptedAt = Date.now();
         this.onConnected();
+        // A copy may have come between the first check and this relay.
+        void this.recheck(cycle);
       });
     });
     ws.on('error', (error: Error) => {
       socketError = error;
     });
-    ws.on('close', (code: number) => {
+    ws.on('close', (code: number, reason: Buffer) => {
       if (idle !== null) clearTimeout(idle);
       if (this.relaySocket === ws) this.relaySocket = null;
       if (handled || !this.current(cycle)) return;
       const wasConnected = this.state.status === 'connected';
       if (!opened) {
-        this.onFailure(connectionFailure(socketError ?? new PinnedConnectionError('network')));
+        const failure = connectionFailure(socketError ?? new PinnedConnectionError('network'));
+        // `health` was answered a moment ago, so the coupling exists (a full table refuses the same way).
+        if (failure.kind === 'unreachable') this.onFailure(failure);
+        else this.onFailure({ kind: 'unreachable', error: unreachable('closed'), suspect: false });
       } else if (code === WS_CLOSE.HOST_REVOKED) {
         this.log.info('coupling revoked by the other computer');
-        this.setRevoked();
+        this.setRevoked(revocation(reason.toString('utf8')));
       } else if (code === WS_CLOSE.PROTOCOL_VERSION_MISMATCH) {
         this.setIncompatible(null, null);
       } else {
@@ -711,15 +941,26 @@ export class HostLink {
   }
 
   private onFailure(failure: ConnectionFailure): void {
+    this.attemptEnded();
     this.noteSuspect(failure);
+    const revoked = this.state.status === 'revoked';
     if (failure.kind === 'refused') {
+      const at = this.deps.monotonic();
+      if (this.refusals === 0) this.refusedSince = at;
       this.refusals += 1;
-      if (this.refusals >= 2) {
+      if (this.refusals >= FINAL_REFUSALS && at - this.refusedSince >= FINAL_REFUSALS_MS) {
+        this.log.warn('the other computer has refused this coupling for a day – it is over');
+        this.over = true;
+        this.haltAsRevoked((revoked ? this.state.lastError : null) ?? makeError('HOST_REVOKED'));
+      } else if (revoked) this.schedule(this.deps.timing.revokedRetryMs);
+      else if (this.refusals >= 2) {
         this.log.warn('the other computer refuses this coupling – revoked');
-        this.setRevoked();
-        return;
-      }
-      this.schedule(this.deps.timing.revokeConfirmMs);
+        this.showRevoked(makeError('HOST_REVOKED'));
+      } else this.schedule(this.deps.timing.revokeConfirmMs);
+      return;
+    }
+    if (revoked) {
+      this.schedule(this.deps.timing.revokedRetryMs);
       return;
     }
     this.refusals = 0;
@@ -750,11 +991,25 @@ export class HostLink {
     }
   }
 
-  private setRevoked(): void {
-    this.clearTimer();
+  /** HOST_REVOKED over the proven connection: over, unless the other computer may still take it back. */
+  private setRevoked(revoked: Revocation): void {
+    if (this.stopped || this.agents === null) return;
+    if (revoked.reason === 'expired') this.showRevoked(revokedError(revoked));
+    else {
+      this.over = true;
+      this.haltAsRevoked(revokedError(revoked));
+    }
+    if (revoked.reason !== null) this.deps.revoked(revoked.reason);
+  }
+
+  /** `revoked` as far as known; asked again every `revokedRetryMs`. */
+  private showRevoked(error: ErrorPayload): void {
+    this.cycle += 1;
     this.closeRelay();
     this.closeWindows(WS_CLOSE.HOST_REVOKED);
-    this.setState({ ...this.state, status: 'revoked', lastError: makeError('HOST_REVOKED') });
+    this.attemptEnded();
+    this.setState({ ...this.state, status: 'revoked', lastError: error });
+    this.schedule(this.deps.timing.revokedRetryMs);
   }
 
   private incompatibleError(version: string | null, protocol: number | null): ErrorPayload {
@@ -765,6 +1020,7 @@ export class HostLink {
   }
 
   private setIncompatible(version: string | null, protocol: number | null): void {
+    this.attemptEnded();
     this.clearTimer();
     this.closeRelay();
     this.closeWindows(WS_CLOSE.HOST_INCOMPATIBLE);
@@ -779,12 +1035,17 @@ export class HostLink {
   /** Why windows and requests are refused right away (null = try). */
   private refusal(): ErrorPayload | null {
     if (this.stopped) return makeError('HOST_NOT_FOUND');
-    if (this.state.status === 'revoked') return makeError('HOST_REVOKED');
+    if (this.state.status === 'revoked') return this.state.lastError ?? makeError('HOST_REVOKED');
     if (this.state.status === 'incompatible') {
       return this.incompatibleError(this.state.appVersion, this.state.protocolVersion);
     }
-    if (this.agents === null) return this.state.lastError ?? unreachable('closed');
+    if (this.agents === null && !this.attempting) return this.state.lastError ?? unreachable('closed');
     return null;
+  }
+
+  private requireUsable(): void {
+    const refusal = this.refusal();
+    if (refusal !== null) throw new HostForwarderError(refusal);
   }
 
   private setState(next: LinkState): void {
@@ -812,6 +1073,8 @@ export class HostLink {
     const ws = this.relaySocket;
     this.relaySocket = null;
     ws?.terminate();
+    if (this.checkTimer !== null) clearTimeout(this.checkTimer);
+    this.checkTimer = null;
   }
 
   // ---- transport ----
@@ -821,25 +1084,31 @@ export class HostLink {
   }
 
   private openSocket(path: RemoteSocketPath = REMOTE_PATHS.ws): WebSocket {
-    const agent = this.agents?.ws ?? null;
-    if (agent === null) throw new PinnedConnectionError('destroyed');
+    const agents = this.agents;
+    if (agents === null) throw new PinnedConnectionError('destroyed');
     const { host, port } = this.target();
     const urlHost = host.includes(':') ? `[${host}]` : host;
     // Only the two fixed paths – never one from a request (§B.13).
     return new WebSocket(`wss://${urlHost}:${String(port)}${path}`, {
-      agent,
+      agent: agents.ws,
       ...REMOTE_WS_CLIENT_OPTIONS,
-      headers: remoteVersionHeaders(this.deps.appVersion),
+      headers: {
+        ...remoteVersionHeaders(this.deps.appVersion),
+        [REMOTE_HEADERS.instance]: agents.instance,
+      },
     });
   }
 
-  /** One HTTPS request over the coupling's HTTP agent (version headers added). */
+  /** One HTTPS request over the coupling's HTTP agent (version and process headers added). */
   private send(
     request: LinkRequest,
     options: { timeoutMs?: number; idleMs?: number },
   ): Promise<UpstreamResponse> {
-    const agent = this.agents?.http ?? null;
-    if (agent === null) return Promise.reject(new PinnedConnectionError('destroyed'));
-    return upstreamRequest(agent, this.target(), this.deps.appVersion, request, options);
+    const agents = this.agents;
+    if (agents === null) return Promise.reject(new PinnedConnectionError('destroyed'));
+    return upstreamRequest(agents.http, this.target(), this.deps.appVersion, request, {
+      ...options,
+      instance: agents.instance,
+    });
   }
 }

@@ -26,7 +26,13 @@ import type { ClientId, DecisionId } from '@shared/common';
 import type { DecisionResponse, PlanDecision, PlanResponse } from '@shared/model';
 import type { CommandResult } from '@shared/protocol';
 import { cancelContinue } from './continuePlan';
-import { assertEntryGate, commandError, type EngineCore, type EntryState } from './entryState';
+import {
+  assertEntryGate,
+  commandError,
+  type EngineCore,
+  type EntryState,
+  type StopEpoch,
+} from './entryState';
 import { settledWithin } from './lib/timers';
 import { closeRuntime, deliverPrompt, startRuntime } from './runtime';
 import { bridgeOf } from './remoteControl';
@@ -45,6 +51,7 @@ export async function approveFreshContext(
   s: EntryState,
   request: FreshContextRequest,
   clientId: ClientId,
+  since: StopEpoch,
 ): Promise<CommandResult<'decision.respond'>> {
   if (s.freshContextRunning) throw commandError('SESSION_BUSY', { entryId: s.id });
   // The decision checks first (DECISION_*), again inside the lock.
@@ -80,8 +87,8 @@ export async function approveFreshContext(
       startFreshConversation(core, s);
       s.patch((e) => (e.permissionMode === outcome.mode ? e : { ...e, permissionMode: outcome.mode }));
       core.log.info({ entryId: s.id, mode: outcome.mode, edited: outcome.edited }, 'fresh context: starting');
-      await startRuntime(s, core, { byClientId: clientId, permissionMode: outcome.mode });
-      deliverPrompt(s, core, freshContextPrompt(planFilePath, plan), 'next');
+      await startRuntime(s, core, { byClientId: clientId, since, permissionMode: outcome.mode });
+      deliverPrompt(s, core, freshContextPrompt(planFilePath, plan), 'next', since);
       return { outcome };
     });
   } finally {

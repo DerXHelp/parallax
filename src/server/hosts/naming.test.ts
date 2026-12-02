@@ -56,8 +56,11 @@ describe('connection failures', () => {
     [new PinnedConnectionError('proof_timeout'), 'unreachable', 'timeout', false],
     [new PinnedConnectionError('tls', 'ERR_SSL_X'), 'unreachable', 'tls', false],
     [new PinnedConnectionError('destroyed'), 'unreachable', 'closed', false],
-    [new PinnedConnectionError('pin'), 'unreachable', 'tls', true],
-    [new PinnedConnectionError('unauthorized'), 'unreachable', 'tls', true],
+    [new PinnedConnectionError('tls'), 'unreachable', 'tls', false],
+    // WP-120 (§B.15.2): another certificate than the pinned one
+    [new PinnedConnectionError('tls', 'DEPTH_ZERO_SELF_SIGNED_CERT'), 'unreachable', 'key', true],
+    [new PinnedConnectionError('pin'), 'unreachable', 'key', true],
+    [new PinnedConnectionError('unauthorized'), 'unreachable', 'key', true],
     [new PinnedConnectionError('proof_mismatch'), 'unreachable', 'tls', true],
     [new PinnedConnectionError('reused'), 'unreachable', 'tls', true],
     [Object.assign(new Error('x'), { code: 'ETIMEDOUT' }), 'unreachable', 'timeout', false],

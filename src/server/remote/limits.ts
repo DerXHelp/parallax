@@ -10,8 +10,8 @@ export interface RemoteLimits {
   /** Raw TCP connections in total (`net.Server.maxConnections`). */
   maxConnections: number;
   /**
-   * Concurrent raw connections per address until they are proven as the coupled computer (then
-   * only `peerSockets` counts).
+   * Concurrent raw connections per address until the process of the coupled computer behind them is
+   * admitted (then only `peerSockets` counts).
    */
   perAddressConcurrent: number;
   /** New connections per address and minute (token bucket refill) … */
@@ -19,14 +19,18 @@ export interface RemoteLimits {
   /** … with this burst. */
   perAddressBurst: number;
   handshakeTimeoutMs: number;
-  /** Concurrent sockets of the coupled computer (windows + relay + HTTP). */
+  /** Concurrent sockets of the coupled computer whose process is admitted (windows + relay + HTTP). */
   peerSockets: number;
+  /** Proven sockets whose process is not admitted yet; one more → the oldest of them ends (§B.15.5). */
+  peerWaiting: number;
   proofTimeoutMs: number;
   /** Concurrent sockets of an open pairing window. */
   pairingSockets: number;
   pairingPerAddressPerMinute: number;
   pairingTotalPerMinute: number;
   pairingIdleMs: number;
+  /** Time the close frames of the hub get before the sockets of an ended coupling are cut (§B.15.7). */
+  closeLingerMs: number;
   /**
    * Hard end of a pairing socket from its hand-over on (security review: `headersTimeout` and
    * `requestTimeout` need `listen()`, the transports never listen).
@@ -47,11 +51,13 @@ export const REMOTE_LIMITS: RemoteLimits = {
   perAddressBurst: 5,
   handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
   peerSockets: 16,
+  peerWaiting: 8,
   proofTimeoutMs: 10_000,
   pairingSockets: 4,
   pairingPerAddressPerMinute: 5,
   pairingTotalPerMinute: 20,
   pairingIdleMs: 15_000,
+  closeLingerMs: 500,
   pairingSocketMs: 30_000,
   peerFirstRequestMs: 30_000,
   pairingBodyBytes: REMOTE_PAIR_BODY_MAX_BYTES,

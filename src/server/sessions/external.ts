@@ -37,11 +37,13 @@ import type { TerminalOrigin } from '../terminal/ports';
 import { cancelContinue } from './continuePlan';
 import {
   assertEntryGate,
+  assertNotStopped,
   assertWithoutWork,
   commandError,
   errorMessage,
   type EngineCore,
   type EntryState,
+  type StopEpoch,
 } from './entryState';
 import { closeRuntime } from './runtime';
 
@@ -163,6 +165,7 @@ async function handOff(
   s: EntryState,
   clientId: ClientId,
   target: HandoffTarget,
+  since: StopEpoch,
 ): Promise<HandoffOpened> {
   return s.lifecycle.run(async () => {
     core.assertRunning();
@@ -190,6 +193,8 @@ async function handOff(
     // Expired cards (A.10) are settled like by a resume – the console resumes the conversation.
     s.broker.closeExpired(clientId);
     const conversation = s.conversation();
+    // WP-123: an emergency stop since the command arrived – no console with Claude opens after it.
+    assertNotStopped(core, since, s.id);
     // A failure leaves the entry dormant here; a scheduled "continue" or auto-retry still applies.
     const opened = await target.open(spec);
     // The console takes over: no scheduled "continue" and no auto-retry of this server.
@@ -198,13 +203,13 @@ async function handOff(
     // The console runs now: record it even if a shutdown began meanwhile – the shutdown waits for
     // this lock (bounded, R4-03) before it flushes the stores; the next start checks the console.
     const pid = positivePid(opened.process.pid);
-    const since = core.now().toISOString();
+    const openedAt = core.now().toISOString();
     s.patch((e) => ({
       ...e,
       external: {
         pid,
         processStartedAt: isoOrNull(opened.process.startedAt),
-        since,
+        since: openedAt,
         conversationId: conversation.id,
         terminalId: opened.terminalId,
       },
@@ -228,9 +233,10 @@ export async function openExternal(
   core: EngineCore,
   s: EntryState,
   clientId: ClientId,
+  since: StopEpoch,
 ): Promise<CommandResult<'session.openExternal'>> {
   const unavailable = () => commandError('EXTERNAL_CONSOLE_FAILED', { reason: 'unavailable' });
-  const opened = await handOff(core, s, clientId, {
+  const target: HandoffTarget = {
     name: 'session.openExternal',
     assertAvailable: () => {
       if (core.consoleLauncher === null) throw unavailable();
@@ -266,7 +272,8 @@ export async function openExternal(
       }
       return { process: result.process, terminalId: null };
     },
-  });
+  };
+  const opened = await handOff(core, s, clientId, target, since);
   return { pid: opened.process.pid };
 }
 
@@ -281,13 +288,14 @@ export async function openInTerminal(
   core: EngineCore,
   s: EntryState,
   clientId: ClientId,
+  since: StopEpoch,
   origin: TerminalOrigin = 'local',
 ): Promise<CommandResult<'session.openInTerminal'>> {
   const unavailable = () => commandError('TERMINAL_UNAVAILABLE', { reason: 'platform' });
   // Security review WP-109: a paired computer's request that waited in the handoff (closing the query
   // takes seconds) does not start once that computer was unpaired meanwhile (HOST_REVOKED).
   const remoteSince = origin === 'remote' ? core.terminal?.remoteEpoch() : undefined;
-  const opened = await handOff(core, s, clientId, {
+  const target: HandoffTarget = {
     name: 'session.openInTerminal',
     assertAvailable: () => {
       if (core.terminal === null) throw unavailable();
@@ -307,7 +315,8 @@ export async function openInTerminal(
       }
       return { process: { pid: result.pid, startedAt: null }, terminalId: result.terminalId };
     },
-  });
+  };
+  const opened = await handOff(core, s, clientId, target, since);
   if (opened.terminalId === null) throw unavailable();
   return { terminalId: opened.terminalId };
 }

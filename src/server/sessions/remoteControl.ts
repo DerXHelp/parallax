@@ -92,17 +92,35 @@ export async function enableRemote(
   rt: SessionRuntime,
 ): Promise<ErrorPayload | null> {
   const generation = s.nextRemoteGeneration();
-  s.setRemote({ ...s.remote, state: isRemoteControlActive(s.remote.state) ? s.remote.state : 'connecting', error: null });
+  s.setRemote({
+    ...s.remote,
+    state: isRemoteControlActive(s.remote.state) ? s.remote.state : 'connecting',
+    error: null,
+  });
   const name = remoteName(s);
   const reattach = s.conversation().bridgeSessionId;
-  let result: RemoteControlResult = await rt.agent.setRemoteControl(true, { name, reattachSessionId: reattach });
-  if (!result.ok && reattach !== null && result.error.code === 'REMOTE_CONTROL_FAILED' && current(s, rt, generation)) {
-    core.log.info({ entryId: s.id, params: result.error.params }, 'remote control reattach failed – new bridge');
+  let result: RemoteControlResult = await rt.agent.setRemoteControl(true, {
+    name,
+    reattachSessionId: reattach,
+  });
+  if (
+    !result.ok &&
+    reattach !== null &&
+    result.error.code === 'REMOTE_CONTROL_FAILED' &&
+    current(s, rt, generation)
+  ) {
+    core.log.info(
+      { entryId: s.id, params: result.error.params },
+      'remote control reattach failed – new bridge',
+    );
     result = await rt.agent.setRemoteControl(true, { name, reattachSessionId: null });
   }
   if (!current(s, rt, generation)) return null;
   if (!result.ok) {
-    core.log.warn({ entryId: s.id, code: result.error.code, params: result.error.params }, 'remote control failed');
+    core.log.warn(
+      { entryId: s.id, code: result.error.code, params: result.error.params },
+      'remote control failed',
+    );
     s.setRemote({ state: 'failed', sessionUrl: null, error: result.error });
     return result.error;
   }
@@ -116,7 +134,10 @@ export async function enableRemote(
       ),
     );
   }
-  core.log.info({ entryId: s.id, reattached: reattach !== null && reattach === info?.bridgeSessionId }, 'remote control on');
+  core.log.info(
+    { entryId: s.id, reattached: reattach !== null && reattach === info?.bridgeSessionId },
+    'remote control on',
+  );
   s.setRemote({
     state: isRemoteControlActive(s.remote.state) ? s.remote.state : 'connecting',
     sessionUrl: info?.sessionUrl ?? null,
@@ -129,7 +150,9 @@ export async function enableRemote(
 function forgetBridge(s: EntryState): void {
   s.patch((e) =>
     withCurrentConversation(e, (c) =>
-      c.bridgeSessionId === null && c.sessionUrl === null ? c : { ...c, bridgeSessionId: null, sessionUrl: null },
+      c.bridgeSessionId === null && c.sessionUrl === null
+        ? c
+        : { ...c, bridgeSessionId: null, sessionUrl: null },
     ),
   );
 }

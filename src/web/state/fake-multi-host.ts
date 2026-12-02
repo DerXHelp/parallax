@@ -1,4 +1,5 @@
 import { LIMITS, type HostId } from '@shared/common';
+import { couplingExpiresAt } from '@shared/coupling';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   HOST_COLORS,
@@ -86,6 +87,11 @@ function nextColor(hosts: readonly RemoteHost[]): HostColor {
   );
 }
 
+/** End of a fresh pairing (the server's `couplingExpiresAt`). */
+function couplingEnd(pairedAt: string): string {
+  return couplingExpiresAt({ pairedAt, lastSeenAt: pairedAt }, new Date(pairedAt)).toISOString();
+}
+
 function remoteAccessOf(state: HostState): RemoteAccessState {
   return state.remoteAccess ?? sampleRemoteAccessState({ port: state.multiHost.port, peer: null });
 }
@@ -120,9 +126,14 @@ function remoteAccess(target: FakeMultiHostTarget, cmd: MultiHostCommand): FakeM
     target.setHostState({ ...state, remoteAccess: { ...access, ...patch } });
   };
   switch (cmd.name) {
+    case 'remoteAccess.dismissNotice':
+      set({ notices: access.notices.filter((notice) => notice.id !== cmd.noticeId) });
+      return ok();
     case 'remoteAccess.pair': {
+      if (access.peer !== null && cmd.replace !== true)
+        return fail(makeError('VALIDATION_FAILED', { reason: 'paired' }));
       const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
-      set({ pairingExpiresAt: expiresAt });
+      set({ pairingExpiresAt: expiresAt, peer: null });
       return ok({
         code: formatPairingCode(new Uint8Array(16).fill(7)),
         expiresAt,
@@ -179,6 +190,10 @@ function hosts(
         return fail(makeError('HOST_INCOMPATIBLE', { version: '9.9.9', protocol: 999 }));
       }
       const now = new Date().toISOString();
+      const taken = list.find((host) => host.address === cmd.address && host.port === cmd.port);
+      if (cmd.replaceHostId === undefined && taken !== undefined) {
+        return fail(makeError('VALIDATION_FAILED', { reason: 'address_in_use', hostId: taken.hostId }));
+      }
       if (cmd.replaceHostId !== undefined) {
         const old = find(cmd.replaceHostId);
         if (old === undefined) return fail(makeError('HOST_NOT_FOUND', { hostId: cmd.replaceHostId }));
@@ -195,6 +210,8 @@ function hosts(
                   status: 'connected',
                   lastError: null,
                   lastConnectedAt: now,
+                  couplingExpiresAt: couplingEnd(now),
+                  notice: null,
                 }
               : item,
           ),
@@ -217,6 +234,8 @@ function hosts(
           lastError: null,
           lastConnectedAt: now,
           addedAt: now,
+          couplingExpiresAt: couplingEnd(now),
+          notice: null,
         },
       ]);
       return ok({ hostId });
@@ -245,11 +264,45 @@ function hosts(
     case 'hosts.remove': {
       const removed = find(cmd.hostId);
       if (removed === undefined) return fail(makeError('HOST_NOT_FOUND', { hostId: cmd.hostId }));
-      write(list.filter((item) => item.hostId !== cmd.hostId));
-      // Like the server (§B.8): a computer that cannot be reached keeps its pairing.
+      // Like the server (§B.15.4): a computer that cannot be reached becomes a pending removal.
       const reached =
         removed.status !== 'unreachable' && options.unreachableAddresses?.includes(removed.address) !== true;
+      const removedAt = new Date();
+      target.setHostState({
+        ...state,
+        remoteHosts: list.filter((item) => item.hostId !== cmd.hostId),
+        pendingRemovals: reached
+          ? state.pendingRemovals
+          : [
+              ...state.pendingRemovals,
+              {
+                hostId: removed.hostId,
+                name: removed.name,
+                address: removed.address,
+                port: removed.port,
+                removedAt: removedAt.toISOString(),
+                until: new Date(
+                  removedAt.getTime() + LIMITS.couplingMaxDays * 24 * 60 * 60 * 1000,
+                ).toISOString(),
+                lastError: removed.lastError,
+              },
+            ],
+      });
       return ok({ peerNotified: reached });
+    }
+    case 'hosts.dismissNotice': {
+      if (find(cmd.hostId) === undefined) return fail(makeError('HOST_NOT_FOUND', { hostId: cmd.hostId }));
+      write(list.map((item) => (item.hostId === cmd.hostId ? { ...item, notice: null } : item)));
+      return ok();
+    }
+    case 'hosts.dropPending': {
+      if (!state.pendingRemovals.some((item) => item.hostId === cmd.hostId))
+        return fail(makeError('HOST_NOT_FOUND', { hostId: cmd.hostId }));
+      target.setHostState({
+        ...state,
+        pendingRemovals: state.pendingRemovals.filter((item) => item.hostId !== cmd.hostId),
+      });
+      return ok();
     }
     case 'hosts.reconnect': {
       const host = find(cmd.hostId);

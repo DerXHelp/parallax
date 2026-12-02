@@ -19,12 +19,14 @@ import { NO_ATTACHMENTS, promptContent, type PromptAttachments } from './attachm
 import { applyModelSettings } from './claudeSettings';
 import { toSlashCommands } from './commandCatalog';
 import {
+  assertNotStopped,
   commandError,
   errorMessage,
   errorPayloadOf,
   isExternal,
   type EngineCore,
   type EntryState,
+  type StopEpoch,
 } from './entryState';
 import { toModelCatalog } from './models';
 import type { LiveNormalizer, StatusSignal } from './ports';
@@ -79,6 +81,8 @@ export class SessionRuntime {
   scheduled = false;
   /** close() was requested (an iterator end counts as expected). */
   closing = false;
+  /** WP-123: ended by an emergency stop – its exit is expected, however it comes, and never retried. */
+  stopped = false;
   /** WP-64: readiness done – Remote Control may be switched now (before: remoteControlAfterReady). */
   remoteReady = false;
   /** The normalizer may still be used (false once the exit was handled). */
@@ -498,7 +502,7 @@ export class SessionRuntime {
 
       // An engine-initiated close because of a failure (R2-04) ends in `error`, not `sleeping`; a
       // crash on its own keeps its own error.
-      const expected = event.expected && this.failure === null;
+      const expected = (event.expected || this.stopped) && this.failure === null;
       let error: ErrorPayload | null = null;
       if (!expected) {
         error = event.expected && this.failure !== null ? this.failure : this.exitError(event);
@@ -552,6 +556,7 @@ export class SessionRuntime {
 
   private scheduleRetry(end: Parameters<typeof decideRetry>[2]): void {
     const s = this.state;
+    if (this.stopped) return;
     const decision = decideRetry(this.core.options.autoRetry, s.retry, end);
     s.retry = decision.state;
     if (!decision.retry) return;
@@ -563,8 +568,9 @@ export class SessionRuntime {
     s.retryTimer = this.core.timers.setTimeout(() => {
       s.retryTimer = null;
       if (this.core.shuttingDown() || s.runtime !== null) return;
+      const since = this.core.stopEpoch();
       s.lifecycle
-        .run(() => startRuntime(s, this.core, { byClientId: null }))
+        .run(() => startRuntime(s, this.core, { byClientId: null, since }))
         .catch((error: unknown) => {
           this.core.log.warn({ err: error, entryId: s.id }, 'automatic restart failed');
         });
@@ -662,6 +668,8 @@ export class SessionRuntime {
 export interface StartOptions {
   /** Who triggered the start (closeExpired → decision.resolved.byClientId); null = engine. */
   byClientId: ClientId | null;
+  /** WP-123: the stop epoch when the trigger (command, timer) arrived. */
+  since: StopEpoch;
   /** Plan approval after a restart (A.10): the mode chosen in the expired card. */
   permissionMode?: PermissionMode;
 }
@@ -674,6 +682,7 @@ export async function startRuntime(
 ): Promise<SessionRuntime> {
   if (s.runtime !== null) return s.runtime;
   core.assertRunning();
+  assertNotStopped(core, options.since, s.id);
   // WP-63: a removed entry never starts again (a start that waited for the removal's lock).
   if (s.removed) throw commandError('ENTRY_NOT_FOUND', { entryId: s.id });
   // ADR-106: an archived entry never starts (also not a start queued before the archiving, a retry).
@@ -728,6 +737,8 @@ export async function startRuntime(
     // Phase 3 (ADR-146, C.11): the entry's attachment folder is an additionalDirectory of every start.
     const attachmentsDir = await attachmentsDirOf(s, core);
     core.assertRunning();
+    // Last await before the spawn: an emergency stop since the trigger arrived (WP-123).
+    assertNotStopped(core, options.since, s.id);
     s.broker.closeExpired(options.byClientId);
     const conversation = currentConversation(entry);
     const normalizer = core.normalizer.createLiveNormalizer({
@@ -836,15 +847,17 @@ export interface DeliverExtras {
  * main-agent decisions, registerPrompt BEFORE send (F.9), queue `sending`. Phase 2/3 (ADR-103,
  * ADR-146): image and PDF blocks go first, materialized files as the `Attached files:` block at the
  * end of the sent text; the `user_message` item and the queue entry keep the typed text and every
- * BlobRef; pastes go as `inlinePastes`.
+ * BlobRef; pastes go as `inlinePastes`. WP-123: `since` = the stop epoch when the prompt arrived.
  */
 export function deliverPrompt(
   s: EntryState,
   core: EngineCore,
   text: string,
   priority: PromptPriority,
+  since: StopEpoch,
   extras: DeliverExtras = {},
 ): string {
+  assertNotStopped(core, since, s.id);
   const runtime = s.runtime;
   if (runtime === null || !runtime.alive || runtime.closing) {
     throw commandError('SESSION_NOT_RUNNING', { entryId: s.id });

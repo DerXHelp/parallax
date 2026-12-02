@@ -1,5 +1,6 @@
 import {
   REMOTE_ACCESS_CHECK_IDS,
+  REMOTE_MISUSE_REASONS,
   multiHostConfigSchema,
   type RemoteAccessCheck,
   type RemoteAccessState,
@@ -43,10 +44,26 @@ export function minutesLeft(seconds: number): number {
 
 /**
  * A name in the log the other side gave itself without proof: every rejected attempt (pairing
- * requests, unknown keys …). Names of accepted events come from the paired computer.
+ * requests, unknown keys …). Names of accepted events – and of misuse, which has the key – come from
+ * the paired computer.
  */
-export function isUnverifiedName(event: Pick<RemoteEvent, 'claimedName' | 'rejected'>): boolean {
-  return event.claimedName !== null && event.rejected;
+export function isUnverifiedName(event: Pick<RemoteEvent, 'claimedName' | 'kind' | 'rejected'>): boolean {
+  return event.claimedName !== null && event.rejected && event.kind !== 'misuse';
+}
+
+/** What the connection log shows (WP-124): everything, rejected attempts, or only security events. */
+export const LOG_FILTERS = ['all', 'rejected', 'security'] as const;
+export type LogFilter = (typeof LOG_FILTERS)[number];
+
+/** `detail` of a failed connection proof (`remoteEventSchema`). */
+const PROOF_DETAILS = ['mismatch', 'zero_key', 'timeout', 'excess'] as const;
+export type EventDetail = (typeof REMOTE_MISUSE_REASONS)[number] | (typeof PROOF_DETAILS)[number];
+
+/** The details of a log entry that have a text; null = none to show. */
+export function eventDetail(event: Pick<RemoteEvent, 'kind' | 'detail'>): EventDetail | null {
+  if (event.kind === 'misuse') return REMOTE_MISUSE_REASONS.find((reason) => reason === event.detail) ?? null;
+  if (event.kind === 'proof_failed') return PROOF_DETAILS.find((detail) => detail === event.detail) ?? null;
+  return null;
 }
 
 /** `192.0.2.10:51234`, `[fe80::1]:51234`, or the address alone without a port. */

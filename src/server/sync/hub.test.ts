@@ -1024,19 +1024,21 @@ describe('remote connections: levels (WP-107)', () => {
   });
 
   it('denied commands stay denied with manage; an unknown level counts as control', async () => {
-    const manage = connectLevel('manage');
-    REMOTE_DENIED_COMMANDS.forEach((name, i) => {
-      manage.receive(cmdMessage(i + 1, { name }));
+    // One socket per command: payload errors count towards the invalid-message limit.
+    const sockets = REMOTE_DENIED_COMMANDS.map((name, i) => {
+      const manage = connectLevel('manage', 40 + i);
+      manage.receive(cmdMessage(1, { name }));
+      return { name, manage };
     });
     const odd = connectLevel('root', 33);
     odd.receive(cmdMessage(99, { name: 'settings.update', patch: {} }));
     await tick();
-    REMOTE_DENIED_COMMANDS.forEach((name, i) => {
-      expect(ackOf(manage, i + 1)).toMatchObject({
+    for (const { name, manage } of sockets) {
+      expect(ackOf(manage, 1)).toMatchObject({
         ok: false,
         error: { code: 'REMOTE_NOT_ALLOWED', params: { command: name } },
       });
-    });
+    }
     expect(ackOf(odd, 99)).toMatchObject({ ok: false, error: { code: 'REMOTE_NOT_ALLOWED' } });
     expect(odd.ofType('hello')[0]?.access).toBe('control');
     expect(source.commands).toEqual([]);

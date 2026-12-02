@@ -231,6 +231,16 @@ export const demos: PlaygroundDemo[] = [
     title: 'Settings – Several computers (control others)',
     render: () => <MultiHostDemo variant="control" />,
   },
+  {
+    id: 'multi-host-security',
+    title: 'Settings – Several computers (share, security notices, pairing ends soon)',
+    render: () => <MultiHostDemo variant="security" />,
+  },
+  {
+    id: 'multi-host-control-security',
+    title: 'Settings – Several computers (control others, notices, other key, pending removal)',
+    render: () => <MultiHostDemo variant="controlSecurity" />,
+  },
   pageDemo('about', 'Settings – About', 'about', 'integration'),
   {
     id: 'sounds',
