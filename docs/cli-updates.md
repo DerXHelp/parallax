@@ -10,3 +10,4 @@ Eine Zeile je `pnpm cli-check --accept` (WP-62; Ablauf: Skill `/claude-update`, 
 | 2026-11-13 | 2.1.322 → 2.1.323 | 0.3.322 | 1 Abweichung, akzeptiert | 0,0107 |
 | 2026-11-13 | 2.1.323 → 2.1.323 | 0.3.322 | grün, 15 neue Proben aus WP-64…67 erstmals live (`feature/ux-feedback`) | 0,0075 |
 | 2026-11-13 | 2.1.323 → 2.1.323 | 0.3.322 | grün, Proben aus WP-70 (Anmelde-Methoden nur Existenz, Ausgabestil-Rundlauf) erstmals live (`feature/ux-feedback`) | 0,0106 |
+| 2026-12-02 | 2.1.323 → 2.1.333 | 0.3.327 | 4 Abweichungen, akzeptiert | 0,0073 |
