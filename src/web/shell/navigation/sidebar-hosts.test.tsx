@@ -129,7 +129,8 @@ describe('with other computers', () => {
     expect(row(NAVIGATION_SESSION_KEYS.auth).querySelector('[data-slot="host-badge"]')).toBeNull();
     // The draft hint of WP-77 (summary.hasDraft).
     expect(row(DEMO_HOST_KEYS.landing).querySelector('[data-slot="row-draft"]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Waiting for you (3)' })).toBeTruthy();
+    // The "Waiting" button counts the sessions of every computer.
+    expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Waiting3');
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Group by' }));

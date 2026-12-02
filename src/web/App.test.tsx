@@ -129,7 +129,8 @@ describe('App shell over the memory transport', () => {
     ]) {
       expect(within(nav).getByText(label)).toBeTruthy();
     }
-    expect(screen.getByText('Waiting for you (4)')).toBeTruthy();
+    // WP-127: the "Waiting" filter button counts them (it replaced "Waiting for you (n)").
+    expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Waiting4');
     expect(document.title).toBe('(4) Parallax');
     expect(screen.getByRole('heading', { level: 1, name: 'Sample session' })).toBeTruthy();
   });
@@ -157,7 +158,9 @@ describe('App shell over the memory transport', () => {
         sampleHostState({ settings: sampleSettings({ language: 'de', theme: 'light' }) }),
       );
     });
-    expect(await screen.findByText('Wartet auf dich (4)')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Wartet4');
+    });
     expect(document.documentElement.lang).toBe('de');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeTruthy();

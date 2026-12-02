@@ -248,8 +248,13 @@ describe('subscription limits (WP-35 §10)', () => {
       ['5-hour limit', '42'],
       ['Weekly limit', '78'],
     ]);
-    expect(within(standard).getByText(/^Resets at /)).toBeTruthy();
-    expect(within(standard).getByText(/^Resets on /)).toBeTruthy();
+    // WP-127: one line per account – the reset is in the tooltip and the meter's value text.
+    expect(meters.map((meter) => meter.getAttribute('aria-valuetext'))).toEqual([
+      expect.stringMatching(/^42% · Resets at /),
+      expect.stringMatching(/^78% · Resets on /),
+    ]);
+    expect(standard.textContent).toContain('5 h');
+    expect(standard.textContent).toContain('Week');
     const work = within(limits).getByRole('group', { name: 'Profile Work' });
     // No windows: the event's own window (rateLimitType + utilization).
     expect(within(work).getByRole('meter', { name: '5-hour limit' }).dataset.level).toBe('danger');

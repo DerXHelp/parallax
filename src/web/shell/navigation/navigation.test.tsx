@@ -15,7 +15,7 @@ import { registerShellRequestHandler, requestShell } from '../requests';
 import { installShortcutListener } from '../shortcuts';
 import { resetRename } from './rename';
 import { newSessionIn } from './session-actions';
-import { resetSidebarView, setSidebarMode } from './sidebar-view';
+import { clearSidebarFilter, resetSidebarView, setSidebarMode } from './sidebar-view';
 
 // The whole shell renders per test: ~1 s alone, much longer when several runs load the machine
 // (docs/wp/FLAKES.md).
@@ -193,7 +193,7 @@ describe('sidebar entries (WP-35 §1)', () => {
     );
   });
 
-  it('Alt+N and "Waiting for you (n)" go to the next waiting session after the selection, cyclically', async () => {
+  it('Alt+N and the "Waiting" button go to the next waiting session after the selection, cyclically', async () => {
     await start();
     const user = userEvent.setup();
     expect(getSelectedSession()).toBe(KEYS.auth);
@@ -201,10 +201,27 @@ describe('sidebar entries (WP-35 §1)', () => {
     await waitFor(() => {
       expect(getSelectedSession()).toBe(KEYS.colors);
     });
-    await user.click(screen.getByRole('button', { name: 'Waiting for you (2)' }));
+    // WP-127: "Waiting" (waiting color, count) replaced "Waiting for you (n)": it filters and jumps.
+    const waiting = document.querySelector<HTMLElement>('[data-filter="waiting"]');
+    expect(waiting?.dataset.attention).toBe('true');
+    expect(waiting?.textContent).toBe('Waiting2');
+    await user.click(waiting ?? nav());
     await waitFor(() => {
       expect(getSelectedSession()).toBe(KEYS.migration);
     });
+    expect(waiting?.getAttribute('data-state')).toBe('on');
+    // Pressed again: the next one (the filter stays).
+    await user.click(waiting ?? nav());
+    await waitFor(() => {
+      expect(getSelectedSession()).toBe(KEYS.colors);
+    });
+    expect(waiting?.getAttribute('data-state')).toBe('on');
+    await user.click(waiting ?? nav());
+    await waitFor(() => {
+      expect(getSelectedSession()).toBe(KEYS.migration);
+    });
+    // The status filter is stored as the default of new windows: back to "All" for the next tests.
+    cleanups.push(clearSidebarFilter);
     await user.keyboard('{Alt>}n{/Alt}');
     await waitFor(() => {
       expect(getSelectedSession()).toBe(KEYS.colors);

@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import type { SessionSummary } from '@shared/model';
@@ -148,21 +148,34 @@ describe('sidebar row (WP-63 §1.1, §1.4)', () => {
     );
   }
 
-  it('short effort (own value before the profile default) and the context rule', () => {
+  /** The row's tooltip opens on focus (the effort is only there and in the session header). */
+  async function tooltipText(): Promise<string> {
+    act(() => {
+      document.querySelector<HTMLElement>('[data-session-row]')?.focus();
+    });
+    const [tooltip] = await screen.findAllByRole('tooltip');
+    return tooltip?.textContent ?? '';
+  }
+
+  it('effort only in the tooltip (own value before the profile default); value and hairline (WP-127)', async () => {
     renderRow(sampleSummary({ effort: 'medium', context: NEAR_COMPACT }), 'high');
-    expect(slot('row-effort')?.dataset.effort).toBe('medium');
-    expect(slot('row-effort')?.textContent).toBe('Effortmed');
+    // WP-127: no effort in the row – it showed for some sessions and not for others.
+    expect(slot('row-effort')).toBeNull();
     const context = slot('row-context');
     expect(context?.dataset.level).toBe('warning');
     expect(context?.dataset.compactSoon).toBe('true');
     expect(context?.textContent).toContain('95%');
     expect(context?.textContent).toContain('Autocompact soon');
+    const line = slot('row-context-line');
+    expect(line?.getAttribute('aria-hidden')).toBe('true');
+    expect(line?.querySelector('span')?.style.width).toMatch(/^95(\.\d+)?%$/);
+    expect(await tooltipText()).toMatch(/·\s*medium/);
   });
 
-  it('the profile default when the session has none; 90 % of the window is red', () => {
+  it('the profile default when the session has none; 90 % of the window is red', async () => {
     renderRow(sampleSummary({ effort: null, context: FULL_WINDOW }), 'high');
-    expect(slot('row-effort')?.dataset.effort).toBe('high');
     expect(slot('row-context')?.dataset.level).toBe('danger');
     expect(slot('row-context')?.dataset.compactSoon).toBeUndefined();
+    expect(await tooltipText()).toMatch(/·\s*high/);
   });
 });

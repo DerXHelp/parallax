@@ -1,6 +1,6 @@
 /**
  * Phase-2 navigation (WP-35, ADR-116/118, L9/L12 on the page side): quick switcher Ctrl+K with
- * fuzzy search, Alt+1…9 (visible order), Alt+N and "Waiting for you (n)" (next waiting session,
+ * fuzzy search, Alt+1…9 (visible order), Alt+N and the "Waiting" button (next waiting session,
  * cyclic), rename with F2 and double click, the context menu (pin, archive → archive view →
  * restore; an archived session is read-only – the composer has no field and the server answers
  * SESSION_ARCHIVED), "Open in new window" (a new page on `#session=` with its own clientId).
@@ -36,7 +36,7 @@ async function waitingSession(app: ParallaxApp, server: E2eServer, name: string)
   return session;
 }
 
-test('keyboard: Ctrl+K picks by fuzzy search, Alt+1…9 the visible order, Alt+N and "Waiting for you (n)" cycle', async ({
+test('keyboard: Ctrl+K picks by fuzzy search, Alt+1…9 the visible order, Alt+N and the "Waiting" button cycle', async ({
   page,
 }) => {
   own = await startE2eServer({ label: 'nav-keys' });
@@ -68,10 +68,12 @@ test('keyboard: Ctrl+K picks by fuzzy search, Alt+1…9 the visible order, Alt+N
     await app.waitForSelection((key) => key === order[n - 1]);
   }
 
-  // "Waiting for you (2)" and Alt+N: the next waiting session after the selection, cyclically.
+  // The "Waiting" button (WP-127, formerly "Waiting for you (2)") and Alt+N: the next waiting session
+  // after the selection, cyclically.
   await app.selectSession(yak.key);
-  const waitingButton = page.locator('[data-action="next-waiting"]');
-  await expect(waitingButton).toHaveText('Waiting for you (2)');
+  const waitingButton = page.locator('[data-slot="sidebar-filter"] [data-filter="waiting"]');
+  const waitingCount = waitingButton.locator('[data-slot="filter-count"]');
+  await expect(waitingCount).toHaveText('2');
   await waitingButton.click();
   const firstWaiting = await app.waitForSelection((key) => key === first.key || key === second.key);
   const otherWaiting = firstWaiting === first.key ? second.key : first.key;
@@ -85,7 +87,7 @@ test('keyboard: Ctrl+K picks by fuzzy search, Alt+1…9 the visible order, Alt+N
   const card = await view.armedCard('question');
   await card.getByRole('radio').first().click();
   await card.locator('[data-action="answer"]').click();
-  await expect(waitingButton).toHaveText('Waiting for you (1)');
+  await expect(waitingCount).toHaveText('1');
 });
 
 test('rename (F2, double click), context menu: pin, archive → archive view → restore; archived = read-only', async ({
