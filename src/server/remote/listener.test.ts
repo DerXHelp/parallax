@@ -10,7 +10,7 @@ import { REMOTE_LIMITS } from './limits';
 import { OPEN_LIMITS, agentHeaders, rawExchange, startHarness, type Harness } from './testKit';
 
 const harnesses: Harness[] = [];
-const sockets: Socket[] = [];
+const sockets: Duplex[] = [];
 afterEach(async () => {
   for (const socket of sockets.splice(0)) socket.destroy();
   for (const harness of harnesses.splice(0)) await harness.close();
@@ -61,7 +61,7 @@ function proven(agent: PinnedAgent, port: number): Promise<Duplex> {
 /** A proven connection whose first request was answered: its process is admitted (§B.15.5). Kept open. */
 async function admitted(agent: PinnedAgent, port: number): Promise<Duplex> {
   const socket = await proven(agent, port);
-  sockets.push(socket as Socket);
+  sockets.push(socket);
   const head = Object.entries({ host: TEST_HOST, ...agentHeaders(agent) })
     .map(([name, value]) => `${name}: ${value}`)
     .join('\r\n');

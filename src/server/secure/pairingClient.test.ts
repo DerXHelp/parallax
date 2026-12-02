@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
-import type { TLSSocket } from 'node:tls';
+import { TLSSocket } from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REMOTE_PATHS, remotePairRequestSchema } from '@shared/http';
 import { formatPairingCode } from '@shared/pairing';
@@ -49,7 +49,8 @@ async function pairingServer(code: Buffer, behaviour: Behaviour = 'right') {
         return;
       }
       const parsed = remotePairRequestSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      const material = pairingMaterial(req.socket as TLSSocket, 'server');
+      if (!(req.socket instanceof TLSSocket)) throw new Error('not a TLS socket');
+      const material = pairingMaterial(req.socket, 'server');
       const k = pairingKey(code);
       const macA = parsed.success ? decodeMac(parsed.data.macA) : null;
       seen.macAValid = macA !== null && macEquals(pairingMac(k, 'initiator', material.transcript), macA);

@@ -496,7 +496,7 @@ export async function registerHostRoutes(
       },
       handler: (_request, reply) =>
         sendError(reply, makeError('INVALID_MESSAGE', { reason: 'upgrade_required' })),
-      wsHandler: (socket, request) => {
+      wsHandler: (socket: WebSocket, request) => {
         if (options.authorizeUpgrade(request) !== null) {
           log.error('unauthorized WebSocket reached the forwarder – terminated');
           socket.terminate();
@@ -548,7 +548,7 @@ export async function registerHostRoutes(
       },
       handler: (_request, reply) =>
         sendError(reply, makeError('INVALID_MESSAGE', { reason: 'upgrade_required' })),
-      wsHandler: (socket, request) => {
+      wsHandler: (socket: WebSocket, request) => {
         if (options.authorizeUpgrade(request) !== null) {
           log.error('unauthorized WebSocket reached the terminal forwarder – terminated');
           socket.terminate();
