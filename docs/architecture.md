@@ -1656,7 +1656,7 @@ und i18n-Schlüssel `status.<kind>`):
 
 `unread` und Badges (`background`, `compacting`, `retrying`, `queued`, `expiredDecisions`) werden
 immer durchgereicht, `rateLimitedUntil` nur, wenn es in der Zukunft liegt. `needs-resume` hat ein
-eigenes Icon (nicht das der aktiven Entscheidungen) und zählt zu „Wartet auf dich (n)“; die Aktion
+eigenes Icon (nicht das der aktiven Entscheidungen) und zählt zu „Wartet“ (Filterknopf, Alt+N, Fenstertitel); die Aktion
 ist „Fortsetzen & Plan freigeben“ bzw. „Fortsetzen“.
 
 **Puls (WP-71):** in dichten Listen (Sidebar-Zeile, Rail) pulsieren `working`/`starting` kräftig

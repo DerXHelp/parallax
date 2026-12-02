@@ -189,7 +189,7 @@ const SidebarRail = memo(function SidebarRail({
                       select(entry.sessionKey);
                     }}
                   >
-                    <StatusIcon kind={status.kind} pulse iconClassName="size-3.5" />
+                    <StatusIcon kind={status.kind} calm iconClassName="size-3.5" />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="right">{label}</TooltipContent>

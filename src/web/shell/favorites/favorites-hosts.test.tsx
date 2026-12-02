@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSessionKey, STANDARD_PROFILE_ID } from '@shared/common';
 import { sampleFavorite, sampleRemoteAccessState, sampleRemotePeer } from '@shared/samples';
 import { setLanguage } from '@web/i18n';
@@ -13,6 +13,7 @@ import { resetSidebarView } from '../navigation/sidebar-view';
 import { installShortcutListener } from '../shortcuts';
 import { resetQuickStart } from './quick-start';
 import { AUTH, commandsOf, giveFavorites, iconOf, nav, SHOP, tile, tiles } from './testing';
+import { STORAGE_KEYS } from '@web/lib/storage';
 
 /**
  * WP-119 with other computers: their favorites follow the own ones, a click starts over there at any
@@ -26,6 +27,12 @@ const LAB = sampleFavorite({ path: 'E:\\lab\\notes', name: 'Lab', symbol: 'flask
 
 let demo: RunningHostsDemo | null = null;
 const cleanups: (() => void)[] = [];
+
+// WP-126 §5: these tests describe the flat list (without a stored choice the sidebar groups by folder).
+beforeEach(() => {
+  window.localStorage.setItem(STORAGE_KEYS.sidebarMode, 'flat');
+  resetSidebarView();
+});
 
 afterEach(() => {
   act(() => {

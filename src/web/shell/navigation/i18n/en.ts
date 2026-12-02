@@ -75,8 +75,6 @@ export const en = {
     branch: 'Branch',
     model: 'Model',
     context: 'Context',
-    /** WP-63 §1.1. */
-    effort: 'Effort',
     /** WP-63 §1.4: screen-reader text of the context symbol. */
     compactSoon: 'Autocompact soon',
     /** WP-65 §1.1: screen-reader prefix of a highlighted line (open decision, error, needs_action). */
@@ -343,11 +341,21 @@ export const en = {
       seven_day_sonnet: 'Weekly limit Sonnet',
       overage: 'Extra usage',
     } satisfies Record<LabeledLimitWindow, string>,
+    /** WP-127: the names in the one line of the limits (the full name is in the tooltip). */
+    windowsShort: {
+      five_hour: '5 h',
+      seven_day: 'Week',
+      seven_day_opus: 'Opus',
+      seven_day_sonnet: 'Sonnet',
+      overage: 'Extra',
+    } satisfies Record<LabeledLimitWindow, string>,
     window: 'Limit ({name})',
     resetsAt: 'Resets at {time}',
     resetsOn: 'Resets on {date}',
     /** WP-65 §1.4: tooltip of a limit bar, `when` relative ("in 2 hours"). */
     resetsIn: '{percent} used · resets {when}',
+    /** WP-127: value text of a limit's meter (screen readers; the reset is no longer visible). */
+    valueText: '{percent} · {resets}',
   },
   /** Actions of window hints (NotificationCenter, `ClientNotice.action`). */
   notices: {
@@ -358,7 +366,9 @@ export const en = {
     label: 'Filter sessions',
     text: 'Filter by title, folder or branch',
     placeholder: 'Filter…',
-    clearText: 'Clear the filter text',
+    /** WP-127: the magnifier in the sidebar's head (shows or hides the text field). */
+    toggle: 'Filter by text (or just type in the list)',
+    close: 'Clear and close the text filter',
     statusLabel: 'Show',
     status: {
       all: 'All',

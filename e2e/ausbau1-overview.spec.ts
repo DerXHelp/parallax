@@ -70,7 +70,11 @@ test('sidebar filter by text and "Unread", mark as unread/read, mute a project f
   const filterBar = page.locator('[data-slot="sidebar-filter"]');
   const filterText = filterBar.locator('[data-slot="sidebar-filter-text"]');
 
-  // Text filter: the folder of one session; no match → hint and reset.
+  // Text filter (WP-127: the field shows on demand – the magnifier in the head): the folder of one
+  // session; no match → hint and reset.
+  await expect(filterText).toHaveCount(0);
+  await page.locator('[data-action="toggle-filter"]').click();
+  await expect(filterText).toBeFocused();
   await filterText.fill('ovw-gamma');
   await expect.poll(() => app.rowKeys()).toEqual([gamma.key]);
   await expect(filterBar).toHaveAttribute('data-active', 'true');

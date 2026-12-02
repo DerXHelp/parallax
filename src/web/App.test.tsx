@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, STANDARD_PROFILE_ID } from '@shared/common';
 import { makeError } from '@shared/errors';
 import {
@@ -46,6 +46,8 @@ import { FakeHost } from './state/fake-host';
 import { resetClientStore } from './state/store';
 import { createMemoryTransport } from './state/transport';
 import { TooltipProvider } from './ui/tooltip';
+import { resetSidebarView } from './shell/navigation/sidebar-view';
+import { STORAGE_KEYS } from './lib/storage';
 
 // The whole shell renders per test: 1–3 s in a full `pnpm test`, up to 11 s when several runs load
 // the machine (docs/wp/FLAKES.md).
@@ -77,6 +79,12 @@ function fakeNotifier(initial: 'default' | 'granted' | 'denied') {
   };
   return { notifier, shown, requests };
 }
+
+// WP-126 §5: these tests describe the flat list (without a stored choice the sidebar groups by folder).
+beforeEach(() => {
+  window.localStorage.setItem(STORAGE_KEYS.sidebarMode, 'flat');
+  resetSidebarView();
+});
 
 afterEach(() => {
   act(() => {
@@ -121,7 +129,8 @@ describe('App shell over the memory transport', () => {
     ]) {
       expect(within(nav).getByText(label)).toBeTruthy();
     }
-    expect(screen.getByText('Waiting for you (4)')).toBeTruthy();
+    // WP-127: the "Waiting" filter button counts them (it replaced "Waiting for you (n)").
+    expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Waiting4');
     expect(document.title).toBe('(4) Parallax');
     expect(screen.getByRole('heading', { level: 1, name: 'Sample session' })).toBeTruthy();
   });
@@ -149,7 +158,9 @@ describe('App shell over the memory transport', () => {
         sampleHostState({ settings: sampleSettings({ language: 'de', theme: 'light' }) }),
       );
     });
-    expect(await screen.findByText('Wartet auf dich (4)')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Wartet4');
+    });
     expect(document.documentElement.lang).toBe('de');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeTruthy();

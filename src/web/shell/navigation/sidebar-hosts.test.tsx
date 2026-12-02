@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { windowsPathKey } from '@shared/paths';
 import { setLanguage } from '@web/i18n';
@@ -35,6 +35,12 @@ const COLORS = makeSessionKey(LOCAL_HOST_ID, NAVIGATION_ENTRIES.colors);
 let demo: RunningHostsDemo | null = null;
 let single: RunningScenario | null = null;
 const cleanups: (() => void)[] = [];
+
+// WP-126 §5: these tests describe the flat list (without a stored choice the sidebar groups by folder).
+beforeEach(() => {
+  window.localStorage.setItem(STORAGE_KEYS.sidebarMode, 'flat');
+  resetSidebarView();
+});
 
 afterEach(() => {
   act(() => {
@@ -123,7 +129,8 @@ describe('with other computers', () => {
     expect(row(NAVIGATION_SESSION_KEYS.auth).querySelector('[data-slot="host-badge"]')).toBeNull();
     // The draft hint of WP-77 (summary.hasDraft).
     expect(row(DEMO_HOST_KEYS.landing).querySelector('[data-slot="row-draft"]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Waiting for you (3)' })).toBeTruthy();
+    // The "Waiting" button counts the sessions of every computer.
+    expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Waiting3');
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Group by' }));

@@ -65,9 +65,12 @@ function groupingValue(grouping: SidebarGrouping): string {
   return grouping.byFolder ? 'grouped' : 'flat';
 }
 
+/** WP-126 §5: without a stored choice the sidebar groups by folder. */
+export const DEFAULT_SIDEBAR_GROUPING: SidebarGrouping = { byHost: false, byFolder: true };
+
 function storedGrouping(): SidebarGrouping {
   const value = readStorage('local', STORAGE_KEYS.sidebarMode);
-  return (value === null ? undefined : GROUPING_VALUES[value]) ?? { byHost: false, byFolder: false };
+  return (value === null ? undefined : GROUPING_VALUES[value]) ?? DEFAULT_SIDEBAR_GROUPING;
 }
 
 /** Longest collapse key kept (a folder key carries a full path). */
@@ -100,11 +103,24 @@ function writeCollapsed(keys: ReadonlySet<string>): void {
   writeStorage('local', STORAGE_KEYS.sidebarCollapsedGroups, value);
 }
 
+/**
+ * WP-127: the filter's text field shows on demand – the magnifier in the head, or typing in the list –
+ * and while it holds a text. `focus` counts the requests to focus it (the field takes the focus on
+ * every new value).
+ */
+export interface FilterField {
+  open: boolean;
+  focus: number;
+}
+
+const CLOSED_FILTER_FIELD: FilterField = Object.freeze({ open: false, focus: 0 });
+
 interface SidebarView {
   grouping: SidebarGrouping;
   collapsed: ReadonlySet<string>;
   archive: boolean;
   filter: SidebarFilter;
+  filterField: FilterField;
 }
 
 let view: SidebarView = {
@@ -112,6 +128,7 @@ let view: SidebarView = {
   collapsed: storedCollapsed(),
   archive: false,
   filter: storedFilter(),
+  filterField: CLOSED_FILTER_FIELD,
 };
 const listeners = new Set<() => void>();
 
@@ -121,7 +138,8 @@ function update(next: Partial<SidebarView>): void {
     merged.grouping === view.grouping &&
     merged.collapsed === view.collapsed &&
     merged.archive === view.archive &&
-    merged.filter === view.filter
+    merged.filter === view.filter &&
+    merged.filterField === view.filterField
   )
     return;
   view = merged;
@@ -257,6 +275,26 @@ export function clearSidebarFilter(): void {
   setSidebarFilter(NO_SIDEBAR_FILTER);
 }
 
+export function getFilterField(): FilterField {
+  return view.filterField;
+}
+
+export function useFilterField(): FilterField {
+  return useSyncExternalStore(subscribe, getFilterField, getFilterField);
+}
+
+/** WP-127: shows the text field and focuses it; `text` (typed in the list) replaces the filter text. */
+export function openFilterField(text?: string): void {
+  if (text !== undefined) setSidebarFilter({ text });
+  update({ filterField: { open: true, focus: view.filterField.focus + 1 } });
+}
+
+/** WP-127: hides the text field and clears its text (the status stays). */
+export function closeFilterField(): void {
+  setSidebarFilter({ text: '' });
+  if (view.filterField.open) update({ filterField: { open: false, focus: view.filterField.focus } });
+}
+
 /** Tests: back to the stored grouping, collapsed groups and filter, archive hidden. */
 export function resetSidebarView(): void {
   update({
@@ -264,5 +302,6 @@ export function resetSidebarView(): void {
     collapsed: storedCollapsed(),
     archive: false,
     filter: storedFilter(),
+    filterField: CLOSED_FILTER_FIELD,
   });
 }

@@ -32,8 +32,18 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Seitenleiste, Kopfzeile und Composer zeigen den Context in Prozent bis zum Autocompact; gelb wird er ab der Hälfte des
   Modellfensters oder kurz vor dem Autocompact, rot ab 90 % des Modellfensters (WP-126).
 - „Zur ersten neuen Nachricht“ schließt die Karte „Seit du zuletzt hier warst“ (WP-126).
+- Eine arbeitende Session dreht ihr Symbol in der Seitenleiste langsam, statt zu pulsieren (WP-126).
+- Ohne eigene Wahl gruppiert die Seitenleiste die Sessions nach Projekt (WP-126).
+- In der Seitenleiste steht der Context jeder Session rechts an fester Stelle, sein Füllstand als feine Linie unter der
+  Session; der Aufwand steht nur noch im Tooltip und in der Kopfzeile (WP-126).
+- „Wartet auf dich“ ist jetzt der Filterknopf „Wartet“: Er zählt die wartenden Sessions, und jeder Klick springt zur
+  nächsten (WP-126).
+- Das Textfeld des Filters erscheint über die Lupe oben oder sobald du in der Liste lostippst (WP-126).
+- Projektköpfe zeigen Anzahl und „+“ erst beim Überfahren; die Abo-Limits stehen in einer Zeile, die Reset-Zeit im
+  Tooltip (WP-126).
 
 ### Behoben
+- Die Buchstaben eines Favoriten-Logos stehen mittig in ihrer Kachel (WP-126).
 - KI-Titel, die `claude` ab Version 2.1.333 selbst vergibt, erscheinen ohne den vorangestellten Ordnernamen der Session
   (fix/ki-titel-praefix).
 

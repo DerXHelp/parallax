@@ -100,12 +100,27 @@ function reportCspViolations(): void {
   });
 }
 
+/**
+ * WP-126 §5: the specs describe the flat list; without a stored choice the app groups by folder. Only
+ * an unset value is filled, so a spec that switches the grouping keeps its choice across reloads.
+ */
+function preferFlatSidebar(): void {
+  try {
+    if (window.localStorage.getItem('parallax.sidebar.mode') === null) {
+      window.localStorage.setItem('parallax.sidebar.mode', 'flat');
+    }
+  } catch {
+    // No storage on this document (about:blank).
+  }
+}
+
 async function instrument(context: BrowserContext, diagnostics: Diagnostics): Promise<void> {
   await context.exposeFunction('__e2eCsp', (blocked: string, detail: string) => {
     if (FOREIGN_INJECTIONS.some((pattern) => pattern.test(blocked))) return;
     diagnostics.csp.push(detail);
   });
   await context.addInitScript(reportCspViolations);
+  await context.addInitScript(preferFlatSidebar);
   let pageNo = 0;
   const watch = (page: Page) => {
     pageNo += 1;

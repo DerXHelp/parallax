@@ -206,6 +206,10 @@ describe('limit bar tooltip (WP-65 §1.4)', () => {
     const bar = document.querySelector<HTMLElement>('[data-limit="five_hour"]');
     if (bar === null) throw new Error('no limit bar');
     await userEvent.setup().hover(bar);
-    expect((await screen.findByRole('tooltip')).textContent).toBe('8% used · resets in 2 hours');
+    // WP-127: the tooltip names the window and the reset time too (no longer visible in the line).
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('5-hour limit');
+    expect(tooltip.textContent).toMatch(/Resets at /);
+    expect(tooltip.textContent).toContain('8% used · resets in 2 hours');
   });
 });

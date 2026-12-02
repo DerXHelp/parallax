@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { sampleFavorite, sampleWorktreeRef } from '@shared/samples';
 import { setLanguage } from '@web/i18n';
@@ -15,6 +15,7 @@ import { installShortcutListener } from '../shortcuts';
 import { setSidebarCollapsed } from '../sidebar-layout';
 import { resetQuickStart } from './quick-start';
 import { AUTH, commandsOf, FAVORITES, iconOf, nav, SHOP, startShell } from './testing';
+import { STORAGE_KEYS } from '@web/lib/storage';
 
 /**
  * WP-119 (ADR-258): icon and name of a favorite folder where its sessions show up – rows, group headers,
@@ -32,6 +33,12 @@ const SCRAPER = 'D:\\work\\scraper';
 
 let running: RunningScenario | null = null;
 const cleanups: (() => void)[] = [];
+
+// WP-126 §5: these tests describe the flat list (without a stored choice the sidebar groups by folder).
+beforeEach(() => {
+  window.localStorage.setItem(STORAGE_KEYS.sidebarMode, 'flat');
+  resetSidebarView();
+});
 
 afterEach(() => {
   act(() => {

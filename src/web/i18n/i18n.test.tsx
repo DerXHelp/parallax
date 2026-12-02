@@ -217,8 +217,8 @@ describe('language switch with a lazy dictionary (ADR-153)', () => {
 
 describe('t()', () => {
   it('interpolates parameters and formats numbers per language', () => {
-    expect(translate('en', 'shell.sidebar.waiting', { count: 1234 })).toBe('Waiting for you (1,234)');
-    expect(translate('de', 'shell.sidebar.waiting', { count: 1234 })).toBe('Wartet auf dich (1.234)');
+    expect(translate('en', 'shell.sidebar.count', { count: 1234 })).toBe('1,234 sessions');
+    expect(translate('de', 'shell.sidebar.count', { count: 1234 })).toBe('1.234 Sessions');
     expect(translate('en', 'shell.notifications.kinds.plan', { title: 'Auth' })).toBe(
       'Auth – plan ready for review',
     );

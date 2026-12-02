@@ -57,7 +57,9 @@ test('line under the name: Parallax words, summary, CLI sentence with Remote Con
   const bar = page.locator('[data-slot="account-limits"] [data-limit="five_hour"]');
   await expect(bar.locator('[role="meter"]')).toHaveAttribute('aria-valuenow', '8', { timeout: 30_000 });
   await bar.hover();
-  await expect(page.getByRole('tooltip')).toHaveText(/^8% used · resets in [23] hours$/);
+  // WP-127: the tooltip names the window and the reset (the line itself stays short).
+  await expect(page.getByRole('tooltip')).toContainText('5-hour limit');
+  await expect(page.getByRole('tooltip')).toContainText(/8% used · resets in [23] hours/);
   await page.mouse.move(0, 0);
 
   // With Remote Control: the CLI's live sentence, then its turn summary.

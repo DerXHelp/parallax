@@ -40,6 +40,12 @@ function setLimits(info: RateLimitInfo): void {
   });
 }
 
+function valueTexts(): string[] {
+  return [...document.querySelectorAll('[data-slot="account-limits"] [role="meter"]')].map(
+    (meter) => meter.getAttribute('aria-valuetext') ?? '',
+  );
+}
+
 function meters(): string[] {
   const region = document.querySelector<HTMLElement>('[data-slot="account-limits"]');
   if (region === null) return [];
@@ -63,14 +69,19 @@ describe('subscription limits over time (R4W-06, V3-07)', () => {
     );
     render(<AccountLimits />);
     expect(meters()).toEqual(['5-hour limit', 'Weekly limit']);
-    expect(screen.getByText(/^Resets at /)).toBeTruthy();
-    expect(screen.getByText(/^Resets on /)).toBeTruthy();
+    // WP-127: the reset is in the meter's value text (and the tooltip), the line stays short.
+    expect(valueTexts()).toEqual([
+      expect.stringMatching(/^100% · Resets at /),
+      expect.stringMatching(/^50% · Resets on /),
+    ]);
     act(() => {
       setLanguage('de');
     });
     // "Zurückgesetzt um" read like the past (V3-07).
-    expect(screen.getByText(/^Reset um /)).toBeTruthy();
-    expect(screen.getByText(/^Reset am /)).toBeTruthy();
+    expect(valueTexts()).toEqual([
+      expect.stringMatching(/^100\s%\s·\sReset um /),
+      expect.stringMatching(/^50\s%\s·\sReset am /),
+    ]);
 
     // No new rate_limit_event: the clock alone removes the 5-hour bar at its reset.
     act(() => {

@@ -1,8 +1,8 @@
 /**
  * WP-71 "what runs where" against the FakeBackend (`fake:workers`: two background agents and a
- * background shell): the sidebar row pulses and counts agents and shells next to the title, its
- * tooltip lists them under "Running now", the header's "Tasks" button counts by kind; the shell ends
- * first, the agents later – then the counters and the pulse are gone. Own server.
+ * background shell): the sidebar row turns slowly (WP-126) and counts agents and shells next to the
+ * title, its tooltip lists them under "Running now", the header's "Tasks" button counts by kind; the
+ * shell ends first, the agents later – then the counters and the spin are gone. Own server.
  */
 import type { Locator } from '@playwright/test';
 import {
@@ -35,7 +35,7 @@ test('fake:workers: counters in the sidebar and the header, the pulse, "Running 
   await expect(rowTasks).toContainText('Running: 2 agents and 1 shell');
   // The launch turn is over, the session still works (idle is held back while tasks run).
   await expect(app.rowStatus(session.key)).toHaveAttribute('data-status', 'working');
-  await expect(app.rowStatus(session.key)).toHaveAttribute('data-pulse', 'strong');
+  await expect(app.rowStatus(session.key)).toHaveAttribute('data-spin', 'slow');
 
   const tasksButton = session.panelButton('tasks');
   const pill = tasksButton.locator('[data-slot="header-panel-count"]');
@@ -58,10 +58,10 @@ test('fake:workers: counters in the sidebar and the header, the pulse, "Running 
   await expect(count(rowTasks, 'agents')).toHaveText('2');
   await expect(count(pill, 'shells')).toHaveCount(0);
 
-  // After the follow-up turn nothing runs: no counters, no pulse.
+  // After the follow-up turn nothing runs: no counters, no spin.
   await expect(session.assistantText(FAKE_WORKERS_DONE)).toBeVisible({ timeout: 45_000 });
   await session.expectStatus('idle', 30_000);
   await expect(rowTasks).toHaveCount(0);
-  await expect(app.rowStatus(session.key)).not.toHaveAttribute('data-pulse');
+  await expect(app.rowStatus(session.key)).not.toHaveAttribute('data-spin');
   await expect(pill).toHaveCount(0);
 });

@@ -59,7 +59,6 @@ export const en = {
       label: 'Sessions',
       count: { one: '{count} session', other: '{count} sessions' },
       empty: 'No sessions yet.',
-      waiting: 'Waiting for you ({count})',
       unread: 'Unread',
       pinned: 'Pinned',
       newSession: 'New session',
@@ -109,9 +108,8 @@ export const en = {
       data: 'Data: {path}',
       backendFake: 'FakeBackend – no real Claude Code',
     },
-    /** WP-63 §1.1: effort levels next to the model (header) and short in the sidebar row. */
+    /** WP-63 §1.1: effort levels next to the model (header, row tooltip; WP-127: no longer in the row). */
     effortLevels: { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' },
-    effortShort: { low: 'low', medium: 'med', high: 'high', xhigh: 'xhigh', max: 'max' },
     badges: {
       background: 'Background tasks',
       compacting: 'Compacting',

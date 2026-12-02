@@ -62,23 +62,25 @@ import {
   sessionMenuCloseAutoFocus,
 } from './session-actions';
 
-const BAR_FILL: Readonly<Record<ContextLevel, string>> = {
-  normal: 'bg-foreground/45',
+const LINE_FILL: Readonly<Record<ContextLevel, string>> = {
+  normal: 'bg-foreground/30',
   warning: 'bg-warning',
   danger: 'bg-destructive',
 };
 
-const BAR_TEXT: Readonly<Record<ContextLevel, string>> = {
+const VALUE_TEXT: Readonly<Record<ContextLevel, string>> = {
   normal: 'text-muted-foreground',
-  warning: 'text-warning',
-  danger: 'text-destructive',
+  warning: 'text-warning font-medium',
+  danger: 'text-destructive font-medium',
 };
 
 /**
- * Context fill of a row (WP-63 §1.4, WP-126 §2, `@web/lib/context-display`): bar and visible
- * percent run up to the autocompact; the color weighs the model window (yellow from 50 % of it or
- * shortly before the autocompact, red from 90 % of it), a symbol says "autocompact soon".
- * Inside the row button a `role="meter"` would be flattened into the button name – so a hidden bar
+ * Context fill of a row (WP-63 §1.4, WP-126 §2, `@web/lib/context-display`; WP-127: layout): the
+ * visible percent sits at the right end of the last line – the same spot in every row, so the values
+ * read as a column – and the fill is a hairline along the bottom of the row. Both run up to the
+ * autocompact; the color weighs the model window (yellow from 50 % of it or shortly before the
+ * autocompact, red from 90 % of it), a symbol in front of the value says "autocompact soon".
+ * Inside the row button a `role="meter"` would be flattened into the button name – so a hidden line
  * plus the visible value, labelled "Context" for screen readers; the details are in the row's
  * tooltip.
  */
@@ -91,22 +93,38 @@ function RowContext({ context }: { context: ContextGauge }) {
       data-slot="row-context"
       data-level={level}
       data-compact-soon={texts.compactSoon === null ? undefined : 'true'}
-      className="flex shrink-0 items-center gap-1"
+      className="ml-auto flex shrink-0 items-center gap-1 pl-1.5"
     >
       <span className="sr-only">{t('navigation.row.context')}</span>
-      <span aria-hidden className="bg-muted relative h-1 w-6 overflow-hidden rounded-full">
-        <span
-          className={cn('absolute inset-y-0 left-0 rounded-full', BAR_FILL[level])}
-          style={{ width: `${String(fill)}%` }}
-        />
-      </span>
-      <span className={cn('tabular-nums', BAR_TEXT[level])}>{texts.short}</span>
       {texts.compactSoon === null ? null : (
         <>
-          <ContextCompactIcon />
+          <ContextCompactIcon className={level === 'normal' ? undefined : VALUE_TEXT[level]} />
           <span className="sr-only">{t('navigation.row.compactSoon')}</span>
         </>
       )}
+      {/* Fixed width, right-aligned: "9 %" and "100 %" end at the same spot. */}
+      <span className={cn('min-w-8 text-right tabular-nums', VALUE_TEXT[level])}>{texts.short}</span>
+      {/* The hairline: along the bottom of the row button (its positioned box), from below the
+          title to the right padding. */}
+      <span
+        aria-hidden
+        data-slot="row-context-line"
+        className="bg-muted absolute right-2 bottom-0 left-8 h-0.5 overflow-hidden rounded-full"
+      >
+        <span
+          className={cn('absolute inset-y-0 left-0 rounded-full', LINE_FILL[level])}
+          style={{ width: `${String(fill)}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
+/** Quiet "·" between the parts of the last line (decorative). */
+function Dot() {
+  return (
+    <span aria-hidden className="shrink-0 opacity-60">
+      ·
     </span>
   );
 }
@@ -167,10 +185,14 @@ const ROW_COUNTER_MAX = 9;
  * worktree symbol (the group header names the main repository) – the live branch when known, else
  * the worktree's own. WP-117 (CR5): a removed worktree is a plain row of its repository's group.
  */
+function rowBranch(summary: SessionSummary): string | null {
+  return summary.gitBranch ?? liveWorktree(summary.worktree)?.branch ?? null;
+}
+
 function RowBranch({ summary }: { summary: SessionSummary }) {
   const t = useT();
   const live = liveWorktree(summary.worktree);
-  const branch = summary.gitBranch ?? live?.branch ?? null;
+  const branch = rowBranch(summary);
   if (branch === null) return null;
   const worktree = live !== null;
   const Icon = worktree ? GitForkIcon : GitBranchIcon;
@@ -247,13 +269,13 @@ export interface SessionRowProps {
 
 /**
  * Sidebar entry (Plan "Sidebar"): line 1 status icon (+ text for screen readers), title,
- * pin, relative time, unread dot; WP-65: then the quiet session line (live sentence / turn summary,
- * `@web/lib/activity`) when there is one; last line: the last two path segments (the last one never cut first,
- * WP41-02), ⎇ branch, short model name,
- * context fill. Profile color stripe on the left, details in the tooltip. WP-71: a working,
- * starting or background session pulses (status icon, `status-working`; one CSS animation per row,
- * motion-safe) and shows what runs (agents, shells, the rest) next to the title and in the
- * tooltip – from `summary.runningTasks`, so a text delta never re-renders a row. Right click (or
+ * pin, relative time, unread dot (its place kept in every row, WP-127); WP-65: then the quiet session
+ * line (live sentence / turn summary, `@web/lib/activity`) when there is one; last line: the last two
+ * path segments (the last one never cut first, WP41-02) · ⎇ branch · short model name, the context
+ * value at the right end and its fill as a hairline along the bottom (WP-127). Profile color stripe
+ * on the left, details in the tooltip. WP-71: a working, starting or background session turns its
+ * status icon slowly (WP-126 §3; motion-safe) and shows what runs (agents, shells, the rest) next to
+ * the title and in the tooltip – from `summary.runningTasks`, so a text delta never re-renders a row. Right click (or
  * Shift+F10) opens the context menu; the "…" button (on hover/focus) the same actions. Double
  * click on the title or F2 edits it inline.
  */
@@ -292,6 +314,7 @@ export const SessionRow = memo(function SessionRow({
   const cliVersion = knownVersion(summary.cliVersion);
   const model = shortModelName(summary.model ?? summary.modelSetting);
   const effort = effectiveEffort({ effort: summary.effort, profileEffort });
+  const branch = rowBranch(summary);
   const showActions = !editing && (hovered || focusWithin || menuOpen || contextOpen);
   // WP-65 §1.1: live sentence while working, turn summary afterwards (null = nothing to say).
   const line = useMemo(() => sessionLine(summary, statusKind), [summary, statusKind]);
@@ -349,7 +372,7 @@ export const SessionRow = memo(function SessionRow({
                   onSelect(sessionKey);
                 }}
                 className={cn(
-                  'hover:bg-sidebar-accent/70 focus-visible:ring-ring relative grid w-full gap-0.5 rounded-sm py-1 pr-2 pl-2.5 text-left outline-none focus-visible:ring-2',
+                  'hover:bg-sidebar-accent/70 focus-visible:ring-ring relative grid w-full gap-0.5 rounded-sm pt-1 pr-2 pb-1.5 pl-2.5 text-left outline-none focus-visible:ring-2',
                   selected && 'bg-sidebar-accent text-sidebar-accent-foreground',
                   // WP-80: a session whose computer cannot be used now is grey (it takes no commands).
                   unavailable && 'text-muted-foreground',
@@ -362,7 +385,7 @@ export const SessionRow = memo(function SessionRow({
                   />
                 )}
                 <span className="flex h-5 min-w-0 items-center gap-2">
-                  <StatusIcon kind={statusKind} pulse className="shrink-0" />
+                  <StatusIcon kind={statusKind} calm className="shrink-0" />
                   <span
                     data-slot="row-title"
                     className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}
@@ -404,13 +427,17 @@ export const SessionRow = memo(function SessionRow({
                   >
                     {relative}
                   </span>
-                  {unread ? (
-                    <span
-                      className={cn('bg-brand size-1.5 shrink-0 rounded-full', showActions && 'opacity-0')}
-                    >
-                      <span className="sr-only">{t('shell.sidebar.unread')}</span>
-                    </span>
-                  ) : null}
+                  {/* WP-127: the dot's place is kept in every row, so the times end at the same spot. */}
+                  <span
+                    data-slot={unread ? 'row-unread' : undefined}
+                    className={cn(
+                      'size-1.5 shrink-0 rounded-full',
+                      unread && 'bg-brand',
+                      showActions && 'opacity-0',
+                    )}
+                  >
+                    {unread ? <span className="sr-only">{t('shell.sidebar.unread')}</span> : null}
+                  </span>
                 </span>
                 {line === null ? null : (
                   <span className="flex h-4 min-w-0 items-center pl-5.5 text-2xs">
@@ -432,7 +459,9 @@ export const SessionRow = memo(function SessionRow({
                     </>
                   )}
                   {/* Grouped: the group header names the folder. Path and branch shrink, the model stays;
-                      in the path the folder before the project folder gives way first (WP41-02). */}
+                      in the path the folder before the project folder gives way first (WP41-02).
+                      WP-127: the effort is in the tooltip and the session header only – in the row it
+                      showed for some sessions and not for others. */}
                   {showPath ? (
                     <PathTail
                       path={sessionProjectPath(summary)}
@@ -440,18 +469,13 @@ export const SessionRow = memo(function SessionRow({
                       className="min-w-10 shrink"
                     />
                   ) : null}
+                  {showPath && branch !== null ? <Dot /> : null}
                   <RowBranch summary={summary} />
+                  {model !== null && (branch !== null || showPath) ? <Dot /> : null}
                   {model === null ? null : (
                     <span data-slot="row-model" className="max-w-20 shrink-0 truncate">
                       <span className="sr-only">{t('navigation.row.model')}</span>
                       {model}
-                    </span>
-                  )}
-                  {/* WP-63 §1.1: quiet short form, never more prominent than the model. */}
-                  {effort === null ? null : (
-                    <span data-slot="row-effort" data-effort={effort} className="shrink-0 opacity-80">
-                      <span className="sr-only">{t('navigation.row.effort')}</span>
-                      {t(`shell.effortShort.${effort}`)}
                     </span>
                   )}
                   {summary.context === null || summary.archived ? null : (

@@ -49,7 +49,6 @@ export const de: typeof en = {
       label: 'Sessions',
       count: { one: '{count} Session', other: '{count} Sessions' },
       empty: 'Noch keine Sessions.',
-      waiting: 'Wartet auf dich ({count})',
       unread: 'Ungelesen',
       pinned: 'Angeheftet',
       newSession: 'Neue Session',
@@ -96,7 +95,6 @@ export const de: typeof en = {
       backendFake: 'FakeBackend – kein echtes Claude Code',
     },
     effortLevels: { low: 'niedrig', medium: 'mittel', high: 'hoch', xhigh: 'sehr hoch', max: 'max' },
-    effortShort: { low: 'niedr.', medium: 'mittel', high: 'hoch', xhigh: 's. hoch', max: 'max' },
     badges: {
       background: 'Hintergrund-Tasks',
       compacting: 'Komprimiert',

@@ -109,7 +109,9 @@ describe('"Stop server" (A.10: confirmation lists working and waiting sessions)'
         sampleHostState({ settings: sampleSettings({ language: 'de', theme: 'dark' }) }),
       );
     });
-    await screen.findByText('Wartet auf dich (4)');
+    await waitFor(() => {
+      expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Wartet4');
+    });
     await openConfirmation(user, 'Server beenden…');
     const dialog = await screen.findByRole('dialog', { name: 'Parallax-Server beenden?' });
     expect(within(dialog).getByRole('heading', { name: 'Arbeitet (3)' })).toBeTruthy();

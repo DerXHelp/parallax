@@ -66,24 +66,24 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 ### Sessions im Blick
 - **Seitenleiste** nach Projekt gruppiert oder als flache Liste. Je Session: Zustand, was sie gerade tut („Führt aus:
-  Tests ausführen“) oder das Fazit des letzten Turns, Branch, Modell und Kontext. Die Zahl wartender Sessions steht
-  auch im Fenstertitel.
-- **„Wartet auf dich“** führt zur nächsten Session, die eine Antwort braucht (Alt+N); Alt+1…9 wählt die Sessions der
-  Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
+  Tests ausführen“) oder das Fazit des letzten Turns, Branch und Modell; rechts der Kontext in Prozent bis zum
+  Autocompact, darunter sein Füllstand als feine Linie. Die Zahl wartender Sessions steht auch im Fenstertitel.
+- **„Wartet“** über der Liste zählt die Sessions, die eine Antwort brauchen; jeder Klick führt zur nächsten (auch mit
+  Alt+N). Alt+1…9 wählt die Sessions der Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
 - **Favoriten** für die Verzeichnisse, aus denen du am meisten arbeitest: mit eigenem Symbol oder zwei Buchstaben, Farbe
   und Name, oben in der Seitenleiste. Ein Klick (oder Alt+Umschalt+1…9) startet dort sofort eine Session, auf Wunsch mit
   einem eigenen Profil; das Icon steht überall, wo der Ordner vorkommt. Anlegen: Rechtsklick auf den Projektkopf oder die
   Session, der Stern in „Neue Session“ oder „+“ neben den Kacheln.
-- **Filter** über der Liste: Text (Titel, Ordner, Favorit, Branch) und „Alle“, „Wartet“, „Arbeitet“, „Ungelesen“ mit
-  Zählern.
+- **Filter** über der Liste: „Alle“, „Wartet“, „Arbeitet“, „Ungelesen“ mit Zählern; nach Text (Titel, Ordner, Favorit,
+  Branch) über die Lupe oben oder indem du in der Liste einfach lostippst.
 - **Ordnung halten:** anheften, archivieren (das Archiv bleibt durchsuchbar), „Als ungelesen markieren“ und je Projekt
   „Benachrichtigungen stummschalten“ (Rechtsklick auf den Projektkopf).
 - **Schlafen legen:** Untätige Sessions schlafen nach einer einstellbaren Zeit ein und geben ihren Claude-Prozess frei;
   die nächste Nachricht setzt sie fort. Angeheftete Sessions und eine Session, die ein Fenster im Vordergrund zeigt,
   schlafen nie.
 - **„Seit du zuletzt hier warst“** markiert, was neu ist, mit Sprung zur ersten neuen Nachricht.
-- **Abo-Limits** (5-Stunden- und Wochenlimit) unten in der Seitenleiste. Ist ein Limit erreicht, setzt „Fortsetzen um
-  …“ die Session nach dem Zurücksetzen von selbst fort.
+- **Abo-Limits** (5-Stunden- und Wochenlimit) in einer Zeile unten in der Seitenleiste, die Reset-Zeit im Tooltip. Ist
+  ein Limit erreicht, setzt „Fortsetzen um …“ die Session nach dem Zurücksetzen von selbst fort.
 - **Remote Control:** eine Session zusätzlich in der Claude-App (Handy oder claude.ai) verfolgen und beantworten.
 - Die Seitenleiste lässt sich breiter ziehen und mit Alt+B zu einer schmalen Leiste einklappen; jede Session kann in
   einem eigenen Fenster laufen.

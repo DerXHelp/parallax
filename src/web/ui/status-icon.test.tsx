@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISPLAY_STATUS_KINDS } from '@shared/status';
 import { setLanguage, translate } from '@web/i18n';
 import { Gauge, gaugeLevel } from './gauge';
-import { STATUS_PRESENTATION, StatusIcon } from './status-icon';
+import { CALM_SPIN_DURATION, STATUS_PRESENTATION, StatusIcon } from './status-icon';
 
 // The first test renders every status icon: 0.4 s in a full `pnpm test`, over 3 s when several
 // runs load the machine (docs/wp/FLAKES.md).
@@ -35,38 +35,39 @@ describe('StatusIcon', () => {
     expect(live.has(STATUS_PRESENTATION['needs-resume'].icon)).toBe(false);
   });
 
-  it('WP-71 pulse: working/starting strong, background soft – only motion-safe, instead of the spin', () => {
-    const pulseOf = (kind: (typeof DISPLAY_STATUS_KINDS)[number], pulse = true) => {
-      const { container, unmount } = render(<StatusIcon kind={kind} pulse={pulse} />);
+  it('WP-126 calm: spinning icons turn slowly, only motion-safe; nothing else moves', () => {
+    const motionOf = (kind: (typeof DISPLAY_STATUS_KINDS)[number], calm = true) => {
+      const { container, unmount } = render(<StatusIcon kind={kind} calm={calm} />);
       const root = container.querySelector<HTMLElement>('[data-slot="status-icon"]');
-      const disc = container.querySelector<HTMLElement>('[data-slot="status-pulse"]');
-      const svg = container.querySelector('svg');
+      const svg = container.querySelector<SVGElement>('svg');
+      const classes = svg?.getAttribute('class')?.split(/\s+/) ?? [];
       const result = {
-        pulse: root?.dataset.pulse ?? null,
-        disc: disc?.className ?? null,
-        duration: disc?.style.animationDuration ?? null,
-        spin: svg?.getAttribute('class')?.includes('animate-spin') ?? false,
+        spin: root?.dataset.spin ?? null,
+        duration: svg?.style.animationDuration ?? '',
+        animations: classes.filter((c) => c.includes('animate-')),
+        extra: container.querySelectorAll('[data-slot="status-icon"] > :not(svg)').length,
       };
       unmount();
       return result;
     };
-    const working = pulseOf('working');
-    expect(working).toMatchObject({ pulse: 'strong', duration: '1.6s', spin: false });
-    // The animation only with motion allowed; with "reduce motion" a calm dot stays.
-    expect(working.disc).toContain('motion-safe:animate-ping');
-    expect(
-      working.disc?.split(/\s+/).filter((c) => c.includes('animate-') && !c.startsWith('motion-safe:')),
-    ).toEqual([]);
-    expect(working.disc).toContain('bg-status-working/30');
-    expect(pulseOf('starting').pulse).toBe('strong');
-    const background = pulseOf('background');
-    expect(background).toMatchObject({ pulse: 'soft', duration: '3s' });
-    expect(background.disc).toContain('bg-status-working/15');
-    for (const kind of ['idle', 'done', 'sleeping', 'needs-permission', 'error'] as const) {
-      expect(pulseOf(kind)).toMatchObject({ pulse: null, disc: null });
+    for (const kind of ['working', 'starting'] as const) {
+      expect(motionOf(kind)).toEqual({
+        spin: 'slow',
+        duration: CALM_SPIN_DURATION,
+        animations: ['motion-safe:animate-spin'],
+        // Only the screen-reader text next to the icon – no pulsing disc.
+        extra: 1,
+      });
     }
-    // Without `pulse` (header, decision cards): the spin as before, no disc.
-    expect(pulseOf('working', false)).toMatchObject({ pulse: null, disc: null, spin: true });
+    for (const kind of ['background', 'idle', 'done', 'sleeping', 'needs-permission', 'error'] as const) {
+      expect(motionOf(kind)).toMatchObject({ spin: null, duration: '', animations: [] });
+    }
+    // Without `calm` (header, decision cards): the regular spin.
+    expect(motionOf('working', false)).toMatchObject({
+      spin: null,
+      duration: '',
+      animations: ['motion-safe:animate-spin'],
+    });
   });
 
   it('shows the label visibly on request and follows the language', () => {

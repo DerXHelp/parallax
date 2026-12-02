@@ -1,7 +1,6 @@
 import {
   ArchiveIcon,
   ArrowLeftIcon,
-  BellDotIcon,
   LayersIcon,
   ListXIcon,
   PanelLeftCloseIcon,
@@ -66,7 +65,12 @@ import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting
 import { useSidebarLayout } from './navigation/use-sidebar-layout';
 import { openNewSession } from './NewSessionDialog';
 import { SettingsMenu } from './SettingsMenu';
-import { SidebarFilterBar, SidebarFilterEmpty } from './navigation/SidebarFilter';
+import {
+  SidebarFilterBar,
+  SidebarFilterEmpty,
+  SidebarFilterToggle,
+  typeToFilter,
+} from './navigation/SidebarFilter';
 import { useShortcut } from './shortcuts';
 import { SIDEBAR_TOGGLE_KEYS } from './sidebar-layout';
 import { useFeatureSlots } from './slots';
@@ -158,15 +162,17 @@ function treeKey(list: HTMLElement, target: HTMLElement, key: string): boolean {
 }
 
 function onListKeyDown(event: KeyboardEvent<HTMLElement>): void {
-  const move = LIST_MOVES[event.key];
-  const tree = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
-  if ((move === undefined && !tree) || event.altKey || event.ctrlKey || event.metaKey) return;
   // R4W-12: keys of the row menus (portals – their React events bubble through the list) and of
-  // anything that handled the key already are not list moves.
+  // anything that handled the key already are not list keys.
   if (event.defaultPrevented) return;
   if (!(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target)) return;
   // Not inside an inline title field.
   if (event.target instanceof HTMLInputElement) return;
+  // WP-127: a letter typed in the list starts the text filter.
+  if (typeToFilter(event)) return;
+  const move = LIST_MOVES[event.key];
+  const tree = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+  if ((move === undefined && !tree) || event.altKey || event.ctrlKey || event.metaKey) return;
   if (move === undefined) {
     if (treeKey(event.currentTarget, event.target, event.key)) event.preventDefault();
     return;
@@ -177,7 +183,8 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>): void {
 
 /**
  * Sidebar (Plan "Sidebar", WP-35): flat (pinned first, then waiting → activity) or grouped by
- * project folder, two-line entries, "Waiting for you (n)" and Alt+N (next waiting, cyclic), Alt+1…9
+ * project folder (the default, WP-126 §5), entries of up to three lines, the "Waiting" filter button
+ * and Alt+N (next waiting, cyclic; WP-127: the button replaces "Waiting for you (n)"), Alt+1…9
  * (n-th visible entry), archive view, subscription limits at the bottom.
  * WP-80 (WP-75 §4.4, ADR-226): with other computers "Group by" computer and/or folder, badges of
  * other computers' sessions, grey rows of unavailable computers; groups collapse (Alt+1…9 counts
@@ -221,7 +228,7 @@ export function Sidebar({
   const mainOrder = layout.order;
   const shownOrder = useMemo(() => visibleSidebarOrder(layout, collapsed), [layout, collapsed]);
   const visible = archive ? archived : shownOrder;
-  const { count: waitingCount, goToNext: goToNextWaiting } = useNextWaiting(layout);
+  const { goToNext: goToNextWaiting } = useNextWaiting(layout);
 
   // WP-75 §4.4: collapsed groups that no longer exist are dropped – once every computer's list is
   // there (else a group of a computer still loading would lose its state).
@@ -392,6 +399,8 @@ export function Sidebar({
         <span className="flex-1" />
         {/* WP-80: "Several computers" – invisible without a role. */}
         <MultiHostIndicator />
+        {/* WP-127: the text filter on demand. */}
+        <SidebarFilterToggle />
         {/* "New session" first: it is used far more often than the grouping. */}
         <IconButton label={t('shell.sidebar.newSession')} data-action="new-session" onClick={openNewSession}>
           <SquarePenIcon aria-hidden />
@@ -413,20 +422,13 @@ export function Sidebar({
       <FavoritesBar variant="bar" onChoose={onChoose} />
       {/* A row of its own: the title row of the w-72 sidebar has no room for a text button. */}
       <SidebarUpdateNotice compact={false} />
-      {waitingCount > 0 ? (
-        <button
-          type="button"
-          title={t('navigation.sidebar.nextWaiting')}
-          data-action="next-waiting"
-          onClick={goToNextWaiting}
-          className="text-status-waiting hover:bg-sidebar-accent/70 focus-visible:ring-ring mx-1.5 mb-1 flex h-7 items-center gap-2 rounded-sm px-2 text-xs font-medium outline-none focus-visible:ring-2"
-        >
-          <BellDotIcon aria-hidden className="size-3.5" />
-          {t('shell.sidebar.waiting', { count: waitingCount })}
-        </button>
-      ) : null}
-      {/* WP-115: status and text filter of the list. */}
-      <SidebarFilterBar />
+      {/* WP-115: status and text filter of the list; WP-127: "Waiting" also goes to the next waiting
+          session (the former "Waiting for you (n)" button). */}
+      <SidebarFilterBar
+        onNextWaiting={() => {
+          goToNextWaiting();
+        }}
+      />
       <nav
         aria-label={t('shell.sidebar.label')}
         data-view={view}

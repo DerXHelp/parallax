@@ -12,7 +12,7 @@ import { PROFILE_BG } from './profile-colors';
 
 const DAY_MS = 24 * 3_600_000;
 
-/** WP-65 §1.4: tooltip of a bar – used share and the reset as relative time (mounted while open). */
+/** WP-65 §1.4: tooltip line of a bar – used share and the reset as relative time (mounted while open). */
 function ResetIn({ bar, resetsAt }: { bar: LimitBar; resetsAt: string }) {
   const t = useT();
   const format = useFormat();
@@ -27,12 +27,18 @@ function ResetIn({ bar, resetsAt }: { bar: LimitBar; resetsAt: string }) {
   );
 }
 
-function LimitRow({ bar, now }: { bar: LimitBar; now: number }) {
+/**
+ * One window in the line of its account (WP-127): short name, bar and percent; the full name and the
+ * reset are in the tooltip and in the meter's value text (screen readers).
+ */
+function LimitItem({ bar, now }: { bar: LimitBar; now: number }) {
   const t = useT();
   const format = useFormat();
-  const label = isKnownLimitWindow(bar.window)
-    ? t(`navigation.limits.windows.${bar.window}`)
-    : t('navigation.limits.window', { name: bar.window });
+  const name = bar.window;
+  const label = isKnownLimitWindow(name)
+    ? t(`navigation.limits.windows.${name}`)
+    : t('navigation.limits.window', { name });
+  const short = isKnownLimitWindow(name) ? t(`navigation.limits.windowsShort.${name}`) : name;
   // Within a day the time is enough ("resets at 22:35"), later windows name the date (bars only
   // carry future resets – limitBars leaves the past ones out).
   const resets =
@@ -41,21 +47,31 @@ function LimitRow({ bar, now }: { bar: LimitBar; now: number }) {
       : Date.parse(bar.resetsAt) - now < DAY_MS
         ? t('navigation.limits.resetsAt', { time: format.time(bar.resetsAt) })
         : t('navigation.limits.resetsOn', { date: format.dateTime(bar.resetsAt) });
-  const row = (
-    <div data-limit={bar.window} className="grid gap-0.5">
-      <div className="text-muted-foreground flex min-w-0 items-baseline justify-between gap-2 text-2xs">
-        <span className="truncate">{label}</span>
-        {resets === null ? null : <span className="shrink-0 tabular-nums">{resets}</span>}
-      </div>
-      <Gauge value={bar.percent} label={label} className="w-full" barClassName="w-auto flex-1" />
-    </div>
-  );
-  if (bar.resetsAt === null) return row;
+  const percent = format.percent(bar.percent);
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{row}</TooltipTrigger>
-      <TooltipContent side="right">
-        <ResetIn bar={bar} resetsAt={bar.resetsAt} />
+      <TooltipTrigger asChild>
+        <div
+          data-limit={bar.window}
+          className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-2xs"
+        >
+          <span aria-hidden className="max-w-24 truncate">
+            {short}
+          </span>
+          <Gauge
+            value={bar.percent}
+            label={label}
+            valueLabel={resets === null ? undefined : t('navigation.limits.valueText', { percent, resets })}
+            barClassName="h-1 w-10"
+          />
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start">
+        <div className="grid gap-0.5">
+          <span className="font-medium">{label}</span>
+          {resets === null ? null : <span className="tabular-nums">{resets}</span>}
+          {bar.resetsAt === null ? null : <ResetIn bar={bar} resetsAt={bar.resetsAt} />}
+        </div>
       </TooltipContent>
     </Tooltip>
   );
@@ -115,10 +131,11 @@ function accountLimits(hostState: HostState | null, now: number): AccountLimitsB
 /**
  * Subscription limits at the bottom of the sidebar (Plan "Abo-Limit-Anzeige"): per account – the
  * profiles sharing a config folder, WP41-05 – with an entry in `HostState.accountLimits` (the server
- * keeps subscription sessions only) the 5-hour and the weekly window with "resets at HH:MM"; the
- * profile names and colors only when several accounts report. Display only. A window disappears at
- * its reset (R4W-06, V3-07) – the clock re-renders exactly then (and a day before, when the text
- * switches from the date to the time).
+ * keeps subscription sessions only) the 5-hour and the weekly window in one line ("5 h ▬ 34 %
+ * Week ▬ 61 %", WP-127; more windows wrap), "resets at HH:MM" in the tooltip; the profile names and
+ * colors only when several accounts report. Display only. A window disappears at its reset (R4W-06,
+ * V3-07) – the clock re-renders exactly then (and a day before, when the text switches from the date
+ * to the time).
  */
 export function AccountLimits() {
   const t = useT();
@@ -135,7 +152,7 @@ export function AccountLimits() {
     <section
       aria-label={t('navigation.limits.label')}
       data-slot="account-limits"
-      className="border-sidebar-border grid shrink-0 gap-2 border-t px-3 py-2"
+      className="border-sidebar-border grid shrink-0 gap-1.5 border-t px-3 py-1.5"
     >
       {accounts.map((account) => {
         const names = account.profiles.map((profile) => profile.name).join(', ');
@@ -151,7 +168,7 @@ export function AccountLimits() {
                   : t('navigation.limits.profiles', { names })
                 : undefined
             }
-            className="grid gap-1"
+            className="grid gap-0.5"
           >
             {several ? (
               <div aria-hidden className="flex min-w-0 items-center gap-1.5 text-2xs font-medium">
@@ -163,9 +180,11 @@ export function AccountLimits() {
                 <span className="truncate">{names}</span>
               </div>
             ) : null}
-            {account.bars.map((bar) => (
-              <LimitRow key={bar.window} bar={bar} now={now} />
-            ))}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {account.bars.map((bar) => (
+                <LimitItem key={bar.window} bar={bar} now={now} />
+              ))}
+            </div>
           </div>
         );
       })}

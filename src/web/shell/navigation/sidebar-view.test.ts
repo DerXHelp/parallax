@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { STORAGE_KEYS, readStorage } from '@web/lib/storage';
 import {
+  DEFAULT_SIDEBAR_GROUPING,
   effectiveGrouping,
   expandGroups,
   getCollapsedGroups,
@@ -28,7 +29,7 @@ function stored(value: string | null): void {
 }
 
 describe('grouping', () => {
-  it('reads the stored values, WP-35 "grouped" as by folder, unknown as flat', () => {
+  it('reads the stored values, WP-35 "grouped" as by folder; nothing or unknown → by folder (WP-126)', () => {
     stored('grouped');
     expect(getSidebarGrouping()).toEqual({ byHost: false, byFolder: true });
     expect(getSidebarMode()).toBe('grouped');
@@ -37,13 +38,18 @@ describe('grouping', () => {
     expect(getSidebarMode()).toBe('flat');
     stored('host+folder');
     expect(getSidebarGrouping()).toEqual({ byHost: true, byFolder: true });
+    stored('flat');
+    expect(getSidebarGrouping()).toEqual({ byHost: false, byFolder: false });
+    expect(getSidebarMode()).toBe('flat');
     stored('nonsense');
-    expect(getSidebarGrouping()).toEqual({ byHost: false, byFolder: false });
+    expect(getSidebarGrouping()).toEqual(DEFAULT_SIDEBAR_GROUPING);
     stored(null);
-    expect(getSidebarGrouping()).toEqual({ byHost: false, byFolder: false });
+    expect(getSidebarGrouping()).toEqual({ byHost: false, byFolder: true });
+    expect(getSidebarMode()).toBe('grouped');
   });
 
   it('writes "grouped" for folder only (older versions keep reading it) and keeps by computer', () => {
+    stored('flat');
     setSidebarGrouping({ byFolder: true });
     expect(readStorage('local', STORAGE_KEYS.sidebarMode)).toBe('grouped');
     setSidebarGrouping({ byHost: true });

@@ -176,6 +176,13 @@ const TOGGLE_CLASSES =
   'focus-visible:ring-ring hover:bg-sidebar-accent/70 flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-2';
 
 /**
+ * WP-127: count and "+" of an open group header show only while the pointer or the focus is on the
+ * header (they stay in the DOM: the count is in the accessible name, the "+" keeps its place).
+ */
+const ON_HEADER_HOVER =
+  'opacity-0 transition-opacity group-focus-within/header:opacity-100 group-hover/header:opacity-100 motion-reduce:transition-none';
+
+/**
  * WP-115: the muted symbol of a project header (the color never stands alone: sr-only text).
  */
 function MutedMarker() {
@@ -189,8 +196,9 @@ function MutedMarker() {
 }
 
 /**
- * A folder group: collapsible header with the folder (full path in the tooltip), count, waiting
- * (collapsed), the computer's badge (grouped by folder only, with other computers), "+" and the
+ * A folder group: collapsible header with the folder (full path in the tooltip), count (WP-127: while
+ * collapsed, else on hover), waiting (collapsed), the computer's badge (grouped by folder only, with
+ * other computers), "+" (WP-127: on hover) and the
  * context menu "New session in this project…" – on the group's computer. The "+" is no tab stop
  * (R4W-13: the list stays one tab stop). WP-115: worktree sessions sit in the group of their main
  * repository; the context menu mutes or unmutes the project's notifications on its computer
@@ -234,7 +242,7 @@ export function FolderGroupSection({
     >
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div className="text-muted-foreground flex h-6 min-w-0 items-center gap-1 pr-1 pl-0.5 text-2xs font-medium">
+          <div className="group/header text-muted-foreground flex h-6 min-w-0 items-center gap-1 pr-1 pl-0.5 text-2xs font-medium">
             <button
               type="button"
               data-group-toggle={key}
@@ -280,7 +288,11 @@ export function FolderGroupSection({
                 <HostBadge name={host.name} color={host.color} availability={host.availability} />
               ) : null}
               {mute.muted ? <MutedMarker /> : null}
-              <span className="shrink-0 tabular-nums" aria-hidden>
+              <span
+                data-slot="group-count"
+                className={cn('shrink-0 tabular-nums', !collapsed && ON_HEADER_HOVER)}
+                aria-hidden
+              >
                 {group.sessions.length}
               </span>
               <span className="sr-only">{t('hosts.group.count', { count: group.sessions.length })}</span>
@@ -296,6 +308,7 @@ export function FolderGroupSection({
               size="icon-xs"
               tabIndex={-1}
               data-action="new-session-here"
+              className={ON_HEADER_HOVER}
               onClick={addSession}
             >
               <PlusIcon aria-hidden />
@@ -406,7 +419,7 @@ export function HostGroupSection({
       data-collapsed={collapsed || undefined}
       className="grid gap-px pb-2"
     >
-      <div className="flex h-7 min-w-0 items-center gap-1 pr-1 text-xs font-medium">
+      <div className="group/header flex h-7 min-w-0 items-center gap-1 pr-1 text-xs font-medium">
         <button
           type="button"
           data-group-toggle={section.key}
@@ -434,7 +447,14 @@ export function HostGroupSection({
             </span>
           )}
           <span className="flex-1" />
-          <span className="text-muted-foreground shrink-0 text-2xs tabular-nums" aria-hidden>
+          <span
+            data-slot="group-count"
+            className={cn(
+              'text-muted-foreground shrink-0 text-2xs tabular-nums',
+              !collapsed && ON_HEADER_HOVER,
+            )}
+            aria-hidden
+          >
             {count}
           </span>
           <span className="sr-only">{t('hosts.group.count', { count })}</span>
@@ -446,6 +466,7 @@ export function HostGroupSection({
           size="icon-xs"
           tabIndex={-1}
           data-action="new-session-on-host"
+          className={ON_HEADER_HOVER}
           disabled={availability !== 'available'}
           onClick={() => {
             openNewSession({ hostId: section.hostId });

@@ -133,7 +133,11 @@ describe('sidebar filter (WP-115)', () => {
     });
 
     await user.click(filterButton('all'));
+    // WP-127: the text field shows on demand – the magnifier in the head focuses it.
+    expect(screen.queryByRole('textbox', { name: 'Filter by title, folder or branch' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Filter by text (or just type in the list)' }));
     const field = screen.getByRole('textbox', { name: 'Filter by title, folder or branch' });
+    expect(document.activeElement).toBe(field);
     await user.type(field, 'redirect-loop');
     await waitFor(() => {
       expect(rowKeys()).toEqual([KEYS.redirect]);
@@ -148,6 +152,37 @@ describe('sidebar filter (WP-115)', () => {
     await waitFor(() => {
       expect(rowKeys().length).toBeGreaterThan(3);
     });
+    // Esc on the empty field hides it and goes back to the list.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Filter by title, folder or branch' })).toBeNull();
+    expect(document.activeElement?.hasAttribute('data-session-row')).toBe(true);
+  });
+
+  it('typing a letter in the list opens the text field with it (WP-127); X clears and hides it', async () => {
+    await start();
+    const user = userEvent.setup();
+    row(KEYS.auth).focus();
+    await user.keyboard('redirect-loop');
+    const field = screen.getByRole('textbox', { name: 'Filter by title, folder or branch' });
+    expect(document.activeElement).toBe(field);
+    expect(getSidebarFilter().text).toBe('redirect-loop');
+    await waitFor(() => {
+      expect(rowKeys()).toEqual([KEYS.redirect]);
+    });
+    // Arrows and Space stay list keys; the magnifier shows the field as pressed.
+    expect(
+      screen
+        .getByRole('button', { name: 'Filter by text (or just type in the list)' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Clear and close the text filter' }));
+    expect(getSidebarFilter().text).toBe('');
+    expect(screen.queryByRole('textbox', { name: 'Filter by title, folder or branch' })).toBeNull();
+    // An empty field hides again when the focus leaves it.
+    await user.click(screen.getByRole('button', { name: 'Filter by text (or just type in the list)' }));
+    expect(screen.getByRole('textbox', { name: 'Filter by title, folder or branch' })).toBeTruthy();
+    await user.click(filterButton('working'));
+    expect(screen.queryByRole('textbox', { name: 'Filter by title, folder or branch' })).toBeNull();
   });
 
   it('the rail of a collapsed sidebar names the active filter and clears it', async () => {
@@ -169,6 +204,7 @@ describe('sidebar filter (WP-115)', () => {
   it('an empty result says so and resets; the filter is kept per window', async () => {
     await start();
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Filter by text (or just type in the list)' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Filter by title, folder or branch' }),
       'nothing-matches',

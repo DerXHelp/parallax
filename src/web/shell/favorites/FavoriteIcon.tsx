@@ -54,7 +54,16 @@ export function FavoriteIcon({
         className,
       )}
     >
-      {letters === '' ? <Icon className={SYMBOL[size]} /> : letters}
+      {letters === '' ? (
+        <Icon className={SYMBOL[size]} />
+      ) : (
+        // WP-126 §4: the letters' line is trimmed to cap height and baseline (a flex item is a block,
+        // where `text-box` applies) – otherwise the font's ascent and descent decide where they sit,
+        // and in the 14 px box they ended up above the middle.
+        <span data-slot="favorite-letters" className="[text-box:trim-both_cap_alphabetic]">
+          {letters}
+        </span>
+      )}
     </span>
   );
 }

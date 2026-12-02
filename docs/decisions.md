@@ -3316,3 +3316,18 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Standard-Autocompact (967K von 1M). Die Schwellen samt Rechnung stehen in WP-126 §2.
 - **Folgen:** Ein kleines Compact-Fenster (Profil) färbt kurz vor dem Autocompact gelb, rot wird es dort nie; beim
   Standard-Autocompact ist eine Session ab der Hälfte des Fensters gelb.
+
+## ADR-267 – Seitenleiste: Context als Linie, „Wartet“ springt, Textfilter auf Abruf
+- **Datum/WP:** 02.12.2026, WP-126 §6, Nutzerwunsch („Seitenleiste noch nicht aufgeräumt … Context-Balken rechts …
+  Effort mal da, mal nicht da“; aus drei Mocks Variante C gewählt).
+- **Entscheidung:** In der Session-Zeile steht der Context-Wert rechtsbündig an fester Stelle, der Füllstand ist eine
+  feine Linie am unteren Rand der Session; der Aufwand steht nur noch im Tooltip und in der Kopfzeile; der Platz des
+  Ungelesen-Punkts ist immer frei. „Wartet auf dich (n)“ geht im Filterknopf „Wartet“ auf (Wartefarbe, Zahl, jeder Klick
+  filtert und springt zur nächsten wartenden Session). Das Textfeld des Filters erscheint nur über die Lupe oder beim
+  Lostippen in der Liste. Anzahl und „+“ der Gruppenköpfe erscheinen beim Überfahren. Die Abo-Limits stehen in einer
+  Zeile je Konto, die Reset-Zeiten im Tooltip.
+- **Begründung:** Werte an fester Stelle lassen sich untereinander vergleichen; ein Merkmal, das nur manchmal erscheint,
+  wirkt zufällig. Weniger Leisten über der ersten Session und ruhige Köpfe lassen mehr Platz für die Sessions; nichts
+  geht verloren, weil alles Entfallene im Tooltip, über Alt+N oder beim Überfahren erreichbar bleibt.
+- **Folgen:** Wer auf „Wartet“ klickt, sieht danach nur noch Wartende, bis er „Alle“ wählt; eine beantwortete Session
+  verschwindet aus dieser Ansicht. Die Reset-Zeit der Limits sieht man erst im Tooltip.
