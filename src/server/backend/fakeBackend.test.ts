@@ -523,18 +523,18 @@ describe('FakeBackend â€“ history, info, rename', () => {
     const parsed = await loadFixtureScenario('history');
     const backend = createFakeBackend();
     backend.history.seedFromHistoryFixture(parsed);
-    const sessionId = 'f406f5df-fee1-4f18-8d56-528330faa035';
+    const sessionId = 'd5938254-5f20-45cf-9523-958ec7c6966e';
     const messagesOf = await backend.readHistory({ sessionId, cwd: 'D:\\w', launch });
     expect(messagesOf.length).toBeGreaterThan(5);
     expect(messagesOf.some((m) => m.parentToolUseId !== null)).toBe(true);
     expect(messagesOf.some((m) => m.origin?.kind === 'human')).toBe(true);
     await expect(backend.getSessionInfo({ sessionId, cwd: 'D:\\w', launch })).resolves.toMatchObject({
       sessionId,
-      summary: 'Subagent ping spike',
+      summary: 'subagent: Subagent-Verbindungstest mit Haiku',
       firstPrompt: expect.stringContaining('Use the Agent tool') as string,
     });
     // Only summary calls for this session â†’ no messages, but the info.
-    const summaryOnly = 'b5b08dcc-9154-4b5d-ab66-bd7ac894c16a';
+    const summaryOnly = '62bd2b38-f6e2-4666-a48d-1540dd5917b9';
     await expect(backend.readHistory({ sessionId: summaryOnly, cwd: 'D:\\w', launch })).resolves.toEqual([]);
     await expect(backend.getSessionInfo({ sessionId: 'unknown', cwd: 'D:\\w', launch })).resolves.toBeNull();
     await backend.renameSession({ sessionId, cwd: 'D:\\w', launch, title: 'Renamed' });

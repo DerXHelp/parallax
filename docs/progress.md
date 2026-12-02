@@ -129,8 +129,9 @@ Integrations-Branch `feature/phase-3`. Kritischer Pfad: 50 (Teil 2) → 54 → 5
 | WP-116 | Web: Elicitation-Karte (Welle 2, `docs/wp/WP-116.md`) | fertig, gemergt `06e9118` (7859 Tests) | `feature/ausbau-1` | – | – |
 | WP-117 | Integration, E2E, `/code-review` (high), Security-Review, README, CHANGELOG (Koordinator, `docs/wp/WP-117.md`): Verdrahtung der Slots, fünf E2E-Specs `ausbau1-*` (109/109), Fix-Runde CR1–CR10 und SR1–SR5 (`a939a59`) | fertig: Windows `pnpm check` (8007 Tests), Build, E2E 109/109; Linux-Container Tests, Build, E2E 109/109 | `feature/ausbau-1` | `WorktreeRef.removedAt`, `liveWorktree` (CR5, additiv) | WP-118, Merge nach `main` |
 | WP-118 | README aus Nutzersicht und neue Screenshots (Showcase um Worktree, ungelesen, Filter, Demos „Änderungen“ und „Suche“; Entwickler-Infos in `docs/entwickeln.md`; `docs/wp/WP-118.md`) | fertig, gemergt; Bilder nach dem Fix der Umschalter-Breiten neu erzeugt | `feature/ausbau-1` | – | – |
-| WP-119 | Favoriten: Verzeichnisse mit Icon und Sofortstart (Leiste, Alt+Umschalt+1…9, Strg+K, Profil je Favorit, andere Rechner; Koordinator, ADR-258, `docs/wp/WP-119.md`) | fertig | `feature/favoriten` | `settings.favorites`, `features.favorites` (additiv) | Basis des Bundle-Budgets neu setzen (Nutzer) |
+| WP-119 | Favoriten: Verzeichnisse mit Icon und Sofortstart (Leiste, Alt+Umschalt+1…9, Strg+K, Profil je Favorit, andere Rechner; Koordinator, ADR-258, `docs/wp/WP-119.md`) | fertig | `feature/favoriten` | `settings.favorites`, `features.favorites` (additiv) | – (Basis des Bundle-Budgets neu: ADR-265) |
 | WP-120…125 | Kopplung härten: Ablauf (90/30 Tage), frische Schlüssel je Kopplung, Not-Aus, Nachholen auf A, Erkennung kopierter Schlüssel, Missbrauch, Sicherheitsprotokoll 180 Tage (Koordinator, WP-76 §B.15, ADR-259…263, `docs/wp/WP-120.md`) | fertig | `feature/kopplung-haerten` | `PROTOCOL_VERSION` 9; `pnpm check` (8397), `pnpm build`, `pnpm e2e` (119), Linux-Container (1699); Krypto- und Security-Review behoben | – (Stufe „Verwalten“ bleibt, ADR-264) |
+| DEPS-2026-12 + SDK-0.3.327 | Abhängigkeiten Dezember 2026 (18 Pakete, Dependabot-PR #5) und Agent SDK 0.3.322 → 0.3.327 (`docs/wp/DEPS-2026-12.md`, `docs/wp/SDK-0.3.327.md`); neue Basis des Start-Budgets (ADR-265) | fertig | `feature/deps-2026-12` | `pnpm check` (8397), `pnpm build`, `pnpm e2e` (119), Fixtures neu aufgezeichnet, Live-Smoke 6/6, 0,2086 USD | `cross-spawn` 7.1.x ab 12.12.2026 (kritisch, nicht erreichbar; Nutzer: warten); CLI-Titel live (SDK-0.3.327 §5) mit WP-65 abgleichen |
 
 ### Sammelliste Welle 2 (Stand 18.10.2026, nach Merge `d86bf19`: 199 Dateien, 3509 Tests)
 - **WP-40 (Naht, beauftragt):** Slots `SettingsPage`/`PREFERENCES_SLOTS` (WP-38) und `ProfilesSettings` (WP-36)
@@ -460,7 +461,7 @@ Integrations-Branch `feature/phase-3`. Kritischer Pfad: 50 (Teil 2) → 54 → 5
    fertig; README und Screenshots aus Nutzersicht (WP-118, Nutzerwunsch). Danach Merge nach `main` (Dauerfreigabe
    16.11.2026).
 13. **Favoriten (01.12.2026, `feature/favoriten`, `docs/wp/WP-119.md`, ADR-258):** Nutzerwunsch, Plan freigegeben; fertig.
-   Offen beim Nutzer: Alt+Umschalt+Ziffer mit mehreren Tastaturlayouts prüfen, Basis des Bundle-Budgets neu setzen.
+   Offen beim Nutzer: Alt+Umschalt+Ziffer mit mehreren Tastaturlayouts prüfen. Basis des Bundle-Budgets neu (ADR-265).
 14. **Kopplung härten (02.12.2026, `feature/kopplung-haerten`, `docs/wp/WP-120.md`, ADR-259…263):** Entscheidungen des
    Nutzers 1–7, Plan freigegeben; fertig. Stufe „Verwalten“ bleibt uneingeschränkt (ADR-264). Einsatz auf den Rechnern erst
    mit einem Release (beide Rechner brauchen die neue Version).

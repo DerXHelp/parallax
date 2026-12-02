@@ -55,7 +55,7 @@ const CACHE_ROOT = path.join(REPO_ROOT, 'node_modules', '.cache', 'parallax-upda
 const BUILD_STEP_TIMEOUT_MS = 8 * 60_000;
 export const MIN_NODE = '26.9.0';
 /** The Agent SDK version of this checkout (package.json pins it exactly). */
-export const SDK_VERSION = '0.3.322';
+export const SDK_VERSION = '0.3.327';
 
 export interface TestBuild {
   version: string;

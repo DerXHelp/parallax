@@ -341,7 +341,7 @@ Rechner, mit dessen Claude Code, Profilen und Ordnern. **Ab Werk ist das aus.**
   Adressen des steuernden Rechners bleiben 180 Tage getrennt davon erhalten (Filter „Sicherheit“). Eine neue Adresse
   melden beide Rechner, gesperrt wird deshalb nichts.
 - **Versionen:** Nur Rechner mit derselben Parallax-Version arbeiten zusammen; aktualisiert wird jeder Rechner einzeln,
-  vor Ort oder mit der Stufe „Verwalten“ vom steuernden Rechner aus. Ubuntu ohne Desktop: [Server-Modus](#server-modus-ohne-desktop).
+  in seinem eigenen Parallax. Ubuntu ohne Desktop: [Server-Modus](#server-modus-ohne-desktop).
 
 **Sicherheit in Kürze:** nur TLS 1.3 mit hybridem, post-quanten-sicherem Schlüsseltausch (ML-KEM) und ML-DSA-Schlüsseln;
 beide Seiten prüfen den bei der Kopplung gepinnten Schlüssel der anderen, es gehen weder Passwörter noch Tokens über

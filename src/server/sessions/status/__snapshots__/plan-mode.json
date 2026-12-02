@@ -17,37 +17,37 @@
       "display": "working"
     },
     {
-      "seq": 60,
+      "seq": 53,
       "event": "decisions_changed",
       "display": "needs-review"
     },
     {
-      "seq": 61,
+      "seq": 54,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 99,
+      "seq": 93,
       "event": "decisions_changed",
       "display": "needs-review"
     },
     {
-      "seq": 100,
+      "seq": 94,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 199,
+      "seq": 224,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 201,
+      "seq": 226,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 208,
+      "seq": 233,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -71,8 +71,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-11-11T17:22:16.508Z",
-      "durationMs": 13186
+      "endedAt": "2026-12-02T11:21:49.001Z",
+      "durationMs": 15406
     },
     "errorCode": null
   }

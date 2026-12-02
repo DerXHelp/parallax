@@ -1,16 +1,16 @@
 # SDK-Findings (WP-01: Spike gegen das echte `claude`)
 
-**Stand:** 11.11.2026 · **CLI** 2.1.322 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.322
-(`claudeCodeVersion` 2.1.322) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
-„Nachtrag 11.11.2026 (SDK-0.3.322)“ am Ende.
+**Stand:** 02.12.2026 · **CLI** 2.1.333 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.327
+(`claudeCodeVersion` 2.1.327) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
+„Nachtrag 02.12.2026 (SDK-0.3.327)“ am Ende; davor „Nachtrag 11.11.2026 (SDK-0.3.322)“.
 Ursprünglicher Spike: 15.10.2026 · **CLI** 2.1.300 (`C:\Users\<USER>\.local\bin\claude.exe`, Abo-Login
 „Claude Max“) · **SDK** 0.3.296 (`claudeCodeVersion` im SDK-Manifest: 2.1.296) · **Modell** `haiku`
 (= `claude-haiku-5-5`, 1M-Kontextfenster) · Node 26.4.0 · Windows 11.
 
 **Nachträge:** 16.10.2026 aus der Live-Abnahme WP-22 (`docs/wp/WP-22.md`, Abnahme 15.10., Nachprüfung
 16.10.2026; gleiche CLI 2.1.300 und SDK 0.3.296). Sie stehen als „Nachtrag 16.10.2026 (WP-22)“ bei den
-betroffenen Punkten; die ursprünglichen Befunde bleiben unverändert stehen. 18.10.2026 (WP-41) und
-11.11.2026 (SDK-Upgrade 0.3.322) stehen am Ende.
+betroffenen Punkten; die ursprünglichen Befunde bleiben unverändert stehen. 18.10.2026 (WP-41),
+11.11.2026 (SDK-Upgrade 0.3.322) und 02.12.2026 (SDK-Upgrade 0.3.327) stehen am Ende.
 
 Der Plan wurde gegen SDK 0.3.299 / CLI 2.1.299 geprüft. Alle dort zitierten APIs existieren auch in
 0.3.296 (`perTaskStopAffordance`, `suppressAlwaysAllowRule`, `defaultToNo`, `toolConfig.askUserQuestion`,
@@ -21,8 +21,9 @@ und **untypisierte Zusatzfelder** (siehe unten).
 
 **Belege:** `szenario#seq` = Datei `test/fixtures/sdk/<szenario>.jsonl`, Event mit dieser `seq`.
 Belege in den Punkten 1–17 (und in Code-Kommentaren, die sie zitieren) meinen die Aufnahme mit CLI
-2.1.300; seit dem 11.11.2026 liegen in `test/fixtures/sdk/` die Aufnahmen mit 2.1.322 (andere `seq`/IDs).
-Frühere Fassungen der Fixtures finden sich in der Git-Historie (z. B. `git show 61a7d37:test/fixtures/sdk/<szenario>.jsonl`).
+2.1.300; seit dem 02.12.2026 liegen in `test/fixtures/sdk/` die Aufnahmen mit 2.1.333 (andere `seq`/IDs).
+Frühere Fassungen der Fixtures finden sich in der Git-Historie (2.1.300: `git show 61a7d37:test/fixtures/sdk/<szenario>.jsonl`,
+2.1.322: `git show 32ef790:test/fixtures/sdk/<szenario>.jsonl`).
 Befehlsausgaben sind mit `$` markiert (E-Mail/Org geschwärzt). Aufgezeichnet mit `pnpm record`
 (siehe „Recorder“). Rohaufzeichnungen liegen nur lokal in `.recordings/` (git-ignoriert).
 
@@ -777,3 +778,40 @@ CLI 2.1.322, SDK 0.3.322, Haiku, Abo-Login (`apiKeySource: none`). Belege und Ko
 | Planung B2/B3, `claude-sonnet-5-5` (ohne `result`, aus dem CLI-JSONL geschätzt) | – | ≈ 0,12 |
 | Live-Smoke `e2e/live` (6/6) | 1 | 0,0055 |
 | **Summe** | **6** | **≈ 0,17** |
+
+## Nachtrag 02.12.2026 (SDK-0.3.327)
+
+SDK 0.3.322 → **0.3.327**, CLI 2.1.333, Haiku, Abo-Login (`apiKeySource: none`). Details, Kosten und Rückbau:
+`docs/wp/SDK-0.3.327.md` §2. Alle Fixtures außer `interrupt-requesting` sind neu aufgezeichnet (`record all`,
+10 Sessions); Belege `szenario#seq` aus dem Nachtrag 11.11.2026 meinen die Aufnahme mit 2.1.322.
+
+- **Keine Contract- oder Normalizer-Lücke:** `unknownCounts` ist in allen Snapshots und im Live-Smoke `{}`,
+  `ignoredCounts` unverändert, 0 Validierungs-Drops, keine neuen Message-Typen. Die tolerant gelesenen Felder und die
+  internen `Query`-Methoden sind in 0.3.327 weiter untypisiert bzw. vorhanden.
+- **KI-Titel live:** Die CLI sendet ihren KI-Titel jetzt ohne `/rename` als `system/session_title_changed`, der erste
+  gleich zu Beginn des ersten Turns vor `system/init` (`auth-probe#8`, `permissions#9`; ein zweiter in `permissions#239`). Im Transkript stehen dazu
+  `custom-title`- und `agent-name`-Einträge; `getSessionInfo().summary`/`customTitle` liefern diesen Titel. Die Titel
+  tragen meist den Ordnernamen als Präfix (`permissions: …`) und folgen nicht der Sprache des Prompts. Die
+  Startargumente sind unverändert, die Änderung kommt aus der CLI. Parallax übernimmt sie als `titleSource: ai`
+  (R0-05e), solange kein eigener Titel gesetzt ist.
+- **`init`** hat neu `sandbox_enabled`, `served_by_anthropic` und `written_at`, `initializationResult()` neu
+  `hooks_when_unanswered_kept` und `sandbox_enabled`. Neue Capabilities: `mcp_call_soft_error_result_v1`,
+  `voice_call_talk_line_v1`, `withdrawn_files_note_v2`, `withdrawn_tools_v1`, `ui_pane_widget_v1`,
+  `reload_plugins_refuse_if_busy_v1`, `get_usage_detached_v1`, `silent_resend_files_v1`. Neues Werkzeug
+  `McpTaskCheck`. `TodoWrite`/`TaskCreate` fehlen weiter (ADR-156).
+- **Unverändert:** `supportedModels()` (14 Einträge), Context-Kategorien, `PermissionUpdate` und die Vorschläge von
+  `canUseTool` (Punkt 3 bestätigt: `permissions-rules` fragt beide Wiederholungen wieder).
+- **Punkt 5 bestätigt:** Der Plan-Modus mit Haiku plant auf `claude-sonnet-5-5` (0,1496 von 0,1992 USD der
+  Aufnahme).
+- **Neu in den Typen, live nicht ausgelöst:** Startgründe `managed_settings_not_delivered` und
+  `initialize_fields_not_delivered` (Parallax: Fallback `CLAUDE_STARTUP_FAILED`), `result.invalid_config_file`,
+  Option `mcpServersDelivery` (Parallax setzt keine `mcpServers`, daher keine `DeprecationWarning`),
+  `archiveSession`/`unarchiveSession`, `matchDeniedModels`, `reloadPlugins({ refuseIfBusy })`. Weitere: SDK-0.3.327.md
+  §2.7.
+
+| Verbrauch 02.12.2026 | Sessions | `result`s | USD |
+|---|---|---|---|
+| Aufnahme, `claude-haiku-5-5` | 10 | 28 | 0,0496 |
+| Aufnahme, `claude-sonnet-5-5` (Plan-Modus) | – | – | 0,1496 |
+| Live-Smoke `e2e/live` (6/6) | 1 | – | 0,0094 |
+| **Summe** | **11** | | **0,2086** |

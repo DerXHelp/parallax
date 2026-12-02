@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DRAFT_SCHEMA_VERSION } from '@shared/model';
 import { SAMPLE_IDS, sampleDraft, sampleId } from '@shared/samples';
 import { nodeFsOps, type FsOps } from '../lib/fs';
@@ -65,11 +65,16 @@ describe('DraftStore (entries/<id>/draft.json, WP-77)', () => {
     const store = createDraftStore({ home, debounceMs: 40, fs });
     for (let rev = 1; rev <= 5; rev += 1) store.save(ENTRY, sampleDraft({ text: `t${String(rev)}`, rev }));
     expect(fs.writes).toBe(0);
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    expect(fs.writes).toBe(1);
-    const file = JSON.parse(await readFile(draftPath(home, ENTRY), 'utf8')) as { draft: { rev: number } };
-    expect(file.draft.rev).toBe(5);
+    // The timer fires after the delay, under load later: wait for the file instead of a fixed time.
+    await vi.waitFor(
+      async () => {
+        const file = JSON.parse(await readFile(draftPath(home, ENTRY), 'utf8')) as { draft: { rev: number } };
+        expect(file.draft.rev).toBe(5);
+      },
+      { timeout: 5_000 },
+    );
     await store.close();
+    expect(fs.writes).toBe(1);
   });
 
   it('flush writes at once; save(null) deletes the file', async () => {

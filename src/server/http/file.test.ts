@@ -161,18 +161,13 @@ describe('GET/HEAD /api/file – guard class "file" (Sec-Fetch-Site × Origin ×
       if (cookie) headers.cookie = f.cookie;
       const res = await get(f, 'C:\\p\\a.txt', method, headers);
       const label = `${method} site=${String(site)} origin=${String(origin)} cookie=${String(cookie)}`;
+      // A HEAD answer has no body (like a real server): the reason is checked on GET.
+      const reason = (): unknown => (method === 'GET' ? res.json<{ params: unknown }>().params : res.body);
+      const expected = (why: string): unknown => (method === 'GET' ? { reason: why } : '');
       if (origin === 'http://evil.example') {
-        expect([label, res.statusCode, res.json<{ params: unknown }>().params]).toEqual([
-          label,
-          403,
-          { reason: 'origin' },
-        ]);
+        expect([label, res.statusCode, reason()]).toEqual([label, 403, expected('origin')]);
       } else if (site !== 'same-origin') {
-        expect([label, res.statusCode, res.json<{ params: unknown }>().params]).toEqual([
-          label,
-          403,
-          { reason: 'sec-fetch-site' },
-        ]);
+        expect([label, res.statusCode, reason()]).toEqual([label, 403, expected('sec-fetch-site')]);
       } else if (!cookie) {
         expect([label, res.statusCode]).toEqual([label, 401]);
       } else {
