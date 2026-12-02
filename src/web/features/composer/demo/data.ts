@@ -5,8 +5,8 @@ import { sampleModelOption } from '@shared/samples';
 import { ClientCommandError } from '@web/state/connection';
 import type { DemoData } from '../../decisions/lib/demo-data';
 import type { ProjectFilesLoader } from '../lib/project-files';
-import type { AttachmentUploader } from '../lib/upload';
-import { UploadError } from '../lib/upload';
+import type { AttachmentUploader } from '@web/lib/upload';
+import { UploadError } from '@web/lib/upload';
 
 /**
  * Data of the composer demos (dev only): a slash catalog like `supportedCommands()` reports it

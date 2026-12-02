@@ -357,7 +357,7 @@ export function NewSessionForm({
                   }}
                   className="hover:bg-accent focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2"
                 >
-                  <FavoriteIcon favorite={item.favorite} />
+                  <FavoriteIcon favorite={item.favorite} hostId={item.hostId} />
                   <span className="truncate">{item.name}</span>
                 </button>
               </li>
@@ -394,11 +394,11 @@ export function NewSessionForm({
                     {favorite === null ? (
                       <FolderOpenIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
                     ) : (
-                      <FavoriteIcon favorite={favorite.favorite} />
+                      <FavoriteIcon favorite={favorite.favorite} hostId={favorite.hostId} />
                     )}
                     <ProjectPath path={path} />
                   </button>
-                  {canEditFavorites && favorite === null ? (
+                  {canEditFavorites && favorite?.pinned !== true ? (
                     // Quiet until the row is hovered or focused; always there for the keyboard.
                     <IconButton
                       label={t('favorites.actions.addPath', { path: shortPath(path, 1) })}

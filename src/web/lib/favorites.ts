@@ -57,8 +57,11 @@ export function findFavorite<T extends { path: string }>(
   return favorites.find((favorite) => rules.key(favorite.path) === key) ?? null;
 }
 
-/** The list without a second spelling of the same folder (the first one wins). */
-export function distinctFavorites(favorites: readonly Favorite[], rules: PathRules): Favorite[] {
+/** The list without a second spelling of the same folder (the first one wins; WP-128: also folder icons). */
+export function distinctFavorites<T extends { path: string }>(
+  favorites: readonly T[],
+  rules: PathRules,
+): T[] {
   const seen = new Set<string>();
   return favorites.filter((favorite) => {
     const key = rules.key(favorite.path);

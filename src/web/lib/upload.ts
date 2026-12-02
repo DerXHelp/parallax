@@ -1,7 +1,9 @@
 import { makeError, errorPayloadSchema, type ErrorPayload } from '@shared/errors';
 import { attachmentUploadResponseSchema, type UploadMediaType } from '@shared/http';
+import type { HostId } from '@shared/common';
+import { hostAttachmentsPath } from '@shared/http';
 import type { BlobRef } from '@shared/model';
-import { sessionAttachmentsPath } from '@web/lib/host-urls';
+import { sessionAttachmentsPath } from './host-urls';
 
 /**
  * Attachment upload (ADR-103, ADR-146; WP-33/53 route): `POST /api/attachments?name=…[&width=…&height=…]`
@@ -14,6 +16,8 @@ import { sessionAttachmentsPath } from '@web/lib/host-urls';
  * WP-80: with `sessionKey` of another computer's session the upload goes to this server's
  * forwarding route `/api/hosts/<id>/attachments` (`sessionAttachmentsPath`, same origin) – the
  * attachment must live on the computer that runs the session. Without one: this computer.
+ * WP-128: shared by the composer and the picture of a folder (`hostId`: the folder's computer); moved
+ * here from `features/composer/lib`.
  */
 
 export class UploadError extends Error {
@@ -32,6 +36,8 @@ export interface UploadRequest {
   height?: number | null;
   /** WP-80: session the attachment is for – decides the computer (missing/null = this computer). */
   sessionKey?: string | null;
+  /** WP-128: the computer the upload goes to, without a session (wins over `sessionKey`). */
+  hostId?: HostId;
 }
 
 export type AttachmentUploader = (upload: UploadRequest, signal: AbortSignal) => Promise<BlobRef>;
@@ -56,13 +62,19 @@ export function uploadName(name: string): string {
 }
 
 /** Query string of the upload (name cut to the schema limit, size only for images). */
-export function uploadQuery(upload: Pick<UploadRequest, 'name' | 'width' | 'height' | 'sessionKey'>): string {
+export function uploadQuery(
+  upload: Pick<UploadRequest, 'name' | 'width' | 'height' | 'sessionKey' | 'hostId'>,
+): string {
   const query = new URLSearchParams({ name: uploadName(upload.name) });
   if (typeof upload.width === 'number' && typeof upload.height === 'number') {
     query.set('width', String(upload.width));
     query.set('height', String(upload.height));
   }
-  return `${sessionAttachmentsPath(upload.sessionKey)}?${query.toString()}`;
+  const path =
+    upload.hostId === undefined
+      ? sessionAttachmentsPath(upload.sessionKey)
+      : hostAttachmentsPath(upload.hostId);
+  return `${path}?${query.toString()}`;
 }
 
 export const httpUploader: AttachmentUploader = async (upload, signal) => {

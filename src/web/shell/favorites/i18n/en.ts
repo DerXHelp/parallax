@@ -22,9 +22,14 @@ export const en = {
     add: 'Remember as favorite…',
     edit: 'Edit favorite…',
     addPath: 'Remember {path} as favorite…',
+    /** WP-128: a look for a folder that is no favorite. */
+    icon: 'Folder icon…',
+    editIcon: 'Edit folder icon…',
   },
   /** Screen readers: the favorite a row or the header belongs to. */
   badge: 'Favorite {name}',
+  /** WP-128: the same for a folder with only a look. */
+  badgeIcon: 'Folder {name}',
   /** Screen readers, collapsed sidebar: "Fix login – Done, Shop". */
   railSession: '{label}, {name}',
   newSession: 'Favorites',

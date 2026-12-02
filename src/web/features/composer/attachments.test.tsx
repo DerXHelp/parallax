@@ -11,7 +11,7 @@ import { DEMO_ENTRIES } from '../decisions/lib/demo-data';
 import { renderWithHost, type Harness } from '../decisions/lib/testing';
 import { Composer } from './Composer';
 import type { DecodedImage } from './lib/images';
-import { setAttachmentUploader, UploadError, type UploadRequest } from './lib/upload';
+import { setAttachmentUploader, UploadError, type UploadRequest } from '@web/lib/upload';
 import {
   attachmentsOverTotal,
   resetAttachments,

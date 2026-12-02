@@ -257,8 +257,12 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
                     ) : (
                       <>
                         {/* WP-119: the folder's favorite – the path stays. */}
-                        <FavoriteIcon favorite={favorite.favorite} />
-                        <span className="sr-only">{t('favorites.badge', { name: favorite.name })}</span>
+                        <FavoriteIcon favorite={favorite.favorite} hostId={favorite.hostId} />
+                        <span className="sr-only">
+                          {t(favorite.pinned ? 'favorites.badge' : 'favorites.badgeIcon', {
+                            name: favorite.name,
+                          })}
+                        </span>
                       </>
                     )}
                     {/* WP41-02: the project folder stays whole, the folder before it shrinks. */}

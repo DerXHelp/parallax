@@ -937,7 +937,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         // 102e: `~/…` in the transcript (web); only a home folder the host's path rules accept.
         homeDir: safeHomeDir(),
         // WP-110: the commands of Ausbau 1 are routed here (stubs until WP-111/112 fill them).
-        features: { git: true, search: true, overview: true, favorites: true },
+        features: { git: true, search: true, overview: true, favorites: true, folderIcons: true },
         app: () => updateService.app(),
         update: () => updateService.state(),
         // WP-76/78a: role, host list (WP-79) and remote access – `remoteAccess` never leaves for a

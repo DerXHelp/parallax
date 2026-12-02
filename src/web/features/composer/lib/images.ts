@@ -1,6 +1,18 @@
 import { LIMITS } from '@shared/common';
 import { ATTACHMENT_MEDIA_TYPES, type AttachmentMediaType } from '@shared/http';
+import {
+  decodeWithCanvas,
+  fitWithin,
+  type DecodedImage,
+  type EncodeStep,
+  type ImageDecoder,
+  type Size,
+} from '@web/lib/image-codec';
 import { fileNameForMediaType } from '@web/lib/media-types';
+
+// WP-128: decoding and encoding live in `@web/lib/image-codec` (also the pictures of folders).
+export { decodeWithCanvas, fitWithin };
+export type { DecodedImage, EncodeStep, ImageDecoder, Size };
 
 /**
  * Client-side preparation of image attachments before the upload (ADR-103, WP-37 §4): decode with
@@ -15,28 +27,6 @@ import { fileNameForMediaType } from '@web/lib/media-types';
 
 export function isAttachmentType(type: string): type is AttachmentMediaType {
   return (ATTACHMENT_MEDIA_TYPES as readonly string[]).includes(type);
-}
-
-export interface Size {
-  width: number;
-  height: number;
-}
-
-/** Size with the long edge at most `maxEdge` (aspect ratio kept, never below 1 px, never enlarged). */
-export function fitWithin(size: Size, maxEdge: number): Size {
-  const longEdge = Math.max(size.width, size.height);
-  if (longEdge <= maxEdge) return { width: size.width, height: size.height };
-  const scale = maxEdge / longEdge;
-  return {
-    width: Math.max(1, Math.round(size.width * scale)),
-    height: Math.max(1, Math.round(size.height * scale)),
-  };
-}
-
-export interface EncodeStep {
-  type: 'image/png' | 'image/jpeg';
-  /** JPEG quality (0–1); PNG has none. */
-  quality: number | null;
 }
 
 /** Encodings tried in order until one fits `LIMITS.imageBytes` (ADR-103). */
@@ -63,51 +53,6 @@ export class ImagePrepareError extends Error {
     this.name = 'ImagePrepareError';
   }
 }
-
-/** A decoded image: its size, an encoder at another size, and the release of the bitmap. */
-export interface DecodedImage extends Size {
-  /** Draws the image at `size` and encodes it; null when the browser cannot encode. */
-  encode(size: Size, step: EncodeStep): Promise<Blob | null>;
-  close(): void;
-}
-
-/** Decoder (replaced in tests: happy-dom has neither `createImageBitmap` nor a canvas). */
-export type ImageDecoder = (file: Blob) => Promise<DecodedImage>;
-
-/** `createImageBitmap` + a 2D canvas (`toBlob`). */
-export const decodeWithCanvas: ImageDecoder = async (file) => {
-  const bitmap = await createImageBitmap(file);
-  return {
-    width: bitmap.width,
-    height: bitmap.height,
-    close: () => {
-      bitmap.close();
-    },
-    encode: (size, step) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = size.width;
-      canvas.height = size.height;
-      const context = canvas.getContext('2d');
-      if (context === null) return Promise.resolve(null);
-      if (step.type === 'image/jpeg') {
-        // JPEG has no alpha: transparent screenshot parts would turn black.
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, size.width, size.height);
-      }
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(bitmap, 0, 0, size.width, size.height);
-      return new Promise((resolve) => {
-        canvas.toBlob(
-          (blob) => {
-            resolve(blob);
-          },
-          step.type,
-          step.quality ?? undefined,
-        );
-      });
-    },
-  };
-};
 
 /** `name` with the extension of `type` (pasted images are often just "image.png"). */
 export function nameForType(name: string, type: AttachmentMediaType): string {

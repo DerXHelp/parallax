@@ -5,6 +5,13 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Neu
+- Favoriten können ein eigenes Bild als Icon bekommen (PNG, JPEG, ICO, SVG und andere gängige Formate, auch per Ziehen
+  oder Einfügen); es wird passend verkleinert (WP-128).
+- „Ordner-Icon…“ im Menü von Projektkopf, Session und Kopfzeile gibt jedem Verzeichnis Icon, Farbe und Namen, ohne es zum
+  Favoriten zu machen; der Schalter „In der Favoritenleiste“ im selben Dialog macht daraus einen Favoriten und zurück
+  (WP-128).
+
 ## [2.2.0] – 2026-12-02
 
 ### Neu

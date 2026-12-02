@@ -114,7 +114,7 @@ function SwitcherItem({
             title={favorite.favorite.path}
             className="flex min-w-0 items-center gap-1"
           >
-            <FavoriteIcon favorite={favorite.favorite} />
+            <FavoriteIcon favorite={favorite.favorite} hostId={favorite.hostId} />
             <span className="truncate">{favorite.name}</span>
           </span>
         )}
@@ -143,7 +143,7 @@ function StartFavoriteItem({ option }: { option: StartFavorite }) {
   return (
     <span data-slot="switcher-start" className="flex min-w-0 flex-1 items-center gap-2">
       <PlusIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-      <FavoriteIcon favorite={favorite} />
+      <FavoriteIcon favorite={favorite} hostId={option.start.hostId} />
       <span className="min-w-0 shrink-0 truncate">
         {option.hostName === null
           ? t('favorites.bar.start', { name })

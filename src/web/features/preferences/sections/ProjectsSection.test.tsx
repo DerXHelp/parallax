@@ -28,7 +28,7 @@ const API = 'D:\\work\\api';
 const SAMPLE = sampleWorktreeRef().repoRoot;
 const TOOLS = 'D:\\work\\tools';
 const STORED_API = sampleProjectSettings({ setup: 'npm ci', ports: false });
-const GIT: HostFeatures = { git: true, search: false, overview: false, favorites: false };
+const GIT: HostFeatures = { git: true, search: false, overview: false, favorites: false, folderIcons: false };
 
 let demo: NewSessionDemo | null = null;
 
@@ -162,7 +162,7 @@ describe('settings section "Projects" (WP-114)', () => {
   });
 
   it('without the git service of the host: only the hint, git is not asked', async () => {
-    const running = await start({ git: false, search: false, overview: false, favorites: false });
+    const running = await start({ git: false, search: false, overview: false, favorites: false, folderIcons: false });
     await waitFor(() => {
       expect(document.querySelector('[data-slot="projects-unavailable"]')).not.toBeNull();
     });

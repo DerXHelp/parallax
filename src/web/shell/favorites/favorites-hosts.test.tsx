@@ -1,9 +1,17 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseSessionKey, STANDARD_PROFILE_ID } from '@shared/common';
-import { sampleFavorite, sampleRemoteAccessState, sampleRemotePeer } from '@shared/samples';
+import { LOCAL_HOST_ID, parseSessionKey, STANDARD_PROFILE_ID } from '@shared/common';
+import { makeError } from '@shared/errors';
+import {
+  sampleBlobId,
+  sampleBlobRef,
+  sampleFavorite,
+  sampleRemoteAccessState,
+  sampleRemotePeer,
+} from '@shared/samples';
 import { setLanguage } from '@web/i18n';
+import { setAttachmentUploader, type UploadRequest } from '@web/lib/upload';
 import { getSelectedSession } from '@web/state/selection';
 import { resetClientStore } from '@web/state/store';
 import { AppShell } from '../AppShell';
@@ -11,6 +19,7 @@ import { DEMO_HOST_KEYS, DEMO_HOSTS, startHostsDemo, type RunningHostsDemo } fro
 import { closeNewSession } from '../NewSessionDialog';
 import { resetSidebarView } from '../navigation/sidebar-view';
 import { installShortcutListener } from '../shortcuts';
+import { setFolderImageDecoder } from './favorite-image';
 import { resetQuickStart } from './quick-start';
 import { AUTH, commandsOf, giveFavorites, iconOf, nav, SHOP, tile, tiles } from './testing';
 import { STORAGE_KEYS } from '@web/lib/storage';
@@ -52,17 +61,20 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-async function start(options: { manage?: boolean; knows?: boolean } = {}): Promise<RunningHostsDemo> {
+async function start(
+  options: { manage?: boolean; knows?: boolean; looks?: boolean } = {},
+): Promise<RunningHostsDemo> {
   const running = startHostsDemo();
   demo = running;
-  giveFavorites(running.scenario.host, { favorites: [AUTH, SHOP] });
+  const looks = options.looks ?? false;
+  giveFavorites(running.scenario.host, { favorites: [AUTH, SHOP], features: { folderIcons: looks } });
   cleanups.push(installShortcutListener());
   render(<AppShell />);
   await within(await screen.findByRole('navigation', { name: 'Sessions' })).findByText('Build pipeline');
   await within(nav()).findByText('Lab notes');
   giveFavorites(running.computers.get(DEMO_HOSTS.c), {
     favorites: [LAB],
-    features: { favorites: options.knows ?? true },
+    features: { favorites: options.knows ?? true, folderIcons: looks },
     patch: () => ({
       remoteAccess:
         options.manage === true
@@ -151,6 +163,59 @@ describe('favorites of other computers', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('WP-128: a picture uploaded for a refused save goes up again when the computer changes', async () => {
+    const uploads: UploadRequest[] = [];
+    setFolderImageDecoder(() =>
+      Promise.resolve({
+        width: 16,
+        height: 16,
+        close: () => undefined,
+        encode: (_size, step) => Promise.resolve(new Blob([new Uint8Array(200)], { type: step.type })),
+      }),
+    );
+    setAttachmentUploader((upload) => {
+      uploads.push(upload);
+      return Promise.resolve(sampleBlobRef({ blobId: sampleBlobId(uploads.length + 0x80) }));
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:picture');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    cleanups.push(() => {
+      setFolderImageDecoder(null);
+      setAttachmentUploader(null);
+      vi.restoreAllMocks();
+    });
+    const running = await start({ manage: true, looks: true });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Add favorite…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remember as favorite' }, { timeout: 20_000 });
+    const folder = () => within(dialog).getByRole('textbox', { name: 'Folder' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Picture' }));
+    const input = dialog.querySelector<HTMLInputElement>('[data-slot="favorite-image-input"]');
+    if (input === null) throw new Error('file input missing');
+    fireEvent.change(input, {
+      target: { files: [new File([new Uint8Array(64)], 'logo.png', { type: 'image/png' })] },
+    });
+    await within(dialog).findByRole('button', { name: 'Other picture…' });
+    fireEvent.change(folder(), { target: { value: 'D:\\work\\docs' } });
+    running.scenario.host.failNext('settings.update', makeError('INTERNAL_ERROR'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(uploads.map((upload) => upload.hostId)).toEqual([LOCAL_HOST_ID]);
+    // Another computer: its blob store does not have the picture yet.
+    const trigger = dialog.querySelector<HTMLElement>('[data-slot="host-select"]');
+    if (trigger === null) throw new Error('host select missing');
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitem', { name: 'Computer C' }));
+    fireEvent.change(folder(), { target: { value: 'E:\\lab\\docs' } });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(uploads.map((upload) => upload.hostId)).toEqual([LOCAL_HOST_ID, DEMO_HOSTS.c]);
+    const patch = commandsOf(running.computers.get(DEMO_HOSTS.c), 'settings.update').at(-1)?.patch;
+    expect(patch?.favorites?.at(-1)).toMatchObject({ path: 'E:\\lab\\docs', image: sampleBlobId(0x82) });
   });
 
   it('an unreachable computer: the tile stays, says why and does nothing', async () => {

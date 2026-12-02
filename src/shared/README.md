@@ -35,6 +35,10 @@ Rechnerliste, Fernzugang und Verbindungsprotokoll (`model.ts`); Befehle `multiHo
 **Favoriten (WP-119, ADR-258):** additiv zu v8 – `favoriteSchema`, `settings.favorites`, `HostState.features.favorites`,
 `DEFAULT_FAVORITE_SYMBOL` (`model.ts`), drei `LIMITS` (`common.ts`).
 
+**Ordner-Icons und eigene Bilder (WP-128, ADR-269):** additiv zu v9 – `favoriteSchema.image` (Blob-ID),
+`folderIconSchema` (Favorit ohne Profil), `settings.folderIcons`, `HostState.features.folderIcons` (`model.ts`),
+`LIMITS.folderIconsMax` (`common.ts`), `sampleFolderIcon`.
+
 Tests liegen daneben (`*.test.ts`, Typ-Tests in `contracts.types.test.ts`).
 
 - Import-Reihenfolge ohne Zyklen: `common` → `errors` → `status` → `model` → `protocol` → `sync`;

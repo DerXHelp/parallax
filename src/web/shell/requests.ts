@@ -106,9 +106,11 @@ export type ShellRequest =
   /**
    * The dialog of a favorite folder (NavigationLayer, lazy chunk): `path` of a favorite edits it, any
    * other path remembers the folder as a new one, no path asks for it. `hostId`: the folder's computer
-   * (default this one). Only while this window may change the favorites there.
+   * (default this one). Only while this window may change the favorites there. WP-128: `bar` = the
+   * switch "In the favorites bar" at the start (false: "Folder icon…", a look only – its server must keep
+   * looks); missing = what the folder is now (a new one: a favorite).
    */
-  | { kind: 'favorite.edit'; hostId?: HostId; path?: string };
+  | { kind: 'favorite.edit'; hostId?: HostId; path?: string; bar?: boolean };
 
 export type ShellRequestKind = ShellRequest['kind'];
 export type ShellRequestOf<K extends ShellRequestKind> = Extract<ShellRequest, { kind: K }>;

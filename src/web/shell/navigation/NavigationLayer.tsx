@@ -77,7 +77,7 @@ function sessionExists(sessionKey: string): boolean {
  * (`remove-session.ts`); WP-66: the popover of "Quick question…" (`quick-ask.ts`); WP-70: `login`
  * (sign in a profile, one dialog at a time – a new request mounts it anew and starts again) and
  * `outputStyle`; every dialog except the quick switcher is a lazy chunk. WP-119: `favorite.edit` (the
- * dialog of a favorite folder). WP-97: Alt+K opens the
+ * dialog of a favorite folder; WP-128: also of a folder's look). WP-97: Alt+K opens the
  * default shell in the folder of the selected session (only this computer's sessions).
  */
 export function NavigationLayer() {
@@ -254,6 +254,7 @@ export function NavigationLayer() {
             key={favorite.n}
             hostId={favorite.request.hostId ?? LOCAL_HOST_ID}
             path={favorite.request.path ?? null}
+            bar={favorite.request.bar}
             onClose={() => {
               setFavorite(null);
             }}

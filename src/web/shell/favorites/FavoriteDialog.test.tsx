@@ -92,6 +92,7 @@ describe('a new favorite', () => {
         text: '',
         color: 'pink',
         profileId: null,
+        image: null,
       },
     ]);
   });
