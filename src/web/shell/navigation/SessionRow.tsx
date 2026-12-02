@@ -75,9 +75,9 @@ const BAR_TEXT: Readonly<Record<ContextLevel, string>> = {
 };
 
 /**
- * Context fill of a row (WP-63 §1.4, `@web/lib/context-display`): the bar runs up to the
- * autocompact, the color says "really full" (share of the model window: from 50 % yellow, from
- * 80 % red), a symbol says "autocompact soon"; the visible value is the used tokens ("260K").
+ * Context fill of a row (WP-63 §1.4, WP-126 §2, `@web/lib/context-display`): bar and visible
+ * percent run up to the autocompact; the color weighs the model window (yellow from 50 % of it or
+ * shortly before the autocompact, red from 90 % of it), a symbol says "autocompact soon".
  * Inside the row button a `role="meter"` would be flattened into the button name – so a hidden bar
  * plus the visible value, labelled "Context" for screen readers; the details are in the row's
  * tooltip.

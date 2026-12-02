@@ -81,7 +81,7 @@ export const en = {
       contextTokens: '{used} of {max} tokens · {source}',
       contextSource: { sdk: 'measured', estimate: 'estimated' },
       /** WP-63 §1.4: the bar runs up to the autocompact; the color is the share of the model window. */
-      contextUntilCompact: '{used} of {threshold} until autocompact · model {max} ({percent})',
+      contextUntilCompact: '{used} of {threshold} until autocompact ({compactPercent}) · model {max} ({percent})',
       contextOfWindow: '{used} of {max} ({percent})',
       contextCompactSoon: 'Autocompact in about {left}',
       /** WP-63 §1.1: effective effort next to the model. */

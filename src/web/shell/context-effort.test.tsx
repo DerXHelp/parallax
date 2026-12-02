@@ -33,11 +33,11 @@ const NEAR_COMPACT = sampleContextGauge({
   autoCompactThreshold: 400_000,
   isAutoCompactEnabled: true,
 });
-/** 200K window without autocompact: 85 % of the window → red. */
+/** 200K window without autocompact: 90 % of the window → red. */
 const FULL_WINDOW = sampleContextGauge({
-  totalTokens: 170_000,
+  totalTokens: 180_000,
   maxTokens: 200_000,
-  percentage: 85,
+  percentage: 90,
   autoCompactThreshold: null,
   isAutoCompactEnabled: false,
 });
@@ -95,29 +95,31 @@ describe('session header (WP-63 §1.1, §1.4)', () => {
     expect(slot('header-effort')).toBeNull();
   });
 
-  it('context near the autocompact: full bar, neutral color, the symbol and its text', () => {
+  it('context near the autocompact: percent up to it, warning, the symbol and its text', () => {
     show(sampleSummary({ context: NEAR_COMPACT }));
     renderHeader();
     const context = slot('header-context');
     const meter = context?.querySelector<HTMLElement>('[role="meter"]');
-    expect(meter?.dataset.level).toBe('normal');
+    expect(meter?.dataset.level).toBe('warning');
     expect(meter?.getAttribute('aria-valuenow')).toBe('95');
     expect(meter?.getAttribute('aria-valuetext')).toBe(
-      '380K of 400K until autocompact · model 1M (38%) · Autocompact in about 20K',
+      '380K of 400K until autocompact (95%) · model 1M (38%) · Autocompact in about 20K',
     );
     expect(context?.dataset.compactSoon).toBe('true');
     expect(context?.querySelector('[data-slot="context-compact-soon"]')).not.toBeNull();
-    expect(meter?.textContent).toContain('380K');
+    expect(meter?.textContent).toContain('95%');
+    expect(meter?.textContent).not.toContain('380K');
   });
 
-  it('context without autocompact: fill and color follow the model window (85 % → danger)', () => {
+  it('context without autocompact: percent and color follow the model window (90 % → danger)', () => {
     show(sampleSummary({ context: FULL_WINDOW }));
     renderHeader();
     const context = slot('header-context');
     const meter = context?.querySelector<HTMLElement>('[role="meter"]');
     expect(meter?.dataset.level).toBe('danger');
-    expect(meter?.getAttribute('aria-valuenow')).toBe('85');
-    expect(meter?.getAttribute('aria-valuetext')).toBe('170K of 200K (85%)');
+    expect(meter?.getAttribute('aria-valuenow')).toBe('90');
+    expect(meter?.getAttribute('aria-valuetext')).toBe('180K of 200K (90%)');
+    expect(meter?.textContent).toContain('90%');
     expect(context?.dataset.compactSoon).toBeUndefined();
   });
 });
@@ -151,13 +153,13 @@ describe('sidebar row (WP-63 §1.1, §1.4)', () => {
     expect(slot('row-effort')?.dataset.effort).toBe('medium');
     expect(slot('row-effort')?.textContent).toBe('Effortmed');
     const context = slot('row-context');
-    expect(context?.dataset.level).toBe('normal');
+    expect(context?.dataset.level).toBe('warning');
     expect(context?.dataset.compactSoon).toBe('true');
-    expect(context?.textContent).toContain('380K');
+    expect(context?.textContent).toContain('95%');
     expect(context?.textContent).toContain('Autocompact soon');
   });
 
-  it('the profile default when the session has none; 85 % of the window is red', () => {
+  it('the profile default when the session has none; 90 % of the window is red', () => {
     renderRow(sampleSummary({ effort: null, context: FULL_WINDOW }), 'high');
     expect(slot('row-effort')?.dataset.effort).toBe('high');
     expect(slot('row-context')?.dataset.level).toBe('danger');

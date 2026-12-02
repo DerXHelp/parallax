@@ -160,6 +160,14 @@ describe('"Since you were last here" (WP-65 §1.2)', () => {
     expect(screen.queryByRole('region', { name: 'Since you were last here' })).toBeNull();
   });
 
+  it('"To the first new message" jumps and closes the card (WP-126 §1)', async () => {
+    start(history(), SEEN);
+    render(<TranscriptView sessionKey={KEY} />);
+    const card = await screen.findByRole('region', { name: 'Since you were last here' });
+    await userEvent.setup().click(within(card).getByRole('button', { name: 'To the first new message' }));
+    expect(screen.queryByRole('region', { name: 'Since you were last here' })).toBeNull();
+  });
+
   it('the value at opening counts: a later lastSeenAt does not move the card; no card without lastSeenAt', async () => {
     start(history(), SEEN);
     const view = render(<TranscriptView sessionKey={KEY} />);

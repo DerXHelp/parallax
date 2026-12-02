@@ -3302,3 +3302,17 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   unkritisch, und der Nutzer will keine Teile nachladen. Die Regel „nur das Nötigste in den Start-Chunk“ gilt weiter für
   neue Features.
 - **Folgen:** Das Budget ist ab hier wieder eine Bremse für Wachstum; eine weitere Basis gibt es nur per ADR.
+
+## ADR-266 – Context in Prozent bis zum Autocompact, Farbe nach Modellfenster und Autocompact
+- **Datum/WP:** 02.12.2026, WP-126 §2, Nutzerwunsch („% bis zum Autocompact … 90 % vom Compact-Fenster eher gelb,
+  90 % vom gesamten Contextfenster rot“; kombinierte Regel gewählt, Zahlen vom Koordinator geprüft und vorgeschlagen).
+- **Entscheidung:** Seitenleiste, Kopfzeile und Composer zeigen den Context als Prozent bis zum Autocompact (ohne
+  bekannten Autocompact: Prozent des Modellfensters), die Tooltips weiter die Tokens. Farbe: rot ab 90 % des
+  Modellfensters, gelb ab 50 % des Modellfensters oder ab 85 % bis zum Autocompact, sonst neutral. Das Symbol
+  „Autocompact bald“ gilt ab 85 %. Ersetzt die Farbregel aus WP-63 §1.4 (50/80 % des Fensters, Autocompact nur als
+  Symbol).
+- **Begründung:** Die Tokens sagen in der Übersicht wenig; wie nah der Autocompact ist, sagt der Prozentwert. Die Farbe
+  soll trotzdem wiedergeben, wie voll das Modellfenster ist, und Rot muss nach Gelb kommen – auch beim
+  Standard-Autocompact (967K von 1M). Die Schwellen samt Rechnung stehen in WP-126 §2.
+- **Folgen:** Ein kleines Compact-Fenster (Profil) färbt kurz vor dem Autocompact gelb, rot wird es dort nie; beim
+  Standard-Autocompact ist eine Session ab der Hälfte des Fensters gelb.
