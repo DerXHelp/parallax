@@ -160,7 +160,9 @@ function FavoriteTile({
               {label}
               {keys === null || !available ? null : <Kbd>{shortcutKeyLabels(keys, t).join('+')}</Kbd>}
             </span>
-            <span className="text-muted-foreground font-mono text-2xs break-all">{favorite.path}</span>
+            <span className="text-muted-foreground font-mono text-2xs break-all text-wrap">
+              {favorite.path}
+            </span>
           </span>
         </TooltipContent>
       </Tooltip>

@@ -7,6 +7,8 @@
  * - "Mute notifications" in the context menu of a project header (grouped by project): bell symbol at
  *   the header, saved in `notifications.mutedProjects`; a question in the muted project brings no
  *   in-app hint while one in another project does; "Unmute notifications" undoes it.
+ * - fix/gruppenkopf-hover: a project header lights up as one line (count and "+" included), its path
+ *   tooltip stands beside the line and leaves count and "+" visible.
  * Own server (worker) for the file – the sidebar holds exactly the sessions of the test.
  */
 import type { Page } from '@playwright/test';
@@ -121,8 +123,29 @@ test('sidebar filter by text and "Unread", mark as unread/read, mute a project f
     .sidebar()
     .getByRole('group')
     .filter({ has: app.row(alpha.key) });
+  // The header lights up as one line, the folder's path stands beside it: over the line it covered
+  // count and "+", and the pointer on it left the line (both faded out).
+  const alphaToggle = alphaGroup.locator('[data-group-toggle]');
+  const alphaLine = alphaToggle.locator('xpath=..');
+  const alphaCount = alphaGroup.locator('[data-slot="group-count"]');
+  await alphaToggle.hover();
+  const groupPath = page.locator('[data-slot="group-path"]');
+  await expect(groupPath).toBeVisible();
+  const lineBox = await alphaLine.boundingBox();
+  const pathBox = await groupPath.boundingBox();
+  if (lineBox === null || pathBox === null) throw new Error('header or path not shown');
+  expect(pathBox.x).toBeGreaterThanOrEqual(lineBox.x + lineBox.width);
+  await expect(alphaCount).toHaveCSS('opacity', '1');
+  await expect
+    .poll(() => alphaLine.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .not.toBe('rgba(0, 0, 0, 0)');
+  await alphaGroup.locator('[data-action="new-session-here"]').hover();
+  await expect(alphaCount).toHaveCSS('opacity', '1');
+  await page.mouse.move(800, 400);
+  await expect(alphaCount).toHaveCSS('opacity', '0');
+
   const muteItem = page.locator('[role="menu"] [data-action="mute-project"]');
-  await alphaGroup.locator('[data-group-toggle]').click({ button: 'right' });
+  await alphaToggle.click({ button: 'right' });
   await expect(muteItem).toHaveText('Mute notifications');
   await chooseMenuItem(muteItem);
   await expect(alphaGroup.locator('[data-slot="group-muted"]')).toBeVisible();

@@ -112,7 +112,7 @@ function Header({
               )}
             </h2>
           </TooltipTrigger>
-          <TooltipContent className="font-mono break-all">{path}</TooltipContent>
+          <TooltipContent className="font-mono break-all text-wrap">{path}</TooltipContent>
         </Tooltip>
         <IconButton
           label={t('files.actions.refresh')}
