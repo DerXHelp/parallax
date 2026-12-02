@@ -17,62 +17,62 @@
       "display": "working"
     },
     {
-      "seq": 17,
+      "seq": 18,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 19,
+      "seq": 20,
       "event": "session_state:idle",
       "display": "done+unread"
-    },
-    {
-      "seq": 20,
-      "event": "queue_changed",
-      "display": "background+unread"
     },
     {
       "seq": 21,
+      "event": "queue_changed",
+      "display": "background+unread"
+    },
+    {
+      "seq": 22,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 29,
+      "seq": 30,
       "event": "session_state:idle",
       "display": "done+unread"
-    },
-    {
-      "seq": 35,
-      "event": "queue_changed",
-      "display": "background+unread"
     },
     {
       "seq": 36,
-      "event": "session_state:running",
-      "display": "working+unread"
-    },
-    {
-      "seq": 46,
-      "event": "session_state:idle",
-      "display": "done+unread"
-    },
-    {
-      "seq": 49,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 50,
+      "seq": 37,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 97,
+      "seq": 47,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 109,
+      "seq": 50,
+      "event": "queue_changed",
+      "display": "background+unread"
+    },
+    {
+      "seq": 51,
+      "event": "session_state:running",
+      "display": "working+unread"
+    },
+    {
+      "seq": 65,
+      "event": "session_state:idle",
+      "display": "done+unread"
+    },
+    {
+      "seq": 77,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -96,8 +96,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-11-11T17:22:25.199Z",
-      "durationMs": 1722
+      "endedAt": "2026-12-02T11:22:00.533Z",
+      "durationMs": 1438
     },
     "errorCode": null
   }

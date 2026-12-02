@@ -75,7 +75,7 @@ describe('decisionKindFor / parseQuestions / parsePlan', () => {
   });
 
   it('parses the recorded AskUserQuestion input with defaults; unusable → null', () => {
-    const questions = parseQuestions(recorded('ask-user-question', 44).input);
+    const questions = parseQuestions(recorded('ask-user-question', 43).input);
     expect(questions).toHaveLength(1);
     expect(questions?.[0]).toMatchObject({
       question: 'Which color should the button be?',
@@ -97,9 +97,9 @@ describe('decisionKindFor / parseQuestions / parsePlan', () => {
   });
 
   it('parses the recorded ExitPlanMode input; no plan text → null', () => {
-    expect(parsePlan(recorded('plan-mode', 60).input)).toEqual({
-      plan: expect.stringContaining('# Plan') as string,
-      planFilePath: '<HOME>\\.claude\\plans\\plan-how-to-create-jolly-nest.md',
+    expect(parsePlan(recorded('plan-mode', 53).input)).toEqual({
+      plan: expect.stringContaining('## Plan') as string,
+      planFilePath: '<HOME>\\.claude\\plans\\plan-how-to-create-concurrent-lollipop.md',
     });
     expect(parsePlan({ plan: 'x' })).toEqual({ plan: 'x', planFilePath: null });
     expect(parsePlan({ plan: 3 })).toBeNull();
@@ -107,8 +107,8 @@ describe('decisionKindFor / parseQuestions / parsePlan', () => {
 });
 
 describe('buildOffer (F.3, ADR-012)', () => {
-  it('Write: only setMode acceptEdits → no remember option, acceptEdits offered (permissions#40)', () => {
-    expect(buildOffer(recorded('permissions', 40), 'default')).toEqual({
+  it('Write: only setMode acceptEdits → no remember option, acceptEdits offered (permissions#41)', () => {
+    expect(buildOffer(recorded('permissions', 41), 'default')).toEqual({
       rules: [],
       directories: [],
       ruleDestinations: [],
@@ -117,8 +117,8 @@ describe('buildOffer (F.3, ADR-012)', () => {
     });
   });
 
-  it('Bash: addRules localSettings + addDirectories + setMode → rules, directories, all four destinations (permissions#45)', () => {
-    expect(buildOffer(recorded('permissions', 45), 'default')).toEqual({
+  it('Bash: addRules localSettings + addDirectories + setMode → rules, directories, all four destinations (permissions#46)', () => {
+    expect(buildOffer(recorded('permissions', 46), 'default')).toEqual({
       rules: [{ toolName: 'Bash', ruleContent: 'mkdir -p spike-dir && ls -1' }],
       directories: ['<SCRATCH>\\work\\permissions'],
       ruleDestinations: [...RULE_DESTINATIONS],
@@ -340,7 +340,7 @@ describe('buildResult – permission', () => {
   });
 });
 
-describe('buildResult – question (F.5, ask-user-question#45)', () => {
+describe('buildResult – question (F.5, ask-user-question#44)', () => {
   const question = sampleDecisions.question({
     questions: [
       {
@@ -366,7 +366,7 @@ describe('buildResult – question (F.5, ask-user-question#45)', () => {
   const input = { questions: [{ question: 'Which color should the button be?' }] };
 
   it('reproduces the recorded updatedInput exactly', () => {
-    const req = recorded('ask-user-question', 44);
+    const req = recorded('ask-user-question', 43);
     const questions = parseQuestions(req.input);
     if (questions === null) throw new Error('questions');
     const decision = sampleDecisions.question({ questions });
@@ -384,7 +384,7 @@ describe('buildResult – question (F.5, ask-user-question#45)', () => {
         ],
       },
     });
-    const event = fixtures.get('ask-user-question')?.events.find((e) => e.seq === 45);
+    const event = fixtures.get('ask-user-question')?.events.find((e) => e.seq === 44);
     expect(built.result).toEqual(fixtureDecisionPayloadSchema.parse(event?.payload).result);
     expect(built.outcome).toEqual({ type: 'answered' });
   });
@@ -448,7 +448,7 @@ describe('buildResult – plan (F.6, C.4)', () => {
     });
   });
 
-  it('approve with edited plan (plan-mode#99 shape); same text → edited false', () => {
+  it('approve with edited plan (plan-mode#93 shape); same text → edited false', () => {
     const edited = buildResult(plan, input, {
       kind: 'plan',
       response: { behavior: 'approve', mode: 'acceptEdits', editedPlan: `${plan.plan}\n- more` },

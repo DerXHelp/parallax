@@ -2,8 +2,8 @@
 
 Plan B „SDK-Upgrade-Prozess“ (`docs/plan.md`): *Version anheben → typecheck → Fixture-Tests → neu
 aufzeichnen → Snapshot-Diff → Zähler für unbekannte Message-Typen prüfen → Live-Smoke.* Diese Datei
-beschreibt die Schritte für dieses Repo. Stand: SDK-0.3.322 (11.11.2026, SDK 0.3.322, CLI 2.1.322;
-zuvor WP-22, SDK 0.3.296). Letzter Durchlauf: `docs/wp/SDK-0.3.322.md` §5.
+beschreibt die Schritte für dieses Repo. Stand: SDK-0.3.327 (02.12.2026, SDK 0.3.327, CLI 2.1.333;
+zuvor SDK-0.3.322 und WP-22). Letzter Durchlauf: `docs/wp/SDK-0.3.327.md` §2.
 
 Grundregeln: Das SDK ist **exakt** gepinnt (`CLAUDE.md` „Stack“); ein Upgrade ist ein eigenes
 Arbeitspaket mit Koordinator-Freigabe (`package.json`/Lockfile sind tabu). Live-Schritte (Schritt 4

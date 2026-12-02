@@ -84,12 +84,13 @@ describe('auth-probe', () => {
     expect(summary.status.unread).toBe(true);
     expect(summary.model).toMatch(/^claude-haiku/);
     expect(summary.apiKeySource).toBe('none');
-    expect(summary.cliVersion).toBe('2.1.322');
-    expect(summary.sessionId).toBe('b5b08dcc-9154-4b5d-ab66-bd7ac894c16a');
+    expect(summary.cliVersion).toBe('2.1.333');
+    expect(summary.sessionId).toBe('62bd2b38-f6e2-4666-a48d-1540dd5917b9');
     expect(summary.context?.totalTokens).toBeGreaterThan(0);
     expect(summary.lastResultExcerpt).toBe('OK');
-    expect(summary.title).toBe('Reply with exactly: OK');
-    expect(summary.titleSource).toBe('prompt');
+    // CLI 2.1.333 sends its AI title live (system/session_title_changed, SDK-0.3.327.md) → 'ai' (R0-05e).
+    expect(summary.title).toBe('OK');
+    expect(summary.titleSource).toBe('ai');
 
     // Log: only final items; lastOrder = highest order written.
     const entry = h.stores.registry.get(entryId);
@@ -182,22 +183,22 @@ describe('permissions', () => {
       { type: 'denied', withMessage: true, interrupt: true },
       { type: 'allowed', remember: 'localSettings', acceptEdits: true },
     ]);
-    // ADR-012: the broker sends rules AND directories to the chosen destination (#46, #336).
-    expect(unexpectedDiagnostics(h, entryId, [46, 336])).toEqual([]);
+    // ADR-012: the broker sends rules AND directories to the chosen destination (#47, #337).
+    expect(unexpectedDiagnostics(h, entryId, [47, 337])).toEqual([]);
     expect(
       h
         .sessions(entryId)
         .flatMap((s) => s.diagnostics)
         .map((d) => d.seq),
-    ).toEqual([46, 336]);
-    expect(toolStatuses(h, entryId, 'toolu_01Asidv82MUnTf92eiNu8dZp')).toEqual([
+    ).toEqual([47, 337]);
+    expect(toolStatuses(h, entryId, 'toolu_01KRPiKfMgDsqC8US9cFvh9H')).toEqual([
       'streaming_input',
       'pending',
       'awaiting_decision',
       'running',
       'done',
     ]);
-    expect(toolStatuses(h, entryId, 'toolu_011eCK3B3yQ9B2CMaSHzunJr').at(-1)).toBe('denied');
+    expect(toolStatuses(h, entryId, 'toolu_01LTZPJrbEAKyvTykHVDC7xW').at(-1)).toBe('denied');
     // remember localSettings + acceptEdits → the CLI switches the mode (system/status).
     expect(h.summary(entryId).permissionMode).toBe('acceptEdits');
     expect(runStates(h, entryId)).not.toContain('error');
@@ -222,8 +223,8 @@ describe('permissions-rules', () => {
     expect(ruleDir).toHaveLength(2);
     expect(new Set(created.map((d) => d.id)).size).toBe(created.length);
     expect(created).toHaveLength(4);
-    // #246: recorded only addRules → localSettings; the broker adds the offered directory too.
-    expect(unexpectedDiagnostics(h, entryId, [246])).toEqual([]);
+    // #211: recorded only addRules → localSettings; the broker adds the offered directory too.
+    expect(unexpectedDiagnostics(h, entryId, [211])).toEqual([]);
   });
 });
 
@@ -273,9 +274,9 @@ describe('plan-mode', () => {
 
 describe('clear-rename', () => {
   const TITLE = 'Parallax Spike Title';
-  const OLD_SESSION = '617b6317-fc63-48cd-99be-15ecc3dee38a';
-  const NEW_SESSION = 'ca329d20-7261-496d-b936-cc64d08d1646';
-  const CORRELATION = 'fa6d3f62-93a8-45ad-bdfc-0e0e3670f926';
+  const OLD_SESSION = '93bc7b2c-e459-42a8-85ab-74d10873b6f4';
+  const NEW_SESSION = 'f4537128-8f24-429c-88bd-919bf157e8d1';
+  const CORRELATION = 'd4a42f50-f40c-43d1-afb1-ea92efb41cb0';
 
   it('session.rename → /rename prompt, custom at once, echo; /clear → new conversation, id from init', async () => {
     const { h, parsed } = await setup('clear-rename');
@@ -436,7 +437,7 @@ describe('subagent', () => {
     const { h, parsed } = await setup('subagent');
     const entryId = await h.create(firstPrompt(parsed));
     await h.drive(entryId, parsed, { close: false });
-    const agent = 'toolu_01BYY8GxDihmo9aq2BnQthns';
+    const agent = 'toolu_01M4rZEui5muWAX2aiFLviWa';
     const items = upserts(h.publisher.opsOf(entryId));
     const nested = items.filter((i) => i.parentToolUseId === agent);
     expect(nested.length).toBeGreaterThan(0);
@@ -454,7 +455,7 @@ describe('subagent', () => {
 });
 
 describe('resume', () => {
-  const SESSION = 'b5b08dcc-9154-4b5d-ab66-bd7ac894c16a';
+  const SESSION = '62bd2b38-f6e2-4666-a48d-1540dd5917b9';
 
   async function resumeWith(mode: 'default' | 'bypassPermissions', allowsBypass: boolean) {
     const parsed = await loadFixtureScenario('resume');
@@ -507,7 +508,7 @@ describe('history as source', () => {
     const entry = sampleEntry({
       id: sampleId('en', 8),
       conversations: [
-        sampleConversation({ id: sampleId('cv', 8), sessionId: '8d6345bc-8000-47cb-ab61-4aa2fde7130a' }),
+        sampleConversation({ id: sampleId('cv', 8), sessionId: '185ec25d-c26c-431d-a9e8-aebd232f5dc6' }),
       ],
       lastRunState: 'sleeping',
     });

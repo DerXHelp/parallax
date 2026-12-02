@@ -12,22 +12,22 @@
       "display": "starting"
     },
     {
-      "seq": 4,
+      "seq": 5,
       "event": "session_state:running",
       "display": "working"
     },
     {
-      "seq": 17,
+      "seq": 18,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 19,
+      "seq": 20,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 24,
+      "seq": 25,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -51,8 +51,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-11-11T17:23:30.009Z",
-      "durationMs": 1415
+      "endedAt": "2026-12-02T11:23:22.101Z",
+      "durationMs": 1803
     },
     "errorCode": null
   }
