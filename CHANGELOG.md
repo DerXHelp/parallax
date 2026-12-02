@@ -5,6 +5,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+## [2.2.0] – 2026-12-02
+
 ### Neu
 - Favoriten für häufig genutzte Verzeichnisse mit eigenem Symbol oder zwei Buchstaben, Farbe und Name: als Leiste oben in
   der Seitenleiste (auch eingeklappt), und ihr Icon steht an Projekt, Session, Kopfzeile, in Strg+K und in der Suche
