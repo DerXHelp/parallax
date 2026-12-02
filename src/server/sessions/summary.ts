@@ -19,8 +19,10 @@ import {
   type TitleSource,
   type WorktreeSetup,
 } from '@shared/model';
+import type { PathRules } from '@shared/paths';
 import type { StatusFacts } from '@shared/status';
 import type { BackendSessionInfo } from '../backend/types';
+import { HOST_PATH_RULES } from '../lib/paths';
 
 /** Prompt titles are cut at a word boundary to this length (+ "…"). */
 export const PROMPT_TITLE_CHARS = 80;
@@ -109,6 +111,20 @@ export function capTitle(title: string): string {
 }
 
 /**
+ * CLI 2.1.333 (SDK-0.3.327.md): the CLI's session names usually lead with the session's folder
+ * (`permissions: Datei notes.txt anlegen`). Parallax shows the folder anyway, so an AI title loses
+ * exactly that lead, the folder compared like the host compares names (case-insensitive on Windows).
+ * Anything else, and a title that would end up empty, stays as it is.
+ */
+export function withoutFolderPrefix(title: string, cwd: string, rules: PathRules = HOST_PATH_RULES): string {
+  const folder = rules.baseName(cwd);
+  if (folder === '' || !title.startsWith(': ', folder.length)) return title;
+  if (rules.key(title.slice(0, folder.length)) !== rules.key(folder)) return title;
+  const rest = title.slice(folder.length + 2).trim();
+  return rest === '' ? title : rest;
+}
+
+/**
  * U+200B in front of a prompt that starts with `/` only because of a pasted text (composer
  * `SLASH_GUARD`, R5W-03): it keeps the text from being a command but is no part of the title.
  */
@@ -148,6 +164,8 @@ export interface TitleContext {
   pendingRenameSource?: 'custom' | 'ai';
   /** A turn after a conversation_reset is running (the CLI echoes the old title, clear-rename#40/41). */
   resetInTurn: boolean;
+  /** The session's folder: its name in front of an AI title goes (withoutFolderPrefix). */
+  cwd: string;
 }
 
 export type TitleDecision =
@@ -163,7 +181,7 @@ export function titleChangeDecision(ctx: TitleContext, rawTitle: string): TitleD
   if (title === '') return { kind: 'ignore', reason: 'empty' };
   if (ctx.titleSource === 'custom') return { kind: 'ignore', reason: 'custom' };
   if (ctx.resetInTurn) return { kind: 'ignore', reason: 'reset' };
-  return { kind: 'set', title, titleSource: 'ai', echo: false };
+  return { kind: 'set', title: withoutFolderPrefix(title, ctx.cwd), titleSource: 'ai', echo: false };
 }
 
 /** Title sources the AI title query may replace (C.6). */
@@ -207,11 +225,11 @@ export function isPromptFallback(
  */
 export function aiTitleFrom(
   info: BackendSessionInfo | null,
-  current: { title: string; titleSource: TitleSource; promptTitle: string | null },
+  current: { title: string; titleSource: TitleSource; promptTitle: string | null; cwd: string },
 ): string | null {
   if (info === null || !acceptsAiTitle(current.titleSource)) return null;
   const raw = info.customTitle ?? info.summary;
-  const title = capTitle(collapse(raw));
+  const title = withoutFolderPrefix(capTitle(collapse(raw)), current.cwd);
   if (title === '' || title === current.title) return null;
   if (isPromptFallback(raw, info.firstPrompt, current.promptTitle)) return null;
   return title;

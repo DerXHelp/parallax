@@ -18,7 +18,7 @@ import { isRemoteControlActive } from '@shared/model';
 import { commandError, type EngineCore, type EntryState, type StopEpoch } from './entryState';
 import { autoTitleDescription, regenerateTitleDescription } from './overview';
 import { deliverPrompt } from './runtime';
-import { capTitle } from './summary';
+import { capTitle, withoutFolderPrefix } from './summary';
 
 let unavailableLogged = false;
 
@@ -80,7 +80,7 @@ export function autoTitle(s: EntryState, core: EngineCore): boolean {
       ) {
         return;
       }
-      const title = capTitle(result.title);
+      const title = withoutFolderPrefix(capTitle(result.title), s.entry.cwd);
       if (title !== s.entry.title || current !== 'ai') s.patch((e) => ({ ...e, title, titleSource: 'ai' }));
       if (isRemoteControlActive(s.remote.state)) sendTitleToCli(s, core, title, since);
     } catch (error) {
@@ -117,7 +117,7 @@ export async function regenerateTitle(s: EntryState, core: EngineCore, since: St
   if (result.title === null) {
     throw commandError('CLAUDE_CONTROL_FAILED', { method: 'generateSessionTitle', detail: 'no title' });
   }
-  const title = capTitle(result.title);
+  const title = withoutFolderPrefix(capTitle(result.title), s.entry.cwd);
   s.titleGeneratedFor = conversationId;
   s.patch((e) => ({ ...e, title, titleSource: 'ai' }));
   sendTitleToCli(s, core, title, since);

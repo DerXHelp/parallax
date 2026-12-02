@@ -30,6 +30,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Bestehende Kopplungen bleiben erhalten und laufen 90 Tage nach ihrem Kopplungsdatum ab; beide Rechner brauchen dafür
   diese Version (WP-120).
 
+### Behoben
+- KI-Titel, die `claude` ab Version 2.1.333 selbst vergibt, erscheinen ohne den vorangestellten Ordnernamen der Session
+  (fix/ki-titel-praefix).
+
 ## [2.1.0] – 2026-11-22
 
 ### Neu

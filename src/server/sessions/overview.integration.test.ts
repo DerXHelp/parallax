@@ -214,6 +214,18 @@ describe('generated titles (§1.3)', () => {
     expect(sentTexts(h, entryId).some((t) => t.startsWith('/rename'))).toBe(false);
   });
 
+  it('CLI 2.1.333: the session folder in front of an AI title goes (the fake titles start with "Fake: ")', async () => {
+    const h = await setup();
+    // Read the same by the rules of both hosts (the harness checks a cwd by its own shape).
+    const entryId = await h.create('folder topic here', { cwd: '/work/Fake' });
+    await untilIdle(h, entryId);
+    expect(titleCalls(h, entryId)).toHaveLength(1);
+    expect(h.summary(entryId)).toMatchObject({ title: 'folder topic here', titleSource: 'ai' });
+    // getSessionInfo after the next turn reports the CLI's name with the folder: it stays without.
+    await prompt(h, entryId, 'another prompt');
+    expect(h.summary(entryId)).toMatchObject({ title: 'folder topic here', titleSource: 'ai' });
+  });
+
   it('a custom title is never replaced; /clear starts a new conversation that is titled again', async () => {
     const h = await setup();
     const custom = await h.create('hello custom', { title: 'My own title' });

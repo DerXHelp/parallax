@@ -308,6 +308,7 @@ export class SessionRuntime {
             pendingRename: s.pendingRename,
             pendingRenameSource: s.pendingRenameSource,
             resetInTurn: s.resetInTurn,
+            cwd: s.entry.cwd,
           },
           signal.title,
         );
