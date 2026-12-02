@@ -11,7 +11,7 @@ const opus = (totalTokens: number, autoCompactThreshold: number | null) =>
     isAutoCompactEnabled: autoCompactThreshold === null ? null : true,
   });
 
-describe('context display (WP-63 §1.4)', () => {
+describe('context display (WP-63 §1.4, WP-126 §2, ADR-266)', () => {
   it('Opus 1M, autocompact 400k, 260k → neutral, no symbol; the bar runs to the threshold', () => {
     const display = contextDisplay(opus(260_000, 400_000));
     expect(display).toMatchObject({
@@ -24,13 +24,28 @@ describe('context display (WP-63 §1.4)', () => {
     });
   });
 
-  it('Opus 1M, autocompact 400k, 380k → neutral + symbol (autocompact in 20k)', () => {
-    expect(contextDisplay(opus(380_000, 400_000))).toMatchObject({
+  it('Opus 1M, autocompact 400k: 300k → neutral; 340k (85 %) → warning + symbol, far from the window', () => {
+    expect(contextDisplay(opus(300_000, 400_000))).toMatchObject({
       level: 'normal',
-      compactSoon: true,
-      fill: 95,
-      tokensUntilCompact: 20_000,
+      compactSoon: false,
+      fill: 75,
     });
+    expect(contextDisplay(opus(340_000, 400_000))).toMatchObject({
+      level: 'warning',
+      compactSoon: true,
+      fill: 85,
+      windowPercent: 34,
+      tokensUntilCompact: 60_000,
+    });
+  });
+
+  it('Opus 1M, default autocompact 967k: neutral, warning from half the window, danger from 90 %', () => {
+    expect(contextDisplay(opus(400_000, 967_000))).toMatchObject({ level: 'normal', compactSoon: false });
+    expect(contextDisplay(opus(520_000, 967_000))).toMatchObject({ level: 'warning', compactSoon: false });
+    // 90 % up to the autocompact is still a warning (87 % of the window) …
+    expect(contextDisplay(opus(870_000, 967_000))).toMatchObject({ level: 'warning', compactSoon: true });
+    // … 90 % of the window is danger.
+    expect(contextDisplay(opus(910_000, 967_000))).toMatchObject({ level: 'danger', compactSoon: true });
   });
 
   it('Sonnet 200k without early compact, 120k → warning (60 % of the window)', () => {
@@ -40,10 +55,15 @@ describe('context display (WP-63 §1.4)', () => {
     expect(display).toMatchObject({ level: 'warning', compactSoon: false, autoCompactAt: null, fill: 60 });
   });
 
-  it('Opus 1M without autocompact, 850k → danger', () => {
+  it('Opus 1M without autocompact: 850k → warning, 900k → danger; the percent is of the window', () => {
     expect(contextDisplay(opus(850_000, null))).toMatchObject({
-      level: 'danger',
+      level: 'warning',
       fill: 85,
+      compactSoon: false,
+    });
+    expect(contextDisplay(opus(900_000, null))).toMatchObject({
+      level: 'danger',
+      fill: 90,
       compactSoon: false,
     });
   });
@@ -51,7 +71,7 @@ describe('context display (WP-63 §1.4)', () => {
   it('really full and compact soon at the same time', () => {
     const display = contextDisplay(
       sampleContextGauge({
-        totalTokens: 160_000,
+        totalTokens: 182_000,
         maxTokens: 200_000,
         autoCompactThreshold: 167_000,
         isAutoCompactEnabled: true,
@@ -82,7 +102,14 @@ describe('context display (WP-63 §1.4)', () => {
     expect(contextDisplay(opus(450_000, 400_000))).toMatchObject({ fill: 100, tokensUntilCompact: 0 });
   });
 
-  it('levels: below 50 neutral, from 50 warning, from 80 danger', () => {
-    expect([49.9, 50, 79.9, 80].map(contextLevel)).toEqual(['normal', 'warning', 'warning', 'danger']);
+  it('levels: below 50 neutral, from 50 warning, from 90 danger; compact soon is at least a warning', () => {
+    expect([49.9, 50, 89.9, 90].map((p) => contextLevel(p))).toEqual([
+      'normal',
+      'warning',
+      'warning',
+      'danger',
+    ]);
+    expect(contextLevel(10, true)).toBe('warning');
+    expect(contextLevel(95, true)).toBe('danger');
   });
 });

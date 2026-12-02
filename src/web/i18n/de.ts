@@ -71,7 +71,7 @@ export const de: typeof en = {
       context: 'Kontext',
       contextTokens: '{used} von {max} Tokens · {source}',
       contextSource: { sdk: 'gemessen', estimate: 'geschätzt' },
-      contextUntilCompact: '{used} von {threshold} bis Autocompact · Modell {max} ({percent})',
+      contextUntilCompact: '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
       contextOfWindow: '{used} von {max} ({percent})',
       contextCompactSoon: 'Autocompact in ca. {left}',
       effort: 'Aufwand',

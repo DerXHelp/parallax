@@ -29,6 +29,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ### Geändert
 - Bestehende Kopplungen bleiben erhalten und laufen 90 Tage nach ihrem Kopplungsdatum ab; beide Rechner brauchen dafür
   diese Version (WP-120).
+- Seitenleiste, Kopfzeile und Composer zeigen den Context in Prozent bis zum Autocompact; gelb wird er ab der Hälfte des
+  Modellfensters oder kurz vor dem Autocompact, rot ab 90 % des Modellfensters (WP-126).
+- „Zur ersten neuen Nachricht“ schließt die Karte „Seit du zuletzt hier warst“ (WP-126).
 
 ### Behoben
 - KI-Titel, die `claude` ab Version 2.1.333 selbst vergibt, erscheinen ohne den vorangestellten Ordnernamen der Session

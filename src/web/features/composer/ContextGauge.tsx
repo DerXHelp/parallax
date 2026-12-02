@@ -32,9 +32,9 @@ type Breakdown =
 export const COMPACT_COMMAND = '/compact';
 
 /**
- * The gauge in the button – WP-65 §1.6: the context rule of WP-63 (`@web/lib/context-display`, as in
- * the sidebar and the header): the bar runs up to the autocompact, the color says "really full"
- * (share of the model window, 50/80 %), a symbol says "autocompact soon"; the used tokens as text.
+ * The gauge in the button – WP-65 §1.6: the context rule of WP-63/WP-126 (`@web/lib/context-display`,
+ * as in the sidebar and the header): bar and percent run up to the autocompact, the color weighs the
+ * model window (ADR-266), a symbol says "autocompact soon".
  */
 function GaugeFace({ context }: { context: ContextGaugeData }) {
   const t = useT();

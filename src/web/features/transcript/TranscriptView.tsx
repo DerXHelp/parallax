@@ -436,7 +436,11 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
                 <SinceLastVisit
                   sessionKey={sessionKey}
                   since={since}
-                  onJump={jumpToItem}
+                  onJump={(itemId) => {
+                    // WP-126 §1: the jump is what the card was for – it closes with it.
+                    jumpToItem(itemId);
+                    setSinceClosed(true);
+                  }}
                   onClose={() => {
                     setSinceClosed(true);
                   }}

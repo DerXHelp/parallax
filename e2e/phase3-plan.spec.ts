@@ -108,6 +108,9 @@ test('plan at 75 % context (fake:context-high): the ▾ menu recommends "With fr
   const gauge = session.header.locator('[data-slot="header-context"] [data-slot="gauge"]');
   await expect(gauge).toHaveAttribute('aria-valuenow', '90');
   await expect(gauge).toHaveAttribute('aria-valuetext', /model 200K \(75%\)/);
+  // WP-126 §2: the visible value is the percent up to the autocompact; 89 % of it → warning.
+  await expect(gauge).toContainText('89%');
+  await expect(gauge).toHaveAttribute('data-level', 'warning');
 
   await session.send('fake:plan make hello.txt');
   const card = await session.armedCard('plan');

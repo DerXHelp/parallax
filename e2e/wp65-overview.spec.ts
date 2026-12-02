@@ -105,9 +105,9 @@ test('"Since you were last here": a turn while another session was shown – tur
   await expect(away.fileLink(files, 'new-file.txt')).toHaveCount(1);
   await expect(away.fileLink(files, 'app.ts')).toHaveCount(1);
   await expect(card).toContainText(FILES_SUMMARY);
+  // WP-126 §1: the jump closes the card.
   await card.getByRole('button', { name: 'To the first new message' }).click();
   await expect(away.userMessages().filter({ hasText: 'fake:files from elsewhere' })).toBeInViewport();
-  await card.getByRole('button', { name: 'Close the summary' }).click();
   await expect(card).toHaveCount(0);
 });
 

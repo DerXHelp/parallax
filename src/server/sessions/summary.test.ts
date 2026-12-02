@@ -123,7 +123,12 @@ describe('withoutFolderPrefix (CLI 2.1.333)', () => {
     ['the folder in front goes', 'C:\\dev\\parallax', 'parallax: Tests reparieren', 'Tests reparieren'],
     ['Windows compares names case-insensitively', 'C:\\dev\\Parallax', 'parallax: Tests', 'Tests'],
     ['a trailing separator does not count', 'C:\\dev\\parallax\\', 'parallax: Tests', 'Tests'],
-    ['characters a pattern would read are just characters', 'C:\\dev\\app (2).v1', 'app (2).v1: Tests', 'Tests'],
+    [
+      'characters a pattern would read are just characters',
+      'C:\\dev\\app (2).v1',
+      'app (2).v1: Tests',
+      'Tests',
+    ],
     ['another folder stays', 'C:\\dev\\parallax', 'other: Tests', 'other: Tests'],
     ['only with colon and space', 'C:\\dev\\parallax', 'parallax:Tests', 'parallax:Tests'],
     ['only at the start', 'C:\\dev\\parallax', 'Fix parallax: Tests', 'Fix parallax: Tests'],
@@ -293,7 +298,9 @@ describe('AI title (C.6, F.8)', () => {
     ],
   ])('real answer (%s): the AI title replaces the prompt title', (_name, i, expected) => {
     const promptTitle = i.firstPrompt ?? '';
-    expect(aiTitleFrom(i, { title: promptTitle, titleSource: 'prompt', promptTitle, cwd: CWD })).toBe(expected);
+    expect(aiTitleFrom(i, { title: promptTitle, titleSource: 'prompt', promptTitle, cwd: CWD })).toBe(
+      expected,
+    );
     // … but never a title the user gave (/rename, session.rename).
     expect(
       aiTitleFrom(i, { title: 'WP22 Live-Abnahme', titleSource: 'custom', promptTitle, cwd: CWD }),
