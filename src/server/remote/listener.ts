@@ -278,9 +278,13 @@ export class RemoteListener {
     return true;
   }
 
-  /** Ends every socket admitted for process `id`. */
+  /** Ends every socket admitted for process `id`; their places are free at once (not only on 'close'). */
   destroyInstance(id: string): void {
-    for (const socket of [...this.admitted]) if (this.infos.get(socket)?.instance === id) socket.destroy();
+    for (const socket of [...this.admitted]) {
+      if (this.infos.get(socket)?.instance !== id) continue;
+      this.admitted.delete(socket);
+      socket.destroy();
+    }
   }
 
   peerCount(): number {

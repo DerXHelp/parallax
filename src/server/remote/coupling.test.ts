@@ -452,6 +452,35 @@ describe('pairing windows (§B.15.2)', () => {
     const restarted = createPeerStore({ home: base.home });
     await restarted.load();
     expect(restarted.get() === null).toBe(true);
+    // The broken-off pairing leaves no coupling behind that a later one would archive.
+    expect(await readSecurity(h)).toMatchObject({ coupling: null, archived: [] });
+  });
+
+  it('a pairing that cannot store peer.json leaves nothing in the archive', async () => {
+    const base = await harness({ activate: false });
+    const control = { fail: true };
+    const fs: FsOps = {
+      ...nodeFsOps,
+      writeFile: (target, data) =>
+        control.fail && String(data).includes('"authKey"')
+          ? Promise.reject(new Error('disk'))
+          : nodeFsOps.writeFile(target, data),
+    };
+    const h = await harness({
+      home: base.home,
+      peerStore: createPeerStore({ home: base.home, fs, retryDelaysMs: [] }),
+    });
+    const code = await windowOf(h);
+    const socket = await pairingSocket(h.port(), generateIdentity('coupling:pc-b'));
+    expect((await pairOver(socket, code)).status).not.toBe(200);
+    expect(await readSecurity(h)).toMatchObject({ coupling: null, archived: [] });
+    control.fail = false;
+    const paired = await h.pair();
+    await h.command({ name: 'remoteAccess.unpair' });
+    // Archiving is written behind.
+    await expect
+      .poll(async () => (await readSecurity(h)).archived.map((entry) => entry.coupling.pin))
+      .toEqual([paired.identity.pin]);
   });
 
   it('a handshake that began with the key before: its pairing is refused', async () => {
@@ -579,6 +608,48 @@ describe('revoking at once (§B.15.0)', () => {
     await h.pair();
     await h.command({ name: 'remoteAccess.unpair', stopWork: true });
     expect(h.service.state()?.peer).toBeNull();
+  });
+
+  it('revoked by the coupled computer itself (level manage): its address in the log, a notice here', async () => {
+    const stopWork = vi.fn();
+    const h = await harness({ stopWork });
+    const remote: CommandContext = {
+      clientId: 'cl_00000000000000000000000000000001',
+      cmdId: 'r',
+      access: 'manage',
+    };
+    await h.pair();
+    await h.service.commands.handle({ name: 'remoteAccess.unpair', stopWork: true }, remote);
+    expect(stopWork).toHaveBeenCalledTimes(1);
+    expect(h.service.state()?.peer).toBeNull();
+    expect(
+      (await events(h, { onlySecurity: true })).find((event) => event.kind === 'unpaired'),
+    ).toMatchObject({
+      address: TEST_HOST,
+      claimedName: 'PC-A',
+    });
+    expect(h.service.state()?.notices).toMatchObject([
+      { kind: 'removed_remotely', name: 'PC-A', address: TEST_HOST },
+    ]);
+
+    await h.pair();
+    await h.service.commands.handle({ name: 'remoteAccess.renewKey' }, remote);
+    expect(stopWork).toHaveBeenCalledTimes(1);
+    const renewed = (await events(h, { onlySecurity: true })).find((event) => event.kind === 'key_renewed');
+    expect(renewed).toMatchObject({ address: TEST_HOST });
+    expect(h.service.state()?.notices).toHaveLength(2);
+  });
+
+  it('revoked here: logged as local, no notice', async () => {
+    const h = await harness();
+    await h.pair();
+    await h.command({ name: 'remoteAccess.unpair' });
+    expect(
+      (await events(h, { onlySecurity: true })).find((event) => event.kind === 'unpaired'),
+    ).toMatchObject({
+      address: 'local',
+    });
+    expect(h.service.state()?.notices).toEqual([]);
   });
 });
 

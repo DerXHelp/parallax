@@ -558,7 +558,15 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
         log.error({ err: failure }, 'coupling not prepared');
         throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
       }
-      if (!current()) throw expired();
+      // From here on a break-off leaves no coupling behind that would push real ones out of the archive.
+      const abandon = (): Promise<void> =>
+        security.abandon(input.pin).catch((failure: unknown) => {
+          log.warn({ err: failure }, 'record of a broken-off pairing not dropped');
+        });
+      if (!current()) {
+        await abandon();
+        throw expired();
+      }
       try {
         await peerStore.set({
           name: input.name,
@@ -572,12 +580,14 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
           lastAddress: input.address,
         });
       } catch (failure) {
+        await abandon();
         if (failure instanceof PeerSupersededError) throw expired();
         log.error({ err: failure }, 'peer not stored');
         throw new CommandError(makeError('REMOTE_ACCESS_FAILED', { reason: 'store' }));
       }
       if (!current()) {
         await peerStore.clear().catch(() => undefined);
+        await abandon();
         throw expired();
       }
       // The new coupling is in force: new generation (§B.8).
@@ -864,6 +874,15 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
       };
     });
 
+  /**
+   * Who revoked over a command: the user at this computer, or the coupled computer itself (level `manage`,
+   * §B.13) – then logged with its address and shown as a notice, like its `DELETE peer/self` (§B.15.7).
+   */
+  const revokedBy = (ctx: CommandContext | undefined): CouplingEnd =>
+    isLocal(ctx)
+      ? { kind: 'unpaired', who: LOCAL }
+      : { kind: 'unpaired', who: peerAddress(null), notice: 'removed_remotely' };
+
   /** A window ends an existing coupling: only when that was asked for. */
   const requireReplace = (replace: boolean): void => {
     if (peerStore.get() !== null && !replace)
@@ -941,18 +960,19 @@ export function createRemoteAccessService(options: RemoteAccessServiceOptions): 
         await setPeerLevel(cmd.level, ctx);
         return {};
       case 'remoteAccess.unpair': {
-        const written = endCoupling({ kind: 'unpaired', who: LOCAL });
+        const written = endCoupling(revokedBy(ctx));
         if (cmd.stopWork === true) stopWork();
         await settle(written, false);
         return {};
       }
       case 'remoteAccess.renewKey': {
-        const written = endCoupling({ kind: 'unpaired', who: LOCAL });
+        const end = revokedBy(ctx);
+        const written = endCoupling(end);
         if (cmd.stopWork === true) stopWork();
         await serial(async () => {
           await settle(written, true);
           await renewIdentity();
-          record({ kind: 'key_renewed', ...LOCAL });
+          record({ kind: 'key_renewed', ...end.who });
           emitChange();
         });
         return {};

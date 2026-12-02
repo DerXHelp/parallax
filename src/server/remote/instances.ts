@@ -17,6 +17,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
+import { LIMITS } from '@shared/common';
 import { remoteInstanceSecretSchema } from '@shared/http';
 import type { RemoteInstanceId } from '@shared/model';
 import { logger as rootLogger, registerSecret, unregisterSecret } from '../lib/logger';
@@ -166,9 +167,14 @@ export class InstanceAdmission {
     return this.letIn(socket, id, secret, true);
   }
 
-  /** Notes the end of a process, once. */
+  /** Notes the end of a process, once; at most as many as the file keeps (the oldest go first). */
   private end(id: string): void {
-    if (!this.ended.has(id)) this.ended.set(id, this.deps.lastAccepted());
+    if (this.ended.has(id)) return;
+    this.ended.set(id, this.deps.lastAccepted());
+    for (const old of this.ended.keys()) {
+      if (this.ended.size <= LIMITS.remoteInstancesMax) break;
+      this.ended.delete(old);
+    }
   }
 
   private letIn(socket: object, id: string, secret: string, fresh: boolean): Admission {

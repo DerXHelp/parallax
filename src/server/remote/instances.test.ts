@@ -441,6 +441,19 @@ describe('admission of a process (§B.15.5)', () => {
     await expect.poll(() => h.service.connectionCounts().peer).toBeLessThanOrEqual(1);
   });
 
+  it('a new process finds the places of the previous one free, even when it took them all', async () => {
+    const { h, stopWork } = await watched({ limits: { ...OPEN_LIMITS, peerSockets: 2 } });
+    const paired = await h.pair();
+    const first = h.agent(paired);
+    const windows = [await openWs(h, first), await openWs(h, first)];
+    const closed = windows.map((ws) => closeOf(ws));
+    expect(await status(h.agent(paired, newInstance()), h)).toBe(200);
+    await Promise.all(closed);
+    expect((await events(h)).map((event) => event.kind)).not.toContain('rate_limited');
+    expect(stopWork).not.toHaveBeenCalled();
+    expect(h.service.state()?.peer).not.toBeNull();
+  });
+
   it('at most 8 connections without a process wait: the oldest gives way', async () => {
     const { h, stopWork } = await watched({ limits: { ...OPEN_LIMITS, peerWaiting: 8 } });
     const paired = await h.pair();

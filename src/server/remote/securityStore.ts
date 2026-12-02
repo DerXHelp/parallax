@@ -79,6 +79,8 @@ export interface RemoteSecurityStore {
   begin(pin: string, address: string | null, at: Date): Promise<void>;
   /** The coupling ended: its processes are kept with the time. At once in memory, written right away. */
   archive(at: Date): void;
+  /** Coupling `pin` never came into force (its pairing broke off after `begin`): dropped, not archived. */
+  abandon(pin: string): Promise<void>;
   /** Adds a process of coupling `pin` as the newest one or right before it; written before it counts. */
   addInstance(pin: string, instance: RemoteInstance, place: 'newest' | 'before_newest'): Promise<void>;
   /**
@@ -274,6 +276,14 @@ export function createRemoteSecurityStore(options: RemoteSecurityStoreOptions): 
     archive(at) {
       apply((current) => archiveCoupling(current, at));
     },
+    abandon: (pin) =>
+      commit((current) =>
+        current.coupling !== null &&
+        pinsEqual(current.coupling.pin, pin) &&
+        current.coupling.instances.length === 0
+          ? { ...current, coupling: null }
+          : current,
+      ),
     addInstance: (pin, instance, place) =>
       commit((current) =>
         current.coupling?.pin === pin
