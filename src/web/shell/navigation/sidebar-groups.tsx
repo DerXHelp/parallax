@@ -179,7 +179,13 @@ function SelectedInside() {
 }
 
 const TOGGLE_CLASSES =
-  'focus-visible:ring-ring hover:bg-sidebar-accent/70 flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-2';
+  'focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-2';
+
+/**
+ * The line of a group header: toggle and "+" share one hover surface – the whole line lights up, not
+ * only the toggle up to the count.
+ */
+const HEADER_LINE = 'group/header hover:bg-sidebar-accent/70 flex min-w-0 items-center gap-1 rounded-sm pr-1';
 
 /**
  * WP-127: count and "+" of an open group header show only while the pointer or the focus is on the
@@ -252,27 +258,29 @@ export function FolderGroupSection({
       className="grid gap-px pb-1.5"
     >
       <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div className="group/header text-muted-foreground flex h-6 min-w-0 items-center gap-1 pr-1 pl-0.5 text-2xs font-medium">
-            <button
-              type="button"
-              data-group-toggle={key}
-              aria-expanded={!collapsed}
-              aria-controls={collapsed ? undefined : listId}
-              tabIndex={context.tabStopGroup === key ? 0 : -1}
-              className={cn(TOGGLE_CLASSES, 'h-6 pl-1')}
-              onClick={() => {
-                setGroupCollapsed(key, !collapsed);
-              }}
-            >
-              <Chevron expanded={!collapsed} />
-              {look === null ? (
-                <FolderIcon aria-hidden className="size-3 shrink-0" />
-              ) : (
-                <FavoriteIcon favorite={look.favorite} hostId={look.hostId} />
-              )}
-              <Tooltip>
-                <TooltipTrigger asChild>
+        {/* The folder's path beside the whole line, like the tooltip of a session row: over the line it
+            covered count and "+", and the pointer on it left the line (count and "+" faded out). */}
+        <Tooltip>
+          <ContextMenuTrigger asChild>
+            <TooltipTrigger asChild>
+              <div className={cn(HEADER_LINE, 'text-muted-foreground h-6 pl-0.5 text-2xs font-medium')}>
+                <button
+                  type="button"
+                  data-group-toggle={key}
+                  aria-expanded={!collapsed}
+                  aria-controls={collapsed ? undefined : listId}
+                  tabIndex={context.tabStopGroup === key ? 0 : -1}
+                  className={cn(TOGGLE_CLASSES, 'h-6 pl-1')}
+                  onClick={() => {
+                    setGroupCollapsed(key, !collapsed);
+                  }}
+                >
+                  <Chevron expanded={!collapsed} />
+                  {look === null ? (
+                    <FolderIcon aria-hidden className="size-3 shrink-0" />
+                  ) : (
+                    <FavoriteIcon favorite={look.favorite} hostId={look.hostId} />
+                  )}
                   <span className="flex min-w-0 flex-1">
                     <span id={labelId} className="flex min-w-0">
                       <span className="sr-only">{groupName}</span>
@@ -291,42 +299,48 @@ export function FolderGroupSection({
                       )}
                     </span>
                   </span>
-                </TooltipTrigger>
-                <TooltipContent side="right" align="start">
-                  <span className="font-mono break-all">{group.cwd}</span>
-                </TooltipContent>
-              </Tooltip>
-              {context.folderBadges && host !== undefined ? (
-                <HostBadge name={host.name} color={host.color} availability={host.availability} />
-              ) : null}
-              {mute.muted ? <MutedMarker /> : null}
-              <span
-                data-slot="group-count"
-                className={cn('shrink-0 tabular-nums', !collapsed && ON_HEADER_HOVER)}
-                aria-hidden
-              >
-                {group.sessions.length}
-              </span>
-              <span className="sr-only">{t('hosts.group.count', { count: group.sessions.length })}</span>
-              {collapsed ? <WaitingCount count={waitingCount(group.sessions)} /> : null}
-              {collapsed && context.selectedGroups.has(key) ? <SelectedInside /> : null}
-            </button>
-            <IconButton
-              label={
-                favorite === null
-                  ? t('navigation.actions.newSessionHere')
-                  : t('favorites.bar.start', { name: favorite.name })
-              }
-              size="icon-xs"
-              tabIndex={-1}
-              data-action="new-session-here"
-              className={ON_HEADER_HOVER}
-              onClick={addSession}
-            >
-              <PlusIcon aria-hidden />
-            </IconButton>
-          </div>
-        </ContextMenuTrigger>
+                  {context.folderBadges && host !== undefined ? (
+                    <HostBadge name={host.name} color={host.color} availability={host.availability} />
+                  ) : null}
+                  {mute.muted ? <MutedMarker /> : null}
+                  <span
+                    data-slot="group-count"
+                    className={cn('shrink-0 tabular-nums', !collapsed && ON_HEADER_HOVER)}
+                    aria-hidden
+                  >
+                    {group.sessions.length}
+                  </span>
+                  <span className="sr-only">{t('hosts.group.count', { count: group.sessions.length })}</span>
+                  {collapsed ? <WaitingCount count={waitingCount(group.sessions)} /> : null}
+                  {collapsed && context.selectedGroups.has(key) ? <SelectedInside /> : null}
+                </button>
+                <IconButton
+                  label={
+                    favorite === null
+                      ? t('navigation.actions.newSessionHere')
+                      : t('favorites.bar.start', { name: favorite.name })
+                  }
+                  size="icon-xs"
+                  tabIndex={-1}
+                  data-action="new-session-here"
+                  className={ON_HEADER_HOVER}
+                  onClick={addSession}
+                >
+                  <PlusIcon aria-hidden />
+                </IconButton>
+              </div>
+            </TooltipTrigger>
+          </ContextMenuTrigger>
+          <TooltipContent
+            side="right"
+            align="start"
+            data-slot="group-path"
+            className="font-mono break-all text-wrap"
+          >
+            {/* Wrapped greedily: balanced lines left the box much wider than the path. */}
+            {group.cwd}
+          </TooltipContent>
+        </Tooltip>
         <ContextMenuContent aria-label={groupName}>
           {favorite === null ? (
             <ContextMenuItem onSelect={newHere}>
@@ -443,7 +457,7 @@ export function HostGroupSection({
       data-collapsed={collapsed || undefined}
       className="grid gap-px pb-2"
     >
-      <div className="group/header flex h-7 min-w-0 items-center gap-1 pr-1 text-xs font-medium">
+      <div className={cn(HEADER_LINE, 'h-7 text-xs font-medium')}>
         <button
           type="button"
           data-group-toggle={section.key}

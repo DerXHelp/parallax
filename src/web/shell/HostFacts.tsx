@@ -21,7 +21,7 @@ function ClaudeInfo({ hostState }: { hostState: HostState }) {
     <div data-info="claude" data-version-status={claude.versionStatus} className="grid gap-0.5">
       <span className={claude.versionStatus === 'too_old' ? 'text-destructive' : undefined}>{line}</span>
       {claude.path === null ? null : (
-        <span className="text-muted-foreground font-mono break-all">{claude.path}</span>
+        <span className="text-muted-foreground font-mono break-all text-wrap">{claude.path}</span>
       )}
       {claude.versionStatus === 'too_old' ? (
         <span className="text-destructive">

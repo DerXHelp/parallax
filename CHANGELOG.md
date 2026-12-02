@@ -12,6 +12,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Favoriten zu machen; der Schalter „In der Favoritenleiste“ im selben Dialog macht daraus einen Favoriten und zurück
   (WP-128).
 
+### Behoben
+- Ein Projektkopf in der Seitenleiste leuchtet beim Überfahren als ganze Zeile auf; der Pfad-Tooltip steht daneben und
+  verdeckt Anzahl und „+“ nicht mehr (fix/gruppenkopf-hover).
+- Tooltips mit Pfaden sind nicht mehr breiter als der umbrochene Pfad (fix/gruppenkopf-hover).
+
 ## [2.2.0] – 2026-12-02
 
 ### Neu

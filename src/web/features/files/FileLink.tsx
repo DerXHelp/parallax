@@ -124,7 +124,7 @@ export const FileLink = memo(function FileLink({
             </button>
           </TooltipTrigger>
         </ContextMenuTrigger>
-        <TooltipContent className="font-mono break-all">{tooltip}</TooltipContent>
+        <TooltipContent className="font-mono break-all text-wrap">{tooltip}</TooltipContent>
       </Tooltip>
       <ContextMenuContent>
         <FileActionItems actions={actions} kind="context" />
