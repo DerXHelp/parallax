@@ -86,8 +86,9 @@ function rowTasks(sessionKey: string): HTMLElement | null {
   return row(sessionKey).querySelector<HTMLElement>('[data-slot="row-tasks"]');
 }
 
-function pulseOf(root: Element): string | null {
-  return root.querySelector<HTMLElement>('[data-slot="status-icon"]')?.dataset.pulse ?? null;
+/** WP-126 §3: `slow` while the status icon turns slowly (working, starting), else null. */
+function spinOf(root: Element): string | null {
+  return root.querySelector<HTMLElement>('[data-slot="status-icon"]')?.dataset.spin ?? null;
 }
 
 function patch(
@@ -102,7 +103,7 @@ function patch(
 }
 
 describe('running tasks in the sidebar row (WP-71)', () => {
-  it('agents and shells next to the title, named for screen readers; working pulses strong, background soft', async () => {
+  it('agents and shells next to the title, named for screen readers; working turns slowly, background rests', async () => {
     await startShell();
     const working = RUNNING_DEMO_SESSION_KEYS.working;
     await waitFor(() => {
@@ -114,17 +115,18 @@ describe('running tasks in the sidebar row (WP-71)', () => {
     expect(
       rowTasks(working)?.querySelector('[data-slot="running-count"]')?.closest('[aria-hidden]'),
     ).not.toBeNull();
-    expect(pulseOf(row(working))).toBe('strong');
-    // One animation per row: the pulse replaces the spin.
-    expect(row(working).querySelector('.motion-safe\\:animate-spin')).toBeNull();
+    expect(spinOf(row(working))).toBe('slow');
+    // One calm animation per row, no pulse.
+    expect(row(working).querySelectorAll('[class*="animate-"]')).toHaveLength(1);
 
     const background = RUNNING_DEMO_SESSION_KEYS.background;
     expect(counts(rowTasks(background))).toEqual({ shells: '1' });
-    expect(pulseOf(row(background))).toBe('soft');
+    expect(spinOf(row(background))).toBeNull();
+    expect(row(background).querySelectorAll('[class*="animate-"]')).toHaveLength(0);
 
     const resting = NAVIGATION_SESSION_KEYS.landing;
     expect(rowTasks(resting)).toBeNull();
-    expect(pulseOf(row(resting))).toBeNull();
+    expect(spinOf(row(resting))).toBeNull();
   });
 
   it('the counters follow the summary and vanish once nothing runs; large numbers read "9+"', async () => {
@@ -144,7 +146,7 @@ describe('running tasks in the sidebar row (WP-71)', () => {
     await waitFor(() => {
       expect(rowTasks(working)).toBeNull();
     });
-    expect(pulseOf(row(working))).toBeNull();
+    expect(spinOf(row(working))).toBeNull();
   });
 
   it('"Running now" in the row tooltip: kind, agent type and label, then "and n more"; German words', async () => {
@@ -193,7 +195,7 @@ describe('running tasks in the sidebar row (WP-71)', () => {
 });
 
 describe('running tasks in the rail and the header (WP-71)', () => {
-  it('the rail pulses like the row', async () => {
+  it('the rail turns slowly like the row', async () => {
     await startShell();
     setWindowWidth(700);
     const rail = await screen.findByRole('navigation', { name: 'Sessions (collapsed sidebar)' });
@@ -202,9 +204,9 @@ describe('running tasks in the rail and the header (WP-71)', () => {
       if (element === null) throw new Error(`rail button ${key} missing`);
       return element;
     };
-    expect(pulseOf(button(RUNNING_DEMO_SESSION_KEYS.working))).toBe('strong');
-    expect(pulseOf(button(RUNNING_DEMO_SESSION_KEYS.background))).toBe('soft');
-    expect(pulseOf(button(NAVIGATION_SESSION_KEYS.landing))).toBeNull();
+    expect(spinOf(button(RUNNING_DEMO_SESSION_KEYS.working))).toBe('slow');
+    expect(spinOf(button(RUNNING_DEMO_SESSION_KEYS.background))).toBeNull();
+    expect(spinOf(button(NAVIGATION_SESSION_KEYS.landing))).toBeNull();
   });
 
   it('the header counts the running tasks of the selected session by kind', async () => {

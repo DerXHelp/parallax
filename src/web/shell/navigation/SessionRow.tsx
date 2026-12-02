@@ -362,7 +362,7 @@ export const SessionRow = memo(function SessionRow({
                   />
                 )}
                 <span className="flex h-5 min-w-0 items-center gap-2">
-                  <StatusIcon kind={statusKind} pulse className="shrink-0" />
+                  <StatusIcon kind={statusKind} calm className="shrink-0" />
                   <span
                     data-slot="row-title"
                     className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}

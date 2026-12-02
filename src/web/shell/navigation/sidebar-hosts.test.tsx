@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { windowsPathKey } from '@shared/paths';
 import { setLanguage } from '@web/i18n';
@@ -35,6 +35,12 @@ const COLORS = makeSessionKey(LOCAL_HOST_ID, NAVIGATION_ENTRIES.colors);
 let demo: RunningHostsDemo | null = null;
 let single: RunningScenario | null = null;
 const cleanups: (() => void)[] = [];
+
+// WP-126 §5: these tests describe the flat list (without a stored choice the sidebar groups by folder).
+beforeEach(() => {
+  window.localStorage.setItem(STORAGE_KEYS.sidebarMode, 'flat');
+  resetSidebarView();
+});
 
 afterEach(() => {
   act(() => {

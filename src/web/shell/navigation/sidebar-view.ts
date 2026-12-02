@@ -65,9 +65,12 @@ function groupingValue(grouping: SidebarGrouping): string {
   return grouping.byFolder ? 'grouped' : 'flat';
 }
 
+/** WP-126 §5: without a stored choice the sidebar groups by folder. */
+export const DEFAULT_SIDEBAR_GROUPING: SidebarGrouping = { byHost: false, byFolder: true };
+
 function storedGrouping(): SidebarGrouping {
   const value = readStorage('local', STORAGE_KEYS.sidebarMode);
-  return (value === null ? undefined : GROUPING_VALUES[value]) ?? { byHost: false, byFolder: false };
+  return (value === null ? undefined : GROUPING_VALUES[value]) ?? DEFAULT_SIDEBAR_GROUPING;
 }
 
 /** Longest collapse key kept (a folder key carries a full path). */

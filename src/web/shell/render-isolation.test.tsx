@@ -1,5 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleId, sampleItems } from '@shared/samples';
 import type * as FormatModule from '@web/i18n/format';
 import { PLAYGROUND_ENTRIES, PLAYGROUND_SESSION_KEYS } from '@web/playground/scenarios';
@@ -7,6 +7,8 @@ import { startScenario, type RunningScenario } from '@web/playground/PlaygroundS
 import { resetClientStore } from '@web/state/store';
 import { AppShell } from './AppShell';
 import { FeatureSlotsProvider, type FeatureSlots } from './slots';
+import { resetSidebarView } from './navigation/sidebar-view';
+import { STORAGE_KEYS } from '../lib/storage';
 
 /** Every SessionRow render formats its relative time exactly once – a render counter per row. */
 const relative = vi.hoisted(() => ({ calls: 0 }));
@@ -42,6 +44,12 @@ const SLOTS: Partial<FeatureSlots> = {
     return null;
   },
 };
+
+// WP-126 §5: these tests describe the flat list (without a stored choice the sidebar groups by folder).
+beforeEach(() => {
+  window.localStorage.setItem(STORAGE_KEYS.sidebarMode, 'flat');
+  resetSidebarView();
+});
 
 afterEach(() => {
   running?.stop();
