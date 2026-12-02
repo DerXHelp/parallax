@@ -7,59 +7,55 @@
   "timeline": [
     "#4 system/session_state_changed: !session_id | !session_state:running",
     "#5 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#6 command_lifecycle/started: upsert 3f5a405d-98fe-45e8-8bb6-0748bf73c847 user_message o1 | !prompt_lifecycle:started",
-    "#7 system/init: detail.patch {init} | !init",
-    "#9 rate_limit_event: detail.patch {rateLimit} | !rate_limit:allowed",
-    "#10 stream_event/message_start: !assistant_model | !context_estimate",
-    "#11 stream_event/content_block_start/text: upsert msg_011CgwXXvbVcEx2LTB6VqCaV:0 assistant_text o2 streaming 0ch",
-    "#12 delta msg_011CgwXXvbVcEx2LTB6VqCaV:0 text ×1 (+3ch)",
-    "#13 assistant: upsert msg_011CgwXXvbVcEx2LTB6VqCaV:0 assistant_text o2 final 3ch",
-    "#15 stream_event/message_delta: !context_estimate",
-    "#17 result/success: upsert 0e3ceca5-5dc3-4ddc-9fa0-934354dd3de2 turn_result o3 success | !turn_result:success",
-    "#18 command_lifecycle/completed: !prompt_lifecycle:completed",
-    "#19 system/session_state_changed: !session_state:idle",
-    "#21 system/session_state_changed: !session_state:running",
-    "#22 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#23 command_lifecycle/started: upsert 46b8af1d-06fa-4351-a955-d475c7c310bd user_message o4 /rename | !prompt_lifecycle:started",
-    "#24 system/session_title_changed: !title_changed",
-    "#25 system/init: detail.patch {init} | !init",
-    "#26 assistant: upsert 425a0b11-9e33-488b-99fc-9030291bf048:0 assistant_text o5 final 40ch",
-    "#27 result/success: upsert 0c110535-f21e-4ab2-800d-e8d10523fede turn_result o6 success synthetic | !turn_result:success:synthetic",
-    "#28 command_lifecycle/completed: !prompt_lifecycle:completed",
-    "#29 system/session_state_changed: !session_state:idle",
-    "#36 system/session_state_changed: !session_state:running",
-    "#37 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#38 command_lifecycle/started: upsert b25d9422-fff7-4c3d-809c-014e6b0a0753 user_message o7 /clear | !prompt_lifecycle:started",
-    "#39 conversation_reset: !conversation_reset",
-    "#39 engine/conversation.reset: conversation.reset → cv_00000000000000000000000000000002",
-    "#40 system/background_tasks_changed: upsert fa6d3f62-93a8-45ad-bdfc-0e0e3670f926 system/conversation_reset o1 | detail.patch {backgroundTasks} | !background_tasks:0",
-    "#41 system/session_title_changed: !session_id | !title_changed",
-    "#42 system/session_title_changed: !title_changed",
-    "#43 system/init: detail.patch {init} | !init",
-    "#44 result/success: upsert e6854713-494c-4800-8cbf-ae1fcf468c85 turn_result o2 success synthetic | !turn_result:success:synthetic",
-    "#45 command_lifecycle/completed: !prompt_lifecycle:completed",
-    "#46 system/session_state_changed: !session_state:idle",
-    "#50 system/session_state_changed: !session_state:running",
-    "#51 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#52 command_lifecycle/started: upsert 1dbea491-174a-4dcc-8a36-74899672ff38 user_message o3 | !prompt_lifecycle:started",
-    "#53 system/init: !init",
-    "#55 stream_event/message_start: !context_estimate",
-    "#56 stream_event/content_block_start/thinking: upsert msg_011CgwXY2vzDx6mBQi6KrSJb:0 thinking o4 streaming 0ch",
-    "#58-84 delta msg_011CgwXY2vzDx6mBQi6KrSJb:0 thinking ×14 (+123ch)",
-    "#87 assistant: upsert msg_011CgwXY2vzDx6mBQi6KrSJb:0 thinking o4 final 123ch",
-    "#89 stream_event/content_block_start/text: upsert msg_011CgwXY2vzDx6mBQi6KrSJb:1 assistant_text o5 streaming 0ch",
-    "#90 delta msg_011CgwXY2vzDx6mBQi6KrSJb:1 text ×1 (+3ch)",
-    "#91 assistant: upsert msg_011CgwXY2vzDx6mBQi6KrSJb:1 assistant_text o5 final 3ch",
-    "#93 stream_event/message_delta: !context_estimate",
-    "#95 result/success: upsert 80e78be0-8823-488e-be4e-24c926bd5b71 turn_result o6 success | !turn_result:success",
-    "#96 command_lifecycle/completed: !prompt_lifecycle:completed",
-    "#97 system/session_state_changed: !session_state:idle"
+    "#6 command_lifecycle/started: upsert 0c33b16c-37d3-4087-9c01-298c5965375b user_message o1 | !prompt_lifecycle:started",
+    "#7 rate_limit_event: detail.patch {rateLimit} | !rate_limit:allowed",
+    "#8 system/session_title_changed: !title_changed",
+    "#9 system/init: detail.patch {init} | !init",
+    "#11 stream_event/message_start: !assistant_model | !context_estimate",
+    "#12 stream_event/content_block_start/text: upsert msg_011Chcp36pUD1YANjxxn2E11:0 assistant_text o2 streaming 0ch",
+    "#13 delta msg_011Chcp36pUD1YANjxxn2E11:0 text ×1 (+3ch)",
+    "#14 assistant: upsert msg_011Chcp36pUD1YANjxxn2E11:0 assistant_text o2 final 3ch",
+    "#18 result/success: upsert 3f7d80ca-4e12-48cd-8687-d2515f9296a0 turn_result o3 success | !turn_result:success",
+    "#19 command_lifecycle/completed: !prompt_lifecycle:completed",
+    "#20 system/session_state_changed: !session_state:idle",
+    "#22 system/session_state_changed: !session_state:running",
+    "#23 command_lifecycle/queued: !prompt_lifecycle:queued",
+    "#24 command_lifecycle/started: upsert 1dddf5e1-df8c-47df-871b-5abf035e07d1 user_message o4 /rename | !prompt_lifecycle:started",
+    "#25 system/session_title_changed: !title_changed",
+    "#26 system/init: !init",
+    "#27 assistant: upsert 17a3b4f2-be6e-4e4e-a4c3-7a5e0a4943e2:0 assistant_text o5 final 40ch",
+    "#28 result/success: upsert 7a1ba5ce-2037-44b1-83c0-1ed66effa95d turn_result o6 success synthetic | !turn_result:success:synthetic",
+    "#29 command_lifecycle/completed: !prompt_lifecycle:completed",
+    "#30 system/session_state_changed: !session_state:idle",
+    "#37 system/session_state_changed: !session_state:running",
+    "#38 command_lifecycle/queued: !prompt_lifecycle:queued",
+    "#39 command_lifecycle/started: upsert 8a1690a3-f149-435f-a8b0-36caa9629b56 user_message o7 /clear | !prompt_lifecycle:started",
+    "#40 conversation_reset: !conversation_reset",
+    "#40 engine/conversation.reset: conversation.reset → cv_00000000000000000000000000000002",
+    "#41 system/background_tasks_changed: upsert d4a42f50-f40c-43d1-afb1-ea92efb41cb0 system/conversation_reset o1 | detail.patch {backgroundTasks} | !background_tasks:0",
+    "#42 system/session_title_changed: !session_id | !title_changed",
+    "#43 system/session_title_changed: !title_changed",
+    "#44 system/init: detail.patch {init} | !init",
+    "#45 result/success: upsert 59d5e9d5-99ca-4993-bdd1-f98893eb1d92 turn_result o2 success synthetic | !turn_result:success:synthetic",
+    "#46 command_lifecycle/completed: !prompt_lifecycle:completed",
+    "#47 system/session_state_changed: !session_state:idle",
+    "#51 system/session_state_changed: !session_state:running",
+    "#52 command_lifecycle/queued: !prompt_lifecycle:queued",
+    "#53 command_lifecycle/started: upsert 9332201e-6d48-4293-998b-6a50b0071356 user_message o3 | !prompt_lifecycle:started",
+    "#54 system/init: !init",
+    "#56 stream_event/message_start: !context_estimate",
+    "#57 stream_event/content_block_start/text: upsert msg_011Chcp3FYLuRUW8EN4afYuT:0 assistant_text o4 streaming 0ch",
+    "#58 delta msg_011Chcp3FYLuRUW8EN4afYuT:0 text ×1 (+3ch)",
+    "#59 assistant: upsert msg_011Chcp3FYLuRUW8EN4afYuT:0 assistant_text o4 final 3ch",
+    "#63 result/success: upsert 58a59d76-90f5-46df-bdcc-a9aaee5020db turn_result o5 success | !turn_result:success",
+    "#64 command_lifecycle/completed: !prompt_lifecycle:completed",
+    "#65 system/session_state_changed: !session_state:idle"
   ],
   "signals": [
     {
       "seq": 4,
       "type": "session_id",
-      "sessionId": "617b6317-fc63-48cd-99be-15ecc3dee38a"
+      "sessionId": "93bc7b2c-e459-42a8-85ab-74d10873b6f4"
     },
     {
       "seq": 4,
@@ -69,22 +65,44 @@
     {
       "seq": 5,
       "type": "prompt_lifecycle",
-      "messageUuid": "3f5a405d-98fe-45e8-8bb6-0748bf73c847",
+      "messageUuid": "0c33b16c-37d3-4087-9c01-298c5965375b",
       "state": "queued"
     },
     {
       "seq": 6,
       "type": "prompt_lifecycle",
-      "messageUuid": "3f5a405d-98fe-45e8-8bb6-0748bf73c847",
+      "messageUuid": "0c33b16c-37d3-4087-9c01-298c5965375b",
       "state": "started"
     },
     {
       "seq": 7,
+      "type": "rate_limit",
+      "info": {
+        "status": "allowed",
+        "rateLimitType": "seven_day",
+        "resetsAt": "2026-12-05T22:00:00.000Z",
+        "utilization": null,
+        "windows": {
+          "seven_day": {
+            "utilization": 0.56,
+            "resetsAt": "2026-12-05T22:00:00.000Z"
+          }
+        },
+        "at": "2026-12-02T11:21:54.829Z"
+      }
+    },
+    {
+      "seq": 8,
+      "type": "title_changed",
+      "title": "clear-rename: Testantwort mit einem Wort"
+    },
+    {
+      "seq": 9,
       "type": "init",
-      "sessionId": "617b6317-fc63-48cd-99be-15ecc3dee38a",
+      "sessionId": "93bc7b2c-e459-42a8-85ab-74d10873b6f4",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -101,99 +119,83 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 9,
-      "type": "rate_limit",
-      "info": {
-        "status": "allowed",
-        "rateLimitType": "seven_day",
-        "resetsAt": "2026-11-14T22:00:00.000Z",
-        "utilization": null,
-        "windows": {
-          "seven_day": {
-            "utilization": 0.52,
-            "resetsAt": "2026-11-14T22:00:00.000Z"
-          }
-        },
-        "at": "2026-11-11T17:22:22.966Z"
-      }
-    },
-    {
-      "seq": 10,
+      "seq": 11,
       "type": "assistant_model",
       "model": "claude-haiku-5-5"
     },
     {
-      "seq": 10,
+      "seq": 11,
       "type": "context_estimate",
-      "totalTokens": 29354,
+      "totalTokens": 30365,
       "model": "claude-haiku-5-5",
       "contextWindow": null
     },
     {
-      "seq": 15,
-      "type": "context_estimate",
-      "totalTokens": 29355,
-      "model": "claude-haiku-5-5",
-      "contextWindow": null
-    },
-    {
-      "seq": 17,
+      "seq": 18,
       "type": "turn_result",
       "outcome": "success",
-      "durationMs": 1356,
-      "costUsdTotal": 0.00246625,
+      "durationMs": 4724,
+      "costUsdTotal": 0.0025234700000000003,
       "error": null,
       "resultExcerpt": "ONE",
       "userMessageUuids": [
-        "3f5a405d-98fe-45e8-8bb6-0748bf73c847"
+        "0c33b16c-37d3-4087-9c01-298c5965375b"
       ],
       "synthetic": false,
       "startupFailure": false
     },
     {
-      "seq": 18,
+      "seq": 19,
       "type": "prompt_lifecycle",
-      "messageUuid": "3f5a405d-98fe-45e8-8bb6-0748bf73c847",
+      "messageUuid": "0c33b16c-37d3-4087-9c01-298c5965375b",
       "state": "completed"
     },
     {
-      "seq": 19,
+      "seq": 20,
       "type": "session_state",
       "state": "idle"
     },
     {
-      "seq": 21,
+      "seq": 22,
       "type": "session_state",
       "state": "running"
     },
     {
-      "seq": 22,
+      "seq": 23,
       "type": "prompt_lifecycle",
-      "messageUuid": "46b8af1d-06fa-4351-a955-d475c7c310bd",
+      "messageUuid": "1dddf5e1-df8c-47df-871b-5abf035e07d1",
       "state": "queued"
     },
     {
-      "seq": 23,
+      "seq": 24,
       "type": "prompt_lifecycle",
-      "messageUuid": "46b8af1d-06fa-4351-a955-d475c7c310bd",
+      "messageUuid": "1dddf5e1-df8c-47df-871b-5abf035e07d1",
       "state": "started"
     },
     {
-      "seq": 24,
+      "seq": 25,
       "type": "title_changed",
       "title": "Parallax Spike Title"
     },
     {
-      "seq": 25,
+      "seq": 26,
       "type": "init",
-      "sessionId": "617b6317-fc63-48cd-99be-15ecc3dee38a",
+      "sessionId": "93bc7b2c-e459-42a8-85ab-74d10873b6f4",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -210,71 +212,74 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 27,
+      "seq": 28,
       "type": "turn_result",
       "outcome": "success",
-      "durationMs": 10,
-      "costUsdTotal": 0.00246625,
+      "durationMs": 37,
+      "costUsdTotal": 0.0025234700000000003,
       "error": null,
       "resultExcerpt": "Session renamed to: Parallax Spike Title",
       "userMessageUuids": [
-        "46b8af1d-06fa-4351-a955-d475c7c310bd"
+        "1dddf5e1-df8c-47df-871b-5abf035e07d1"
       ],
       "synthetic": true,
       "startupFailure": false
     },
     {
-      "seq": 28,
+      "seq": 29,
       "type": "prompt_lifecycle",
-      "messageUuid": "46b8af1d-06fa-4351-a955-d475c7c310bd",
+      "messageUuid": "1dddf5e1-df8c-47df-871b-5abf035e07d1",
       "state": "completed"
     },
     {
-      "seq": 29,
+      "seq": 30,
       "type": "session_state",
       "state": "idle"
     },
     {
-      "seq": 36,
+      "seq": 37,
       "type": "session_state",
       "state": "running"
     },
     {
-      "seq": 37,
+      "seq": 38,
       "type": "prompt_lifecycle",
-      "messageUuid": "b25d9422-fff7-4c3d-809c-014e6b0a0753",
+      "messageUuid": "8a1690a3-f149-435f-a8b0-36caa9629b56",
       "state": "queued"
     },
     {
-      "seq": 38,
+      "seq": 39,
       "type": "prompt_lifecycle",
-      "messageUuid": "b25d9422-fff7-4c3d-809c-014e6b0a0753",
+      "messageUuid": "8a1690a3-f149-435f-a8b0-36caa9629b56",
       "state": "started"
     },
     {
-      "seq": 39,
+      "seq": 40,
       "type": "conversation_reset",
       "trigger": "clear",
-      "correlationId": "fa6d3f62-93a8-45ad-bdfc-0e0e3670f926"
+      "correlationId": "d4a42f50-f40c-43d1-afb1-ea92efb41cb0"
     },
     {
-      "seq": 40,
+      "seq": 41,
       "type": "background_tasks",
       "count": 0
     },
     {
-      "seq": 41,
+      "seq": 42,
       "type": "session_id",
-      "sessionId": "ca329d20-7261-496d-b936-cc64d08d1646"
-    },
-    {
-      "seq": 41,
-      "type": "title_changed",
-      "title": "Parallax Spike Title"
+      "sessionId": "f4537128-8f24-429c-88bd-919bf157e8d1"
     },
     {
       "seq": 42,
@@ -283,11 +288,16 @@
     },
     {
       "seq": 43,
+      "type": "title_changed",
+      "title": "Parallax Spike Title"
+    },
+    {
+      "seq": 44,
       "type": "init",
-      "sessionId": "ca329d20-7261-496d-b936-cc64d08d1646",
+      "sessionId": "f4537128-8f24-429c-88bd-919bf157e8d1",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -304,58 +314,66 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 44,
+      "seq": 45,
       "type": "turn_result",
       "outcome": "success",
-      "durationMs": 197,
+      "durationMs": 340,
       "costUsdTotal": 0,
       "error": null,
       "resultExcerpt": null,
       "userMessageUuids": [
-        "b25d9422-fff7-4c3d-809c-014e6b0a0753"
+        "8a1690a3-f149-435f-a8b0-36caa9629b56"
       ],
       "synthetic": true,
       "startupFailure": false
     },
     {
-      "seq": 45,
+      "seq": 46,
       "type": "prompt_lifecycle",
-      "messageUuid": "b25d9422-fff7-4c3d-809c-014e6b0a0753",
+      "messageUuid": "8a1690a3-f149-435f-a8b0-36caa9629b56",
       "state": "completed"
     },
     {
-      "seq": 46,
+      "seq": 47,
       "type": "session_state",
       "state": "idle"
     },
     {
-      "seq": 50,
+      "seq": 51,
       "type": "session_state",
       "state": "running"
     },
     {
-      "seq": 51,
+      "seq": 52,
       "type": "prompt_lifecycle",
-      "messageUuid": "1dbea491-174a-4dcc-8a36-74899672ff38",
+      "messageUuid": "9332201e-6d48-4293-998b-6a50b0071356",
       "state": "queued"
     },
     {
-      "seq": 52,
+      "seq": 53,
       "type": "prompt_lifecycle",
-      "messageUuid": "1dbea491-174a-4dcc-8a36-74899672ff38",
+      "messageUuid": "9332201e-6d48-4293-998b-6a50b0071356",
       "state": "started"
     },
     {
-      "seq": 53,
+      "seq": 54,
       "type": "init",
-      "sessionId": "ca329d20-7261-496d-b936-cc64d08d1646",
+      "sessionId": "f4537128-8f24-429c-88bd-919bf157e8d1",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -372,45 +390,46 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 55,
+      "seq": 56,
       "type": "context_estimate",
-      "totalTokens": 31170,
+      "totalTokens": 32223,
       "model": "claude-haiku-5-5",
       "contextWindow": null
     },
     {
-      "seq": 93,
-      "type": "context_estimate",
-      "totalTokens": 31206,
-      "model": "claude-haiku-5-5",
-      "contextWindow": null
-    },
-    {
-      "seq": 95,
+      "seq": 63,
       "type": "turn_result",
       "outcome": "success",
-      "durationMs": 1722,
-      "costUsdTotal": 0.00220885,
+      "durationMs": 1438,
+      "costUsdTotal": 0.00223588,
       "error": null,
       "resultExcerpt": "TWO",
       "userMessageUuids": [
-        "1dbea491-174a-4dcc-8a36-74899672ff38"
+        "9332201e-6d48-4293-998b-6a50b0071356"
       ],
       "synthetic": false,
       "startupFailure": false
     },
     {
-      "seq": 96,
+      "seq": 64,
       "type": "prompt_lifecycle",
-      "messageUuid": "1dbea491-174a-4dcc-8a36-74899672ff38",
+      "messageUuid": "9332201e-6d48-4293-998b-6a50b0071356",
       "state": "completed"
     },
     {
-      "seq": 97,
+      "seq": 65,
       "type": "session_state",
       "state": "idle"
     }
@@ -418,9 +437,9 @@
   "items": {
     "cv_00000000000000000000000000000001": [
       {
-        "id": "3f5a405d-98fe-45e8-8bb6-0748bf73c847",
+        "id": "0c33b16c-37d3-4087-9c01-298c5965375b",
         "order": 1,
-        "at": "2026-11-11T17:22:21.390Z",
+        "at": "2026-12-02T11:21:53.530Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -435,12 +454,12 @@
         "source": "local"
       },
       {
-        "id": "msg_011CgwXXvbVcEx2LTB6VqCaV:0",
+        "id": "msg_011Chcp36pUD1YANjxxn2E11:0",
         "order": 2,
-        "at": "2026-11-11T17:22:23.142Z",
+        "at": "2026-12-02T11:21:58.509Z",
         "parentToolUseId": null,
         "kind": "assistant_text",
-        "messageId": "msg_011CgwXXvbVcEx2LTB6VqCaV",
+        "messageId": "msg_011Chcp36pUD1YANjxxn2E11",
         "blockIndex": 0,
         "model": "claude-haiku-5-5",
         "text": "ONE",
@@ -449,37 +468,37 @@
         "localCommand": null
       },
       {
-        "id": "0e3ceca5-5dc3-4ddc-9fa0-934354dd3de2",
+        "id": "3f7d80ca-4e12-48cd-8687-d2515f9296a0",
         "order": 3,
-        "at": "2026-11-11T17:22:23.151Z",
+        "at": "2026-12-02T11:21:58.544Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "success",
         "subtype": "success",
         "terminalReason": "completed",
         "stopReason": "end_turn",
-        "durationMs": 1356,
-        "durationApiMs": 2189,
+        "durationMs": 4724,
+        "durationApiMs": 2062,
         "numTurns": 1,
         "usage": {
           "input": 2,
           "output": 5,
-          "cacheRead": 18595,
-          "cacheCreation": 10753
+          "cacheRead": 19357,
+          "cacheCreation": 11001
         },
-        "costUsdTotal": 0.00246625,
+        "costUsdTotal": 0.0025234700000000003,
         "costUsdTurn": null,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "3f5a405d-98fe-45e8-8bb6-0748bf73c847"
+          "0c33b16c-37d3-4087-9c01-298c5965375b"
         ],
         "synthetic": false
       },
       {
-        "id": "46b8af1d-06fa-4351-a955-d475c7c310bd",
+        "id": "1dddf5e1-df8c-47df-871b-5abf035e07d1",
         "order": 4,
-        "at": "2026-11-11T17:22:23.153Z",
+        "at": "2026-12-02T11:21:58.562Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -494,12 +513,12 @@
         "source": "local"
       },
       {
-        "id": "425a0b11-9e33-488b-99fc-9030291bf048:0",
+        "id": "17a3b4f2-be6e-4e4e-a4c3-7a5e0a4943e2:0",
         "order": 5,
-        "at": "2026-11-11T17:22:23.166Z",
+        "at": "2026-12-02T11:21:58.611Z",
         "parentToolUseId": null,
         "kind": "assistant_text",
-        "messageId": "425a0b11-9e33-488b-99fc-9030291bf048",
+        "messageId": "17a3b4f2-be6e-4e4e-a4c3-7a5e0a4943e2",
         "blockIndex": 0,
         "model": "<synthetic>",
         "text": "Session renamed to: Parallax Spike Title",
@@ -511,16 +530,16 @@
         }
       },
       {
-        "id": "0c110535-f21e-4ab2-800d-e8d10523fede",
+        "id": "7a1ba5ce-2037-44b1-83c0-1ed66effa95d",
         "order": 6,
-        "at": "2026-11-11T17:22:23.167Z",
+        "at": "2026-12-02T11:21:58.618Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "success",
         "subtype": "success",
         "terminalReason": null,
         "stopReason": null,
-        "durationMs": 10,
+        "durationMs": 37,
         "durationApiMs": 0,
         "numTurns": 0,
         "usage": {
@@ -529,19 +548,19 @@
           "cacheRead": 0,
           "cacheCreation": 0
         },
-        "costUsdTotal": 0.00246625,
+        "costUsdTotal": 0.0025234700000000003,
         "costUsdTurn": 0,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "46b8af1d-06fa-4351-a955-d475c7c310bd"
+          "1dddf5e1-df8c-47df-871b-5abf035e07d1"
         ],
         "synthetic": true
       },
       {
-        "id": "b25d9422-fff7-4c3d-809c-014e6b0a0753",
+        "id": "8a1690a3-f149-435f-a8b0-36caa9629b56",
         "order": 7,
-        "at": "2026-11-11T17:22:23.272Z",
+        "at": "2026-12-02T11:21:58.738Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -558,25 +577,25 @@
     ],
     "cv_00000000000000000000000000000002": [
       {
-        "id": "fa6d3f62-93a8-45ad-bdfc-0e0e3670f926",
+        "id": "d4a42f50-f40c-43d1-afb1-ea92efb41cb0",
         "order": 1,
-        "at": "2026-11-11T17:22:23.455Z",
+        "at": "2026-12-02T11:21:58.937Z",
         "parentToolUseId": null,
         "kind": "system",
         "event": "conversation_reset",
         "trigger": "clear"
       },
       {
-        "id": "e6854713-494c-4800-8cbf-ae1fcf468c85",
+        "id": "59d5e9d5-99ca-4993-bdd1-f98893eb1d92",
         "order": 2,
-        "at": "2026-11-11T17:22:23.473Z",
+        "at": "2026-12-02T11:21:59.082Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "success",
         "subtype": "success",
         "terminalReason": null,
         "stopReason": null,
-        "durationMs": 197,
+        "durationMs": 340,
         "durationApiMs": 0,
         "numTurns": 0,
         "usage": {
@@ -590,14 +609,14 @@
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "b25d9422-fff7-4c3d-809c-014e6b0a0753"
+          "8a1690a3-f149-435f-a8b0-36caa9629b56"
         ],
         "synthetic": true
       },
       {
-        "id": "1dbea491-174a-4dcc-8a36-74899672ff38",
+        "id": "9332201e-6d48-4293-998b-6a50b0071356",
         "order": 3,
-        "at": "2026-11-11T17:22:23.473Z",
+        "at": "2026-12-02T11:21:59.083Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -612,29 +631,13 @@
         "source": "local"
       },
       {
-        "id": "msg_011CgwXY2vzDx6mBQi6KrSJb:0",
+        "id": "msg_011Chcp3FYLuRUW8EN4afYuT:0",
         "order": 4,
-        "at": "2026-11-11T17:22:25.195Z",
-        "parentToolUseId": null,
-        "kind": "thinking",
-        "messageId": "msg_011CgwXY2vzDx6mBQi6KrSJb",
-        "blockIndex": 0,
-        "model": "claude-haiku-5-5",
-        "text": {
-          "text": "The user wants the reply to be exactly \"TWO\", and the /clear command has already run, so I just need to answer with that.\n\n",
-          "truncated": null
-        },
-        "redacted": false,
-        "streaming": false
-      },
-      {
-        "id": "msg_011CgwXY2vzDx6mBQi6KrSJb:1",
-        "order": 5,
-        "at": "2026-11-11T17:22:25.197Z",
+        "at": "2026-12-02T11:22:00.492Z",
         "parentToolUseId": null,
         "kind": "assistant_text",
-        "messageId": "msg_011CgwXY2vzDx6mBQi6KrSJb",
-        "blockIndex": 1,
+        "messageId": "msg_011Chcp3FYLuRUW8EN4afYuT",
+        "blockIndex": 0,
         "model": "claude-haiku-5-5",
         "text": "TWO",
         "streaming": false,
@@ -642,43 +645,56 @@
         "localCommand": null
       },
       {
-        "id": "80e78be0-8823-488e-be4e-24c926bd5b71",
-        "order": 6,
-        "at": "2026-11-11T17:22:25.199Z",
+        "id": "58a59d76-90f5-46df-bdcc-a9aaee5020db",
+        "order": 5,
+        "at": "2026-12-02T11:22:00.533Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "success",
         "subtype": "success",
         "terminalReason": "completed",
         "stopReason": "end_turn",
-        "durationMs": 1722,
-        "durationApiMs": 1676,
+        "durationMs": 1438,
+        "durationApiMs": 1134,
         "numTurns": 1,
         "usage": {
           "input": 2,
-          "output": 40,
-          "cacheRead": 21285,
-          "cacheCreation": 9879
+          "output": 5,
+          "cacheRead": 22158,
+          "cacheCreation": 10058
         },
-        "costUsdTotal": 0.00220885,
-        "costUsdTurn": 0.00220885,
+        "costUsdTotal": 0.00223588,
+        "costUsdTurn": 0.00223588,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "1dbea491-174a-4dcc-8a36-74899672ff38"
+          "9332201e-6d48-4293-998b-6a50b0071356"
         ],
         "synthetic": false
       }
     ]
   },
   "detail": {
+    "rateLimit": {
+      "status": "allowed",
+      "rateLimitType": "seven_day",
+      "resetsAt": "2026-12-05T22:00:00.000Z",
+      "utilization": null,
+      "windows": {
+        "seven_day": {
+          "utilization": 0.56,
+          "resetsAt": "2026-12-05T22:00:00.000Z"
+        }
+      },
+      "at": "2026-12-02T11:21:54.829Z"
+    },
     "init": {
-      "sessionId": "ca329d20-7261-496d-b936-cc64d08d1646",
+      "sessionId": "f4537128-8f24-429c-88bd-919bf157e8d1",
       "cwd": "<SCRATCH>\\work\\clear-rename",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
       "apiKeySource": "none",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "tools": [
         "Task",
         "AskUserQuestion",
@@ -695,6 +711,7 @@
         "Glob",
         "Grep",
         "ListAgents",
+        "McpTaskCheck",
         "Monitor",
         "NotebookEdit",
         "PowerShell",
@@ -735,6 +752,7 @@
         "batch",
         "fewer-permission-prompts",
         "doctor",
+        "claude-approvals",
         "loop",
         "schedule",
         "send-to-project",
@@ -821,6 +839,7 @@
         "batch",
         "fewer-permission-prompts",
         "doctor",
+        "claude-approvals",
         "loop",
         "schedule",
         "send-to-project",
@@ -867,6 +886,10 @@
         {
           "name": "cc-plugin-plugin-authoring",
           "version": null
+        },
+        {
+          "name": "cc-plugin-verbs",
+          "version": null
         }
       ],
       "capabilities": [
@@ -884,24 +907,19 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ],
       "outputStyle": "default",
       "fastModeState": "off",
       "effort": null
-    },
-    "rateLimit": {
-      "status": "allowed",
-      "rateLimitType": "seven_day",
-      "resetsAt": "2026-11-14T22:00:00.000Z",
-      "utilization": null,
-      "windows": {
-        "seven_day": {
-          "utilization": 0.52,
-          "resetsAt": "2026-11-14T22:00:00.000Z"
-        }
-      },
-      "at": "2026-11-11T17:22:22.966Z"
     },
     "backgroundTasks": []
   },

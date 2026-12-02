@@ -6,61 +6,63 @@
   "timeline": [
     "#4 system/session_state_changed: !session_id | !session_state:running",
     "#5 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#6 command_lifecycle/started: upsert f488cdf5-1a58-4657-903f-0f85ba7419aa user_message o1 | !prompt_lifecycle:started",
-    "#7 system/init: detail.patch {init} | !init",
-    "#9 stream_event/message_start: !assistant_model | !context_estimate",
-    "#10 stream_event/content_block_start/tool_use: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash streaming_input",
-    "#12-21 delta msg_011CgwXapAdGHgaWfWf2ydNR:0 inputPartial ×10 (+153ch)",
-    "#22 assistant: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash pending",
+    "#6 command_lifecycle/started: upsert bd1413f7-fc0f-40b3-b077-d03f51996aa3 user_message o1 | !prompt_lifecycle:started",
+    "#7 rate_limit_event: detail.patch {rateLimit} | !rate_limit:allowed",
+    "#8 system/session_title_changed: !title_changed",
+    "#9 system/init: detail.patch {init} | !init",
+    "#11 stream_event/message_start: !assistant_model | !context_estimate",
+    "#12 stream_event/content_block_start/tool_use: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash streaming_input",
+    "#14-21 delta msg_011Chcp6bVEAFvSxNrRee92z:0 inputPartial ×8 (+146ch)",
+    "#22 assistant: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash pending",
     "#24 stream_event/message_delta: !context_estimate",
-    "#25 system/session_state_changed: !session_state:requires_action",
-    "#26 canUseTool: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash awaiting_decision decision=open",
-    "#27 decision: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash running decision=allowed",
-    "#29 rate_limit_event: detail.patch {rateLimit} | !rate_limit:allowed",
-    "#30 system/session_state_changed: !session_state:running",
-    "#31 system/task_started: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash running decision=allowed task=running",
-    "#34 system/task_notification: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash running decision=allowed task=stopped",
-    "#35 user: upsert msg_011CgwXapAdGHgaWfWf2ydNR:0 tool_call o2 Bash interrupted decision=allowed result(error) task=stopped",
-    "#36 user: upsert 5e3b2c9b-09f5-4903-835e-8e6e7a2cd19b system/interrupted o3",
-    "#37 result/error_during_execution: upsert ec4d7fbe-ab81-491d-87bc-ad1f221e223f turn_result o4 interrupted | !turn_result:interrupted",
-    "#38 command_lifecycle/cancelled: !prompt_lifecycle:cancelled",
-    "#39 system/session_state_changed: !session_state:idle",
-    "#42 system/session_state_changed: !session_state:running",
-    "#43 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#44 command_lifecycle/started: upsert 0284bee9-e478-4d4c-be24-a916be8811b7 user_message o5 | !prompt_lifecycle:started",
-    "#45 system/init: detail.patch {init} | !init",
-    "#47 stream_event/message_start: !context_estimate",
-    "#48 stream_event/content_block_start/thinking: upsert msg_011CgwXbDV5mBLBhacH7S35E:0 thinking o6 streaming 0ch",
-    "#50-70 delta msg_011CgwXbDV5mBLBhacH7S35E:0 thinking ×11 (+118ch)",
-    "#73 assistant: upsert msg_011CgwXbDV5mBLBhacH7S35E:0 thinking o6 final 118ch",
-    "#75 stream_event/content_block_start/text: upsert msg_011CgwXbDV5mBLBhacH7S35E:1 assistant_text o7 streaming 0ch",
-    "#76-77 delta msg_011CgwXbDV5mBLBhacH7S35E:1 text ×2 (+5ch)",
-    "#78 assistant: upsert msg_011CgwXbDV5mBLBhacH7S35E:1 assistant_text o7 final 5ch",
-    "#80 stream_event/message_delta: !context_estimate",
-    "#82 result/success: upsert 40620bec-9b20-4670-bbca-bf3cb01dcf65 turn_result o8 success | !turn_result:success",
-    "#83 command_lifecycle/completed: !prompt_lifecycle:completed",
-    "#84 system/session_state_changed: !session_state:idle",
-    "#86 system/session_state_changed: !session_state:running",
-    "#87 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#88 command_lifecycle/started: upsert 94e54da5-0197-452f-bfc6-b86828896f67 user_message o9 | !prompt_lifecycle:started",
-    "#89 system/init: !init",
-    "#91 stream_event/message_start: !context_estimate",
-    "#92 stream_event/content_block_start/thinking: upsert msg_011CgwXbLynUn2zDdzvnfyLh:0 thinking o10 streaming 0ch",
-    "#94-116 delta msg_011CgwXbLynUn2zDdzvnfyLh:0 thinking ×12 (+114ch)",
-    "#119 assistant: upsert msg_011CgwXbLynUn2zDdzvnfyLh:0 thinking o10 final 114ch",
-    "#121 stream_event/content_block_start/text: upsert msg_011CgwXbLynUn2zDdzvnfyLh:1 assistant_text o11 streaming 0ch",
-    "#122-181 delta msg_011CgwXbLynUn2zDdzvnfyLh:1 text ×60 (+839ch)",
-    "#184 assistant: upsert msg_011CgwXbLynUn2zDdzvnfyLh:1 assistant_text o11 aborted 839ch",
-    "#185 user: upsert e2915ce1-01bc-4647-b338-b10ef671c408 system/interrupted o12",
-    "#189 result/error_during_execution: upsert 3ff76aed-7c11-4aae-b346-f3cc203ee605 turn_result o13 interrupted | !turn_result:interrupted",
-    "#190 command_lifecycle/cancelled: !prompt_lifecycle:cancelled",
-    "#191 system/session_state_changed: !session_state:idle"
+    "#26 system/session_state_changed: !session_state:requires_action",
+    "#27 canUseTool: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash awaiting_decision decision=open",
+    "#28 decision: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash running decision=allowed",
+    "#29 system/session_state_changed: !session_state:running",
+    "#30 system/task_started: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash running decision=allowed task=running",
+    "#33 system/task_notification: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash running decision=allowed task=stopped",
+    "#34 user: upsert msg_011Chcp6bVEAFvSxNrRee92z:0 tool_call o2 Bash interrupted decision=allowed result(error) task=stopped",
+    "#35 user: upsert 42a0c530-5800-4940-a271-e138a75ba1e1 system/interrupted o3",
+    "#36 result/error_during_execution: upsert b3315de6-719b-4415-b1ff-f36b8436a4a1 turn_result o4 interrupted | !turn_result:interrupted",
+    "#37 command_lifecycle/cancelled: !prompt_lifecycle:cancelled",
+    "#38 system/session_state_changed: !session_state:idle",
+    "#41 system/session_state_changed: !session_state:running",
+    "#42 command_lifecycle/queued: !prompt_lifecycle:queued",
+    "#43 command_lifecycle/started: upsert 6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3 user_message o5 | !prompt_lifecycle:started",
+    "#44 system/init: !init",
+    "#46 stream_event/message_start: !context_estimate",
+    "#47 stream_event/content_block_start/thinking: upsert msg_011Chcp71kyWusFzg56rqAZ2:0 thinking o6 streaming 0ch",
+    "#49-79 delta msg_011Chcp71kyWusFzg56rqAZ2:0 thinking ×16 (+171ch)",
+    "#82 assistant: upsert msg_011Chcp71kyWusFzg56rqAZ2:0 thinking o6 final 171ch",
+    "#84 stream_event/content_block_start/text: upsert msg_011Chcp71kyWusFzg56rqAZ2:1 assistant_text o7 streaming 0ch",
+    "#85 delta msg_011Chcp71kyWusFzg56rqAZ2:1 text ×1 (+5ch)",
+    "#86 assistant: upsert msg_011Chcp71kyWusFzg56rqAZ2:1 assistant_text o7 final 5ch",
+    "#88 stream_event/message_delta: !context_estimate",
+    "#90 result/success: upsert 461fa369-d65b-4506-98bc-1c1261256695 turn_result o8 success | !turn_result:success",
+    "#91 command_lifecycle/completed: !prompt_lifecycle:completed",
+    "#92 system/session_state_changed: !session_state:idle",
+    "#94 system/session_state_changed: !session_state:running",
+    "#95 command_lifecycle/queued: !prompt_lifecycle:queued",
+    "#96 command_lifecycle/started: upsert ff3bae69-500f-4bf6-88d1-f644a6fd200e user_message o9 | !prompt_lifecycle:started",
+    "#97 system/session_title_changed: !title_changed",
+    "#98 system/init: !init",
+    "#100 stream_event/message_start: !context_estimate",
+    "#101 stream_event/content_block_start/thinking: upsert msg_011Chcp7MEG66P7TFc9WgMHk:0 thinking o10 streaming 0ch",
+    "#103-119 delta msg_011Chcp7MEG66P7TFc9WgMHk:0 thinking ×9 (+126ch)",
+    "#122 assistant: upsert msg_011Chcp7MEG66P7TFc9WgMHk:0 thinking o10 final 126ch",
+    "#124 stream_event/content_block_start/text: upsert msg_011Chcp7MEG66P7TFc9WgMHk:1 assistant_text o11 streaming 0ch",
+    "#125-184 delta msg_011Chcp7MEG66P7TFc9WgMHk:1 text ×60 (+839ch)",
+    "#187 assistant: upsert msg_011Chcp7MEG66P7TFc9WgMHk:1 assistant_text o11 aborted 839ch",
+    "#188 user: upsert c96e5113-1bdd-4396-8cdf-32cf99e6bf26 system/interrupted o12",
+    "#192 result/error_during_execution: upsert 341cef93-26fd-4499-8272-1777b860a58f turn_result o13 interrupted | !turn_result:interrupted",
+    "#193 command_lifecycle/cancelled: !prompt_lifecycle:cancelled",
+    "#194 system/session_state_changed: !session_state:idle"
   ],
   "signals": [
     {
       "seq": 4,
       "type": "session_id",
-      "sessionId": "636bdd25-a588-49c5-9eed-64bc85ecca31"
+      "sessionId": "40cb2bdd-02ba-47b2-9293-e3140ee3425b"
     },
     {
       "seq": 4,
@@ -70,22 +72,44 @@
     {
       "seq": 5,
       "type": "prompt_lifecycle",
-      "messageUuid": "f488cdf5-1a58-4657-903f-0f85ba7419aa",
+      "messageUuid": "bd1413f7-fc0f-40b3-b077-d03f51996aa3",
       "state": "queued"
     },
     {
       "seq": 6,
       "type": "prompt_lifecycle",
-      "messageUuid": "f488cdf5-1a58-4657-903f-0f85ba7419aa",
+      "messageUuid": "bd1413f7-fc0f-40b3-b077-d03f51996aa3",
       "state": "started"
     },
     {
       "seq": 7,
+      "type": "rate_limit",
+      "info": {
+        "status": "allowed",
+        "rateLimitType": "seven_day",
+        "resetsAt": "2026-12-05T22:00:00.000Z",
+        "utilization": null,
+        "windows": {
+          "seven_day": {
+            "utilization": 0.56,
+            "resetsAt": "2026-12-05T22:00:00.000Z"
+          }
+        },
+        "at": "2026-12-02T11:22:43.500Z"
+      }
+    },
+    {
+      "seq": 8,
+      "type": "title_changed",
+      "title": "interrupt: Node-Timeout-Test mit Bash-Ausführung"
+    },
+    {
+      "seq": 9,
       "type": "init",
-      "sessionId": "636bdd25-a588-49c5-9eed-64bc85ecca31",
+      "sessionId": "40cb2bdd-02ba-47b2-9293-e3140ee3425b",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -102,104 +126,95 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 9,
+      "seq": 11,
       "type": "assistant_model",
       "model": "claude-haiku-5-5"
     },
     {
-      "seq": 9,
+      "seq": 11,
       "type": "context_estimate",
-      "totalTokens": 29405,
+      "totalTokens": 30416,
       "model": "claude-haiku-5-5",
       "contextWindow": null
     },
     {
       "seq": 24,
       "type": "context_estimate",
-      "totalTokens": 29498,
+      "totalTokens": 30507,
       "model": "claude-haiku-5-5",
       "contextWindow": null
     },
     {
-      "seq": 25,
+      "seq": 26,
       "type": "session_state",
       "state": "requires_action"
     },
     {
       "seq": 29,
-      "type": "rate_limit",
-      "info": {
-        "status": "allowed",
-        "rateLimitType": "seven_day",
-        "resetsAt": "2026-11-14T22:00:00.000Z",
-        "utilization": null,
-        "windows": {
-          "seven_day": {
-            "utilization": 0.52,
-            "resetsAt": "2026-11-14T22:00:00.000Z"
-          }
-        },
-        "at": "2026-11-11T17:23:02.655Z"
-      }
-    },
-    {
-      "seq": 30,
       "type": "session_state",
       "state": "running"
     },
     {
-      "seq": 37,
+      "seq": 36,
       "type": "turn_result",
       "outcome": "interrupted",
-      "durationMs": 5731,
-      "costUsdTotal": 0.0025301499999999997,
+      "durationMs": 8124,
+      "costUsdTotal": 0.0025863699999999997,
       "error": null,
       "resultExcerpt": null,
       "userMessageUuids": [
-        "f488cdf5-1a58-4657-903f-0f85ba7419aa"
+        "bd1413f7-fc0f-40b3-b077-d03f51996aa3"
       ],
       "synthetic": false,
       "startupFailure": false
     },
     {
-      "seq": 38,
+      "seq": 37,
       "type": "prompt_lifecycle",
-      "messageUuid": "f488cdf5-1a58-4657-903f-0f85ba7419aa",
+      "messageUuid": "bd1413f7-fc0f-40b3-b077-d03f51996aa3",
       "state": "cancelled"
     },
     {
-      "seq": 39,
+      "seq": 38,
       "type": "session_state",
       "state": "idle"
     },
     {
-      "seq": 42,
+      "seq": 41,
       "type": "session_state",
       "state": "running"
+    },
+    {
+      "seq": 42,
+      "type": "prompt_lifecycle",
+      "messageUuid": "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3",
+      "state": "queued"
     },
     {
       "seq": 43,
       "type": "prompt_lifecycle",
-      "messageUuid": "0284bee9-e478-4d4c-be24-a916be8811b7",
-      "state": "queued"
-    },
-    {
-      "seq": 44,
-      "type": "prompt_lifecycle",
-      "messageUuid": "0284bee9-e478-4d4c-be24-a916be8811b7",
+      "messageUuid": "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3",
       "state": "started"
     },
     {
-      "seq": 45,
+      "seq": 44,
       "type": "init",
-      "sessionId": "636bdd25-a588-49c5-9eed-64bc85ecca31",
+      "sessionId": "40cb2bdd-02ba-47b2-9293-e3140ee3425b",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -216,72 +231,85 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 47,
+      "seq": 46,
       "type": "context_estimate",
-      "totalTokens": 31581,
+      "totalTokens": 32634,
       "model": "claude-haiku-5-5",
       "contextWindow": 1000000
     },
     {
-      "seq": 80,
+      "seq": 88,
       "type": "context_estimate",
-      "totalTokens": 31645,
+      "totalTokens": 32687,
       "model": "claude-haiku-5-5",
       "contextWindow": 1000000
     },
     {
-      "seq": 82,
+      "seq": 90,
       "type": "turn_result",
       "outcome": "success",
-      "durationMs": 1742,
-      "costUsdTotal": 0.0032958199999999997,
+      "durationMs": 2168,
+      "costUsdTotal": 0.0033658399999999997,
       "error": null,
       "resultExcerpt": "AFTER",
       "userMessageUuids": [
-        "0284bee9-e478-4d4c-be24-a916be8811b7"
+        "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3"
       ],
       "synthetic": false,
       "startupFailure": false
     },
     {
-      "seq": 83,
+      "seq": 91,
       "type": "prompt_lifecycle",
-      "messageUuid": "0284bee9-e478-4d4c-be24-a916be8811b7",
+      "messageUuid": "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3",
       "state": "completed"
     },
     {
-      "seq": 84,
+      "seq": 92,
       "type": "session_state",
       "state": "idle"
     },
     {
-      "seq": 86,
+      "seq": 94,
       "type": "session_state",
       "state": "running"
     },
     {
-      "seq": 87,
+      "seq": 95,
       "type": "prompt_lifecycle",
-      "messageUuid": "94e54da5-0197-452f-bfc6-b86828896f67",
+      "messageUuid": "ff3bae69-500f-4bf6-88d1-f644a6fd200e",
       "state": "queued"
     },
     {
-      "seq": 88,
+      "seq": 96,
       "type": "prompt_lifecycle",
-      "messageUuid": "94e54da5-0197-452f-bfc6-b86828896f67",
+      "messageUuid": "ff3bae69-500f-4bf6-88d1-f644a6fd200e",
       "state": "started"
     },
     {
-      "seq": 89,
+      "seq": 97,
+      "type": "title_changed",
+      "title": "interrupt: Zählen von 1 bis 300"
+    },
+    {
+      "seq": 98,
       "type": "init",
-      "sessionId": "636bdd25-a588-49c5-9eed-64bc85ecca31",
+      "sessionId": "40cb2bdd-02ba-47b2-9293-e3140ee3425b",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -298,38 +326,46 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ]
     },
     {
-      "seq": 91,
+      "seq": 100,
       "type": "context_estimate",
-      "totalTokens": 31695,
+      "totalTokens": 32737,
       "model": "claude-haiku-5-5",
       "contextWindow": 1000000
     },
     {
-      "seq": 189,
+      "seq": 192,
       "type": "turn_result",
       "outcome": "interrupted",
-      "durationMs": 2173,
-      "costUsdTotal": 0.0032958199999999997,
+      "durationMs": 4840,
+      "costUsdTotal": 0.003941,
       "error": null,
       "resultExcerpt": null,
       "userMessageUuids": [
-        "94e54da5-0197-452f-bfc6-b86828896f67"
+        "ff3bae69-500f-4bf6-88d1-f644a6fd200e"
       ],
       "synthetic": false,
       "startupFailure": false
     },
     {
-      "seq": 190,
+      "seq": 193,
       "type": "prompt_lifecycle",
-      "messageUuid": "94e54da5-0197-452f-bfc6-b86828896f67",
+      "messageUuid": "ff3bae69-500f-4bf6-88d1-f644a6fd200e",
       "state": "cancelled"
     },
     {
-      "seq": 191,
+      "seq": 194,
       "type": "session_state",
       "state": "idle"
     }
@@ -337,9 +373,9 @@
   "items": {
     "cv_00000000000000000000000000000001": [
       {
-        "id": "f488cdf5-1a58-4657-903f-0f85ba7419aa",
+        "id": "bd1413f7-fc0f-40b3-b077-d03f51996aa3",
         "order": 1,
-        "at": "2026-11-11T17:23:00.598Z",
+        "at": "2026-12-02T11:22:41.851Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -354,19 +390,19 @@
         "source": "local"
       },
       {
-        "id": "msg_011CgwXapAdGHgaWfWf2ydNR:0",
+        "id": "msg_011Chcp6bVEAFvSxNrRee92z:0",
         "order": 2,
-        "at": "2026-11-11T17:23:02.643Z",
+        "at": "2026-12-02T11:22:46.196Z",
         "parentToolUseId": null,
         "kind": "tool_call",
-        "messageId": "msg_011CgwXapAdGHgaWfWf2ydNR",
+        "messageId": "msg_011Chcp6bVEAFvSxNrRee92z",
         "blockIndex": 0,
         "model": "claude-haiku-5-5",
-        "toolUseId": "toolu_01WWz3rzYdBkG6ojNbBoUAc8",
+        "toolUseId": "toolu_01Pg9JvGJZhfbanTce85dY8x",
         "toolName": "Bash",
         "input": {
           "command": "node -e \"setTimeout(() => console.log('finished'), 25000)\"",
-          "description": "Run node timer script that prints finished after 25 seconds"
+          "description": "Run node timer that prints finished after 25 seconds"
         },
         "inputTruncated": null,
         "inputPartial": null,
@@ -384,20 +420,20 @@
           ],
           "structured": "User rejected tool use",
           "structuredTruncated": null,
-          "at": "2026-11-11T17:23:06.667Z"
+          "at": "2026-12-02T11:22:50.254Z"
         },
         "elapsedSeconds": null,
         "task": {
-          "taskId": "bnu7h9slp",
+          "taskId": "b0pv46tw4",
           "taskType": "local_bash",
           "status": "stopped",
-          "description": "Run node timer script that prints finished after 25 seconds",
+          "description": "Run node timer that prints finished after 25 seconds",
           "subagentType": null,
           "isBackgrounded": false,
-          "summary": "Run node timer script that prints finished after 25 seconds",
+          "summary": "Run node timer that prints finished after 25 seconds",
           "usage": null,
-          "startedAt": "2026-11-11T17:23:06.647Z",
-          "endedAt": "2026-11-11T17:23:06.659Z",
+          "startedAt": "2026-12-02T11:22:49.306Z",
+          "endedAt": "2026-12-02T11:22:50.239Z",
           "outputFile": null
         },
         "decision": {
@@ -413,46 +449,46 @@
         "permissionCheck": false
       },
       {
-        "id": "5e3b2c9b-09f5-4903-835e-8e6e7a2cd19b",
+        "id": "42a0c530-5800-4940-a271-e138a75ba1e1",
         "order": 3,
-        "at": "2026-11-11T17:23:06.668Z",
+        "at": "2026-12-02T11:22:50.258Z",
         "parentToolUseId": null,
         "kind": "system",
         "event": "interrupted",
         "forToolUse": true
       },
       {
-        "id": "ec4d7fbe-ab81-491d-87bc-ad1f221e223f",
+        "id": "b3315de6-719b-4415-b1ff-f36b8436a4a1",
         "order": 4,
-        "at": "2026-11-11T17:23:06.667Z",
+        "at": "2026-12-02T11:22:50.259Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "interrupted",
         "subtype": "error_during_execution",
         "terminalReason": "aborted_tools",
         "stopReason": "tool_use",
-        "durationMs": 5731,
-        "durationApiMs": 3162,
+        "durationMs": 8124,
+        "durationApiMs": 2710,
         "numTurns": 3,
         "usage": {
           "input": 2,
-          "output": 109,
-          "cacheRead": 18595,
-          "cacheCreation": 10792
+          "output": 108,
+          "cacheRead": 19357,
+          "cacheCreation": 11040
         },
-        "costUsdTotal": 0.0025301499999999997,
+        "costUsdTotal": 0.0025863699999999997,
         "costUsdTurn": null,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "f488cdf5-1a58-4657-903f-0f85ba7419aa"
+          "bd1413f7-fc0f-40b3-b077-d03f51996aa3"
         ],
         "synthetic": false
       },
       {
-        "id": "0284bee9-e478-4d4c-be24-a916be8811b7",
+        "id": "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3",
         "order": 5,
-        "at": "2026-11-11T17:23:06.668Z",
+        "at": "2026-12-02T11:22:50.263Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -467,28 +503,28 @@
         "source": "local"
       },
       {
-        "id": "msg_011CgwXbDV5mBLBhacH7S35E:0",
+        "id": "msg_011Chcp71kyWusFzg56rqAZ2:0",
         "order": 6,
-        "at": "2026-11-11T17:23:08.412Z",
+        "at": "2026-12-02T11:22:52.437Z",
         "parentToolUseId": null,
         "kind": "thinking",
-        "messageId": "msg_011CgwXbDV5mBLBhacH7S35E",
+        "messageId": "msg_011Chcp71kyWusFzg56rqAZ2",
         "blockIndex": 0,
         "model": "claude-haiku-5-5",
         "text": {
-          "text": "Replying with the word AFTER as the user asked, and ignoring the note about docs tools since it doesn't matter here.\n\n",
+          "text": "I've been asked to reply with exactly \"AFTER,\" so that's all I'll output. The note about the tool list update is just system context and doesn't need any action from me.\n\n",
           "truncated": null
         },
         "redacted": false,
         "streaming": false
       },
       {
-        "id": "msg_011CgwXbDV5mBLBhacH7S35E:1",
+        "id": "msg_011Chcp71kyWusFzg56rqAZ2:1",
         "order": 7,
-        "at": "2026-11-11T17:23:08.413Z",
+        "at": "2026-12-02T11:22:52.440Z",
         "parentToolUseId": null,
         "kind": "assistant_text",
-        "messageId": "msg_011CgwXbDV5mBLBhacH7S35E",
+        "messageId": "msg_011Chcp71kyWusFzg56rqAZ2",
         "blockIndex": 1,
         "model": "claude-haiku-5-5",
         "text": "AFTER",
@@ -497,37 +533,37 @@
         "localCommand": null
       },
       {
-        "id": "40620bec-9b20-4670-bbca-bf3cb01dcf65",
+        "id": "461fa369-d65b-4506-98bc-1c1261256695",
         "order": 8,
-        "at": "2026-11-11T17:23:08.413Z",
+        "at": "2026-12-02T11:22:52.442Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "success",
         "subtype": "success",
         "terminalReason": "completed",
         "stopReason": "end_turn",
-        "durationMs": 1742,
-        "durationApiMs": 4889,
+        "durationMs": 2168,
+        "durationApiMs": 4734,
         "numTurns": 1,
         "usage": {
           "input": 2,
-          "output": 68,
-          "cacheRead": 29387,
-          "cacheCreation": 2188
+          "output": 59,
+          "cacheRead": 30397,
+          "cacheCreation": 2229
         },
-        "costUsdTotal": 0.0032958199999999997,
-        "costUsdTurn": 0.00076567,
+        "costUsdTotal": 0.0033658399999999997,
+        "costUsdTurn": 0.00077947,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "0284bee9-e478-4d4c-be24-a916be8811b7"
+          "6b6dbdb4-daf1-4f95-babe-5a2dc8cd18e3"
         ],
         "synthetic": false
       },
       {
-        "id": "94e54da5-0197-452f-bfc6-b86828896f67",
+        "id": "ff3bae69-500f-4bf6-88d1-f644a6fd200e",
         "order": 9,
-        "at": "2026-11-11T17:23:08.414Z",
+        "at": "2026-12-02T11:22:52.444Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -542,28 +578,28 @@
         "source": "local"
       },
       {
-        "id": "msg_011CgwXbLynUn2zDdzvnfyLh:0",
+        "id": "msg_011Chcp7MEG66P7TFc9WgMHk:0",
         "order": 10,
-        "at": "2026-11-11T17:23:10.187Z",
+        "at": "2026-12-02T11:22:56.879Z",
         "parentToolUseId": null,
         "kind": "thinking",
-        "messageId": "msg_011CgwXbLynUn2zDdzvnfyLh",
+        "messageId": "msg_011Chcp7MEG66P7TFc9WgMHk",
         "blockIndex": 0,
         "model": "claude-haiku-5-5",
         "text": {
-          "text": "I'm going to print the numbers 1 through 300, one per line, with no tools, since it's just a long plain listing.\n\n",
+          "text": "I'm going to output the numbers 1 through 300, one per line, since the request is just a long sequence with no tools needed.\n\n",
           "truncated": null
         },
         "redacted": false,
         "streaming": false
       },
       {
-        "id": "msg_011CgwXbLynUn2zDdzvnfyLh:1",
+        "id": "msg_011Chcp7MEG66P7TFc9WgMHk:1",
         "order": 11,
-        "at": "2026-11-11T17:23:10.592Z",
+        "at": "2026-12-02T11:22:57.292Z",
         "parentToolUseId": null,
         "kind": "assistant_text",
-        "messageId": "msg_011CgwXbLynUn2zDdzvnfyLh",
+        "messageId": "msg_011Chcp7MEG66P7TFc9WgMHk",
         "blockIndex": 1,
         "model": "claude-haiku-5-5",
         "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n199\n200\n201\n202\n203\n204\n205\n206\n207\n208\n209\n210\n211\n212\n213\n214\n215\n216\n217\n218\n219\n220\n221\n222\n223\n224\n225\n226\n227\n228\n229\n230\n231\n232\n233\n234\n235\n236\n237",
@@ -572,26 +608,26 @@
         "localCommand": null
       },
       {
-        "id": "e2915ce1-01bc-4647-b338-b10ef671c408",
+        "id": "c96e5113-1bdd-4396-8cdf-32cf99e6bf26",
         "order": 12,
-        "at": "2026-11-11T17:23:10.593Z",
+        "at": "2026-12-02T11:22:57.294Z",
         "parentToolUseId": null,
         "kind": "system",
         "event": "interrupted",
         "forToolUse": false
       },
       {
-        "id": "3ff76aed-7c11-4aae-b346-f3cc203ee605",
+        "id": "341cef93-26fd-4499-8272-1777b860a58f",
         "order": 13,
-        "at": "2026-11-11T17:23:10.590Z",
+        "at": "2026-12-02T11:22:57.290Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "interrupted",
         "subtype": "error_during_execution",
         "terminalReason": "aborted_streaming",
         "stopReason": null,
-        "durationMs": 2173,
-        "durationApiMs": 4889,
+        "durationMs": 4840,
+        "durationApiMs": 4734,
         "numTurns": 2,
         "usage": {
           "input": 0,
@@ -599,25 +635,38 @@
           "cacheRead": 0,
           "cacheCreation": 0
         },
-        "costUsdTotal": 0.0032958199999999997,
-        "costUsdTurn": 0,
+        "costUsdTotal": 0.003941,
+        "costUsdTurn": 0.00057516,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "94e54da5-0197-452f-bfc6-b86828896f67"
+          "ff3bae69-500f-4bf6-88d1-f644a6fd200e"
         ],
         "synthetic": false
       }
     ]
   },
   "detail": {
+    "rateLimit": {
+      "status": "allowed",
+      "rateLimitType": "seven_day",
+      "resetsAt": "2026-12-05T22:00:00.000Z",
+      "utilization": null,
+      "windows": {
+        "seven_day": {
+          "utilization": 0.56,
+          "resetsAt": "2026-12-05T22:00:00.000Z"
+        }
+      },
+      "at": "2026-12-02T11:22:43.500Z"
+    },
     "init": {
-      "sessionId": "636bdd25-a588-49c5-9eed-64bc85ecca31",
+      "sessionId": "40cb2bdd-02ba-47b2-9293-e3140ee3425b",
       "cwd": "<SCRATCH>\\work\\interrupt",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
       "apiKeySource": "none",
-      "cliVersion": "2.1.322",
+      "cliVersion": "2.1.333",
       "tools": [
         "Task",
         "AskUserQuestion",
@@ -634,6 +683,7 @@
         "Glob",
         "Grep",
         "ListAgents",
+        "McpTaskCheck",
         "Monitor",
         "NotebookEdit",
         "PowerShell",
@@ -674,6 +724,7 @@
         "batch",
         "fewer-permission-prompts",
         "doctor",
+        "claude-approvals",
         "loop",
         "schedule",
         "send-to-project",
@@ -760,6 +811,7 @@
         "batch",
         "fewer-permission-prompts",
         "doctor",
+        "claude-approvals",
         "loop",
         "schedule",
         "send-to-project",
@@ -806,6 +858,10 @@
         {
           "name": "cc-plugin-plugin-authoring",
           "version": null
+        },
+        {
+          "name": "cc-plugin-verbs",
+          "version": null
         }
       ],
       "capabilities": [
@@ -823,24 +879,19 @@
         "mcp_tool_ui_meta_v1",
         "ui_surface_v1",
         "mcp_call_result_not_for_model_v1",
-        "mcp_call_check_permissions_v1"
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "withdrawn_files_note_v2",
+        "withdrawn_tools_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1",
+        "silent_resend_files_v1"
       ],
       "outputStyle": "default",
       "fastModeState": "off",
       "effort": null
-    },
-    "rateLimit": {
-      "status": "allowed",
-      "rateLimitType": "seven_day",
-      "resetsAt": "2026-11-14T22:00:00.000Z",
-      "utilization": null,
-      "windows": {
-        "seven_day": {
-          "utilization": 0.52,
-          "resetsAt": "2026-11-14T22:00:00.000Z"
-        }
-      },
-      "at": "2026-11-11T17:23:02.655Z"
     }
   },
   "unknownCounts": {},

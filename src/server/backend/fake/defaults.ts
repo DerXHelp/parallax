@@ -1,7 +1,7 @@
 /**
  * Default answers of the FakeBackend's read-only calls (WP-13 §3.3) when the scenario did not
  * record one: `getContextUsage` grows per turn (categories with the stable SDK `id`, WP-52),
- * `supportedModels` like auth-probe#23 (CLI 2.1.322; as a constant, no runtime dependency on
+ * `supportedModels` like auth-probe#24 (CLI 2.1.333; as a constant, no runtime dependency on
  * fixture files), a short `supportedCommands` list.
  */
 
@@ -87,7 +87,7 @@ function model(
 const EVERYDAY = 'Best for everyday, complex tasks';
 const HARDEST = 'Most capable for your hardest and longest-running tasks';
 
-/** `supportedModels()` like auth-probe#23 (CLI 2.1.322, 14 rows incl. `fable`; SDK-0.3.322.md §5.8). */
+/** `supportedModels()` like auth-probe#24 (CLI 2.1.333 as 2.1.322, 14 rows incl. `fable`; SDK-0.3.322.md §5.8). */
 export const FAKE_MODELS: readonly Record<string, unknown>[] = [
   model('default', 'claude-opus-5-5', 'Default (recommended)', `Opus 5.5 · ${EVERYDAY}`, { fast: true, thinkingOff: false }),
   model('opus', 'claude-opus-5-5', 'Opus 5.5', 'For complex work and everyday tasks', { fast: true, thinkingOff: false }),

@@ -17,57 +17,57 @@
       "display": "working"
     },
     {
-      "seq": 26,
+      "seq": 27,
       "event": "decisions_changed",
       "display": "needs-permission"
     },
     {
-      "seq": 27,
+      "seq": 28,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 39,
+      "seq": 38,
       "event": "session_state:idle",
       "display": "idle"
     },
     {
-      "seq": 41,
+      "seq": 40,
       "event": "queue_changed",
       "display": "background"
     },
     {
-      "seq": 42,
+      "seq": 41,
       "event": "session_state:running",
       "display": "working"
     },
     {
-      "seq": 82,
+      "seq": 90,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 84,
+      "seq": 92,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 85,
+      "seq": 93,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 86,
+      "seq": 94,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 191,
+      "seq": 194,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 194,
+      "seq": 197,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -91,8 +91,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "interrupted",
-      "endedAt": "2026-11-11T17:23:10.590Z",
-      "durationMs": 2173
+      "endedAt": "2026-12-02T11:22:57.290Z",
+      "durationMs": 4840
     },
     "errorCode": null
   }
