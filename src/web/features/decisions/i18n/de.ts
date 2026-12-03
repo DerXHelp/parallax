@@ -128,6 +128,10 @@ export const de: typeof en = {
       'Parallax wurde neu gestartet, während das offen war – Claude hat angehalten. Setze die Session fort.',
     resume: 'Fortsetzen',
     resumeApprove: 'Fortsetzen & umsetzen · {mode}',
+    notSent: {
+      one: '{count} Anmerkung wird nicht mitgeschickt',
+      other: '{count} Anmerkungen werden nicht mitgeschickt',
+    },
   },
   transcript: {
     goTo: 'Zur Entscheidung',
@@ -311,5 +315,52 @@ export const de: typeof en = {
     hintsHint: 'Wird mit „Umsetzen mit Hinweisen“ an den Plan angehängt.',
     empty: 'Noch nichts zu senden – füge Anmerkungen hinzu oder schreib ins Nachrichtenfeld.',
     copy: 'Text kopieren',
+  },
+  changes: {
+    added: '+{count}',
+    removed: '−{count}',
+    to: 'zu v{version}',
+    statsLabel: '{added} Zeilen hinzugefügt und {removed} entfernt gegenüber v{version}',
+    lines: { one: '{count} Zeile', other: '{count} Zeilen' },
+    status: {
+      changed: 'Geändert',
+      added: 'Neu',
+      moved: 'Verschoben',
+    },
+    statusHint: {
+      changed: 'Geändert seit v{version}',
+      added: 'Neu seit v{version}',
+      moved: 'Verschoben seit v{version}',
+    },
+    removedPassages: { one: 'Abschnitt entfernt', other: '{count} Abschnitte entfernt' },
+    removedHint: 'Entfernt seit v{version} – zeigt den alten Text',
+    removedWords: 'Entfernt:',
+    highlight: 'Änderungen hervorheben',
+    highlightHint:
+      'Markiert neue Wörter in geänderten Abschnitten, nennt die entfallenen darunter und blendet Unverändertes ab.',
+    base: 'Vergleichen mit',
+    baseButton: 'Vergleichen mit …',
+    baseValue: 'Vergleichen mit v{version}',
+    baseItem: 'v{version}',
+    basePrevious: 'vorige Version',
+    carry: {
+      status: {
+        unchanged: 'unverändert',
+        changed: 'geändert',
+        removed: 'entfernt',
+      },
+      statusHint: {
+        unchanged: 'Die Stelle steht unverändert in v{version} – die Anmerkung wurde vermutlich übergangen.',
+        changed: 'Die Stelle wurde in v{version} geändert.',
+        removed: 'Die Stelle gibt es in v{version} nicht mehr.',
+      },
+      unchangedCount: { one: '{count} unverändert', other: '{count} unverändert' },
+      goTo: 'In v{version} zeigen',
+      takeOver: 'Übernehmen',
+      takeOverHint: 'Legt dieselbe Anmerkung an dieser Stelle in v{version} an.',
+      takenOver: 'Übernommen',
+      collapse: 'Liste ausblenden',
+      expand: 'Liste einblenden',
+    },
   },
 };

@@ -3414,3 +3414,34 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   liegen in einer Liste je Entscheidung, darum fragt die Karte für alle Orte. „Fortsetzen und umsetzen“ der abgelaufenen
   Karte übernimmt weiterhin kein `editedPlan`. Ob Claude die Rückmeldung je Nummer und die Hinweise befolgt, klärt die
   Live-Prüfung des Koordinators.
+
+## ADR-274 – Änderungen einer Planversion: Blockabgleich im lesbaren Plan, Status alter Anmerkungen
+- **Datum/WP:** 03.12.2026, WP-130 §2 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
+  ADR-148 (Plan-Tab, Zeilen-Diff) und ADR-234 (Anmerkungen).
+- **Entscheidung:**
+  - **Umfang:** „+N −M zu v(n−1)“ (Zeilen, jsdiff wie der Zeilen-Diff, derselbe Cache) an der Karte in der Leiste und
+    im Kopf des Plan-Tabs, dort dazu „N Zeilen“. Immer zu v(n−1), auch wenn „Änderungen“ eine andere Basis zeigt.
+  - **Lesbarer Plan:** Jede Version ab v2 wird blockweise mit v(n−1) abgeglichen (`web/lib/plan-compare.ts`, rein):
+    LCS über normalisierte Blocktexte = „gleich“ (Nummern einer Liste zählen nicht), danach in jeder Lücke die Paare
+    mit der besten Summe der Wort-Ähnlichkeit (Dice ≥ 0,5; Überschriften auch, wenn ein Titel den anderen enthält) in
+    Reihenfolge = „geändert“, gleicher Text an anderer Stelle = „verschoben“, Rest neu bzw. entfernt. Randbalken mit
+    Text (geändert gelb, neu grün, verschoben blau), entfernte Blöcke zugeklappt an ihrer Stelle.
+  - **„Änderungen hervorheben“** (je Fenster, nicht gespeichert): neue Wörter geänderter Blöcke als Custom Highlight
+    `plan-inserted`, entfallene als Zeile „Entfernt: …“ unter dem Block, Unverändertes abgeblendet. Der Wortdiff
+    läuft über den Klartext der Blöcke (`blockPlainText`); die Spannen werden Wort für Wort auf den Text des DOM
+    übertragen (`mapSpans`), damit Zusätze des Renderers (Sprachlabel eines Codeblocks) nie markiert werden.
+  - **Alte Anmerkungen:** Über dem Plan (und wie bisher über dem Zeilen-Diff) stehen die Anmerkungen zu v(n−1) mit
+    Status „unverändert“ (Warnfarbe, vermutlich übergangen), „geändert“ oder „entfernt“, „In vN zeigen“ und – solange
+    die Version offen ist – „Übernehmen“: eine neue Anmerkung über `decision.annotatePlan` an der Gegenstelle, mit dem
+    Zitat, solange der neue Block es enthält, sonst für die ganze Stelle.
+  - **Vergleichsbasis:** „Änderungen“ vergleicht mit v(n−1) oder jeder älteren gespeicherten Version (`plan.read`).
+- **Begründung:**
+  - Blöcke statt Zeilen: Der Plan-Tab rendert und kommentiert Blöcke; ein Block ist auch die Einheit, an der eine
+    Anmerkung hängt. So lassen sich der Status einer alten Anmerkung und „Übernehmen“ ohne neue Anker bestimmen.
+  - Ähnliche Paare nur innerhalb der Lücken zwischen gleichen Blöcken und in Reihenfolge: keine Fehlpaarungen über
+    den ganzen Plan, und die Kosten bleiben klein. Für sehr lange Pläne sind die Tabellen begrenzt (danach gierig); der
+    Abgleich läuft einmal je Textpaar (Cache).
+  - Kein Contract: alles entsteht im Client aus den Texten, die `plan.read`/die Entscheidung schon liefern.
+- **Folgen:** Eine beantwortete Version mit Vorgänger zeigt ihren Plan jetzt immer blockweise (auch ohne
+  Anmerkungen), dafür liest der Tab v(n−1) einmal mit (`plan.read`, Cache). Ein Block, der zugleich verschoben und
+  geändert wurde, erscheint als neu und entfernt.

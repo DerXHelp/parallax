@@ -409,6 +409,15 @@ export const demos: PlaygroundDemo[] = [
     ),
   },
   {
+    id: 'plan-changes',
+    title: 'Plan v3 – changes at a glance (WP-130 §2)',
+    description:
+      'Open the plan: bars mark changed / new blocks, a removed risk stands folded where it was, "Highlight changes" marks new words; the annotations on v2 say "unchanged" / "changed" / "removed" ("Take over", "Show in v3"); "Changes" can compare with v1. The card names "+N −M to v2".',
+    render: () => (
+      <DemoSession entries={['fresh']} show="fresh" controls={() => <OpenPlanTab entry="fresh" />} />
+    ),
+  },
+  {
     id: 'plan-fresh-errors',
     title: 'Plan – errors of a fresh start',
     description:

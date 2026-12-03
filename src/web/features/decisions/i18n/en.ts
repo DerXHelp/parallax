@@ -140,6 +140,11 @@ export const en = {
     description: 'Parallax restarted while this was open, so Claude stopped. Continue the session.',
     resume: 'Continue',
     resumeApprove: 'Continue & implement · {mode}',
+    /** WP-130 §2: "Continue & implement" takes no annotations along. */
+    notSent: {
+      one: '{count} annotation will not be sent along',
+      other: '{count} annotations will not be sent along',
+    },
   },
   transcript: {
     goTo: 'Go to decision',
@@ -330,5 +335,53 @@ export const en = {
     hintsHint: 'Appended to the plan with "Implement with notes".',
     empty: 'Nothing to send yet – add annotations or type in the message field.',
     copy: 'Copy text',
+  },
+  /** WP-130 §2 (ADR-274): what changed since the previous version (card, plan tab). */
+  changes: {
+    added: '+{count}',
+    removed: '−{count}',
+    to: 'to v{version}',
+    statsLabel: '{added} added and {removed} removed lines compared to v{version}',
+    lines: { one: '{count} line', other: '{count} lines' },
+    status: {
+      changed: 'Changed',
+      added: 'New',
+      moved: 'Moved',
+    },
+    statusHint: {
+      changed: 'Changed since v{version}',
+      added: 'New since v{version}',
+      moved: 'Moved since v{version}',
+    },
+    removedPassages: { one: 'Passage removed', other: '{count} passages removed' },
+    removedHint: 'Removed since v{version} – shows the old text',
+    removedWords: 'Removed:',
+    highlight: 'Highlight changes',
+    highlightHint:
+      'Marks new words in changed passages, lists the removed ones below them and dims what did not change.',
+    base: 'Compare with',
+    baseButton: 'Compare with…',
+    baseValue: 'Compare with v{version}',
+    baseItem: 'v{version}',
+    basePrevious: 'previous version',
+    carry: {
+      status: {
+        unchanged: 'unchanged',
+        changed: 'changed',
+        removed: 'removed',
+      },
+      statusHint: {
+        unchanged: 'The passage is unchanged in v{version} – the annotation was probably skipped.',
+        changed: 'The passage was changed in v{version}.',
+        removed: 'The passage is gone in v{version}.',
+      },
+      unchangedCount: { one: '{count} unchanged', other: '{count} unchanged' },
+      goTo: 'Show in v{version}',
+      takeOver: 'Take over',
+      takeOverHint: 'Adds the same annotation to this passage in v{version}.',
+      takenOver: 'Taken over',
+      collapse: 'Hide the list',
+      expand: 'Show the list',
+    },
   },
 };
