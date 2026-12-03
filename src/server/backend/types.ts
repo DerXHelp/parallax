@@ -371,6 +371,42 @@ export interface LoginSession {
   close(): Promise<void>;
 }
 
+/**
+ * WP-141 (ADR-294): a one-shot second opinion on a plan. A fresh `claude` with the profile's
+ * executable, env and config dir – no resume, no transcript (`persistSession: false`), no MCP
+ * servers (`strictMcpConfig`), the session's settings sources (login, env and permission rules keep
+ * working). Only the read tools Read, Grep and Glob exist (`tools`); every permission request (a
+ * path outside `cwd`, anything else) is denied without asking. The answer is JSON per `outputSchema`
+ * (`outputFormat`); `maxBudgetUsd`, `maxTurns` and `signal` (abort = cancel; the process tree is
+ * ended) cap the run.
+ */
+export interface PlanReviewRequest {
+  /** The profile's launch spec; env through buildEnv WITHOUT the entry id (like a login). */
+  launch: LaunchSpec;
+  /** The session's folder (exists). */
+  cwd: string;
+  /** null = the CLI's default. */
+  model: string | null;
+  /** Appended to the `claude_code` system prompt: the reviewer's role and rules. */
+  instructions: string;
+  /** The prompt: the plan and the task. */
+  prompt: string;
+  outputSchema: Record<string, unknown>;
+  maxBudgetUsd: number;
+  maxTurns: number;
+  signal: AbortSignal;
+}
+
+/**
+ * End of a review; never rejects. `output` = `structured_output` of the result (the caller validates
+ * it). Failures: `cancelled` (the signal fired), else PLAN_REVIEW_FAILED {reason} or the mapped
+ * Claude error (CLAUDE_NOT_LOGGED_IN, RATE_LIMIT_REJECTED, MODEL_NOT_FOUND, …). `costUsd` =
+ * `total_cost_usd` when the CLI reported one.
+ */
+export type PlanReviewOutcome =
+  | { ok: true; output: unknown; model: string | null; costUsd: number | null }
+  | { ok: false; cancelled: boolean; error: ErrorPayload; costUsd: number | null };
+
 /** getSessionMessages (F.15), via a worker per configDir. */
 export interface HistoryMessage {
   type: 'user' | 'assistant' | 'system';
@@ -444,6 +480,8 @@ export interface AgentBackend {
   renameSession(req: HistoryRequest & { title: string }): Promise<void>;
   /** WP-70: a login process of a profile (synchronous; failures arrive as results). */
   startLogin(req: LoginRequest): LoginSession;
+  /** WP-141: a read-only second opinion on a plan (one process per call, ended when it resolves). */
+  reviewPlan(req: PlanReviewRequest): Promise<PlanReviewOutcome>;
   /** Close all sessions (server shutdown). */
   dispose(): Promise<void>;
 }

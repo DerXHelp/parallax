@@ -17,6 +17,7 @@ import {
   hostIdSchema,
   isoDateTimeSchema,
   itemIdSchema,
+  languageSchema,
   messageUuidSchema,
   modelNameSchema,
   permissionModeSchema,
@@ -492,6 +493,40 @@ export const commandSchema = z.discriminatedUnion('name', [
     entryId: entryIdSchema,
     decisionId: decisionIdSchema,
     annotations: planAnnotationsSchema,
+  }),
+  /**
+   * WP-141 (ADR-294): starts a second opinion on an OPEN plan decision – a fresh `claude` without the
+   * session's conversation, read-only in the session's folder, capped in cost. Resolves once it runs
+   * (`review.state: 'running'` as `decision.upsert`); the result arrives the same way. A finished
+   * review is replaced. `model` null = the CLI's default; `language` = language of the findings.
+   * DECISION_NOT_FOUND, DECISION_ALREADY_RESOLVED, DECISION_EXPIRED, DECISION_OPTION_UNAVAILABLE
+   * {path: 'review'} (not a plan), PLAN_REVIEW_BUSY (one is running), SESSION_NOT_RUNNING.
+   */
+  z.object({
+    name: z.literal('decision.reviewPlan'),
+    entryId: entryIdSchema,
+    decisionId: decisionIdSchema,
+    model: modelNameSchema.nullable(),
+    language: languageSchema,
+  }),
+  /** WP-141: stops a running review (`review.state: 'cancelled'`); no-op when none runs. */
+  z.object({
+    name: z.literal('decision.cancelPlanReview'),
+    entryId: entryIdSchema,
+    decisionId: decisionIdSchema,
+  }),
+  /**
+   * WP-141: marks a finding of the current review `adopted` (the window saved an annotation from it
+   * first) or `dismissed`. Errors as `decision.annotatePlan`, plus DECISION_OPTION_UNAVAILABLE
+   * {path: 'review'} without a review, VALIDATION_FAILED {reason: 'unknown_finding'}.
+   */
+  z.object({
+    name: z.literal('decision.resolvePlanFinding'),
+    entryId: entryIdSchema,
+    decisionId: decisionIdSchema,
+    reviewId: z.string().min(1).max(64),
+    findingId: z.string().min(1).max(64),
+    state: z.enum(['adopted', 'dismissed']),
   }),
   /** File service (ADR-140/141): routed like host commands, the handler checks the entry itself. */
   z.object({
@@ -1061,6 +1096,9 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'plan.list',
   'plan.read',
   'decision.annotatePlan',
+  'decision.reviewPlan',
+  'decision.cancelPlanReview',
+  'decision.resolvePlanFinding',
   'file.stat',
   'file.statMany',
   'files.session',
@@ -1227,6 +1265,9 @@ export const commandResultSchemas = {
     annotations: planAnnotationsSchema.default([]),
   }),
   'decision.annotatePlan': z.object({}),
+  'decision.reviewPlan': z.object({}),
+  'decision.cancelPlanReview': z.object({}),
+  'decision.resolvePlanFinding': z.object({}),
   'file.stat': z.object({ file: fileInfoSchema }),
   /** One result per requested path, in request order. */
   'file.statMany': z.object({ results: z.array(fileStatResultSchema) }),

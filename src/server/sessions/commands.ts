@@ -492,6 +492,11 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     case 'decision.annotatePlan':
       s.broker.annotatePlan(cmd.decisionId, cmd.annotations);
       return {} satisfies CommandResult<'decision.annotatePlan'>;
+    // WP-141 (ADR-294): plan review – stubs until the server part lands.
+    case 'decision.reviewPlan':
+    case 'decision.cancelPlanReview':
+    case 'decision.resolvePlanFinding':
+      throw notImplemented(cmd.name);
     case 'transcript.loadEarlier': {
       if (!s.entry.conversations.some((c) => c.id === cmd.conversationId)) {
         throw commandError('CONVERSATION_NOT_FOUND', { conversationId: cmd.conversationId });

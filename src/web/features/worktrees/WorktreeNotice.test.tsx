@@ -41,6 +41,7 @@ async function start(setup: WorktreeSetup | null, portBase: number | null = 4100
         favorites: false,
         folderIcons: false,
         planReplace: false,
+        planReview: false,
       },
     }),
     summaries: [

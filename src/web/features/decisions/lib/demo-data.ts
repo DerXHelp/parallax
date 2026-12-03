@@ -931,7 +931,7 @@ export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): Demo
  */
 export function demoHostState() {
   return sampleHostState({
-    features: { ...NO_HOST_FEATURES, planReplace: true },
+    features: { ...NO_HOST_FEATURES, planReplace: true, planReview: true },
     profiles: [
       sampleProfileSummary(),
       sampleProfileSummary({

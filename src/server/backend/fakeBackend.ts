@@ -5,6 +5,7 @@
  * from the `FakeHistoryStore` through the same mapping as the SdkBackend (`history/parse.ts`).
  * Default of `pnpm dev`, all engine tests and E2E.
  */
+import { makeError } from '@shared/errors';
 import { realSetImmediate } from '../lib/async';
 import type { FixtureEvent, ParsedFixture } from './fixture';
 import { mergeHistory, sliceSubagentMessages, toHistoryMessages, toSessionInfo } from './history/parse';
@@ -193,6 +194,16 @@ export function createFakeBackend(options: FakeBackendOptions = {}): FakeBackend
       live?.diagnostic('rename-running', null, `renameSession on the running session ${req.sessionId}`);
       history.rename(req.sessionId, req.title);
       return Promise.resolve();
+    },
+
+    /** WP-141: stub until the server part lands. */
+    reviewPlan() {
+      return Promise.resolve({
+        ok: false,
+        cancelled: false,
+        error: makeError('NOT_IMPLEMENTED', { command: 'decision.reviewPlan' }),
+        costUsd: null,
+      });
     },
 
     /** WP-70: a fake login process (no real `claude`, no browser). */

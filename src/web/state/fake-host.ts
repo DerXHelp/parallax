@@ -1576,6 +1576,9 @@ export class FakeHost {
       case 'review.markSent':
       case 'search.query':
       case 'transcript.loadAround':
+      case 'decision.reviewPlan':
+      case 'decision.cancelPlanReview':
+      case 'decision.resolvePlanFinding':
         return { ok: false, error: makeError('NOT_IMPLEMENTED', { name: cmd.name satisfies CommandName }) };
     }
   }

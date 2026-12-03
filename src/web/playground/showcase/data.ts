@@ -442,6 +442,7 @@ function decisionsOf(key: ShowcaseKey, items: readonly TranscriptItem[], now: nu
             createdAt: iso(now - 2 * MINUTE),
           },
         ],
+        review: null,
       },
     ];
   }
@@ -631,6 +632,7 @@ function hostState(now: number, settings: Settings): HostState {
       favorites: true,
       folderIcons: true,
       planReplace: true,
+      planReview: true,
     },
     // German, light/dark from the system (the screenshot script emulates the color scheme); the
     // infra project is muted (bell in its group header, WP-115). Zoom 85 % (WP-96 made 100 % look

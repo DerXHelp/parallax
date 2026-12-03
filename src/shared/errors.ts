@@ -292,6 +292,16 @@ export const ERROR_CATALOG = {
   SEARCH_FAILED: { category: 'internal', http: 500, severity: 'warning', retryable: true },
   /** An elicitation form the card cannot fill was accepted (`params.reason` = `unsupported` of the decision). */
   ELICITATION_UNSUPPORTED: { category: 'validation', http: 400, severity: 'warning', retryable: false },
+  // plan review (WP-141, ADR-294)
+  /** `decision.reviewPlan` while a review of the same decision runs. */
+  PLAN_REVIEW_BUSY: { category: 'conflict', http: 409, severity: 'warning', retryable: false },
+  /**
+   * The review ended without a usable result (`params.reason`: `budget` = cost cap reached, `turns` =
+   * turn cap reached, `timeout` = wall-clock cap, `output` = no valid answer in the agreed form,
+   * `process` = the CLI ended or could not start, `failed` = other). Claude's own failures (login,
+   * rate limit, model) keep their codes.
+   */
+  PLAN_REVIEW_FAILED: { category: 'claude', http: 502, severity: 'warning', retryable: true },
   // client-side only (never sent by a server)
   CONNECTION_LOST: { category: 'client', http: 0, severity: 'warning', retryable: true },
   COMMAND_TIMEOUT: { category: 'client', http: 0, severity: 'warning', retryable: true },
@@ -359,6 +369,18 @@ export const worktreeDirtyParamsSchema = z.object({
 });
 export const searchFailedParamsSchema = z.object({ reason: z.enum(SEARCH_FAILED_REASONS) });
 export const elicitationUnsupportedParamsSchema = z.object({ reason: z.string().max(500) });
+
+/** WP-141: `PLAN_REVIEW_FAILED.params.reason`. */
+export const PLAN_REVIEW_FAILED_REASONS = [
+  'budget',
+  'turns',
+  'timeout',
+  'output',
+  'process',
+  'failed',
+] as const;
+export type PlanReviewFailedReason = (typeof PLAN_REVIEW_FAILED_REASONS)[number];
+export const planReviewFailedParamsSchema = z.object({ reason: z.enum(PLAN_REVIEW_FAILED_REASONS) });
 
 /** All codes in catalog order. The only allowed type assertion of the contracts (type-tested). */
 export const ERROR_CODES = Object.keys(ERROR_CATALOG) as ErrorCode[];

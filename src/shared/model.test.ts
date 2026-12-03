@@ -46,6 +46,8 @@ import {
   notificationSettingsSchema,
   planDecisionSchema,
   planFileRefSchema,
+  planReviewFindingSchema,
+  planReviewSchema,
   planVersionInfoSchema,
   profileInputSchema,
   profileIssueSchema,
@@ -101,6 +103,8 @@ import {
   sampleNotificationSettings,
   sampleOutcomes,
   samplePlanAnnotation,
+  samplePlanFinding,
+  samplePlanReview,
   samplePlanFileRef,
   samplePlanVersionInfo,
   sampleProfile,
@@ -252,6 +256,32 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     expect(hostStateSchema.parse({ ...host, features: older }).features.planReplace).toBe(false);
     const named = { ...host, features: { ...host.features, planReplace: true } };
     expect(hostStateSchema.parse(JSON.parse(JSON.stringify(named))).features.planReplace).toBe(true);
+  });
+
+  it('WP-141: a host names the plan review with features.planReview; an older host has none', () => {
+    const host = sampleHostState();
+    expect(host.features.planReview).toBe(false);
+    const { planReview: _r, ...older } = host.features;
+    expect(hostStateSchema.parse({ ...host, features: older }).features.planReview).toBe(false);
+    const named = { ...host, features: { ...host.features, planReview: true } };
+    expect(hostStateSchema.parse(JSON.parse(JSON.stringify(named))).features.planReview).toBe(true);
+  });
+
+  it('WP-141: a plan decision without review parses as null; a review keeps its findings', () => {
+    const { review: _none, ...older } = sampleDecisions.plan();
+    expect(planDecisionSchema.parse(older).review).toBeNull();
+    const review = samplePlanReview({
+      findings: [samplePlanFinding(), samplePlanFinding({ id: 'rf2', quote: '' })],
+    });
+    const parsed = planDecisionSchema.parse(JSON.parse(JSON.stringify(sampleDecisions.plan({ review }))));
+    expect(parsed.review?.findings.map((finding) => finding.id)).toEqual(['rf1', 'rf2']);
+    const { state: _state, ...noState } = samplePlanFinding();
+    expect(planReviewFindingSchema.parse(noState).state).toBe('open');
+    expect(planReviewFindingSchema.safeParse(samplePlanFinding({ comment: '' })).success).toBe(false);
+    const tooMany = Array.from({ length: LIMITS.planReviewFindings + 1 }, (_, index) =>
+      samplePlanFinding({ id: `rf${String(index)}` }),
+    );
+    expect(planReviewSchema.safeParse(samplePlanReview({ findings: tooMany })).success).toBe(false);
   });
 
   it('a minimal profile gets every default', () => {

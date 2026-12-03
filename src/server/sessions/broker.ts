@@ -438,6 +438,7 @@ export function createBroker(deps: BrokerDeps): Broker {
             allowsBypass: deps.allowsBypass(),
           }),
           annotations: [],
+          review: null,
         };
       }
       log.warn({ toolUseId: req.toolUseId }, 'ExitPlanMode without plan text – permission card instead');

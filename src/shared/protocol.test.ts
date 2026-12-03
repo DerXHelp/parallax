@@ -124,6 +124,18 @@ const commands: Command[] = [
       samplePlanAnnotation({ id: 'pa_3', kind: 'replace', comment: '', replacement: 'greeting.txt' }),
     ],
   },
+  // WP-141
+  { name: 'decision.reviewPlan', entryId, decisionId: sampleId('dc', 3), model: 'sonnet', language: 'de' },
+  { name: 'decision.reviewPlan', entryId, decisionId: sampleId('dc', 3), model: null, language: 'en' },
+  { name: 'decision.cancelPlanReview', entryId, decisionId: sampleId('dc', 3) },
+  {
+    name: 'decision.resolvePlanFinding',
+    entryId,
+    decisionId: sampleId('dc', 3),
+    reviewId: 'rv_sample_1',
+    findingId: 'rf1',
+    state: 'adopted',
+  },
   { name: 'file.stat', entryId, path: 'D:\\work\\sample\\src\\main.ts' },
   { name: 'file.statMany', entryId, paths: ['D:\\work\\sample\\a.md', 'D:\\work\\sample\\b.md'] },
   { name: 'file.open', entryId, path: 'D:\\work\\sample\\a.md', target: 'editor', line: 12, col: 3 },

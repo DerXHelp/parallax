@@ -3643,3 +3643,33 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     Kommentar fällt auf die ganze Stelle zurück; ein Ersetzen wird nie zum Ersetzen einer ganzen Stelle.
   - Der Titel des Plans (einzige oberste Überschrift, wie die Gliederung sie bestimmt) ist kein Abschnitt: Streichen am
     Titel betrifft nur die Titelzeile, nie den ganzen Plan.
+
+## ADR-294 – Gegenprüfung eines Plans: frischer, nur lesender `claude`, Befunde als Vorschläge
+- **Datum/WP:** 03.12.2026, WP-141 (`feature/plan-gegenpruefung`), abgestimmt mit dem Nutzer am 03.12.2026.
+- **Entscheidung:**
+  - „Gegenprüfen“ (nur auf Knopfdruck, keine Automatik) startet je offener Plan-Entscheidung einen eigenen, kurzlebigen
+    `claude` über `AgentBackend.reviewPlan`: Profil, Programm und Konfigurationsordner der Session, Ordner der Session,
+    **kein** Verlauf (kein Resume, `persistSession: false`), keine MCP-Server, nur Read/Grep/Glob, jede
+    Berechtigungsanfrage abgelehnt; Antwort als JSON nach festem Schema (`outputFormat`); Grenzen 2,00 USD, 40 Züge,
+    10 min. Modell = Modell der Session, je Prüfung wählbar.
+  - Der Zustand liegt als `PlanDecision.review` an der Entscheidung (eine Prüfung je Entscheidung, eine neue ersetzt
+    die alte) und geht wie die Anmerkungen als `decision.upsert` an jedes Fenster; er bleibt im Record. Antworten,
+    Zurückziehen oder Ende der Session brechen einen laufenden Lauf ab.
+  - Befunde (höchstens sechs erbeten, Schwere hoch/mittel/niedrig, wörtliches Zitat aus dem Plan, Begründung) sind
+    **Vorschläge**: „Übernehmen“ legt im Fenster eine normale Anmerkung an der Fundstelle an, „Verwerfen“ blendet aus;
+    beides merkt der Server je Befund. Offene Befunde zählen nicht als Ungesendetes beim Umsetzen.
+  - Neue Befehle `decision.reviewPlan`, `decision.cancelPlanReview`, `decision.resolvePlanFinding`, Fehlercodes
+    `PLAN_REVIEW_BUSY` und `PLAN_REVIEW_FAILED {reason}`, Flag `hostFeatures.planReview`.
+- **Begründung:**
+  - Die Recherche nennt Übervertrauen in plausible Pläne als eigentliche Gefahr. Ein Prüfer ohne den Verlauf der
+    Session übernimmt deren Annahmen nicht und prüft den Plan gegen den Code, nicht gegen das Gespräch.
+  - Ein eigener Prozess statt eines Subagenten der Session: Ein Subagent bekäme den Auftrag aus dem Mund der Session
+    (deren Sicht), seine Befunde flössen ungefiltert in den Plan, und die offene Plan-Entscheidung blockiert die Session
+    ohnehin. Der eigene Prozess braucht keine Antwort an die Session und kein neues Protokoll zur CLI.
+  - Vorschläge statt direkter Anmerkungen, weil „a reviewer that's asked to find problems will always find something“
+    (Claude-Code-Doku): Der Nutzer entscheidet je Befund; die Anweisung erlaubt ausdrücklich „keine Befunde“.
+  - Nur lesen und alle Anfragen ablehnen hält die Prüfung folgenlos für das Projekt; ohne `allowedTools` bleibt das
+    Lesen auf den Ordner der Session begrenzt.
+- **Folgen:** Eine Prüfung kostet Tokens des Abos bzw. Kontos, sichtbar an der Prüfung (nicht in der Kostenanzeige der
+  Session). Ein älterer Rechner (ohne Flag) bietet den Knopf nicht an. Live-Prüfung des Koordinators: findet der Prüfer
+  einen absichtlichen Fehler, und bleibt er bei einem guten Plan ruhig?

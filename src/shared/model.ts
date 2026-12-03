@@ -1659,6 +1659,11 @@ export const hostFeaturesSchema = z.object({
    * (unknown enum value), so the web offers "Replace…" and takes them over only with this flag.
    */
   planReplace: z.boolean().default(false),
+  /**
+   * `decision.reviewPlan`, `decision.cancelPlanReview`, `decision.resolvePlanFinding` (WP-141,
+   * ADR-294): the web offers "Review plan" only for a host with this flag.
+   */
+  planReview: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1668,6 +1673,7 @@ export const NO_HOST_FEATURES = {
   favorites: false,
   folderIcons: false,
   planReplace: false,
+  planReview: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({
@@ -2551,6 +2557,60 @@ export type PlanAnnotation = z.infer<typeof planAnnotationSchema>;
 
 export const planAnnotationsSchema = z.array(planAnnotationSchema).max(LIMITS.planAnnotations);
 
+// ---- Plan review (WP-141, ADR-294): a second opinion on an open plan by a fresh, read-only Claude ----
+
+export const PLAN_REVIEW_SEVERITIES = ['high', 'medium', 'low'] as const;
+export const planReviewSeveritySchema = z.enum(PLAN_REVIEW_SEVERITIES);
+export type PlanReviewSeverity = z.infer<typeof planReviewSeveritySchema>;
+
+/** `open` = not handled yet; `adopted` = the window made an annotation of it; `dismissed` = discarded. */
+export const PLAN_REVIEW_FINDING_STATES = ['open', 'adopted', 'dismissed'] as const;
+export const planReviewFindingStateSchema = z.enum(PLAN_REVIEW_FINDING_STATES);
+export type PlanReviewFindingState = z.infer<typeof planReviewFindingStateSchema>;
+
+/**
+ * One finding of the reviewer. `quote` is a verbatim passage of the plan Markdown the reviewer
+ * copied ('' = about the plan as a whole); the window looks it up in the rendered plan and anchors
+ * an annotation there when the user adopts the finding (not found = shown as a general finding).
+ */
+export const planReviewFindingSchema = z.object({
+  /** Made by the server, unique within the review (`rf1`, `rf2` …). */
+  id: z.string().min(1).max(64),
+  severity: planReviewSeveritySchema,
+  quote: z.string().max(LIMITS.planAnnotationQuoteChars),
+  /** What is wrong and what to do instead, in the language the review was started with. */
+  comment: z.string().min(1).max(LIMITS.planAnnotationChars),
+  state: planReviewFindingStateSchema.default('open'),
+});
+export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema>;
+
+/**
+ * `running` → `done` (findings, maybe none) | `failed` (`error`) | `cancelled` (by the user, or
+ * because the decision was answered or withdrawn while it ran).
+ */
+export const PLAN_REVIEW_STATES = ['running', 'done', 'failed', 'cancelled'] as const;
+export const planReviewStateSchema = z.enum(PLAN_REVIEW_STATES);
+export type PlanReviewState = z.infer<typeof planReviewStateSchema>;
+
+/** The latest review of a plan decision (`decision.reviewPlan` starts it, a new one replaces it). */
+export const planReviewSchema = z.object({
+  /** Server id of the run (`rv_…`); a window ignores updates of a run it did not see start. */
+  id: z.string().min(1).max(64),
+  state: planReviewStateSchema,
+  /** Model the reviewer was started with (null = the CLI's default); the result's model when known. */
+  model: z.string().max(LIMITS.modelChars).nullable(),
+  startedAt: isoDateTimeSchema,
+  finishedAt: isoDateTimeSchema.nullable(),
+  /** One or two sentences: is the plan sound, what matters most. '' while running or after a failure. */
+  verdict: z.string().max(LIMITS.planReviewVerdictChars).default(''),
+  findings: z.array(planReviewFindingSchema).max(LIMITS.planReviewFindings).default([]),
+  /** `total_cost_usd` of the run (also of a failed or cancelled one when the CLI reported it). */
+  costUsd: z.number().nonnegative().nullable(),
+  /** `failed`: why (PLAN_REVIEW_FAILED, or a Claude error like CLAUDE_NOT_LOGGED_IN, RATE_LIMIT_REJECTED). */
+  error: errorPayloadSchema.nullable(),
+});
+export type PlanReview = z.infer<typeof planReviewSchema>;
+
 /** ExitPlanMode (F.6, C.4). */
 export const planDecisionSchema = z.object({
   ...decisionBase,
@@ -2575,6 +2635,12 @@ export const planDecisionSchema = z.object({
    * (`plan.read`).
    */
   annotations: planAnnotationsSchema.default([]),
+  /**
+   * WP-141 (ADR-294): the latest second opinion on this version (null = none started). Only for an
+   * open decision; answering or withdrawing it cancels a running review. Kept in the record like
+   * the annotations.
+   */
+  review: planReviewSchema.nullable().default(null),
 });
 export type PlanDecision = z.infer<typeof planDecisionSchema>;
 

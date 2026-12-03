@@ -1134,6 +1134,16 @@ export function createSdkBackend(deps: SdkBackendDeps = {}): AgentBackend & { re
       return session;
     },
 
+    /** WP-141: stub until the server part lands. */
+    reviewPlan() {
+      return Promise.resolve({
+        ok: false,
+        cancelled: false,
+        error: makeError('NOT_IMPLEMENTED', { command: 'decision.reviewPlan' }),
+        costUsd: null,
+      });
+    },
+
     /** WP-70: a login process (SdkSession in login mode; closed with the backend like any session). */
     startLogin(req): LoginSession {
       const session = new SdkSession(loginStartRequest(req), ctx, req);
