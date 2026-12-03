@@ -45,6 +45,11 @@ export interface ToolRenderer {
   defaultOpen?(item: ToolCallItem): boolean;
   /** Replaces the whole row (Agent card, plan card). */
   Row?: ComponentType<ToolBodyProps>;
+  /**
+   * WP-129: `Row` only for the calls this accepts (an Artifact publish gets its card, the other
+   * Artifact actions the ordinary line); without it `Row` applies to every call.
+   */
+  rowFor?(item: ToolCallItem): boolean;
   /** Input preview before the tool runs (ToolInputPreview slot → WP-16 permission cards). */
   Preview?: ComponentType<ToolPreviewProps>;
 }

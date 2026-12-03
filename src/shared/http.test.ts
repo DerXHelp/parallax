@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOCAL_HOST_ID } from './common';
 import { errorSpec } from './errors';
 import * as http from './http';
 import {
@@ -13,6 +14,8 @@ import {
   BLOB_CSP_DIRECTIVES,
   DEV_AUTH_CODE_TTL_MS,
   DEV_WEB_PORT,
+  FILE_HTML_CSP,
+  FILE_HTML_CSP_DIRECTIVES,
   FILE_PDF_CSP,
   FILE_PDF_CSP_DIRECTIVES,
   LOOPBACK_HOST,
@@ -38,6 +41,7 @@ import {
   fileQuerySchema,
   fileUrl,
   healthResponseSchema,
+  hostFileUrl,
   httpErrorBodySchema,
   launcherCodeRequestSchema,
   launcherCodeResponseSchema,
@@ -151,6 +155,44 @@ describe('content security policy (C.10, ADR-026, R3-14)', () => {
     expect(FILE_PDF_CSP).toContain("default-src 'none'");
     expect(FILE_PDF_CSP).toContain("frame-ancestors 'self'");
     expect(FILE_PDF_CSP).not.toContain('script-src');
+  });
+
+  it('HTML CSP (WP-129, ADR-271): sandbox with scripts but never same-origin, nothing from the network', () => {
+    expect(FILE_HTML_CSP).toBe(cspHeaderValue(FILE_HTML_CSP_DIRECTIVES));
+    expect(FILE_HTML_CSP.startsWith('sandbox allow-scripts;')).toBe(true);
+    expect(FILE_HTML_CSP).not.toContain('allow-same-origin');
+    expect(FILE_HTML_CSP).not.toContain('allow-top-navigation');
+    expect(FILE_HTML_CSP).not.toContain('allow-popups');
+    expect(FILE_HTML_CSP).not.toContain('allow-forms');
+    expect(FILE_HTML_CSP).toContain("default-src 'none'");
+    expect(FILE_HTML_CSP).toContain("frame-ancestors 'self'");
+    expect(FILE_HTML_CSP).toContain("base-uri 'none'");
+    expect(FILE_HTML_CSP).toContain("form-action 'none'");
+    // Every fetch source is local to the page: no host, no scheme that reaches the network, no
+    // 'self' (only the frame ancestors may be this origin).
+    for (const [name, sources] of FILE_HTML_CSP_DIRECTIVES) {
+      if (name === 'frame-ancestors') continue;
+      for (const source of sources) {
+        expect(
+          ["'none'", "'unsafe-inline'", "'unsafe-eval'", 'data:', 'blob:', 'allow-scripts'],
+          source,
+        ).toContain(source);
+      }
+    }
+    expect(FILE_HTML_CSP_DIRECTIVES.some(([name]) => name === 'connect-src')).toBe(false);
+  });
+
+  it('WP-129: fileUrl/hostFileUrl with the view html; the schema reads it, an unknown view fails', () => {
+    const url = fileUrl(SAMPLE_IDS.entry, 'D:\\w\\a.html', 'html');
+    expect(url.endsWith('&view=html')).toBe(true);
+    expect(fileUrl(SAMPLE_IDS.entry, 'D:\\w\\a.html')).not.toContain('view=');
+    expect(hostFileUrl(LOCAL_HOST_ID, SAMPLE_IDS.entry, 'D:\\w\\a.html', 'html')).toBe(url);
+    expect(
+      fileQuerySchema.safeParse({ entryId: SAMPLE_IDS.entry, path: 'D:\\w\\a.html', view: 'html' }).success,
+    ).toBe(true);
+    expect(
+      fileQuerySchema.safeParse({ entryId: SAMPLE_IDS.entry, path: 'D:\\w\\a.html', view: 'raw' }).success,
+    ).toBe(false);
   });
 });
 

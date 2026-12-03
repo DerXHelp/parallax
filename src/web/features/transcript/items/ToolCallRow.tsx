@@ -180,7 +180,9 @@ function ToolCallFrame({
           </span>
         }
         actions={
-          file === null ? (background ?? undefined) : (
+          file === null ? (
+            (background ?? undefined)
+          ) : (
             <span data-slot="tool-file" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
               <span className="min-w-0 truncate *:max-w-full *:truncate *:align-bottom">
                 <ToolFileLink sessionKey={sessionKey} path={file.path} line={file.line} cwd={cwd}>
@@ -221,6 +223,7 @@ export const ToolCallRow = memo(function ToolCallRow({
 }) {
   const renderer = getToolRenderer(item.toolName);
   const Row = renderer.Row;
-  if (Row !== undefined) return <Row item={item} sessionKey={sessionKey} />;
+  if (Row !== undefined && (renderer.rowFor?.(item) ?? true))
+    return <Row item={item} sessionKey={sessionKey} />;
   return <ToolCallFrame item={item} sessionKey={sessionKey} renderer={renderer} hideImages={hideImages} />;
 });

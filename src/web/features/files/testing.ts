@@ -1,3 +1,4 @@
+import type { FileView } from '@shared/http';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
 import { SAMPLE_IDS, sampleSessionSnapshot, sampleSummary } from '@shared/samples';
@@ -26,7 +27,10 @@ export function startFilesScenario(): RunningScenario {
  * `url` (default `fake:///…` – a data/blob URL in the playground). Unknown texts fail with
  * FILE_NOT_FOUND like GET /api/file.
  */
-export function fakeHostFileSource(host: FakeHost, url?: (path: string) => string): FileSource {
+export function fakeHostFileSource(
+  host: FakeHost,
+  url?: (path: string, view?: FileView, text?: string | null) => string,
+): FileSource {
   return {
     text: (file) => {
       const text = host.fileText(file.path);
@@ -34,7 +38,9 @@ export function fakeHostFileSource(host: FakeHost, url?: (path: string) => strin
         ? Promise.reject(new FileLoadError(makeError('FILE_NOT_FOUND')))
         : Promise.resolve(text);
     },
-    url: (file) => url?.(file.path) ?? `fake:///${encodeURIComponent(file.path)}`,
+    url: (file, view) =>
+      url?.(file.path, view, view === undefined ? null : host.fileText(file.path)) ??
+      `fake:///${encodeURIComponent(file.path)}`,
   };
 }
 

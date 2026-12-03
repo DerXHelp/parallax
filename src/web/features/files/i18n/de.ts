@@ -50,6 +50,12 @@ export const de: typeof en = {
     imageFailed: 'Das Bild konnte nicht geladen werden.',
     pdf: 'PDF {name}',
     pdfFallback: 'Wird nichts angezeigt? PDF herunterladen oder mit dem Standardprogramm öffnen.',
+    html: 'Seite {name}',
+    htmlExternal:
+      'Diese Seite nutzt Inhalte aus dem Internet. Die Vorschau lädt von dort nichts, deshalb kann etwas fehlen.',
+    htmlLeft:
+      'Die Seite wollte eine andere Adresse öffnen. Die Vorschau zeigt nur die Datei selbst – Links und Weiterleitungen öffnen sich hier nicht.',
+    htmlReload: 'Seite neu laden',
     lightbox: {
       zoomIn: 'Vergrößern',
       zoomOut: 'Verkleinern',
@@ -77,5 +83,6 @@ export const de: typeof en = {
     plan: 'Plan',
     output: 'Ausgabe',
     attached: 'Anhang',
+    sent: 'an dich gesendet',
   },
 };

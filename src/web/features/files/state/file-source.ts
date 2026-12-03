@@ -1,5 +1,6 @@
 import type { EntryId } from '@shared/common';
 import { errorPayloadSchema, makeError, type ErrorPayload } from '@shared/errors';
+import type { FileView } from '@shared/http';
 import { sessionFileUrl } from '@web/lib/host-urls';
 
 /**
@@ -31,8 +32,11 @@ export interface FileRef {
 export interface FileSource {
   /** Text of a text/Markdown file as GET /api/file sends it (UTF-8, maybe cut); rejects with FileLoadError. */
   text(file: FileRef, signal: AbortSignal): Promise<string>;
-  /** URL of the content for `<img>`, `<iframe>` and "Download". */
-  url(file: FileRef): string;
+  /**
+   * URL of the content for `<img>`, `<iframe>` and "Download"; WP-129: `view` `html` – the HTML
+   * page as a sandboxed document (ADR-271).
+   */
+  url(file: FileRef, view?: FileView): string;
 }
 
 async function errorOf(response: Response): Promise<ErrorPayload> {
@@ -64,7 +68,7 @@ export const httpFileSource: FileSource = {
     if (!response.ok) throw new FileLoadError(await errorOf(response));
     return response.text();
   },
-  url: (file) => sessionFileUrl(file.sessionKey, file.entryId, file.path),
+  url: (file, view) => sessionFileUrl(file.sessionKey, file.entryId, file.path, view),
 };
 
 let current: FileSource = httpFileSource;

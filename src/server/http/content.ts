@@ -4,6 +4,7 @@ import { LIMITS, blobIdSchema } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   BLOB_CSP,
+  FILE_HTML_CSP,
   FILE_PDF_CSP,
   UPLOAD_MEDIA_TYPES,
   attachmentMediaTypeSchema,
@@ -56,11 +57,19 @@ export function mediaTypeEssence(header: string | undefined): string {
   return (header ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
 }
 
-/** Header set of a content answer (ADR-142): `blob` = sandbox CSP + DENY, `pdf` = PDF CSP + SAMEORIGIN. */
+/**
+ * Header set of a content answer (ADR-142): `blob` = sandbox CSP + DENY, `pdf` = PDF CSP +
+ * SAMEORIGIN; WP-129 (ADR-271): `html` = sandboxed HTML CSP (scripts, opaque origin) + SAMEORIGIN.
+ */
 export function contentPolicyHeaders(policy: FileContent['policy']): Record<string, string> {
-  return policy === 'pdf'
-    ? { 'content-security-policy': FILE_PDF_CSP, 'x-frame-options': 'SAMEORIGIN' }
-    : { 'content-security-policy': BLOB_CSP, 'x-frame-options': 'DENY' };
+  switch (policy) {
+    case 'pdf':
+      return { 'content-security-policy': FILE_PDF_CSP, 'x-frame-options': 'SAMEORIGIN' };
+    case 'html':
+      return { 'content-security-policy': FILE_HTML_CSP, 'x-frame-options': 'SAMEORIGIN' };
+    case 'blob':
+      return { 'content-security-policy': BLOB_CSP, 'x-frame-options': 'DENY' };
+  }
 }
 
 /** A blob served with the PDF header set: meta `application/pdf` and a body that starts with `%PDF-`. */
@@ -234,7 +243,7 @@ export async function registerContentRoutes(
         if (!query.success) return sendError(reply, makeError('VALIDATION_FAILED', { reason: 'query' }));
         let content: FileContent;
         try {
-          content = await files.open(query.data.entryId, query.data.path);
+          content = await files.open(query.data.entryId, query.data.path, query.data.view);
         } catch (error) {
           if (error instanceof CommandError) return sendError(reply, error.error);
           throw error;

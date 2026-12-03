@@ -22,7 +22,12 @@ export const staticDemoSource: FileSource = {
       ? Promise.reject(new FileLoadError(makeError('FILE_NOT_FOUND')))
       : Promise.resolve(text);
   },
-  url: (file) => demoFileUrl(file.path),
+  url: (file, view) =>
+    demoFileUrl(
+      file.path,
+      view,
+      view === undefined ? null : (STATIC_TEXTS.get(windowsPathKey(file.path))?.() ?? null),
+    ),
 };
 
 /**

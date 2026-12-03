@@ -1307,6 +1307,42 @@ function filesSession(now: number): DemoSession {
       status: 'done',
       result: textResult('User approved the plan.'),
     }),
+    // WP-129: what Claude hands to the user – files, a published page, a notification.
+    tool('msg_files5', 0, order(), {
+      toolName: 'SendUserFile',
+      input: {
+        files: [
+          'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\scratchpad\\report.html',
+          'D:\\work\\sample\\assets\\diagram.png',
+        ],
+        caption: 'The report as a page, with the diagram of the build.',
+        status: 'normal',
+        display: 'render',
+      },
+      result: textResult(
+        [
+          '2 files delivered to user.',
+          '  C:\\Users\\user\\AppData\\Local\\Temp\\claude\\scratchpad\\report.html \u2192 file_uuid: 00000000-0000-4000-8000-000000000001',
+          '  D:\\work\\sample\\assets\\diagram.png \u2192 file_uuid: 00000000-0000-4000-8000-000000000002',
+        ].join('\n'),
+      ),
+    }),
+    tool('msg_files5', 1, order(), {
+      toolName: 'Artifact',
+      input: {
+        file_path: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\scratchpad\\report.html',
+        title: 'Build report',
+        icon: 'chart',
+      },
+      result: textResult(
+        'Published C:\\Users\\user\\AppData\\Local\\Temp\\claude\\scratchpad\\report.html to https://claude.ai/artifact/sample-report',
+      ),
+    }),
+    tool('msg_files5', 2, order(), {
+      toolName: 'PushNotification',
+      input: { message: 'The build report is ready.', status: 'proactive' },
+      result: textResult('Notification sent.'),
+    }),
   ];
   return { summary: summaryOf(entryId, 'File references'), snapshot: snapshotOf(entryId, items) };
 }

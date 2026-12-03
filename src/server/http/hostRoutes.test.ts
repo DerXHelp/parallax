@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { makeError, type ErrorCode } from '@shared/errors';
 import {
   BLOB_CSP,
+  FILE_HTML_CSP,
   FILE_PDF_CSP,
   REMOTE_PATHS,
   authCookieName,
@@ -40,8 +41,8 @@ function content(data: Buffer, mediaType: string, name: string, policy: FileCont
 
 function fakeFiles(opened: string[]): FileContentProvider {
   return {
-    open: (entryId, file) => {
-      opened.push(`${entryId} ${file}`);
+    open: (entryId, file, view) => {
+      opened.push(view === undefined ? `${entryId} ${file}` : `${entryId} ${file} ${view}`);
       const failure = /^C:\\err\\([A-Z_]+)$/u.exec(file)?.[1];
       if (failure !== undefined) {
         return Promise.reject(
@@ -224,6 +225,13 @@ describe('forwardedMediaType', () => {
       expect(forwardedMediaType(type), type).toBeNull();
     }
     expect(forwardedMediaType(undefined)).toBeNull();
+  });
+
+  it('WP-129: text/html only for a request with view=html', () => {
+    expect(forwardedMediaType('Text/HTML; charset=windows-1252', true)).toBe('text/html; charset=utf-8');
+    expect(forwardedMediaType('text/html', false)).toBeNull();
+    expect(forwardedMediaType('application/xhtml+xml', true)).toBeNull();
+    expect(forwardedMediaType('text/plain', true)).toBe('text/plain; charset=utf-8');
   });
 });
 
@@ -480,6 +488,29 @@ describe('forwarder routes: content', () => {
     // Outside the closed set of media types: a download, never rendered here (WP-75 §3.2).
     expect(html.headers['content-type']).toBe('application/octet-stream');
     expect(html.headers['content-disposition']).toBe("attachment; filename*=UTF-8''page.html");
+    // WP-129 (ADR-271): asked for with view=html, text/html is served – with the sandboxed HTML policy.
+    const page = await send(s.port, {
+      method: 'GET',
+      path: hostFileUrl(s.hostId, ENTRY, 'C:\\p\\page.html', 'html'),
+      headers: s.page(),
+    });
+    expect(page.status).toBe(200);
+    expect(page.body.toString('utf8')).toBe('<script>1</script>');
+    expect(page.headers).toMatchObject({
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': FILE_HTML_CSP,
+      'x-frame-options': 'SAMEORIGIN',
+      'content-disposition': "inline; filename*=UTF-8''page.html",
+      'x-content-type-options': 'nosniff',
+    });
+    expect(s.opened.at(-1)).toBe(`${ENTRY} C:\\p\\page.html html`);
+    // view=html never turns another type into a page: a PDF keeps its own policy.
+    const pdfAsPage = await send(s.port, {
+      method: 'GET',
+      path: hostFileUrl(s.hostId, ENTRY, 'C:\\p\\doc.pdf', 'html'),
+      headers: s.page(),
+    });
+    expect(pdfAsPage.headers['content-security-policy']).toBe(FILE_PDF_CSP);
 
     const notFound = await send(s.port, {
       method: 'GET',

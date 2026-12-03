@@ -1,3 +1,4 @@
+import type { FileView } from '@shared/http';
 import { windowsPathExtension } from '@shared/paths';
 
 /**
@@ -49,8 +50,21 @@ export function demoPdfBytes(title = 'Sample specification'): Uint8Array<ArrayBu
 
 let pdfUrl: string | null = null;
 
-/** URL of the content of `path` for `<img>`/`<iframe>`/download in the playground. */
-export function demoFileUrl(path: string): string {
+const htmlUrls = new Map<string, string>();
+
+/**
+ * URL of the content of `path` for `<img>`/`<iframe>`/download in the playground. WP-129: the view
+ * `html` with the page's `text` – a blob URL of the page (the frame keeps its sandbox attribute).
+ */
+export function demoFileUrl(path: string, view?: FileView, text?: string | null): string {
+  if (view === 'html' && text !== undefined && text !== null) {
+    let url = htmlUrls.get(text);
+    if (url === undefined) {
+      url = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
+      htmlUrls.set(text, url);
+    }
+    return url;
+  }
   const extension = windowsPathExtension(path);
   if (extension === 'pdf') {
     pdfUrl ??= URL.createObjectURL(new Blob([demoPdfBytes()], { type: 'application/pdf' }));

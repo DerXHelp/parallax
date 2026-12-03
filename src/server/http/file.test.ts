@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { pino } from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeError, type ErrorCode } from '@shared/errors';
-import { BLOB_CSP, FILE_PDF_CSP, authCookieName, fileUrl } from '@shared/http';
+import { BLOB_CSP, FILE_HTML_CSP, FILE_PDF_CSP, authCookieName, fileUrl } from '@shared/http';
 import { settingsSchema } from '@shared/model';
 import { SAMPLE_IDS } from '@shared/samples';
 import { createServerInstance } from '../config';
@@ -67,8 +67,15 @@ const FAILURES: readonly ErrorCode[] = [
 /** Fake provider: fixed answers per path, an error code for `C:\err\<CODE>`. */
 function fakeFiles(opened: string[]): FileContentProvider {
   return {
-    open: (entryId, file) => {
-      opened.push(`${entryId} ${file}`);
+    open: (entryId, file, view) => {
+      opened.push(view === undefined ? `${entryId} ${file}` : `${entryId} ${file} ${view}`);
+      if (file === 'C:\\p\\page.html') {
+        return Promise.resolve(
+          view === 'html'
+            ? content(Buffer.from('<p>page</p>'), 'text/html; charset=utf-8', 'page.html', 'html')
+            : content(Buffer.from('<p>page</p>'), 'text/plain; charset=utf-8', 'page.html', 'blob'),
+        );
+      }
       const code = FAILURES.find((candidate) => file === `C:\\err\\${candidate}`);
       if (code !== undefined) {
         return Promise.reject(
@@ -211,6 +218,49 @@ describe('GET/HEAD /api/file – answers', () => {
     expect(res.headers['x-frame-options']).toBe(frame);
     expect(res.headers['cross-origin-resource-policy']).toBe('same-origin');
     expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('WP-129: view=html → the provider gets the view, the answer the sandboxed HTML header set', async () => {
+    const f = await setup();
+    const res = await f.app.inject({
+      method: 'GET',
+      url: fileUrl(ENTRY, 'C:\\p\\page.html', 'html'),
+      headers: goodHeaders(f),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe('<p>page</p>');
+    expect(res.headers).toMatchObject({
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': FILE_HTML_CSP,
+      'x-frame-options': 'SAMEORIGIN',
+      'cross-origin-resource-policy': 'same-origin',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    });
+    expect(f.opened).toEqual([`${ENTRY} C:\\p\\page.html html`]);
+    // Without the view the same file stays text (ADR-142).
+    const plain = await get(f, 'C:\\p\\page.html');
+    expect(plain.headers['content-type']).toBe('text/plain; charset=utf-8');
+    expect(plain.headers['content-security-policy']).toBe(BLOB_CSP);
+    // An unknown view is a validation error, never a silent fallback.
+    const odd = await f.app.inject({
+      method: 'GET',
+      url: `${fileUrl(ENTRY, 'C:\\p\\page.html')}&view=script`,
+      headers: goodHeaders(f),
+    });
+    expect(odd.statusCode).toBe(400);
+  });
+
+  it('WP-129: the sandboxed page itself cannot fetch files (Origin null, cross-site)', async () => {
+    const f = await setup();
+    const res = await get(f, 'C:\\p\\a.txt', 'GET', {
+      host: HOST,
+      origin: 'null',
+      'sec-fetch-site': 'cross-site',
+      cookie: f.cookie,
+    });
+    expect(res.statusCode).toBe(403);
+    expect(f.opened).toEqual([]);
   });
 
   it('HEAD: the same headers, no body', async () => {

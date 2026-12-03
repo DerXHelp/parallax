@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIMITS } from '@shared/common';
 import { makeError } from '@shared/errors';
 import { SAMPLE_IDS, sampleFileInfo } from '@shared/samples';
 import type { RunningScenario } from '@web/playground/PlaygroundScenario';
@@ -182,6 +183,70 @@ describe('FilePanel (WP-54, ADR-142/143)', () => {
         col: null,
       },
     ]);
+  });
+
+  it('WP-129 HTML: the page in a sandboxed frame of the html view, "Source" shows the code', async () => {
+    const user = userEvent.setup();
+    const page = 'D:\\work\\sample\\out\\report.html';
+    const html =
+      '<!doctype html><title>R</title><script src="https://cdn.example/chart.js"></script><p>Hi</p>';
+    running.host.setFile({
+      info: sampleFileInfo({ path: page, realPath: page, bytes: html.length, access: 'session' }),
+      text: () => html,
+    });
+    setFileSource({
+      ...fakeHostFileSource(running.host),
+      url: (file, view) => `fake:///${view ?? 'raw'}/${encodeURIComponent(file.path)}`,
+    });
+    renderPanel(page);
+    const frame = await screen.findByTitle('Page report.html', undefined, LAZY);
+    expect(frame.tagName).toBe('IFRAME');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(frame.getAttribute('src')).toBe(`fake:///html/${encodeURIComponent(page)}`);
+    // The page names a script on the internet: the hint. HTML is no default-program extension
+    // (ADR-144), so the hint offers no button.
+    const hint = document.querySelector<HTMLElement>('[data-slot="html-external"]');
+    if (hint === null) throw new Error('hint missing');
+    expect(hint.textContent).toContain('content from the internet');
+    expect(within(hint).queryByRole('button')).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Source' }));
+    expect(screen.queryByTitle('Page report.html')).toBeNull();
+    expect(await screen.findByLabelText('Content of report.html', undefined, LAZY)).toBeTruthy();
+  });
+
+  it('WP-129 HTML: a self-contained page gets no hint; a line jump opens the source', async () => {
+    const page = 'D:\\work\\sample\\out\\plain.htm';
+    const html = '<style>p{color:red}</style><a href="https://example.com">x</a><p>Hi</p>';
+    running.host.setFile({
+      info: sampleFileInfo({ path: page, realPath: page, bytes: html.length, access: 'session' }),
+      text: () => html,
+    });
+    renderPanel(page);
+    expect(await screen.findByTitle('Page plain.htm', undefined, LAZY)).toBeTruthy();
+    expect(document.querySelector('[data-slot="html-external"]')).toBeNull();
+    cleanup();
+    renderPanel(page, { line: 1 });
+    expect(await screen.findByLabelText('Content of plain.htm', undefined, LAZY)).toBeTruthy();
+    expect(screen.queryByTitle('Page plain.htm')).toBeNull();
+  });
+
+  it('WP-129 HTML: a page larger than the html view serves stays source only (no frame with a 413)', async () => {
+    const page = 'D:\\work\\sample\\out\\huge.html';
+    running.host.setFile({
+      info: sampleFileInfo({
+        path: page,
+        realPath: page,
+        bytes: LIMITS.fileBinaryBytes + 1,
+        truncated: true,
+        access: 'session',
+      }),
+      text: () => '<p>Hi</p>',
+    });
+    renderPanel(page);
+    expect(await screen.findByLabelText('Content of huge.html', undefined, LAZY)).toBeTruthy();
+    expect(screen.queryByTitle('Page huge.html')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Rendered' })).toBeNull();
   });
 
   it('binary file and folder: no preview, the actions instead', async () => {

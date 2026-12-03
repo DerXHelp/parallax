@@ -14,6 +14,22 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Endings (lower case, without the dot) of the pictures the viewer shows as an image (ADR-142: the
+ * server recognises them by their bytes, SVG by the ending) – file icons and the previews of files
+ * Claude sent (WP-129).
+ */
+export const VIEWER_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'svg',
+  'ico',
+]);
+
+/**
  * Extension (without the dot) of `mediaType`, case-insensitive and without parameters
  * (`image/PNG; foo=1` → `png`); null for an unknown type.
  */

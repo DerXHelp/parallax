@@ -76,7 +76,13 @@ export async function background(
         runInBackground: true,
         outputFile,
       }),
-      taskProgress(c, { taskId, toolUseId, activity: 'Running List the project files', summary: 'Reading the project files', usage: usage(1_800, 1, 1_500) }),
+      taskProgress(c, {
+        taskId,
+        toolUseId,
+        activity: 'Running List the project files',
+        summary: 'Reading the project files',
+        usage: usage(1_800, 1, 1_500),
+      }),
       streamedText(c, FAKE_BACKGROUND_STARTED),
     ),
   );
@@ -91,10 +97,17 @@ export async function background(
     run: async (control) => {
       await control.wait(FAKE_BACKGROUND_MS / 2);
       await ctx.files.append(output, '[fake] halfway: writing the summary\n');
-      if (secondStep !== undefined) recordSubagent(ctx, sessionId, taskId, subagentStepMessages(c, toolUseId, secondStep));
+      if (secondStep !== undefined)
+        recordSubagent(ctx, sessionId, taskId, subagentStepMessages(c, toolUseId, secondStep));
       control.emit(
         messagesOf(
-          taskProgress(c, { taskId, toolUseId, activity: 'Running Write the summary', summary: 'Writing the summary', usage: usage(4_200, 3, 15_000) }),
+          taskProgress(c, {
+            taskId,
+            toolUseId,
+            activity: 'Running Write the summary',
+            summary: 'Writing the summary',
+            usage: usage(4_200, 3, 15_000),
+          }),
         ),
       );
       await control.wait(FAKE_BACKGROUND_MS / 2);
@@ -169,7 +182,12 @@ export async function todo(ctx: FakeScriptContext, c: DslContext, turn: Turn): P
     const list = todos(statuses);
     const toolUseId = ctx.ids.toolUseId();
     parts.push(
-      toolUseBlock(c, 'TodoWrite', { todos: list }, { toolUseId, ...(index === 0 ? { thinking: 'Planning the steps.' } : {}) }),
+      toolUseBlock(
+        c,
+        'TodoWrite',
+        { todos: list },
+        { toolUseId, ...(index === 0 ? { thinking: 'Planning the steps.' } : {}) },
+      ),
       toolResultMessage(c, toolUseId, TODO_RESULT, { toolUseResult: { oldTodos: previous, newTodos: list } }),
     );
     if (index === 0) parts.push(streamedText(c, 'Starting with the first item.'));
@@ -224,11 +242,22 @@ export async function files(ctx: FakeScriptContext, c: DslContext, turn: Turn): 
   await ctx.play(
     events(
       turnOpen(c, turn.prompt),
-      toolUseBlock(c, 'Read', { file_path: notesPath }, { toolUseId: readId, thinking: 'Reading the notes first.' }),
+      toolUseBlock(
+        c,
+        'Read',
+        { file_path: notesPath },
+        { toolUseId: readId, thinking: 'Reading the notes first.' },
+      ),
       toolResultMessage(c, readId, numbered(NOTES), {
         toolUseResult: {
           type: 'text',
-          file: { filePath: notesPath, content: NOTES, numLines: NOTES.split('\n').length, startLine: 1, totalLines: NOTES.split('\n').length },
+          file: {
+            filePath: notesPath,
+            content: NOTES,
+            numLines: NOTES.split('\n').length,
+            startLine: 1,
+            totalLines: NOTES.split('\n').length,
+          },
         },
       }),
     ),
@@ -240,7 +269,14 @@ export async function files(ctx: FakeScriptContext, c: DslContext, turn: Turn): 
   await ctx.files.write(newRel, newText);
   await ctx.play(
     toolResultMessage(c, writeId, `File created successfully at: ${newPath}`, {
-      toolUseResult: { type: 'create', filePath: newPath, content: newText, structuredPatch: [], originalFile: null, userModified: false },
+      toolUseResult: {
+        type: 'create',
+        filePath: newPath,
+        content: newText,
+        structuredPatch: [],
+        originalFile: null,
+        userModified: false,
+      },
     }),
   );
 
@@ -249,7 +285,12 @@ export async function files(ctx: FakeScriptContext, c: DslContext, turn: Turn): 
   const edited = appText.replace(oldString, newString);
   const editId = ctx.ids.toolUseId();
   await ctx.play(
-    toolUseBlock(c, 'Edit', { file_path: appPath, old_string: oldString, new_string: newString, replace_all: false }, { toolUseId: editId }),
+    toolUseBlock(
+      c,
+      'Edit',
+      { file_path: appPath, old_string: oldString, new_string: newString, replace_all: false },
+      { toolUseId: editId },
+    ),
   );
   await ctx.files.write(appRel, edited);
   await ctx.play(
@@ -278,13 +319,82 @@ export async function files(ctx: FakeScriptContext, c: DslContext, turn: Turn): 
   await ctx.play(events(streamedText(c, answer), turnClose(c, turn.prompt, { result: { result: answer } })));
 }
 
+// ---- fake:send-file (WP-129) ----
+
+export const FAKE_SEND_FILE_CAPTION = 'Fake report as a page, with a script that draws the bars.';
+export const FAKE_SEND_FILE_ANSWER = 'I sent you the fake report.';
+/** Text the page's own script writes (proves in a test that scripts run in the viewer frame). */
+export const FAKE_SEND_FILE_SCRIPT_TEXT = 'Drawn by the page script';
+/** A self-contained page: inline style and script, nothing from the network. */
+const SENT_PAGE = [
+  '<!doctype html>',
+  '<html lang="en"><head><meta charset="utf-8"><title>Fake report</title>',
+  '<style>body { font: 14px sans-serif; margin: 16px; } .bar { height: 12px; margin: 4px 0; background: #4f7cff; }</style>',
+  '</head><body>',
+  '<h1>Fake report</h1>',
+  '<div id="bars"></div>',
+  '<p id="drawn"></p>',
+  '<script>',
+  '  for (const width of [120, 90, 150]) {',
+  '    const bar = document.createElement("div");',
+  '    bar.className = "bar";',
+  '    bar.style.width = width + "px";',
+  '    document.getElementById("bars").append(bar);',
+  '  }',
+  `  document.getElementById("drawn").textContent = "${FAKE_SEND_FILE_SCRIPT_TEXT}";`,
+  '</script>',
+  '</body></html>',
+  '',
+].join('\n');
+
+/**
+ * `fake:send-file`: SendUserFile with an HTML page written under the fake root – outside the
+ * project, like a scratch file of the CLI: only the session index (`sent`, ADR-272) lets the viewer
+ * open it. The result has the CLI's shape (`n file(s) delivered to user.` + one line per file).
+ */
+export async function sendFile(ctx: FakeScriptContext, c: DslContext, turn: Turn): Promise<void> {
+  const pagePath = await ctx.files.write(`${FAKE_FILES_DIR}\\report.html`, SENT_PAGE);
+  const sendId = ctx.ids.toolUseId();
+  const result = `1 file delivered to user.\n  ${pagePath} → file_uuid: 00000000-0000-4000-8000-000000000129`;
+  await ctx.play(
+    events(
+      turnOpen(c, turn.prompt),
+      toolUseBlock(
+        c,
+        'SendUserFile',
+        { files: [pagePath], caption: FAKE_SEND_FILE_CAPTION, status: 'normal', display: 'render' },
+        { toolUseId: sendId },
+      ),
+      toolResultMessage(c, sendId, result, {
+        toolUseResult: {
+          caption: FAKE_SEND_FILE_CAPTION,
+          display: 'render',
+          attachments: [{ path: pagePath, size: SENT_PAGE.length, isImage: false, media_type: 'text/html' }],
+        },
+      }),
+    ),
+  );
+  await ctx.play(
+    events(
+      streamedText(c, FAKE_SEND_FILE_ANSWER),
+      turnClose(c, turn.prompt, { result: { result: FAKE_SEND_FILE_ANSWER } }),
+    ),
+  );
+}
+
 // ---- fake:writes-lost ----
 
-export const FAKE_WRITES_LOST_TEXT = 'Fake: the disk is full – this session reports lost writes when it ends.';
+export const FAKE_WRITES_LOST_TEXT =
+  'Fake: the disk is full – this session reports lost writes when it ends.';
 const writesLostArmed = new WeakSet<FakeScriptContext>();
 
 /** Answers and arms `system/session_writes_lost` for the graceful exit (once per session). */
-export async function writesLost(ctx: FakeScriptContext, c: DslContext, turn: Turn, sessionId: string): Promise<void> {
+export async function writesLost(
+  ctx: FakeScriptContext,
+  c: DslContext,
+  turn: Turn,
+  sessionId: string,
+): Promise<void> {
   if (!writesLostArmed.has(ctx)) {
     writesLostArmed.add(ctx);
     ctx.onClose(() => [
@@ -304,7 +414,8 @@ export async function writesLost(ctx: FakeScriptContext, c: DslContext, turn: Tu
 
 // ---- fake:context-high (V4-05) ----
 
-export const FAKE_CONTEXT_HIGH_TEXT = 'Fake: the context is now about 75 % full and stays there until /clear or a compaction.';
+export const FAKE_CONTEXT_HIGH_TEXT =
+  'Fake: the context is now about 75 % full and stays there until /clear or a compaction.';
 
 /**
  * Raises the session's context fill to FAKE_CONTEXT_HIGH_TOKENS for good: getContextUsage after

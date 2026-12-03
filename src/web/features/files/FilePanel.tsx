@@ -1,5 +1,5 @@
 import { RefreshCwIcon } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ComponentProps } from 'react';
 import { LIMITS } from '@shared/common';
 import type { FileInfo } from '@shared/model';
 import type { PathRules } from '@shared/paths';
@@ -21,21 +21,50 @@ import { FileIcon } from './components/FileIcon';
 import { ImageView } from './components/ImageView';
 import { PathText } from './components/PathText';
 import { fileActions, openExternally, type FileAction } from './lib/actions';
-import { fileName, parentPath } from './lib/paths';
+import { namesExternalResources } from './lib/html';
+import { fileName, isHtmlPath, parentPath } from './lib/paths';
 import { useFileDocument, type FileDocumentHandle } from './state/file-document';
+import { getFileSource } from './state/file-source';
 
-/** Code view and PDF frame are chunks of their own (WP-54 §7). */
+/** Code view, PDF and HTML frames are chunks of their own (WP-54 §7). */
 const CodeView = lazy(() => import('./components/CodeView'));
 const PdfView = lazy(() => import('./components/PdfView'));
+const HtmlView = lazy(() => import('./components/HtmlView'));
 
-type MarkdownMode = 'rendered' | 'source';
+/** Markdown and (WP-129) HTML: rendered or as source. */
+type ViewMode = 'rendered' | 'source';
+
+/**
+ * An HTML text file the viewer can show as a page (WP-129, ADR-271) – up to the size the `html` view
+ * serves (a larger one would answer 413, and the frame would show the error body).
+ */
+function isHtmlPage(info: FileInfo, path: string, rules: PathRules): boolean {
+  return (
+    info.previewable &&
+    info.kind === 'text' &&
+    info.bytes <= LIMITS.fileBinaryBytes &&
+    isHtmlPath(path, rules)
+  );
+}
+
+/** The page with the hint on internet content, checked once per text (not on every stat poll). */
+function HtmlPage({ text, ...props }: Omit<ComponentProps<typeof HtmlView>, 'external'> & { text: string }) {
+  const external = useMemo(() => namesExternalResources(text), [text]);
+  return <HtmlView {...props} external={external} />;
+}
+
+/** A file with the toggle "Rendered/Source": Markdown, and HTML (WP-129). */
+function hasRenderedView(info: FileInfo, path: string, rules: PathRules): boolean {
+  return (info.previewable && info.kind === 'markdown') || isHtmlPage(info, path, rules);
+}
 
 /**
  * Slot `FilePanel` (WP-54, ADR-142/143): the viewer of one file in the tab "File" of the side panel –
  * header (name, folder shortened from the start with the full path as tooltip, kind, size in decimal
  * units like everywhere (`@web/lib/bytes`), modified, "Last known state" when a later check failed;
  * refresh, editor, Explorer, default program, copy path; Markdown rendered/source), then the content
- * by kind: Markdown through the slot `Markdown` (relative links against the file's folder), text/code
+ * by kind: Markdown through the slot `Markdown` (relative links against the file's folder), WP-129:
+ * HTML as the page in a sandboxed frame (`HtmlView`, ADR-271), text/code
  * in the virtualized code view (line jump, column mark), image, PDF; binary files and folders get the
  * actions only. Read-only (F2). Live: see state/file-document.ts. Mounted per path (`key`, by the
  * rules of the session's host – WP-104).
@@ -83,8 +112,8 @@ function Header({
   info: FileInfo | null;
   doc: FileDocumentHandle;
   actions: readonly FileAction[];
-  mode: MarkdownMode;
-  onModeChange: (mode: MarkdownMode) => void;
+  mode: ViewMode;
+  onModeChange: (mode: ViewMode) => void;
 }) {
   const { t, format } = useI18n();
   const now = useNow(30_000);
@@ -152,7 +181,7 @@ function Header({
           <time dateTime={new Date(info.mtimeMs).toISOString()} title={format.dateTime(info.mtimeMs)}>
             {t('files.viewer.modified', { time: format.relative(info.mtimeMs, now) })}
           </time>
-          {info.kind === 'markdown' && info.previewable ? (
+          {hasRenderedView(info, path, rules) ? (
             <ToggleGroup
               type="single"
               size="sm"
@@ -196,7 +225,7 @@ function Content({
   col: number | null;
   doc: FileDocumentHandle;
   info: FileInfo;
-  mode: MarkdownMode;
+  mode: ViewMode;
   actions: readonly FileAction[];
 }) {
   const { t } = useI18n();
@@ -234,6 +263,20 @@ function Content({
     );
   }
   if (doc.text === null) return doc.error === null ? loading : null;
+  if (mode === 'rendered' && doc.file !== null && isHtmlPage(info, path, rules)) {
+    const local = actions.some((action) => action.id === 'default');
+    return (
+      <Suspense fallback={loading}>
+        <HtmlPage
+          text={doc.text}
+          src={getFileSource().url(doc.file, 'html')}
+          name={name}
+          version={doc.version}
+          onOpenDefault={local ? () => void openExternally({ sessionKey, path }, 'default') : null}
+        />
+      </Suspense>
+    );
+  }
   if (info.kind === 'markdown' && mode === 'rendered') {
     return (
       <div data-slot="markdown-view" className="min-h-0 flex-1 overflow-auto px-4 py-3">
@@ -257,8 +300,8 @@ function Content({
 function FileViewer({ sessionKey, path, line, col }: FilePanelSlotProps) {
   const { t, tError, format } = useI18n();
   const doc = useFileDocument(sessionKey, path);
-  // A line to jump to is a line of the source: Markdown opens as source then.
-  const [mode, setMode] = useState<MarkdownMode>(line === null ? 'rendered' : 'source');
+  // A line to jump to is a line of the source: Markdown and HTML open as source then.
+  const [mode, setMode] = useState<ViewMode>(line === null ? 'rendered' : 'source');
   const info = doc.info;
   const rules = useSessionPaths(sessionKey);
   const capabilities = useSessionCapabilities(sessionKey);
@@ -305,7 +348,10 @@ function FileViewer({ sessionKey, path, line, col }: FilePanelSlotProps) {
           </Alert>
         </div>
       )}
-      {info?.truncated === true && doc.text !== null ? (
+      {/* The page itself comes whole (view `html`); only the source is shortened. */}
+      {info?.truncated === true &&
+      doc.text !== null &&
+      !(mode === 'rendered' && isHtmlPage(info, path, rules)) ? (
         <div className="shrink-0 px-3 pt-3" data-slot="file-truncated">
           <Alert tone="warning">
             {t('files.viewer.truncated', { size: formatFileSize(LIMITS.fileTextBytes, format) })}

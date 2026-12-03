@@ -192,3 +192,77 @@ describe('openContent – images, PDFs, others', () => {
     expect(fs.wholes).toEqual([]);
   });
 });
+
+describe('openContent – view html (WP-129, ADR-271)', () => {
+  const page = 'D:\\work\\sample\\report.html';
+  const htmlInfo = (bytes: number, p: Partial<FileInfo> = {}) =>
+    textInfo(bytes, { path: page, realPath: page, ...p });
+
+  it('an HTML file whole as text/html with the html header set – also beyond fileTextBytes', async () => {
+    const line = '<p>Hello</p>\n';
+    const data = Buffer.from(line.repeat(Math.ceil((LIMITS.fileTextBytes + 10) / line.length)));
+    const fs = dataFs(data);
+    const content = await openHostContent(fs, htmlInfo(data.length), WIN32_PATHS, 'html');
+    expect(content).toMatchObject({
+      mediaType: 'text/html; charset=utf-8',
+      bytes: data.length,
+      name: 'report.html',
+      policy: 'html',
+    });
+    expect((await body(content.stream)).equals(data)).toBe(true);
+    expect(fs.wholes).toEqual([LIMITS.fileBinaryBytes]);
+    expect(fs.heads).toEqual([]);
+  });
+
+  it('windows-1252 and UTF-16 pages become UTF-8 (the header names the charset)', async () => {
+    const data = Buffer.from([0x3c, 0x70, 0x3e, 0xe4, 0x3c, 0x2f, 0x70, 0x3e]);
+    const content = await openHostContent(
+      dataFs(data),
+      htmlInfo(data.length, { encoding: 'windows-1252' }),
+      WIN32_PATHS,
+      'html',
+    );
+    expect((await body(content.stream)).toString('utf8')).toBe('<p>ä</p>');
+  });
+
+  it('.htm counts; other text, Markdown, images, too large → errors', async () => {
+    const data = Buffer.from('<p>x</p>');
+    const htm = 'D:\\work\\a.HTM';
+    await expect(
+      openHostContent(dataFs(data), textInfo(data.length, { path: htm, realPath: htm }), WIN32_PATHS, 'html'),
+    ).resolves.toMatchObject({ policy: 'html' });
+    await expectCode(
+      openHostContent(dataFs(data), textInfo(data.length), WIN32_PATHS, 'html'),
+      'UNSUPPORTED_MEDIA_TYPE',
+    );
+    const md = 'D:\\work\\a.md';
+    await expectCode(
+      openHostContent(
+        dataFs(data),
+        textInfo(data.length, { kind: 'markdown', path: md, realPath: md }),
+        WIN32_PATHS,
+        'html',
+      ),
+      'UNSUPPORTED_MEDIA_TYPE',
+    );
+    await expectCode(
+      openHostContent(
+        dataFs(data),
+        htmlInfo(data.length, { kind: 'binary', mediaType: null }),
+        WIN32_PATHS,
+        'html',
+      ),
+      'UNSUPPORTED_MEDIA_TYPE',
+    );
+    await expectCode(
+      openHostContent(dataFs(data), htmlInfo(LIMITS.fileBinaryBytes + 1), WIN32_PATHS, 'html'),
+      'PAYLOAD_TOO_LARGE',
+    );
+  });
+
+  it('without the view an HTML file stays text/plain with the blob header set (ADR-142)', async () => {
+    const data = Buffer.from('<script>alert(1)</script>');
+    const content = await openHostContent(dataFs(data), htmlInfo(data.length), WIN32_PATHS);
+    expect(content).toMatchObject({ mediaType: 'text/plain; charset=utf-8', policy: 'blob' });
+  });
+});

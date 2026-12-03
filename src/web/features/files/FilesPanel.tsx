@@ -34,6 +34,7 @@ const OP_VARIANT: Readonly<Record<SessionFileOp, NonNullable<BadgeProps['variant
   plan: 'warning',
   output: 'secondary',
   attached: 'secondary',
+  sent: 'success',
 };
 
 /** Height of a row in layout px (16 px root); virtua gets it at the zoom (WP-92). */

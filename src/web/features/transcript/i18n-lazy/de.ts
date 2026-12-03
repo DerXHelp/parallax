@@ -75,4 +75,25 @@ export const de: typeof en = {
     notLoaded: 'Suchtreffer weiter zurück in dieser Konversation',
     close: 'Suchtreffer schließen',
   },
+  delivery: {
+    files: {
+      sending: { one: 'Sendet dir eine Datei…', other: 'Sendet dir {count} Dateien…' },
+      sent: { one: 'Datei an dich gesendet', other: '{count} Dateien an dich gesendet' },
+      failed: {
+        one: 'Die Datei konnte nicht gesendet werden',
+        other: 'Die Dateien konnten nicht gesendet werden',
+      },
+      stopped: 'Senden abgebrochen',
+    },
+    filesLabel: 'An dich gesendete Dateien',
+    openImage: '{name} im Viewer öffnen',
+    page: {
+      sending: 'Veröffentlicht eine Seite…',
+      sent: 'Seite veröffentlicht',
+      failed: 'Die Seite konnte nicht veröffentlicht werden',
+      stopped: 'Veröffentlichen abgebrochen',
+      open: 'Veröffentlichte Seite öffnen',
+    },
+    push: 'Benachrichtigung an dich:',
+  },
 };
