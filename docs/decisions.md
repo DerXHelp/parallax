@@ -3669,8 +3669,13 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     ohnehin. Der eigene Prozess braucht keine Antwort an die Session und kein neues Protokoll zur CLI.
   - Vorschläge statt direkter Anmerkungen, weil „a reviewer that's asked to find problems will always find something“
     (Claude-Code-Doku): Der Nutzer entscheidet je Befund; die Anweisung erlaubt ausdrücklich „keine Befunde“.
-  - Nur lesen und alle Anfragen ablehnen hält die Prüfung folgenlos für das Projekt; ohne `allowedTools` bleibt das
-    Lesen auf den Ordner der Session begrenzt.
+  - Nur lesen und alle Anfragen ablehnen hält die Prüfung folgenlos für das Projekt; ohne `allowedTools` braucht Lesen
+    außerhalb des Ordners eine Erlaubnis, und die wird abgelehnt. Die Einstellungen des Nutzers gelten wie in der Session
+    (Login, Proxy, Regeln): Erlauben seine Regeln oder `additionalDirectories` mehr, liest auch der Prüfer dort; seine
+    Hooks laufen – bewusst, denn Schutz-Hooks (etwa gegen das Lesen von Geheimnissen) sollen auch hier greifen. Die
+    `additionalDirectories` des Profils gehen nicht mit.
 - **Folgen:** Eine Prüfung kostet Tokens des Abos bzw. Kontos, sichtbar an der Prüfung (nicht in der Kostenanzeige der
-  Session). Ein älterer Rechner (ohne Flag) bietet den Knopf nicht an. Live-Prüfung des Koordinators: findet der Prüfer
+  Session). Der Prüf-Prozess steht wie der Login-Prozess nicht in `processes.json`: Nach einem harten Absturz des
+  Servers räumt `cleanupOrphans` ihn nicht weg; er endet dann mit seiner Antwort oder an Budget und Zügen (die Wanduhr
+  von 10 min gilt nur, solange der Server läuft). Ein älterer Rechner (ohne Flag) bietet den Knopf nicht an. Live-Prüfung des Koordinators: findet der Prüfer
   einen absichtlichen Fehler, und bleibt er bei einem guten Plan ruhig?

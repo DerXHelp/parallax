@@ -16,30 +16,43 @@ import { getPlanAnnotations, savePlanAnnotations } from './annotations';
  * WP-141 (ADR-294): the plan review of this window. The server keeps the review in the decision
  * (`decision.reviewPlan`, `decision.cancelPlanReview`, `decision.resolvePlanFinding`; every window gets
  * `decision.upsert`). Here: findings this window adopted or dismissed show so at once (an overlay per
- * review until the server's finding says the same; on a failure the finding is open again, notice), a
- * start on its way and its error (the tab shows it in the block), and the reviews this window saw per
- * plan version – an answered decision leaves the session's view, its version still shows its review
- * read-only (`plan.read` carries none).
+ * review until the server's finding says the same; on a failure the finding is open again, notice),
+ * the comments "Adopt" saved (a second "Adopt" never adds another), a start on its way and its error
+ * (the tab shows it in the block until a run starts or the review changes), and the reviews this
+ * window saw per plan version – an answered decision leaves the session's view, its version still
+ * shows its review read-only (`plan.read` carries none).
  */
 
 type Resolution = 'adopted' | 'dismissed';
 
+/** A refused start and the review the decision had when it was sent (null: none). */
+interface StartError {
+  error: ErrorPayload;
+  reviewId: string | null;
+}
+
 interface PlanReviewState {
   /** Per review id: findings this window resolved, until the server's review says so. */
   resolving: Readonly<Record<string, Readonly<Record<string, Resolution>>>>;
+  /**
+   * Per review id: the annotation this window saved for an adopted finding (finding id → annotation
+   * id) – when marking it adopted fails, "Adopt" again only repeats that, never a second comment.
+   */
+  annotated: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** A start of this window is on its way (per decision). */
   starting: Readonly<Record<DecisionId, true>>;
   /** The last failed start per decision. */
-  startErrors: Readonly<Record<DecisionId, ErrorPayload>>;
+  startErrors: Readonly<Record<DecisionId, StartError>>;
   /** Per `sessionKey|version`: the last review this window saw on that version's decision. */
   seen: Readonly<Record<string, PlanReview>>;
 }
 
-const EMPTY: PlanReviewState = { resolving: {}, starting: {}, startErrors: {}, seen: {} };
+const EMPTY: PlanReviewState = { resolving: {}, annotated: {}, starting: {}, startErrors: {}, seen: {} };
 
 const store = createStore<PlanReviewState>(() => EMPTY);
 
 const NO_RESOLUTIONS: Readonly<Record<string, Resolution>> = {};
+const NO_ANNOTATED: Readonly<Record<string, string>> = {};
 
 function seenKey(sessionKey: string, version: number): string {
   return `${sessionKey}|${String(version)}`;
@@ -84,8 +97,18 @@ export function usePlanReviewStarting(decisionId: DecisionId | null): boolean {
   return useStore(store, (state) => decisionId !== null && state.starting[decisionId] === true);
 }
 
-export function usePlanReviewStartError(decisionId: DecisionId | null): ErrorPayload | null {
-  return useStore(store, (state) => (decisionId === null ? null : (state.startErrors[decisionId] ?? null)));
+/**
+ * The refused start of this window for the open `decision` – gone once a run starts or the review
+ * changes (e.g. `PLAN_REVIEW_BUSY` because another window started one: its run shows instead).
+ */
+export function usePlanReviewStartError(decision: PlanDecision | null): ErrorPayload | null {
+  const failed = useStore(store, (state) =>
+    decision === null ? null : (state.startErrors[decision.id] ?? null),
+  );
+  if (failed === null || decision === null) return null;
+  const review = decision.review;
+  if (review?.state === 'running' || (review?.id ?? null) !== failed.reviewId) return null;
+  return failed.error;
 }
 
 export function clearPlanReviewStartError(decisionId: DecisionId): void {
@@ -134,7 +157,8 @@ export async function startPlanReview(
     return null;
   } catch (caught) {
     const error = errorPayloadOf(caught);
-    store.setState((current) => ({ startErrors: { ...current.startErrors, [decision.id]: error } }));
+    const failed: StartError = { error, reviewId: decision.review?.id ?? null };
+    store.setState((current) => ({ startErrors: { ...current.startErrors, [decision.id]: failed } }));
     return error;
   } finally {
     store.setState((current) => ({ starting: withoutKey(current.starting, decision.id) }));
@@ -201,8 +225,10 @@ export function dismissPlanFinding(
 
 /**
  * "Adopt" (one or all): a comment annotation per finding at its place in ONE save of the annotations
- * (`savePlanAnnotations`), then the findings are marked adopted. False when the save was refused (the
- * findings stay open; the save showed its notice).
+ * (`savePlanAnnotations`), then the findings are marked adopted. A finding whose comment this window
+ * already saved (still among the annotations; marking it adopted failed) gets no second one – only the
+ * mark again. False when the save was refused (the findings stay open; the save showed its notice) or
+ * a mark was refused (that finding is open again, notice).
  */
 export async function adoptPlanFindings(
   sessionKey: string,
@@ -213,13 +239,34 @@ export async function adoptPlanFindings(
   if (findings.length === 0) return true;
   const ids = findings.map((finding) => finding.id);
   setResolutions(review.id, ids, 'adopted');
-  const blocks = splitPlanBlocks(decision.plan);
-  const createdAt = new Date().toISOString();
-  const added = findings.map((finding) => findingAnnotation(blocks, finding, newAnnotationId(), createdAt));
-  const saved = await savePlanAnnotations(sessionKey, decision, [...getPlanAnnotations(decision), ...added]);
-  if (!saved) {
-    setResolutions(review.id, ids, null);
-    return false;
+  const current = getPlanAnnotations(decision);
+  const present = new Set(current.map((annotation) => annotation.id));
+  const saved = store.getState().annotated[review.id] ?? NO_ANNOTATED;
+  const missing = findings.filter((finding) => {
+    const annotationId = saved[finding.id];
+    return annotationId === undefined || !present.has(annotationId);
+  });
+  if (missing.length > 0) {
+    const blocks = splitPlanBlocks(decision.plan);
+    const createdAt = new Date().toISOString();
+    const added = missing.map((finding) => ({
+      findingId: finding.id,
+      annotation: findingAnnotation(blocks, finding, newAnnotationId(), createdAt),
+    }));
+    const annotations = [...current, ...added.map(({ annotation }) => annotation)];
+    if (!(await savePlanAnnotations(sessionKey, decision, annotations))) {
+      setResolutions(review.id, ids, null);
+      return false;
+    }
+    store.setState((state) => ({
+      annotated: {
+        ...state.annotated,
+        [review.id]: {
+          ...(state.annotated[review.id] ?? NO_ANNOTATED),
+          ...Object.fromEntries(added.map(({ findingId, annotation }) => [findingId, annotation.id])),
+        },
+      },
+    }));
   }
   return resolveFindings(sessionKey, decision, review, ids, 'adopted');
 }

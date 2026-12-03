@@ -2,10 +2,13 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostState, PlanDecision } from '@shared/model';
+import { samplePlanReview } from '@shared/samples';
 import { SidePanelHost } from '@web/shell/side-panel/SidePanelHost';
 import { openSidePanel, resetSidePanelState } from '@web/shell/side-panel/state';
+import { useDecisions } from '@web/state/hooks';
 import { resetClientStore } from '@web/state/store';
 import { resetDraftStore } from '../composer/state/drafts';
+import { CardReviewButton } from './components/plan-review';
 import { DecisionBar } from './DecisionBar';
 import { DEMO_ENTRIES, DEMO_REVIEW, demoHostState, type DemoEntry } from './lib/demo-data';
 import { resetPlanChanges } from './lib/plan-changes';
@@ -97,6 +100,22 @@ function openDecision(h: Harness, entry: DemoEntry): PlanDecision {
 
 const commentOf = (id: string) => DEMO_REVIEW.findings.find((candidate) => candidate.id === id)?.comment;
 
+/** The card's "Review plan" for the session's plan decision as it is, and the same one while open. */
+function CardButtons({ sessionKey }: { sessionKey: string }) {
+  const decision = useDecisions(sessionKey).find((candidate) => candidate.kind === 'plan');
+  if (decision?.kind !== 'plan') return null;
+  return (
+    <>
+      <div data-testid={decision.state}>
+        <CardReviewButton sessionKey={sessionKey} decision={decision} />
+      </div>
+      <div data-testid="open">
+        <CardReviewButton sessionKey={sessionKey} decision={{ ...decision, state: 'open' }} />
+      </div>
+    </>
+  );
+}
+
 describe('starting a review (WP-141)', () => {
   it('only for a host with features.planReview', async () => {
     const plain = demoHostState();
@@ -117,14 +136,14 @@ describe('starting a review (WP-141)', () => {
           name: 'decision.reviewPlan',
           entryId: DEMO_ENTRIES.plan,
           decisionId: openDecision(h, 'plan').id,
-          model: 'claude-haiku-5-5',
+          model: 'haiku',
           language: 'en',
         },
       ]);
     });
     const review = await within(tab).findByRole('region', { name: 'Plan review' });
     await within(review).findByText('Mostly sound; two points need a closer look before implementing.');
-    expect(within(review).getByText(/^Haiku 5\.5 · USD 0\.04$/)).toBeTruthy();
+    expect(within(review).getByText(/^Haiku · USD 0\.04$/)).toBeTruthy();
     const items = [...review.querySelectorAll<HTMLElement>('[data-slot="plan-finding"]')];
     expect(items.map((item) => [item.dataset.severity, item.dataset.state])).toEqual([
       ['medium', 'open'],
@@ -144,9 +163,8 @@ describe('starting a review (WP-141)', () => {
     await user.click(within(tab).getByRole('button', { name: 'Choose the model for this review' }));
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'Haiku 5.5Model of the session',
+      'HaikuModel of the session',
       'DefaultRecommended for most tasks',
-      'HaikuFast and light',
       'SonnetBalanced',
       'OpusMost capable',
     ]);
@@ -158,7 +176,7 @@ describe('starting a review (WP-141)', () => {
     // "Review again" starts on the session's model again (the choice was for that run).
     await user.click(within(tab).getByRole('button', { name: 'Review again' }));
     await waitFor(() => {
-      expect(h.commands('decision.reviewPlan').map((cmd) => cmd.model)).toEqual(['opus', 'claude-haiku-5-5']);
+      expect(h.commands('decision.reviewPlan').map((cmd) => cmd.model)).toEqual(['opus', 'haiku']);
     });
   });
 
@@ -210,6 +228,94 @@ describe('starting a review (WP-141)', () => {
     expect(alert.textContent).toContain('A review of this plan is already running.');
   });
 
+  it('a refused start leaves the block once another run starts', async () => {
+    const h = start();
+    const user = userEvent.setup();
+    const tab = await findTab();
+    h.host.failNext('decision.reviewPlan', { code: 'PLAN_REVIEW_BUSY', params: {} });
+    await user.click(within(tab).getByRole('button', { name: 'Review plan' }));
+    expect((await within(tab).findByRole('alert')).textContent).toContain('already running');
+    // Another window's run arrives: its row replaces the error …
+    const running = { ...samplePlanReview(), id: 'rv_other', state: 'running', finishedAt: null } as const;
+    act(() => {
+      h.host.pushOps(DEMO_ENTRIES.plan, [
+        { op: 'decision.upsert', decision: { ...openDecision(h, 'plan'), review: running } },
+      ]);
+    });
+    await within(tab).findByText('The reviewer is reading the plan and the code…');
+    expect(within(tab).queryByRole('alert')).toBeNull();
+    // … and the error stays gone after that run (another review than the refused start saw).
+    act(() => {
+      h.host.pushOps(DEMO_ENTRIES.plan, [
+        {
+          op: 'decision.upsert',
+          decision: { ...openDecision(h, 'plan'), review: { ...running, state: 'cancelled' } },
+        },
+      ]);
+    });
+    await within(tab).findByText('The review was cancelled.');
+    expect(within(tab).queryByRole('alert')).toBeNull();
+  });
+
+  it('runs on the model the session runs on: its setting (no new init after a switch), else Claude’s settings', async () => {
+    const h = start();
+    h.host.planReviewResult = 'empty';
+    const user = userEvent.setup();
+    const tab = await findTab();
+    const reviewed = async (model: string) => {
+      await waitFor(() => {
+        expect(openDecision(h, 'plan').review).toMatchObject({ state: 'done', model });
+      });
+    };
+    const reviewAgain = async () => {
+      const button = await within(tab).findByRole('button', { name: 'Review again' });
+      await waitFor(() => {
+        expect(button).toHaveProperty('disabled', false);
+      });
+      await user.click(button);
+    };
+    // session.setModel brings no new init while the plan decision is open – only the summary changes.
+    act(() => {
+      h.host.patchSummary(DEMO_ENTRIES.plan, { modelSetting: 'sonnet' });
+    });
+    await user.click(within(tab).getByRole('button', { name: 'Review plan' }));
+    await reviewed('sonnet');
+    // "Default" follows the model Claude's settings name …
+    act(() => {
+      h.host.patchSummary(DEMO_ENTRIES.plan, { modelSetting: null, claudeModel: 'opus' });
+    });
+    await reviewAgain();
+    await reviewed('opus');
+    // … and without one the model the CLI reported at its start.
+    act(() => {
+      h.host.patchSummary(DEMO_ENTRIES.plan, { modelSetting: 'default', claudeModel: null });
+    });
+    await reviewAgain();
+    await reviewed('claude-haiku-5-5');
+    expect(h.commands('decision.reviewPlan').map((cmd) => cmd.model)).toEqual([
+      'sonnet',
+      'opus',
+      'claude-haiku-5-5',
+    ]);
+  });
+
+  it('an expired decision (e.g. after a restart) offers no "Review plan" on its card', async () => {
+    harness = renderWithHost(
+      (key) => (
+        <>
+          <DecisionBar sessionKey={key('expired')} />
+          <CardButtons sessionKey={key('expired')} />
+        </>
+      ),
+      { entries: ['expired'] },
+    );
+    expect(await screen.findByRole('button', { name: /Continue & implement/ })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Review plan' })).toBeNull();
+    expect(within(screen.getByTestId('expired')).queryByRole('button', { name: 'Review plan' })).toBeNull();
+    // The same decision while open has it.
+    expect(within(screen.getByTestId('open')).getByRole('button', { name: 'Review plan' })).toBeTruthy();
+  });
+
   it('the card’s "Review plan" runs on the session’s model; its state opens the tab', async () => {
     const h = start({ openTab: false });
     h.host.planReviewResult = 'hang';
@@ -217,7 +323,7 @@ describe('starting a review (WP-141)', () => {
     await user.click(await within(card()).findByRole('button', { name: 'Review plan' }));
     await waitFor(() => {
       expect(h.commands('decision.reviewPlan').map((cmd) => [cmd.model, cmd.language])).toEqual([
-        ['claude-haiku-5-5', 'en'],
+        ['haiku', 'en'],
       ]);
     });
     expect(screen.queryByRole('complementary', { name: 'Plan' })).toBeNull();
@@ -246,6 +352,10 @@ describe('a finished review (WP-141, demo "reviewed")', () => {
     ).toEqual(['rf1', 'rf2', 'rf3']);
     expect(within(finding(tab, 'rf1')).getByText('Severity: High')).toBeTruthy();
     expect(within(finding(tab, 'rf3')).getByText('About the plan as a whole')).toBeTruthy();
+    // The quote reads as plain text (the reviewer copied Markdown).
+    expect(
+      within(finding(tab, 'rf2')).getByText('“Add JsonStore<T> (temp file + rename, retry on EPERM)”'),
+    ).toBeTruthy();
     expect(tab.querySelector('[data-finding-id="rf4"]')).toBeNull();
     await user.click(within(review).getByRole('button', { name: '1 dismissed' }));
     expect(within(finding(tab, 'rf4')).getByText('Dismissed')).toBeTruthy();
@@ -304,9 +414,9 @@ describe('a finished review (WP-141, demo "reviewed")', () => {
       findingId: 'rf2',
       state: 'adopted',
     });
-    // The focus moves on to the next open finding; the adopted one is folded.
+    // The focus moves on to "Adopt" of the next open finding; the adopted one is folded.
     await waitFor(() => {
-      expect(finding(tab, 'rf3').contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).toBe(within(finding(tab, 'rf3')).getByRole('button', { name: 'Adopt' }));
     });
     expect(tab.querySelector('[data-finding-id="rf2"]')).toBeNull();
     expect(within(tab).getByRole('button', { name: '1 adopted · 1 dismissed' })).toBeTruthy();
@@ -327,6 +437,84 @@ describe('a finished review (WP-141, demo "reviewed")', () => {
     });
     expect(h.commands('decision.annotatePlan')[0]?.annotations).toEqual([
       expect.objectContaining({ block: 0, quote: '', prefix: '', suffix: '', comment: commentOf('rf3') }),
+    ]);
+  });
+
+  it('a refused save of the comment keeps the finding open without a comment', async () => {
+    const h = start({ entry: 'reviewed' });
+    const user = userEvent.setup();
+    const tab = await findTab();
+    await within(tab).findByRole('region', { name: 'Plan review' });
+    h.host.failNext('decision.annotatePlan', { code: 'COMMAND_TIMEOUT', params: {} });
+    await user.click(within(finding(tab, 'rf2')).getByRole('button', { name: 'Adopt' }));
+    await waitFor(() => {
+      expect(h.commands('decision.annotatePlan')).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(finding(tab, 'rf2').dataset.state).toBe('open');
+    });
+    expect(h.commands('decision.resolvePlanFinding')).toEqual([]);
+    expect(openDecision(h, 'reviewed').annotations).toEqual([]);
+    expect(within(block(tab, 2)).queryByText(commentOf('rf2') ?? '')).toBeNull();
+  });
+
+  it('a refused mark re-opens the finding; adopting it again (also with "Adopt all") adds no second comment', async () => {
+    const h = start({ entry: 'reviewed' });
+    const user = userEvent.setup();
+    const tab = await findTab();
+    const review = await within(tab).findByRole('region', { name: 'Plan review' });
+    const comments = () => openDecision(h, 'reviewed').annotations.map((annotation) => annotation.comment);
+    h.host.failNext('decision.resolvePlanFinding', { code: 'COMMAND_TIMEOUT', params: {} });
+    await user.click(within(finding(tab, 'rf2')).getByRole('button', { name: 'Adopt' }));
+    await waitFor(() => {
+      expect(h.commands('decision.resolvePlanFinding')).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(finding(tab, 'rf2').dataset.state).toBe('open');
+    });
+    expect(comments()).toEqual([commentOf('rf2')]);
+    // "Adopt all": comments only for the two others, then every finding is marked.
+    const adoptAll = within(review).getByRole('button', { name: 'Adopt all' });
+    await waitFor(() => {
+      expect(adoptAll).toHaveProperty('disabled', false);
+    });
+    await user.click(adoptAll);
+    await waitFor(() => {
+      expect(h.commands('decision.resolvePlanFinding')).toHaveLength(4);
+    });
+    expect(h.commands('decision.annotatePlan')).toHaveLength(2);
+    expect(comments()).toEqual([commentOf('rf2'), commentOf('rf1'), commentOf('rf3')]);
+    expect(
+      openDecision(h, 'reviewed')
+        .review?.findings.filter((candidate) => candidate.state === 'adopted')
+        .map((candidate) => candidate.id),
+    ).toEqual(['rf1', 'rf2', 'rf3']);
+  });
+
+  it('adopting a finding again after a refused mark only repeats the mark', async () => {
+    const h = start({ entry: 'reviewed' });
+    const user = userEvent.setup();
+    const tab = await findTab();
+    await within(tab).findByRole('region', { name: 'Plan review' });
+    h.host.failNext('decision.resolvePlanFinding', { code: 'COMMAND_TIMEOUT', params: {} });
+    await user.click(within(finding(tab, 'rf3')).getByRole('button', { name: 'Adopt' }));
+    await waitFor(() => {
+      expect(finding(tab, 'rf3').dataset.state).toBe('open');
+    });
+    const adopt = within(finding(tab, 'rf3')).getByRole('button', { name: 'Adopt' });
+    await waitFor(() => {
+      expect(adopt).toHaveProperty('disabled', false);
+    });
+    await user.click(adopt);
+    await waitFor(() => {
+      expect(h.commands('decision.resolvePlanFinding')).toHaveLength(2);
+    });
+    await waitFor(() => {
+      expect(tab.querySelector('[data-finding-id="rf3"]')).toBeNull();
+    });
+    expect(h.commands('decision.annotatePlan')).toHaveLength(1);
+    expect(openDecision(h, 'reviewed').annotations.map((annotation) => annotation.comment)).toEqual([
+      commentOf('rf3'),
     ]);
   });
 

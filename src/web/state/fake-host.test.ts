@@ -11,6 +11,7 @@ import {
   sampleId,
   sampleClientHello,
   sampleItems,
+  samplePlanReview,
   sampleSessionSnapshot,
   sampleSummary,
   sampleSystemItems,
@@ -607,6 +608,31 @@ describe('FakeHost plan review (WP-141)', () => {
       ok: false,
       error: { code: 'DECISION_ALREADY_RESOLVED' },
     });
+    // Like the server: cancelling is a no-op when nothing runs – also for an answered decision.
+    expect(run(cancel)).toMatchObject({ ok: true });
+    host.dispose();
+  });
+
+  it('cancelling without a running review is a no-op: expired, another kind, unknown', () => {
+    const transport = createMemoryTransport();
+    const permission = sampleDecisions.permission();
+    const expired = sampleDecisions.plan({
+      id: sampleId('dc', 0x141),
+      state: 'expired',
+      review: { ...samplePlanReview(), state: 'done' },
+    });
+    const host = new FakeHost({
+      transport,
+      sessions: [sampleSessionSnapshot({ decisions: [permission, expired] })],
+    });
+    const received = connect(transport);
+    for (const decisionId of [expired.id, permission.id, sampleId('dc', 0x999)]) {
+      const cmdId = crypto.randomUUID();
+      command(transport, { name: 'decision.cancelPlanReview', entryId: ENTRY, decisionId }, cmdId);
+      expect(ackOf(received, cmdId)).toMatchObject({ ok: true });
+    }
+    const after = host.view(ENTRY)?.decisions.find((decision) => decision.id === expired.id);
+    expect(after?.kind === 'plan' ? after.review?.state : null).toBe('done');
     host.dispose();
   });
 

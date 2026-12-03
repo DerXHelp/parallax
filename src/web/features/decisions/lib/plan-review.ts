@@ -16,7 +16,8 @@ import { quoteAt, type TextQuote } from '@web/lib/text-anchor';
  * plan, the annotation "Adopt" makes of it, the models the review can run on and what the card says
  * about a review. The quote of a finding is verbatim Markdown of the plan: the block whose Markdown
  * holds it is the place, the passage is its rendered text (`plainInline`), with `prefix`/`suffix` like a
- * marked passage. Nothing found or no quote: the plan's title (block 0, whole passage).
+ * marked passage. Nothing found or no quote: the plan's title (block 0, whole passage). The list
+ * shows the quote as plain text (`findingQuoteText`).
  */
 
 /** Most severe first (the order of the list in the tab). */
@@ -128,6 +129,18 @@ export function findingMarks(
   });
 }
 
+/**
+ * The finding's quote as readable text for the list (the reviewer copies Markdown: line marks and
+ * inline marks go, the lines join). The stored `quote` stays as it is.
+ */
+export function findingQuoteText(quote: string): string {
+  return quote
+    .split('\n')
+    .map((line) => plainInline(stripMarks(line)))
+    .filter((line) => line !== '')
+    .join(' ');
+}
+
 /** "Adopt": a comment with the finding's text at its place (a new id, created now). */
 export function findingAnnotation(
   blocks: readonly PlanBlock[],
@@ -198,6 +211,25 @@ export interface ReviewModelChoice {
   description: string;
   /** The session's model (the default of the button). */
   session: boolean;
+}
+
+/** A named model (not the CLI's default: null, '' or `default`). */
+function namedModel(model: string | null): string | null {
+  return model === null || model.trim() === '' || model === DEFAULT_MODEL_VALUE ? null : model;
+}
+
+/**
+ * The model the session runs on – the review's default: the session's choice (`summary.modelSetting`;
+ * `default`/null = the CLI's default), else the model Claude's settings name (`summary.claudeModel`),
+ * else what the CLI reported at its start (`init.model`). The choice comes first: after
+ * `session.setModel` no new `init` arrives while the plan decision is open. null = the CLI's default.
+ */
+export function sessionReviewModel(
+  modelSetting: string | null,
+  claudeModel: string | null,
+  initModel: string | null,
+): string | null {
+  return namedModel(modelSetting) ?? namedModel(claudeModel) ?? namedModel(initModel);
 }
 
 /** A model name the command accepts, else null (the CLI's default). */

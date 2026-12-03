@@ -1297,13 +1297,12 @@ export class FakeHost {
       // WP-141: like the server – one review per open plan decision, its states as decision.upsert.
       case 'decision.reviewPlan':
         return this.reviewPlan(cmd);
+      // Like the server: a no-op when no review of the decision runs (also answered, expired, another kind).
       case 'decision.cancelPlanReview': {
-        const target = this.reviewTarget(cmd.entryId, cmd.decisionId);
-        if (!target.ok) return target;
-        const { review } = target.decision;
-        if (review?.state === 'running') {
-          this.upsertReview(cmd.entryId, target.decision, {
-            ...review,
+        const decision = this.view(cmd.entryId)?.decisions.find((d) => d.id === cmd.decisionId);
+        if (decision?.kind === 'plan' && decision.review?.state === 'running') {
+          this.upsertReview(cmd.entryId, decision, {
+            ...decision.review,
             state: 'cancelled',
             finishedAt: this.now(),
           });

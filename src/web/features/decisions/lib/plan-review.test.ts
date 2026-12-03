@@ -6,10 +6,12 @@ import {
   findingAnchor,
   findingAnnotation,
   findingMarks,
+  findingQuoteText,
   reviewCardStatus,
   reviewModelChoices,
   reviewModelLabel,
   reviewModelName,
+  sessionReviewModel,
   sortFindings,
 } from './plan-review';
 
@@ -103,6 +105,19 @@ describe('findingAnnotation (WP-141): "Adopt"', () => {
   });
 });
 
+describe('findingQuoteText (WP-141 review): the quote as the list shows it', () => {
+  it('reads as plain text: inline marks and line marks go, lines join', () => {
+    expect(findingQuoteText('Create `hello.txt` with the content `hello`.')).toBe(
+      'Create hello.txt with the content hello.',
+    );
+    expect(findingQuoteText('1. Add **atomic** writes\n2. Remove [the docs](https://x.example)')).toBe(
+      'Add atomic writes Remove the docs',
+    );
+    expect(findingQuoteText('## Steps')).toBe('Steps');
+    expect(findingQuoteText('  ')).toBe('');
+  });
+});
+
 describe('findings: order, marks, card status', () => {
   const findings = [
     samplePlanFinding({ id: 'rf1', severity: 'low', quote: '' }),
@@ -192,6 +207,15 @@ describe('models of the review (WP-141)', () => {
     expect(reviewModelLabel('internal-model', null)).toBe('internal-model');
     expect(reviewModelLabel(null, models)).toBeNull();
     expect(reviewModelLabel('default', models)).toBe('default');
+  });
+
+  it('the default is the model the session runs on: its setting, else Claude’s settings, else init', () => {
+    expect(sessionReviewModel('sonnet', 'opus', 'claude-haiku-5-5')).toBe('sonnet');
+    // null and `default` as the setting are the CLI's default: Claude's settings, else what init said.
+    expect(sessionReviewModel(null, 'opusplan', 'claude-haiku-5-5')).toBe('opusplan');
+    expect(sessionReviewModel('default', 'opus', null)).toBe('opus');
+    expect(sessionReviewModel('default', null, 'claude-haiku-5-5')).toBe('claude-haiku-5-5');
+    expect(sessionReviewModel(null, null, null)).toBeNull();
   });
 
   it('sends only names the command accepts', () => {

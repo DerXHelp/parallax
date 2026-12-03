@@ -33,7 +33,12 @@ import { splitPlanBlocks, type PlanBlock } from '@web/lib/plan-blocks';
 import { requestShell } from '@web/shell/requests';
 import { isSidePanelHostMounted } from '@web/shell/side-panel/state';
 import { useNow } from '@web/state/clock';
-import { sendCommand, useSessionConnectionStatus, useSessionSelector } from '@web/state/hooks';
+import {
+  sendCommand,
+  useSessionConnectionStatus,
+  useSessionSelector,
+  useSummarySelector,
+} from '@web/state/hooks';
 import { useSessionFeature } from '@web/state/hosts';
 import { showErrorNotice } from '@web/state/notices';
 import { Alert } from '@web/ui/alert';
@@ -51,10 +56,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
 import {
   findingAnchor,
   findingMarks,
+  findingQuoteText,
   reviewCardStatus,
   reviewModelChoices,
   reviewModelLabel,
   reviewModelName,
+  sessionReviewModel,
   sortFindings,
   type FindingMark,
   type ReviewCardStatus,
@@ -100,18 +107,20 @@ const SEVERITY_TONE: Readonly<Record<PlanReviewSeverity, string>> = {
 
 const NO_MODELS: readonly ModelOption[] | null = null;
 
-/** The session's model list and model (the review's choices). */
+/** The session's model list and the model it runs on (the review's choices and default). */
 function useSessionModels(sessionKey: string): {
   models: readonly ModelOption[] | null;
   model: string | null;
 } {
   const models = useSessionSelector(sessionKey, (view) => view.detail.models, NO_MODELS);
-  const model = useSessionSelector<string | null>(
+  const initModel = useSessionSelector<string | null>(
     sessionKey,
     (view) => view.detail.init?.model ?? null,
     null,
   );
-  return { models, model };
+  const modelSetting = useSummarySelector<string | null>(sessionKey, (s) => s.modelSetting, null);
+  const claudeModel = useSummarySelector<string | null>(sessionKey, (s) => s.claudeModel, null);
+  return { models, model: sessionReviewModel(modelSetting, claudeModel, initModel) };
 }
 
 /** "Sonnet 5.5 · 0.12 USD" (the cost only when the CLI reported one). */
@@ -333,7 +342,7 @@ function FindingQuote({
   const anchor = findingAnchor(blocks, finding.quote);
   const quote = (
     <span className="line-clamp-2 italic">
-      {t('decisions.review.quote', { quote: finding.quote.trim() })}
+      {t('decisions.review.quote', { quote: findingQuoteText(finding.quote) })}
     </span>
   );
   if (anchor.found === 'none') {
@@ -457,6 +466,12 @@ function FindingItem({
   );
 }
 
+/** The open finding `id` in the list (null: none). */
+function nextFindingItem(list: HTMLElement | null, id: string | null): HTMLElement | null {
+  if (list === null || id === null) return null;
+  return list.querySelector<HTMLElement>(`[data-slot="plan-finding"][data-finding-id="${id}"]`);
+}
+
 /** "2 adopted · 1 dismissed". */
 function handledSummary(findings: readonly PlanReviewFinding[], t: ReturnType<typeof useT>): string {
   const adopted = findings.filter((finding) => finding.state === 'adopted').length;
@@ -499,28 +514,40 @@ function FindingList({
   const full = annotations.length >= LIMITS.planAnnotations;
   const allFit = annotations.length + open.length <= LIMITS.planAnnotations;
 
-  /** After a finding left the list: the focus goes to the next open one (else the block). */
-  const focusNext = (nextId: string | null) => {
-    requestAnimationFrame(() => {
-      const target =
-        nextId === null
-          ? null
-          : listRef.current?.querySelector<HTMLElement>(
-              `[data-finding-id="${nextId}"] [data-action="adopt-finding"]:not(:disabled), [data-finding-id="${nextId}"]`,
-            );
-      (target ?? sectionRef.current)?.focus({ preventScroll: true });
-    });
-  };
+  /**
+   * After a finding left the list the focus goes to the next open one at once (its buttons wait while
+   * the action runs), then – once they are enabled again – to its "Adopt", unless the focus moved on
+   * meanwhile. Without a next one: the block. `undefined` = nothing to do.
+   */
+  const focusAfter = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const nextId = focusAfter.current;
+    if (busy || nextId === undefined) return;
+    focusAfter.current = undefined;
+    const item = nextFindingItem(listRef.current, nextId);
+    const active = document.activeElement;
+    const lost = active === null || active === document.body;
+    if (!lost && active !== item && active !== sectionRef.current) return;
+    // Two queries: a selector list returns the first match in document order – the item, never its button.
+    const adopt = item?.querySelector<HTMLElement>('[data-action="adopt-finding"]:not(:disabled)');
+    (adopt ?? item ?? sectionRef.current)?.focus({ preventScroll: true });
+  }, [busy, sectionRef]);
   const nextAfter = (finding: PlanReviewFinding): string | null => {
     const index = open.findIndex((candidate) => candidate.id === finding.id);
     return (open[index + 1] ?? open[index - 1])?.id ?? null;
   };
   const run = (action: () => Promise<boolean>, nextId: string | null) => {
     setBusy(true);
+    focusAfter.current = nextId;
+    // The clicked button left with its finding: keep the focus in the block until the action settled.
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      (nextFindingItem(listRef.current, nextId) ?? sectionRef.current)?.focus({ preventScroll: true });
+    });
     void action().finally(() => {
       setBusy(false);
     });
-    focusNext(nextId);
   };
 
   if (sorted.length === 0) {
@@ -642,7 +669,7 @@ export function PlanReviewBlock({
   const titleId = useId();
   const sectionRef = useRef<HTMLElement>(null);
   const findings = useReviewFindings(review);
-  const startError = usePlanReviewStartError(decision?.id ?? null);
+  const startError = usePlanReviewStartError(decision);
   if (review === null && startError === null) return null;
   const meta =
     review === null || review.state === 'running' ? null : (
@@ -735,7 +762,7 @@ export function usePlanAnnotatorReview(
   const open = decision?.state === 'open' && enabled ? decision : null;
   // Read-only: what a finished review said (a running or cancelled one has nothing to show).
   const shown = open !== null || review?.state === 'done' || review?.state === 'failed' ? review : null;
-  const startError = usePlanReviewStartError(open?.id ?? null);
+  const startError = usePlanReviewStartError(open);
   const findings = useReviewFindings(shown);
   const blocks = useMemo(() => splitPlanBlocks(text), [text]);
   const marks = useMemo(
@@ -862,8 +889,9 @@ export function PlanReviewCardStatus({ decision, onOpen }: { decision: PlanDecis
 }
 
 /**
- * The card's small "Review plan" (the session's model; the tab offers the others): while no review
- * runs or stands, and after a failed one. Never an answer to the decision.
+ * The card's small "Review plan" (the session's model; the tab offers the others): on an open
+ * decision while no review runs or stands, and after a failed one (an expired card – e.g. after a
+ * restart – has none: the server would refuse). Never an answer to the decision.
  */
 export function CardReviewButton({ sessionKey, decision }: { sessionKey: string; decision: PlanDecision }) {
   const { t, language } = useI18n();
@@ -872,7 +900,8 @@ export function CardReviewButton({ sessionKey, decision }: { sessionKey: string;
   const starting = usePlanReviewStarting(decision.id);
   const online = useSessionConnectionStatus(sessionKey) === 'open';
   const state = decision.review?.state ?? null;
-  if (!enabled || (state !== null && state !== 'cancelled' && state !== 'failed')) return null;
+  if (!enabled || decision.state !== 'open') return null;
+  if (state !== null && state !== 'cancelled' && state !== 'failed') return null;
   return (
     <Button
       variant="ghost"
