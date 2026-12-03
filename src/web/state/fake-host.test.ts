@@ -24,6 +24,7 @@ import {
   FAKE_PLAN_TEXTS,
   FakeHost,
   fakeFileTable,
+  fakeReviewQuote,
 } from './fake-host';
 import { createMemoryTransport } from './transport';
 
@@ -509,5 +510,136 @@ describe('FakeHost on a Linux computer (WP-104)', () => {
       ok: true,
       result: { gitDir: null, shells: ['login', 'bash', 'zsh'] },
     });
+  });
+});
+
+describe('FakeHost plan review (WP-141)', () => {
+  const plan = sampleDecisions.plan({ plan: '# Plan\n\nIntro text.\n\n1. Create `hello.txt`\n2. Commit it' });
+
+  function start(): { host: FakeHost; received: ServerMessage[]; run: (cmd: Command) => unknown } {
+    vi.useFakeTimers();
+    const transport = createMemoryTransport();
+    const host = new FakeHost({ transport, sessions: [sampleSessionSnapshot({ decisions: [plan] })] });
+    host.planReviewDelayMs = 100;
+    const received = connect(transport);
+    const run = (cmd: Command) => {
+      const cmdId = crypto.randomUUID();
+      command(transport, cmd, cmdId);
+      return ackOf(received, cmdId);
+    };
+    return { host, received, run };
+  }
+
+  function reviewOf(host: FakeHost) {
+    const decision = host.view(ENTRY)?.decisions.find((candidate) => candidate.id === plan.id);
+    return decision?.kind === 'plan' ? decision.review : undefined;
+  }
+
+  const review = { name: 'decision.reviewPlan', entryId: ENTRY, decisionId: plan.id } as const;
+
+  it('runs a review: running at once, then two findings from the plan in the asked language', () => {
+    const { host, run } = start();
+    expect(run({ ...review, model: 'opus', language: 'de' })).toMatchObject({ ok: true });
+    expect(reviewOf(host)).toMatchObject({ state: 'running', model: 'opus', findings: [], finishedAt: null });
+    expect(run({ ...review, model: null, language: 'de' })).toMatchObject({
+      ok: false,
+      error: { code: 'PLAN_REVIEW_BUSY' },
+    });
+    vi.advanceTimersByTime(100);
+    const done = reviewOf(host);
+    expect(done).toMatchObject({ state: 'done', model: 'opus', costUsd: 0.04 });
+    expect(done?.verdict).toContain('tragfähig');
+    expect(done?.findings).toEqual([
+      expect.objectContaining({ id: 'rf1', severity: 'medium', quote: 'Create `hello.txt`', state: 'open' }),
+      expect.objectContaining({ id: 'rf2', severity: 'low', quote: '', state: 'open' }),
+    ]);
+    expect(fakeReviewQuote('# T\n\n```\n- code\n```\n\nFirst paragraph.')).toBe('First paragraph.');
+    host.dispose();
+  });
+
+  it('resolves findings, refuses unknown ones and other runs; a new run replaces the old one', () => {
+    const { host, run } = start();
+    run({ ...review, model: null, language: 'en' });
+    vi.advanceTimersByTime(100);
+    const first = reviewOf(host);
+    expect(first?.model).toBe(sampleDetail().init?.model);
+    const resolve = {
+      name: 'decision.resolvePlanFinding',
+      entryId: ENTRY,
+      decisionId: plan.id,
+      reviewId: first?.id ?? '',
+    } as const;
+    expect(run({ ...resolve, findingId: 'rf2', state: 'dismissed' })).toMatchObject({ ok: true });
+    expect(reviewOf(host)?.findings.map((finding) => finding.state)).toEqual(['open', 'dismissed']);
+    expect(run({ ...resolve, findingId: 'rf9', state: 'adopted' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_FAILED', params: { reason: 'unknown_finding' } },
+    });
+    expect(run({ ...resolve, reviewId: 'rv_other', findingId: 'rf1', state: 'adopted' })).toMatchObject({
+      ok: false,
+      error: { code: 'DECISION_OPTION_UNAVAILABLE', params: { path: 'review' } },
+    });
+    run({ ...review, model: 'haiku', language: 'en' });
+    expect(reviewOf(host)).toMatchObject({ state: 'running', model: 'haiku' });
+    expect(reviewOf(host)?.id).not.toBe(first?.id);
+    host.dispose();
+  });
+
+  it('cancels a running review; a late end never overwrites it, nor an answered decision', () => {
+    const { host, run } = start();
+    const cancel = { name: 'decision.cancelPlanReview', entryId: ENTRY, decisionId: plan.id } as const;
+    expect(run(cancel)).toMatchObject({ ok: true });
+    run({ ...review, model: null, language: 'en' });
+    run(cancel);
+    expect(reviewOf(host)).toMatchObject({ state: 'cancelled' });
+    vi.advanceTimersByTime(200);
+    expect(reviewOf(host)).toMatchObject({ state: 'cancelled', findings: [] });
+    run({ ...review, model: null, language: 'en' });
+    run({
+      name: 'decision.respond',
+      entryId: ENTRY,
+      decisionId: plan.id,
+      response: { kind: 'plan', response: { behavior: 'approve', mode: 'default', editedPlan: null } },
+    });
+    vi.advanceTimersByTime(200);
+    expect(host.view(ENTRY)?.decisions).toEqual([]);
+    expect(run({ ...review, model: null, language: 'en' })).toMatchObject({
+      ok: false,
+      error: { code: 'DECISION_ALREADY_RESOLVED' },
+    });
+    host.dispose();
+  });
+
+  it('levers: no findings, a failure, a run that hangs until cancelled; only plan decisions', () => {
+    const { host, run } = start();
+    host.planReviewResult = 'empty';
+    run({ ...review, model: null, language: 'en' });
+    vi.advanceTimersByTime(100);
+    expect(reviewOf(host)).toMatchObject({ state: 'done', findings: [] });
+    expect(reviewOf(host)?.verdict).toContain('ready');
+    host.planReviewResult = 'fail';
+    run({ ...review, model: null, language: 'en' });
+    vi.advanceTimersByTime(100);
+    expect(reviewOf(host)).toMatchObject({
+      state: 'failed',
+      error: { code: 'PLAN_REVIEW_FAILED', params: { reason: 'budget' } },
+    });
+    host.planReviewResult = 'hang';
+    run({ ...review, model: null, language: 'en' });
+    vi.advanceTimersByTime(60_000);
+    expect(reviewOf(host)).toMatchObject({ state: 'running' });
+    host.dispose();
+
+    const transport = createMemoryTransport();
+    const permission = sampleDecisions.permission();
+    const other = new FakeHost({ transport, sessions: [sampleSessionSnapshot({ decisions: [permission] })] });
+    const received = connect(transport);
+    const cmdId = crypto.randomUUID();
+    command(transport, { ...review, decisionId: permission.id, model: null, language: 'en' }, cmdId);
+    expect(ackOf(received, cmdId)).toMatchObject({
+      ok: false,
+      error: { code: 'DECISION_OPTION_UNAVAILABLE', params: { path: 'review' } },
+    });
+    other.dispose();
   });
 });

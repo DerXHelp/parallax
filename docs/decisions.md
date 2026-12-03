@@ -3653,8 +3653,9 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     Berechtigungsanfrage abgelehnt; Antwort als JSON nach festem Schema (`outputFormat`); Grenzen 2,00 USD, 40 Züge,
     10 min. Modell = Modell der Session, je Prüfung wählbar.
   - Der Zustand liegt als `PlanDecision.review` an der Entscheidung (eine Prüfung je Entscheidung, eine neue ersetzt
-    die alte) und geht wie die Anmerkungen als `decision.upsert` an jedes Fenster; er bleibt im Record. Antworten,
-    Zurückziehen oder Ende der Session brechen einen laufenden Lauf ab.
+    die alte) und geht wie die Anmerkungen als `decision.upsert` an jedes Fenster; gespeichert wird er mit der offenen
+    Entscheidung. Nach der Antwort behält der Record wie bisher nur die Anmerkungen – übernommene Befunde sind darunter;
+    `plan.read` liefert keine Prüfung. Antworten, Zurückziehen oder Ende der Session brechen einen laufenden Lauf ab.
   - Befunde (höchstens sechs erbeten, Schwere hoch/mittel/niedrig, wörtliches Zitat aus dem Plan, Begründung) sind
     **Vorschläge**: „Übernehmen“ legt im Fenster eine normale Anmerkung an der Fundstelle an, „Verwerfen“ blendet aus;
     beides merkt der Server je Befund. Offene Befunde zählen nicht als Ungesendetes beim Umsetzen.

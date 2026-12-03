@@ -329,6 +329,11 @@
     text-decoration: line-through 2px var(--success);
     background-color: color-mix(in oklch, var(--success) 12%, transparent);
   }
+  /* WP-141: a passage an open finding of the plan review points at (a suggestion, not an annotation). */
+  ::highlight(plan-finding) {
+    text-decoration: underline dashed 1.5px var(--info);
+    text-underline-offset: 3px;
+  }
 
   /* Thin, quiet scrollbars (VS Code look). */
   * {

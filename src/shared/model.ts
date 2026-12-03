@@ -2637,8 +2637,9 @@ export const planDecisionSchema = z.object({
   annotations: planAnnotationsSchema.default([]),
   /**
    * WP-141 (ADR-294): the latest second opinion on this version (null = none started). Only for an
-   * open decision; answering or withdrawing it cancels a running review. Kept in the record like
-   * the annotations.
+   * open decision; answering or withdrawing it cancels a running review. Persisted with the open
+   * decision; after the answer the record keeps only the annotations (adopted findings are among
+   * them), `plan.read` returns no review.
    */
   review: planReviewSchema.nullable().default(null),
 });

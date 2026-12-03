@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { LIMITS } from '@shared/common';
-import type { PlanAnnotation, PlanDecision } from '@shared/model';
+import type { PlanAnnotation, PlanDecision, PlanReview } from '@shared/model';
 import { useI18n, useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { newAnnotationId } from '@web/lib/ids';
@@ -35,6 +35,7 @@ import { ReplacementLine } from './annotation-parts';
 import { usePlanVersionAnnotations } from '../state/plan-data';
 import { FeedbackPreview } from './FeedbackPreview';
 import { PlanAnnotator } from './PlanAnnotator';
+import { ReviewPlanBarButton, usePlanAnnotatorReview, useRememberPlanReview } from './plan-review';
 
 /**
  * WP-93 (ADR-234): the annotation views of the plan tab – the open version (editable, with
@@ -44,6 +45,8 @@ import { PlanAnnotator } from './PlanAnnotator';
  * previous version's annotations say what became of them (status, "Show in vN", "Take over").
  * WP-140 §3 (ADR-292): in the plan tab both views show the checkpoints and the outline.
  * WP-140 §4 (ADR-293): a replacement shows its struck quote and "→ replacement" here too.
+ * WP-141 (ADR-294): in the plan tab the open version offers "Review plan" and shows the plan review
+ * above the checkpoints; an answered version shows its review read-only.
  */
 
 /** "(3)" next to "Keep planning" when the plan has annotations. */
@@ -131,6 +134,9 @@ export function OpenPlanAnnotations({
 }) {
   const t = useT();
   const annotations = usePlanAnnotations(decision);
+  // WP-141: the plan review (tab only; the card names its state).
+  const review = usePlanAnnotatorReview(sessionKey, decision.plan, inline ? null : decision, decision.review);
+  useRememberPlanReview(sessionKey, decision);
   return (
     <PlanAnnotator
       sessionKey={sessionKey}
@@ -143,6 +149,7 @@ export function OpenPlanAnnotations({
       actions={
         inline ? undefined : (
           <>
+            <ReviewPlanBarButton sessionKey={sessionKey} decision={decision} />
             {/* WP-140 §1: what "Keep planning" / "Implement with notes" would send. */}
             <FeedbackPreview sessionKey={sessionKey} decision={decision} />
             <ReviseButton sessionKey={sessionKey} decision={decision} />
@@ -154,6 +161,7 @@ export function OpenPlanAnnotations({
       header={header}
       reveal={reveal}
       navigation={!inline}
+      review={inline ? null : review}
     />
   );
 }
@@ -170,6 +178,7 @@ export function VersionAnnotations({
   previous = null,
   header,
   reveal,
+  review = null,
 }: {
   sessionKey: string;
   version: number;
@@ -179,12 +188,15 @@ export function VersionAnnotations({
   previous?: VersionText | null;
   header?: ReactNode;
   reveal?: PlanReveal | null;
+  /** WP-141: the version's plan review (read-only); null = none known. */
+  review?: PlanReview | null;
 }) {
   const { Markdown } = useFeatureSlots();
   const loaded = usePlanVersionAnnotations(sessionKey, known === null ? version : null);
   const annotations = known ?? loaded ?? NO_ANNOTATIONS;
   const navigation = hasPlanNavigation(usePlanNavigation(text));
-  if (annotations.length === 0 && previous === null && !navigation) {
+  const reviewView = usePlanAnnotatorReview(sessionKey, text, null, review);
+  if (annotations.length === 0 && previous === null && !navigation && reviewView === null) {
     return <Markdown text={text} sessionKey={sessionKey} />;
   }
   return (
@@ -198,6 +210,7 @@ export function VersionAnnotations({
       header={header}
       reveal={reveal}
       navigation
+      review={reviewView}
     />
   );
 }

@@ -50,6 +50,7 @@ import {
   type PlanVersionStatus,
 } from '../lib/plan-versions';
 import { choosePlanView, usePlanPanel, usePlanViewChoice } from '../state/bar-store';
+import { rememberPlanReview, useSeenPlanReview } from '../state/plan-review';
 import {
   usePlanFileActivity,
   usePlanFileText,
@@ -266,6 +267,8 @@ function VersionContent({
   const previous: VersionText | null =
     prior === null || priorText.text === null ? null : { version: prior.version, text: priorText.text };
   const openDecision = decision?.state === 'open' ? decision : null;
+  // WP-141: an answered version shows the review this window saw on it (an expired one its own).
+  const seenReview = useSeenPlanReview(sessionKey, decision === null ? version : null);
   // WP-93: the open version takes annotations; an answered or expired one shows what it carries.
   // WP-140 §2: above the plan what became of the annotations on v(n−1).
   const renderPlan = (plan: string) => {
@@ -297,6 +300,7 @@ function VersionContent({
         previous={previous}
         header={header}
         reveal={reveal}
+        review={decision === null ? seenReview : decision.review}
       />
     );
   };
@@ -576,6 +580,12 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
 
   const planDecisions = decisions.filter(isPlanDecision);
   const newestDecision = planDecisions.at(-1) ?? null;
+  // WP-141: the reviews of the plan decisions, for their versions once answered.
+  useEffect(() => {
+    for (const decision of decisions) {
+      if (isPlanDecision(decision)) rememberPlanReview(sessionKey, decision.version, decision.review);
+    }
+  }, [decisions, sessionKey]);
   const refreshKey = `${String(detail?.latestPlanVersion ?? '')}|${planDecisions.map((d) => `${d.id}:${d.state}`).join(',')}`;
   const list = usePlanVersions(sessionKey, refreshKey);
   const entries = useMemo(
