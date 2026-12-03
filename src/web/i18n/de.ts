@@ -40,6 +40,15 @@ export const de: typeof en = {
       strike: 'Diese Stelle streichen.',
       strikeReason: 'Diese Stelle streichen: {reason}',
       general: 'Allgemein:',
+      rules:
+        'Ändere nur die Stellen, die diese Anmerkungen betreffen – außer eine verlangt einen größeren Umbau. Melde vor dem neuen Plan kurz zu jeder Nummer, ob du sie umgesetzt hast, und wenn nicht, warum.',
+    },
+    planHints: {
+      heading: 'Hinweise zur Umsetzung',
+      intro:
+        'Der Plan wurde mit diesen Hinweisen freigegeben. Beachte sie bei der Umsetzung; widersprechen sie dem Plan, gehen die Hinweise vor.',
+      strike: 'Diese Stelle weglassen.',
+      strikeReason: 'Diese Stelle weglassen: {reason}',
     },
   },
   shell: {

@@ -7,16 +7,10 @@ import { Button } from '@web/ui/button';
 import { requestComposerFocus } from '../../composer/state/focus';
 import { planSummary, planTitle } from '../lib/plan';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
+import { useApproveGuard } from './ApproveConfirm';
 import { DecisionAction, DecisionCardShell } from './card-shell';
 import { AnnotationCount, OpenPlanAnnotations } from './plan-annotations';
-import {
-  ApproveSplit,
-  FreshContextAlert,
-  OpenPlanButton,
-  PlanContextGauge,
-  approvePlan,
-  useApproveChoice,
-} from './plan-parts';
+import { ApproveSplit, FreshContextAlert, OpenPlanButton, PlanContextGauge, useApproveChoice } from './plan-parts';
 
 /**
  * Plan card in the bar (Plan "Plan-Modus & Plan-Freigabe"):
@@ -26,6 +20,7 @@ import {
  * this plan the composer's Enter target (R2W-01). Its label never changes with the draft (R2W-16:
  * the buttons to its right do not move while the user types); "…with feedback" is the composer's.
  * WP-93: the plan's annotations go along (lib/revise.ts) and their number stands on the button.
+ * WP-130 §1: with unsent annotations or composer text "Implement" asks first (ApproveConfirm).
  */
 export function PlanCard({
   sessionKey,
@@ -44,6 +39,8 @@ export function PlanCard({
   const titleSuffix = title === null ? null : ` · ${title}`;
   const summary = planSummary(decision.plan);
   const feedback = usePlanFeedback(sessionKey, decision);
+  // WP-130 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
+  const guard = useApproveGuard(sessionKey, decision, choice);
 
   const revise = () => revisePlan(sessionKey, decision, t);
 
@@ -65,7 +62,7 @@ export function PlanCard({
           {headerExtra}
         </>
       }
-      primary={choice === null ? null : approvePlan(sessionKey, decision, choice)}
+      primary={choice === null ? null : guard.request}
       actions={
         <>
           {choice === null ? null : (
@@ -77,6 +74,7 @@ export function PlanCard({
               label={(modeLabel, fresh) =>
                 t(fresh ? 'decisions.plan.approveFresh' : 'decisions.plan.approve', { mode: modeLabel })
               }
+              guard={guard}
             />
           )}
           {feedback.ready ? (

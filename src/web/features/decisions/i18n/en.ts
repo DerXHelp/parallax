@@ -176,6 +176,8 @@ export const en = {
     oldLine: 'Line {line} in v{version}',
     newLine: 'Line {line}',
     moreLines: { one: 'Show {count} more line', other: 'Show {count} more lines' },
+    /** WP-130 §1: copies the Markdown of the shown version. */
+    copyPlan: 'Copy plan (Markdown)',
   },
   /** WP-93: annotations of a plan in the plan tab (and in the card without a side panel). */
   annotations: {
@@ -211,6 +213,9 @@ export const en = {
       revised: 'Rejected with feedback',
       approved: 'Approved · {mode}',
       approvedFresh: 'Implemented in a new conversation ({mode})',
+      /** WP-130 §1: approved with "Implement with notes" (`plan_approved.edited`). */
+      approvedHints: 'Approved with notes · {mode}',
+      approvedFreshHints: 'Implemented with notes in a new conversation ({mode})',
       cancelled: 'Withdrawn',
       expired: 'Expired',
       closed: 'No longer open',
@@ -293,5 +298,37 @@ export const en = {
     urlOpened: 'Opened in your browser – click “Done” once you have finished there.',
     unsupportedTitle: 'Parallax cannot show this form',
     invalidUrl: 'The request has no valid http(s) link.',
+  },
+  /** WP-130 §1 (ADR-273): "Implement" with unsent annotations or composer text asks first. */
+  confirm: {
+    title: 'Not sent yet',
+    annotations: {
+      one: '{count} annotation has not been sent yet',
+      other: '{count} annotations have not been sent yet',
+    },
+    draft: 'Your text in the message field has not been sent yet',
+    keepPlanning: { one: 'Keep planning with {count} annotation', other: 'Keep planning with {count} annotations' },
+    keepPlanningText: 'Keep planning with your text',
+    approveHints: 'Implement with notes · {mode}',
+    approveHintsFresh: 'Implement with notes · {mode} · fresh context',
+    approveHintsHint: 'Claude implements the plan with your feedback appended to it as notes.',
+    hintsTooLong: 'The plan with notes is too long ({length} of {max} characters).',
+    discard: 'Discard and implement',
+    discardHint: 'Implements the plan as it is; the annotations are dropped, your text stays in the message field.',
+    discardText: 'Implement without the text',
+    discardTextHint: 'Implements the plan as it is; your text stays in the message field.',
+    failed: 'The answer could not be sent',
+  },
+  /** WP-130 §1: "View feedback" in the plan tab – what Claude would get. */
+  preview: {
+    open: 'View feedback',
+    title: 'What Claude would get',
+    view: 'Preview',
+    asFeedback: 'As feedback',
+    asHints: 'As notes',
+    feedbackHint: 'Sent with "Keep planning", including the text of the message field.',
+    hintsHint: 'Appended to the plan with "Implement with notes".',
+    empty: 'Nothing to send yet – add annotations or type in the message field.',
+    copy: 'Copy text',
   },
 };

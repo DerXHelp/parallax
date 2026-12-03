@@ -11,12 +11,14 @@ import { Button } from '@web/ui/button';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
 import { savePlanAnnotations, usePlanAnnotations } from '../state/annotations';
 import { usePlanVersionAnnotations } from '../state/plan-data';
+import { FeedbackPreview } from './FeedbackPreview';
 import { PlanAnnotator } from './PlanAnnotator';
 
 /**
  * WP-93 (ADR-234): the annotation views of the plan tab – the open version (editable, with
- * "Keep planning"), an answered version (what was sent, read-only) and the previous version's
- * annotations above the diff of the next one.
+ * "Keep planning" and, WP-130 §1, "View feedback"), an answered version (what was sent – as
+ * feedback or as notes – read-only) and the previous version's annotations above the diff of the
+ * next one.
  */
 
 /** "(3)" next to "Keep planning" when the plan has annotations. */
@@ -90,7 +92,15 @@ export function OpenPlanAnnotations({
         void savePlanAnnotations(sessionKey, decision, next);
       }}
       emptyHint={t('decisions.annotations.hint')}
-      actions={inline ? undefined : <ReviseButton sessionKey={sessionKey} decision={decision} />}
+      actions={
+        inline ? undefined : (
+          <>
+            {/* WP-130 §1: what "Keep planning" / "Implement with notes" would send. */}
+            <FeedbackPreview sessionKey={sessionKey} decision={decision} />
+            <ReviseButton sessionKey={sessionKey} decision={decision} />
+          </>
+        )
+      }
       stickyBar={!inline}
     />
   );

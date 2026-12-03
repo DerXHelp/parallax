@@ -4,7 +4,16 @@ import {
   ClipboardListIcon,
   FileTextIcon,
 } from 'lucide-react';
-import { lazy, memo, Suspense, useId, useMemo, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { PlanDecision } from '@shared/model';
 import { useI18n, useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
@@ -20,6 +29,7 @@ import {
 import { Alert } from '@web/ui/alert';
 import { Badge, type BadgeProps } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
+import { CopyButton } from '@web/ui/copy-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -126,6 +136,7 @@ function PlanBody({
   mode,
   previous,
   renderPlan,
+  onShown,
 }: {
   sessionKey: string;
   text: TextState;
@@ -134,9 +145,15 @@ function PlanBody({
   previous: { version: number; text: TextState } | null;
   /** WP-93: the plan view of a version (annotations); default the plain Markdown. */
   renderPlan?: (text: string) => ReactNode;
+  /** WP-130 §1: the text of the shown version for "Copy plan" in the header (null while loading). */
+  onShown?: (text: string | null) => void;
 }) {
   const { t, tError } = useI18n();
   const { Markdown } = useFeatureSlots();
+  const shown = text.text;
+  useEffect(() => {
+    onShown?.(shown);
+  }, [onShown, shown]);
   const loading = <LoadingRows label={t('decisions.panel.loading')} />;
   if (text.text === null) {
     if (text.error !== null) {
@@ -181,6 +198,7 @@ function VersionContent({
   previous,
   mode,
   decision,
+  onShown,
 }: {
   sessionKey: string;
   version: number;
@@ -189,6 +207,7 @@ function VersionContent({
   mode: PanelMode;
   /** The open or expired decision of this version (WP-93: its annotations), else null. */
   decision: PlanDecision | null;
+  onShown: (text: string | null) => void;
 }) {
   const text = usePlanText(sessionKey, version, entry?.knownText ?? null);
   const previousKnown =
@@ -219,6 +238,7 @@ function VersionContent({
       mode={mode}
       previous={previous === null ? null : { version: previous.version, text: previousText }}
       renderPlan={renderPlan}
+      onShown={onShown}
     />
   );
 }
@@ -236,6 +256,7 @@ function CurrentContent({
   fallback,
   latest,
   mode,
+  onShown,
 }: {
   sessionKey: string;
   path: string | null;
@@ -244,6 +265,7 @@ function CurrentContent({
   fallback: string | null;
   latest: PlanVersionEntry | null;
   mode: PanelMode;
+  onShown: (text: string | null) => void;
 }) {
   const t = useT();
   const live = liveItemId !== null;
@@ -264,6 +286,7 @@ function CurrentContent({
         text={{ text: fallback, error: null, loading: false }}
         mode="plan"
         previous={null}
+        onShown={onShown}
       />
     );
   }
@@ -285,6 +308,7 @@ function CurrentContent({
         text={text}
         mode={mode}
         previous={latest === null ? null : { version: latest.version, text: latestText }}
+        onShown={onShown}
       />
     </>
   );
@@ -442,6 +466,19 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   const viewDecision =
     typeof view === 'number' ? (planDecisions.find((decision) => decision.version === view) ?? null) : null;
   const stamp = `${detail?.planFile?.updatedAt ?? ''}|${String(activity.writtenAt ?? '')}`;
+  // WP-130 §1: "Copy plan" copies the Markdown of what the content shows (reported by PlanBody,
+  // tagged with its view; nothing while Claude writes the file).
+  const shownKey = view === null ? null : viewKey(view);
+  const [shown, setShown] = useState<{ view: string; text: string } | null>(null);
+  const reportShown = (text: string | null) => {
+    setShown((previousShown) => {
+      if (text === null || shownKey === null) return null;
+      return previousShown?.view === shownKey && previousShown.text === text
+        ? previousShown
+        : { view: shownKey, text };
+    });
+  };
+  const copyText = !live && shown !== null && shown.view === shownKey ? shown.text : null;
 
   const choose = (next: PlanPanelView) => {
     choosePlanView(sessionKey, {
@@ -488,6 +525,9 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               {t('decisions.panel.currentWriting')}
             </Badge>
           ) : null}
+          {copyText === null ? null : (
+            <CopyButton text={copyText} label={t('decisions.panel.copyPlan')} className="shrink-0" />
+          )}
           <span className="flex-1" />
           {pending === null ? null : (
             <Button
@@ -571,6 +611,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               fallback={fallback}
               latest={previous}
               mode={effectiveMode}
+              onShown={reportShown}
             />
           ) : (
             <VersionContent
@@ -581,6 +622,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               previous={previous}
               mode={effectiveMode}
               decision={viewDecision}
+              onShown={reportShown}
             />
           )}
         </div>

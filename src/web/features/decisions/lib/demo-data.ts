@@ -20,6 +20,7 @@ import {
   sampleId,
   sampleItems,
   sampleModelOption,
+  samplePlanAnnotation,
   samplePlanFileRef,
   samplePlanVersionInfo,
   sampleProfileSummary,
@@ -60,6 +61,8 @@ export const DEMO_ENTRIES = {
   elicitForm: sampleId('en', 0xaf),
   elicitUrl: sampleId('en', 0xb0),
   elicitUnsupported: sampleId('en', 0xb1),
+  // WP-130 §1: approved with notes (edited plan, the annotations kept with the version).
+  approvedHints: sampleId('en', 0xb2),
 } as const satisfies Record<string, EntryId>;
 
 export type DemoEntry = keyof typeof DEMO_ENTRIES;
@@ -271,6 +274,34 @@ function approvedPlans(fresh: boolean): DemoPlanVersion[] {
       6,
     ),
   ];
+}
+
+/** WP-130 §1: the annotations "Implement with notes" sent along with v2 of the demo plan. */
+export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
+  samplePlanAnnotation({
+    id: 'pa_demo_hint_1',
+    block: 2,
+    quote: 'retry on EPERM',
+    prefix: 'Add JsonStore<T> (temp file + rename, ',
+    suffix: ')',
+    comment: 'At most three retries.',
+  }),
+  samplePlanAnnotation({
+    id: 'pa_demo_hint_2',
+    kind: 'strike',
+    block: 7,
+    quote: '',
+    prefix: '',
+    suffix: '',
+    comment: 'Not needed – there are no old files.',
+  }),
+];
+
+function hintPlans(): DemoPlanVersion[] {
+  const [v1, v2] = approvedPlans(false);
+  if (v1 === undefined || v2 === undefined) return [];
+  const outcome = { type: 'plan_approved', mode: 'acceptEdits', edited: true, freshContext: false } as const;
+  return [v1, { ...v2, info: { ...v2.info, outcome }, annotations: DEMO_HINT_ANNOTATIONS }];
 }
 
 function permissionDecisions(entryId: EntryId): Decision[] {
@@ -584,6 +615,16 @@ const SPECS: Readonly<Record<DemoEntry, DemoSessionSpec>> = {
       planFile: samplePlanFileRef({ path: DEMO_PLAN_PATH, updatedAt: sampleTime(300) }),
     },
   },
+  approvedHints: {
+    title: 'Plan approved with notes',
+    cwd: 'D:\\work\\parallax',
+    prompt: 'Plan how to move the registry to JSON files.',
+    status: { runState: 'working' },
+    summary: { permissionMode: 'acceptEdits' },
+    plans: hintPlans,
+    extraItems: hintPlans().map((stored, index) => resolvedPlanCall(stored, 10 + index)),
+    detail: { latestPlanVersion: 2 },
+  },
   approvedFresh: {
     title: 'Plan implemented with a fresh context',
     cwd: 'D:\\work\\parallax',
@@ -671,6 +712,7 @@ export const DEMO_ENTRY_NAMES: readonly DemoEntry[] = [
   'elicitForm',
   'elicitUrl',
   'elicitUnsupported',
+  'approvedHints',
 ];
 
 export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): DemoData {

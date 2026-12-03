@@ -3382,3 +3382,35 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Prozess) bleibt der bisherige Wert der Rückfall.
 - **Folgen:** Bis zum ersten Ergebnis eines Modells zeigt die Anzeige das Fenster der CLI. Das FakeBackend meldet in
   seinen Ergebnissen das Fenster seiner Messung (200K), wie ein CLI ohne `autoCompactWindow`.
+
+## ADR-273 – Plan sicher freigeben: Nachfrage bei Ungesendetem, „Umsetzen mit Hinweisen“ als `editedPlan`
+- **Datum/WP:** 03.12.2026, WP-130 §1 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Hebt die
+  Ausnahme „keine Freigabe mit Anmerkungen“ aus WP-93 auf und ergänzt ADR-234.
+- **Entscheidung:**
+  - „Umsetzen“ der Live-Karte (Hauptknopf, `Mod+Enter`, Modus aus dem Menü, frischer Kontext) fragt nach, wenn beim
+    Klick Anmerkungen der offenen Version oder Text im Nachrichtenfeld dieses Fensters vorliegen: ein **nicht modales
+    Popover am Knopf** mit „Weiter planen mit N Anmerkungen“ (Fokus), „Umsetzen mit Hinweisen“ und „Verwerfen und
+    umsetzen“. Ohne Ungesendetes antwortet der Knopf wie bisher sofort. Die abgelaufene Karte fragt nicht.
+  - **„Umsetzen mit Hinweisen“** schickt `editedPlan` = Plan unverändert + `---` + Abschnitt „Hinweise zur Umsetzung“
+    (Einleitung: bei Widerspruch gehen die Hinweise vor; Einträge wie im Feedback, Streichen als „Diese Stelle
+    weglassen“; „Allgemein“ mit dem Nachrichtenfeld). Grenze `LIMITS.planChars`; Texte in `common.planHints`.
+  - Der Server behält die Anmerkungen im Record bei `plan_revised` **und** bei `plan_approved` mit `edited: true`;
+    der Versionsstatus heißt dann „Freigegeben mit Hinweisen“ und zeigt sie lesend. Keine Schemaänderung.
+  - Das Feedback von „Weiter planen“ bittet mit Anmerkungen, nur die betroffenen Stellen zu ändern und vor dem neuen
+    Plan je Nummer zu melden. Der Plan-Tab zeigt den genauen Text vorab („Rückmeldung ansehen“, auch „Als Hinweise“)
+    und kopiert den Markdown der angezeigten Version.
+- **Begründung:**
+  - Ein Klick auf „Umsetzen“ verwarf bisher still, was der Nutzer angemerkt oder getippt hatte. Eine Nachfrage nur in
+    diesem Fall hält den schnellen Weg ohne Anmerkungen unverändert und macht den Verlust zur bewussten Wahl.
+  - `editedPlan` ist der vorhandene Weg, auf dem die CLI einen geänderten Plan übernimmt (`updatedInput.plan`; beim
+    frischen Kontext der erste Prompt) – kein neuer Befehl, kein neues Feld. Der Plan bleibt als Präfix unverändert, die
+    Hinweise stehen sichtbar dahinter, und die Einleitung löst Widersprüche eindeutig auf.
+  - Popover statt Dialog: Die Leiste bleibt bedienbar (nicht modale Entscheidungen), Escape und ein Klick daneben
+    schließen ohne Antwort. Das Popover öffnet nur nach einem bewussten Klick bzw. `Mod+Enter` auf der scharfen Karte,
+    darum lösen darin auch Enter und Leertaste aus (Tastatur); gesperrt ist es wie die Karte beim Senden und offline.
+  - Die Anmerkungen im Record bei `edited` zeigen später, mit welchen Hinweisen umgesetzt wurde; ohne Änderung des Plans
+    wurde nichts mitgeschickt, sie fallen weg wie bisher.
+- **Folgen:** Der Plan-Tab hat weiter keinen eigenen Knopf „Umsetzen“; die Anmerkungen aus Tab, inline und Karte
+  liegen in einer Liste je Entscheidung, darum fragt die Karte für alle Orte. „Fortsetzen und umsetzen“ der abgelaufenen
+  Karte übernimmt weiterhin kein `editedPlan`. Ob Claude die Rückmeldung je Nummer und die Hinweise befolgt, klärt die
+  Live-Prüfung des Koordinators.

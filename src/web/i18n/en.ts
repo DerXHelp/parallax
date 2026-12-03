@@ -48,6 +48,20 @@ export const en = {
       strike: 'Remove this passage.',
       strikeReason: 'Remove this passage: {reason}',
       general: 'General:',
+      /** WP-130 §1 (ADR-273): after the numbered annotations – change only those passages, report per number. */
+      rules:
+        'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the new plan, briefly report for each number whether you addressed it – and if not, why not.',
+    },
+    /**
+     * WP-130 §1 (ADR-273): the section "Implement with notes" appends to the approved plan
+     * (lib/plan-feedback.ts `planHintsSection`); location and "General:" come from `planFeedback`.
+     */
+    planHints: {
+      heading: 'Notes for implementation',
+      intro:
+        'The plan was approved with these notes. Follow them while implementing; where they contradict the plan, the notes take precedence.',
+      strike: 'Leave this passage out.',
+      strikeReason: 'Leave this passage out: {reason}',
     },
   },
   shell: {
