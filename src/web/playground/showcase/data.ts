@@ -429,7 +429,19 @@ function decisionsOf(key: ShowcaseKey, items: readonly TranscriptItem[], now: nu
         version: 2,
         previousVersionPlan: PLAN_V1,
         approveModes: ['default', 'acceptEdits', 'auto'],
-        annotations: [],
+        annotations: [
+          {
+            id: 'pa_showcase_cache',
+            kind: 'replace',
+            block: 2,
+            quote: '60 Anfragen pro Minute',
+            prefix: 'je Tarif (Standard: ',
+            suffix: ') auf ',
+            comment: 'Die meisten Kunden liegen heute schon über 60.',
+            replacement: '100 Anfragen pro Minute',
+            createdAt: iso(now - 2 * MINUTE),
+          },
+        ],
       },
     ];
   }

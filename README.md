@@ -25,13 +25,14 @@ Schrittgruppen, eine neue Datei, ein Diff und ein laufender Testlauf, der sich i
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/plan-dark.png">
-  <img src="docs/screenshots/plan-light.png" alt="Plan-Freigabe in Parallax: Plan v2 wartet in der Leiste über dem Eingabefeld, im Transkript Plan v1 mit dem Feedback des Nutzers, im Seitenpanel der Plan mit Versionsauswahl und Code-Block">
+  <img src="docs/screenshots/plan-light.png" alt="Plan-Freigabe in Parallax: Plan v2 wartet in der Leiste über dem Eingabefeld mit einer offenen Frage und einem Risiko, im Transkript Plan v1 mit dem Feedback des Nutzers, im Seitenpanel oben die Prüfpunkte, darunter der Plan mit Gliederung, Änderungsbalken zu v1 und einem Ersetzungsvorschlag">
 </picture>
 
-**Pläne prüfen, ohne den Faden zu verlieren.** Plan v2 wartet in der Leiste über dem Eingabefeld (umsetzen, weiter
-planen, Feedback geben) – kein Dialog, der alles andere blockiert. Das Seitenpanel zeigt den Plan mit allen Versionen
-und dem Vergleich zur vorigen; Stellen lassen sich dort markieren und kommentieren. Im Transkript steht v1 mit dem
-Feedback, das zu v2 geführt hat.
+**Pläne prüfen, ohne den Faden zu verlieren.** Plan v2 wartet in der Leiste über dem Eingabefeld – kein Dialog, der
+alles andere blockiert; die Karte nennt die offenen Prüfpunkte. Das Seitenpanel zeigt oben die offene Frage und das
+Risiko, darunter den Plan mit Gliederung. Balken am Rand markieren, was sich seit v1 geändert hat, „+28 −5“ nennt den
+Umfang. Eine Anmerkung schlägt vor, das Standardlimit auf 100 Anfragen pro Minute anzuheben. Im Transkript steht v1 mit
+dem Feedback, das zu v2 geführt hat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-dark.png">
@@ -112,9 +113,19 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 - **Nicht-modal:** Freigaben, Fragen von Claude und Eingabe-Anfragen von MCP-Servern (Formular oder Link) warten in
   einer Leiste über dem Eingabefeld, die übrigen Sessions laufen weiter. Geantwortet wird per Klick oder Strg+Enter –
   „Einmal erlauben“, „Immer erlauben“, „Ablehnen“, auch mit Begründung.
-- **Pläne:** Der Tab „Plan“ zeigt alle Versionen und vergleicht sie. Text markieren und kommentieren (Taste C) oder
-  streichen; „Weiter planen“ schickt die Anmerkungen mit Stelle und Zitat an Claude. „Umsetzen“ geht auch „Mit frischem
-  Kontext“.
+- **Pläne:** Der Tab „Plan“ zeigt alle Versionen mit Gliederung; Abschnitte lassen sich einklappen. Offene Fragen,
+  Entscheidungen und Risiken stehen als Prüfpunkte oben, eine offene Frage lässt sich direkt beantworten. Ab v2 markieren
+  Balken am Rand, was neu, geändert oder verschoben ist, „Änderungen hervorheben“ färbt neue Wörter; der Vergleich geht
+  gegen jede ältere Version. Zu jeder Anmerkung der Vorversion steht, ob die Stelle geändert wurde.
+- **Anmerken:** Text markieren und kommentieren (Taste C), streichen oder ersetzen; Etiketten wie „Tests fehlen“ fügen
+  einen fertigen Kommentar ein, das „+“ am Rand kommentiert oder streicht einen ganzen Abschnitt. J/K springt zwischen
+  den Anmerkungen, `?` zeigt alle Tasten. „Weiter planen“ schickt alles mit Stelle und Zitat an Claude, „Rückmeldung
+  ansehen“ zeigt den Text vorher; Claude meldet zu jeder Nummer, ob es sie umgesetzt hat.
+- **Umsetzen:** Liegen noch Anmerkungen oder Text im Nachrichtenfeld, fragt Parallax nach: weiter planen, „Umsetzen mit
+  Hinweisen“ (die Anmerkungen gehen als Abschnitt „Hinweise zur Umsetzung“ mit dem Plan an Claude) oder verwerfen.
+  „Umsetzen“ geht auch „Mit frischem Kontext“.
+- **Plan-Vorlage:** Ein kurzer Baustein für die eigene `CLAUDE.md` ([docs/plan-vorlage.md](docs/plan-vorlage.md)) lässt
+  Claude Entscheidungen, offene Fragen und Risiken in festen Abschnitten schreiben – daraus entstehen die Prüfpunkte.
 
 ### Änderungen prüfen und Git
 - **Tab „Änderungen“:** alle Änderungen seit dem Start der Session (auch neue Dateien) oder nur die nicht committeten
