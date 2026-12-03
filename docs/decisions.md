@@ -3536,6 +3536,12 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     Nachrichtentext); `eslint.config.js` erlaubt genau diese Richtung und sperrt jede andere Feature-Grenze (ADR-034).
     Ein Umzug des Entwurfsspeichers nach `src/web/state` hätte Paste-Chips (`composer/lib/pastes`), den Abgleich mit dem
     Server (WP-77, `draft-sync.ts`) und alle Composer-Tests mitgenommen – viel Risiko ohne Gewinn für Nutzer.
+- **Nachtrag (Live-Prüfung, 03.12.2026):** Die Rückmeldung je Nummer ist **ein Abschnitt des überarbeiteten Plans**
+  („## Zu deinen Anmerkungen“ bzw. „## On your annotations“, direkt unter dem Titel), keine Textantwort vor dem Plan.
+  Zwei Läufe mit „vor dem neuen Plan melden“ bzw. „sichtbar antworten, nicht nur in Gedanken“ brachten im Plan-Modus
+  keinen Text zwischen Feedback und neuem Plan; der Abschnitt im Plan wurde befolgt und steht dort, wo der Nutzer v2
+  ohnehin liest (Karte, Plan-Tab, Änderungen). Titel und Zusammenfassung der Karte überspringen den Abschnitt
+  (`isAnnotationStatusHeading`), auch wenn Claude ihn vor den Titel setzt.
 
 ## ADR-291 – Änderungen einer Planversion: Blockabgleich im lesbaren Plan, Status alter Anmerkungen
 - **Datum/WP:** 03.12.2026, WP-140 §2 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
