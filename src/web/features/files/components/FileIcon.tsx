@@ -12,6 +12,7 @@ import { createElement } from 'react';
 import type { FileKind } from '@shared/model';
 import { WIN32_PATHS, type PathRules } from '@shared/paths';
 import { languageForPath } from '@web/lib/languages';
+import { VIEWER_IMAGE_EXTENSIONS } from '@web/lib/media-types';
 
 const KIND_ICONS: Readonly<Record<FileKind, LucideIcon>> = {
   text: FileTextIcon,
@@ -22,7 +23,6 @@ const KIND_ICONS: Readonly<Record<FileKind, LucideIcon>> = {
   directory: FolderIcon,
 };
 
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico']);
 
 /** Icon of a file: by its kind when known (stat), else guessed from the extension (rules of its host). */
 export function fileIconFor(
@@ -33,7 +33,7 @@ export function fileIconFor(
   if (kind !== null)
     return kind === 'text' && languageForPath(path) !== null ? FileCodeIcon : KIND_ICONS[kind];
   const extension = rules.extension(path);
-  if (IMAGE_EXTENSIONS.has(extension)) return FileImageIcon;
+  if (VIEWER_IMAGE_EXTENSIONS.has(extension)) return FileImageIcon;
   if (extension === 'pdf') return FileTypeIcon;
   if (extension === 'md' || extension === 'markdown' || extension === 'txt' || extension === 'log') {
     return FileTextIcon;

@@ -1227,6 +1227,7 @@ class ScriptContext implements FakeScriptContext {
       fastMode: deps.req.fastMode ?? null,
       turns: 0,
       contextTokens: null,
+      cwd: null,
       // WP-70: read live – another session of the project may have changed it.
       get outputStyle(): string {
         return deps.outputStyles.get(deps.req.cwd);

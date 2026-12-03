@@ -1,5 +1,5 @@
 import { LOCAL_HOST_ID, parseSessionKey, type BlobId, type EntryId, type HostId } from '@shared/common';
-import { hostAttachmentsPath, hostBlobPath, hostFileUrl } from '@shared/http';
+import { hostAttachmentsPath, hostBlobPath, hostFileUrl, type FileView } from '@shared/http';
 
 /**
  * Content URLs per computer (WP-80, WP-75 §4.4, ADR-205): blobs, files and uploads of a session
@@ -19,13 +19,14 @@ export function sessionBlobUrl(sessionKey: string | null | undefined, blobId: Bl
   return hostBlobPath(hostOfSession(sessionKey), blobId);
 }
 
-/** `GET` URL of a file (viewer, plan file) of the session's computer. */
+/** `GET` URL of a file (viewer, plan file) of the session's computer; WP-129: `view` `html`. */
 export function sessionFileUrl(
   sessionKey: string | null | undefined,
   entryId: EntryId,
   path: string,
+  view?: FileView,
 ): string {
-  return hostFileUrl(hostOfSession(sessionKey), entryId, path);
+  return hostFileUrl(hostOfSession(sessionKey), entryId, path, view);
 }
 
 /** `POST` path of an attachment upload to the session's computer (query from `uploadQuery`). */

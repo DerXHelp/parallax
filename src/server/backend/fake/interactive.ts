@@ -6,7 +6,11 @@
  * `fake:question`, `fake:plan`, `fake:subagent`, `fake:parallel`, `fake:slow`, `fake:compact`,
  * `fake:ratelimit` (rejected, resets in 60 s – "continue at" in E2E), `fake:image` (Read of a PNG
  * with an image result), `fake:error`, `fake:crash`, `fake:held`, `/rename X`, `/clear`; Phase 3
- * (WP-52): `fake:background`, `fake:todo`, `fake:files`, `fake:writes-lost`, `fake:context-high`
+ * (WP-52): `fake:background`, `fake:todo`, `fake:files`, WP-129 `fake:send-file` (SendUserFile with an
+ * HTML page under the fake root), WP-130 `fake:push` (PushNotification and a proactive SendUserFile),
+ * `fake:worktree`/`fake:worktree-exit` (EnterWorktree into a folder under the fake root and back),
+ * WP-131 `fake:findings` (ReportFindings with two findings),
+ * `fake:writes-lost`, `fake:context-high`
  * (context stays at 75 % until /clear or a compaction, V4-05; phase3.ts) and the plan file of
  * `fake:plan` (plan.ts); WP-63 (feedback.ts): `fake:steps` (long run of Bash steps with one
  * failure and a sentence in between), `fake:images` (burst of Read results with a PNG each),
@@ -60,7 +64,20 @@ import {
 } from './dsl';
 import { images, limitWarning, steps } from './feedback';
 import { FAKE_SHOT_HEIGHT, FAKE_SHOT_NAME, FAKE_SHOT_PNG_BASE64, FAKE_SHOT_WIDTH } from './image';
-import { background, contextHigh, files, receivedCounts, receivedText, todo, writesLost } from './phase3';
+import {
+  background,
+  contextHigh,
+  enterWorktree,
+  exitWorktree,
+  files,
+  findings,
+  push,
+  receivedCounts,
+  receivedText,
+  sendFile,
+  todo,
+  writesLost,
+} from './phase3';
 import { longBash, summaryTurn } from './overview';
 import { workers } from './workers';
 import { implementPlan, isImplementPlanPrompt, plan } from './plan';
@@ -507,6 +524,21 @@ async function handle(
       break;
     case 'fake:files':
       await files(ctx, c, turn);
+      break;
+    case 'fake:send-file':
+      await sendFile(ctx, c, turn);
+      break;
+    case 'fake:push':
+      await push(ctx, c, turn);
+      break;
+    case 'fake:findings':
+      await findings(ctx, c, turn);
+      break;
+    case 'fake:worktree':
+      await enterWorktree(ctx, c, turn);
+      break;
+    case 'fake:worktree-exit':
+      await exitWorktree(ctx, c, turn);
       break;
     case 'fake:writes-lost':
       await writesLost(ctx, c, turn, sessionId);

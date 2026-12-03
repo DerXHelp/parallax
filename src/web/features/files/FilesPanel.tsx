@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import { VList } from 'virtua';
-import type { SessionFile, SessionFileOp } from '@shared/model';
+import { effectiveCwd, type SessionFile, type SessionFileOp } from '@shared/model';
 import { useI18n } from '@web/i18n';
 import { fuzzyFilter } from '@web/lib/fuzzy';
 import { toScreenPx } from '@web/lib/zoom';
@@ -34,6 +34,7 @@ const OP_VARIANT: Readonly<Record<SessionFileOp, NonNullable<BadgeProps['variant
   plan: 'warning',
   output: 'secondary',
   attached: 'secondary',
+  sent: 'success',
 };
 
 /** Height of a row in layout px (16 px root); virtua gets it at the zoom (WP-92). */
@@ -122,7 +123,8 @@ function byLastAtDesc(a: SessionFile, b: SessionFile): number {
 
 export function FilesPanel({ sessionKey }: { sessionKey: string }) {
   const { t, tError } = useI18n();
-  const cwd = useSummarySelector(sessionKey, (summary) => summary.cwd, null);
+  // WP-130 (ADR-275): paths relative to the CLI's worktree while it works there.
+  const cwd = useSummarySelector(sessionKey, (summary) => effectiveCwd(summary), null);
   const rules = useSessionPaths(sessionKey);
   const { files, truncated, error, loading, refresh } = useSessionFiles(sessionKey);
   const [query, setQuery] = useState('');

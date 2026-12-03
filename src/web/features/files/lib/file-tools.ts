@@ -25,6 +25,12 @@ const PATH_KEYS: Readonly<Record<string, string>> = {
 /** Tools whose finished calls feed "Files of this session". */
 export const FILE_TOOLS: ReadonlySet<string> = new Set(Object.keys(PATH_KEYS));
 
+/**
+ * WP-129 (ADR-272): tools that hand files to the user – the server's index records them as `sent`
+ * (SendUserFile with several files, an Artifact publish), so their finished calls refresh the list too.
+ */
+const SENT_TOOLS: ReadonlySet<string> = new Set(['SendUserFile', 'Artifact']);
+
 function inputString(input: JsonValue, key: string): string | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const value = input[key];
@@ -57,8 +63,8 @@ export interface FileToolIndex {
   /** `rules.key(path)` → time (ms) of the newest finished write tool on that file. */
   writes: ReadonlyMap<string, number>;
   /**
-   * Changes whenever a file tool call finishes (or a task with an output file ends) – the trigger of
-   * the debounced refresh of "Files of this session".
+   * Changes whenever a file tool call finishes (or a task with an output file ends, or – WP-129 – a
+   * SendUserFile/Artifact call finishes) – the trigger of the debounced refresh of "Files of this session".
    */
   signature: string;
 }
@@ -79,11 +85,13 @@ export function fileToolIndex(
   let finished = 0;
   let last = '';
   let outputs = 0;
+  let sent = 0;
   for (const item of items) {
     if (item.kind !== 'tool_call') continue;
     const task = item.task;
     if (typeof task?.outputFile === 'string' && typeof task.endedAt === 'string') outputs++;
     if (item.status !== 'done') continue;
+    if (SENT_TOOLS.has(item.toolName)) sent++;
     const path = toolFilePath(item, rules);
     if (path === null) continue;
     finished++;
@@ -93,7 +101,7 @@ export function fileToolIndex(
     const at = finishedAt(item);
     if (at > (writes.get(key) ?? -1)) writes.set(key, at);
   }
-  const index: FileToolIndex = { writes, signature: `${String(finished)}:${last}:${String(outputs)}` };
+  const index: FileToolIndex = { writes, signature: `${String(finished)}:${last}:${String(outputs)}:${String(sent)}` };
   cache.set(items, index);
   return index;
 }

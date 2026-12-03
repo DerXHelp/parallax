@@ -16,6 +16,7 @@ import type { AgentSession, BackendEvent } from '../backend/types';
 import type { LaunchSpec } from '../claude/ports';
 import { CommandError } from '../sync/ports';
 import { NO_ATTACHMENTS, promptContent, type PromptAttachments } from './attachments';
+import { ClaudeMessageTracker } from './claudeMessages';
 import { applyModelSettings } from './claudeSettings';
 import { toSlashCommands } from './commandCatalog';
 import {
@@ -33,6 +34,7 @@ import type { LiveNormalizer, StatusSignal } from './ports';
 import { bridgeOf, onBridgeState, remoteControlAfterReady, remoteProcessEnded } from './remoteControl';
 import { afterSuccessfulTurn, decideRetry } from './retry';
 import { endSideQuestions } from './sideQuestions';
+import { WorkDirTracker } from './workDir';
 import { autoTitle } from './titles';
 import {
   endReasonFor,
@@ -103,6 +105,10 @@ export class SessionRuntime {
   private resolveExited: () => void = () => undefined;
   private exitHandled = false;
   private stderrTail = '';
+  /** WP-130: messages Claude addressed to the user, each tool call once. */
+  private readonly claudeMessages = new ClaudeMessageTracker();
+  /** WP-130 (ADR-275): the CLI's working directory (EnterWorktree/ExitWorktree, init). */
+  private readonly workDir = new WorkDirTracker();
   private readonly startedAt: Date;
   /**
    * WP22-10: `total_cost_usd` counts per query segment (CLI 2.1.300 starts at 0 after a resume,
@@ -218,6 +224,14 @@ export class SessionRuntime {
     const out = this.normalizer.push(raw, at);
     this.state.emit(out.ops);
     if (!this.scheduled && plansTurn(out.ops)) this.markScheduled('tool');
+    // WP-130: Claude addressed the user – after the ops, so the window already shows the call.
+    for (const message of this.claudeMessages.take(out.ops)) {
+      this.core.claudeMessage(this.state, message.body);
+    }
+    // WP-130 (ADR-275): the CLI moved into a worktree or back.
+    const work = this.workDir.observe(out.ops, this.state.entry);
+    this.state.setWorktreeExiting(work.exiting);
+    if (work.workDir !== undefined) this.state.setWorkDir(work.workDir);
     for (const signal of out.signals) this.onSignal(signal);
   }
 
@@ -358,6 +372,9 @@ export class SessionRuntime {
   private turnEnded(): void {
     const s = this.state;
     s.scheduleContextRefresh();
+    // WP-130: an ExitWorktree that never reported its end (interrupted) holds nothing past the turn.
+    this.workDir.endTurn();
+    s.setWorktreeExiting(false);
     if (this.titleDue) {
       this.titleDue = false;
       // WP-65: the generated title after the first real turn of a conversation; else (and as its
@@ -475,6 +492,7 @@ export class SessionRuntime {
     this.exitHandled = true;
     const s = this.state;
     const pid = this.pid;
+    s.setWorktreeExiting(false);
     try {
       if (this.core.shuttingDown()) {
         // Shutdown: nothing is cancelled or persisted (open decisions → expired after the restart).

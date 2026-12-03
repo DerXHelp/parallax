@@ -5,7 +5,9 @@
  * - Fed by `observe` (the tap of SessionPublisher.publishOps, WP-60 calls it BEFORE publishing):
  *   `item.upsert` of a `tool_call` with status `done` – `Read` → `read`, `Write` → `written`,
  *   `Edit`/`MultiEdit`/`NotebookEdit` → `edited` (input `file_path` / `notebook_path`),
- *   `ExitPlanMode` input `planFilePath` → `plan` – and `task.outputFile` → `output` (any status: a
+ *   `ExitPlanMode` input `planFilePath` → `plan`, WP-129 (ADR-272): `SendUserFile` → `sent` (every
+ *   absolute input path and every path the result lists, `sentFilePaths`), an `Artifact` publish →
+ *   `sent` (input `file_path`) – and `task.outputFile` → `output` (any status: a
  *   running background task's output is meant to be opened), also from `task_notification` system
  *   items; only CLI task data (`…\tasks\<taskId>.output`, ADR-152 – the normalizer takes a task
  *   notification text only with the CLI's origin). Subagent items (`parentToolUseId`) count like any
@@ -28,10 +30,12 @@ import { z } from 'zod';
 import { LIMITS, type ConversationId, type EntryId } from '@shared/common';
 import {
   SESSION_FILES_SCHEMA_VERSION,
+  sentFileResultPaths,
   sessionFilesFileSchema,
   type SessionFile,
   type SessionFileOp,
   type SessionFilesFile,
+  type ToolCallItem,
   type TranscriptItem,
 } from '@shared/model';
 import type { PathRules } from '@shared/paths';
@@ -39,11 +43,19 @@ import type { SessionOp } from '@shared/protocol';
 import { logger as rootLogger } from '../lib/logger';
 import { HOST_PATH_RULES } from '../lib/paths';
 import { entryDir } from '../store/decisions';
-import { JsonStore, type StoreFs, type StoreWarningSink } from '../store/jsonStore';
+import { JsonStore, type Migrations, type StoreFs, type StoreWarningSink } from '../store/jsonStore';
 import type { TranscriptStore } from '../sync/ports';
 import type { FileEntryLookup } from './ports';
 
 export const SESSION_FILES_FILE = 'files.json';
+/**
+ * files.json migrations. 1 → 2 (WP-129, ADR-272): the op `sent` is new, so an index built before
+ * the update misses the files sent until then – the backfill runs once more (`apply` keeps the
+ * entries it already has and only adds what is new).
+ */
+export const SESSION_FILES_MIGRATIONS: Migrations = {
+  1: (raw) => ({ ...raw, schemaVersion: 2, backfilled: false }),
+};
 /** Write delay of files.json (ADR-145). */
 export const SESSION_INDEX_DEBOUNCE_MS = 2_000;
 /** Items per transcript read of the backfill. */
@@ -67,16 +79,36 @@ export interface IndexRecord {
 const filePathInput = z.object({ file_path: z.string() });
 const notebookPathInput = z.object({ notebook_path: z.string() });
 const planFileInput = z.object({ planFilePath: z.string() });
+const sendUserFileInput = z.object({ files: z.array(z.unknown()) });
+const artifactInput = z.object({ action: z.string().optional(), file_path: z.string() });
 
 interface ToolInputRule {
   op: SessionFileOp;
-  read: (input: unknown) => string | null;
+  /** Paths named by a finished call (absolute or not – `usablePath` decides). */
+  read: (item: ToolCallItem) => readonly (string | null)[];
 }
 
-const fromFilePath = (input: unknown): string | null => {
-  const parsed = filePathInput.safeParse(input);
-  return parsed.success ? parsed.data.file_path : null;
+const fromFilePath = (item: ToolCallItem): (string | null)[] => {
+  const parsed = filePathInput.safeParse(item.input);
+  return [parsed.success ? parsed.data.file_path : null];
 };
+
+/**
+ * WP-129: the files of a SendUserFile call – every string of `input.files` (relative ones fail
+ * `usablePath` later) and every path its result lists (`sentFileResultPaths`; the CLI resolved
+ * those against its cwd). Result text of the call only (the live structured result is missing in
+ * history, A.3).
+ */
+export function sentFilePaths(item: ToolCallItem): string[] {
+  const parsed = sendUserFileInput.safeParse(item.input);
+  const paths = parsed.success
+    ? parsed.data.files.filter((value): value is string => typeof value === 'string')
+    : [];
+  for (const part of item.result?.content ?? []) {
+    if (part.type === 'text') paths.push(...sentFileResultPaths(part.text.text));
+  }
+  return paths;
+}
 
 const TOOL_RULES: Readonly<Record<string, ToolInputRule>> = {
   Read: { op: 'read', read: fromFilePath },
@@ -85,16 +117,27 @@ const TOOL_RULES: Readonly<Record<string, ToolInputRule>> = {
   MultiEdit: { op: 'edited', read: fromFilePath },
   NotebookEdit: {
     op: 'edited',
-    read: (input) => {
-      const parsed = notebookPathInput.safeParse(input);
-      return parsed.success ? parsed.data.notebook_path : null;
+    read: (item) => {
+      const parsed = notebookPathInput.safeParse(item.input);
+      return [parsed.success ? parsed.data.notebook_path : null];
     },
   },
   ExitPlanMode: {
     op: 'plan',
-    read: (input) => {
-      const parsed = planFileInput.safeParse(input);
-      return parsed.success ? parsed.data.planFilePath : null;
+    read: (item) => {
+      const parsed = planFileInput.safeParse(item.input);
+      return [parsed.success ? parsed.data.planFilePath : null];
+    },
+  },
+  SendUserFile: { op: 'sent', read: sentFilePaths },
+  // Only a publish (the default action) hands the file to the user; `upload_asset` etc. do not.
+  Artifact: {
+    op: 'sent',
+    read: (item) => {
+      const parsed = artifactInput.safeParse(item.input);
+      if (!parsed.success) return [];
+      const action = parsed.data.action ?? 'publish';
+      return action === 'publish' ? [parsed.data.file_path] : [];
     },
   },
 };
@@ -156,16 +199,21 @@ export function recordsOfItem(item: TranscriptItem, rules: PathRules = HOST_PATH
       dedupeKey: `output:${item.toolUseId}`,
     });
   }
-  const rule = TOOL_RULES[item.toolName];
+  const rule = Object.hasOwn(TOOL_RULES, item.toolName) ? TOOL_RULES[item.toolName] : undefined;
   if (item.status === 'done' && rule !== undefined) {
-    const file = rule.read(item.input);
-    if (usablePath(file, rules)) {
+    // A call may name several files (SendUserFile) and the same one twice (input + result).
+    const keys = new Set<string>();
+    for (const file of rule.read(item)) {
+      if (!usablePath(file, rules)) continue;
+      const key = rules.key(file);
+      if (keys.has(key)) continue;
+      keys.add(key);
       records.push({
         path: file,
         op: rule.op,
         at: item.at,
         toolUseId: item.toolUseId,
-        dedupeKey: `${rule.op}:${item.toolUseId}`,
+        dedupeKey: keys.size === 1 ? `${rule.op}:${item.toolUseId}` : `${rule.op}:${item.toolUseId}:${key}`,
       });
     }
   }
@@ -378,6 +426,7 @@ export function createSessionIndex(deps: SessionIndexDeps): SessionIndex {
       file: path.join(entryDir(deps.home, entryId), SESSION_FILES_FILE),
       schema: sessionFilesFileSchema,
       version: SESSION_FILES_SCHEMA_VERSION,
+      migrations: SESSION_FILES_MIGRATIONS,
       defaults: () => ({ schemaVersion: SESSION_FILES_SCHEMA_VERSION, backfilled: false, files: [] }),
       debounceMs: deps.debounceMs ?? SESSION_INDEX_DEBOUNCE_MS,
       warnings: deps.warnings,

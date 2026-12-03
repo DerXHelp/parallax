@@ -29,6 +29,11 @@ export interface ToastShowOptions {
   launchUri: string | null;
   /** No sound (`events[kind].sound` off). */
   silent: boolean;
+  /**
+   * WP-130 (ADR-274): the second line instead of "Open Parallax …" – what Claude wrote (kind
+   * `message`); null/absent = the usual line.
+   */
+  body?: string | null;
 }
 
 /**
@@ -72,6 +77,7 @@ export const TOAST_TEXTS: Readonly<
       done: '{title} – done',
       error: '{title} – error',
       rate_limit: '{title} – rate limit reached',
+      message: '{title} – message from Claude',
     },
     body: 'Open Parallax to see the session.',
     /** WP-106: the click action of a Linux toast with a click target. */
@@ -85,6 +91,7 @@ export const TOAST_TEXTS: Readonly<
       done: '{title} – fertig',
       error: '{title} – Fehler',
       rate_limit: '{title} – Rate-Limit erreicht',
+      message: '{title} – Nachricht von Claude',
     },
     body: 'Öffne Parallax, um die Session zu sehen.',
     open: 'Öffnen',
@@ -211,7 +218,7 @@ export function createNativeToasts(options: NativeToastOptions): NativeToasts {
       const texts = TOAST_TEXTS[options.language()];
       const request: ToastRequest = {
         title: text,
-        body: texts.body,
+        body: extra?.body ?? texts.body,
         tag: entryId,
         ...(extra === undefined ? {} : { launchUri: extra.launchUri, silent: extra.silent }),
         ...(extra === undefined || extra.launchUri === null ? {} : { actionLabel: texts.open }),

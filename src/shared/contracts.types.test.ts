@@ -232,7 +232,7 @@ describe('contract types', () => {
       'default' | 'acceptEdits' | 'plan' | 'auto' | 'dontAsk' | 'bypassPermissions'
     >();
     expectTypeOf<NotificationKind>().toEqualTypeOf<
-      'permission' | 'question' | 'plan' | 'done' | 'error' | 'rate_limit'
+      'permission' | 'question' | 'plan' | 'done' | 'error' | 'rate_limit' | 'message'
     >();
     expectTypeOf(ERROR_CODES).toEqualTypeOf<ErrorCode[]>();
     expectTypeOf(errorTexts).toEqualTypeOf<Record<ErrorCode, string>>();

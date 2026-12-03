@@ -45,6 +45,7 @@ describe('files playground', () => {
       'viewer-truncated',
       'viewer-image',
       'viewer-pdf',
+      'viewer-html',
       'viewer-binary',
       'viewer-folder',
       'viewer-error',

@@ -6,6 +6,7 @@
  */
 import type { Readable } from 'node:stream';
 import type { ConversationId, EntryId } from '@shared/common';
+import type { FileView } from '@shared/http';
 import type { SessionOp } from '@shared/protocol';
 import type { HostCommandHandler } from '../sync/ports';
 
@@ -33,13 +34,19 @@ export interface FileContent {
   bytes: number;
   /** Base name for Content-Disposition. */
   name: string;
-  /** Header set: BLOB_CSP + X-Frame-Options DENY, or FILE_PDF_CSP + SAMEORIGIN (ADR-142). */
-  policy: 'blob' | 'pdf';
+  /**
+   * Header set: BLOB_CSP + X-Frame-Options DENY, or FILE_PDF_CSP + SAMEORIGIN (ADR-142), or
+   * FILE_HTML_CSP + SAMEORIGIN (WP-129, ADR-271: view `html`).
+   */
+  policy: 'blob' | 'pdf' | 'html';
 }
 
 export interface FileContentProvider {
-  /** GET /api/file: the checks of file.stat plus `previewable`; throws CommandError. */
-  open(entryId: EntryId, path: string): Promise<FileContent>;
+  /**
+   * GET /api/file: the checks of file.stat plus `previewable`; throws CommandError. WP-129: `view`
+   * `html` serves an HTML file whole as a sandboxed document (anything else → UNSUPPORTED_MEDIA_TYPE).
+   */
+  open(entryId: EntryId, path: string, view?: FileView): Promise<FileContent>;
 }
 
 export interface FileService extends FileContentProvider {

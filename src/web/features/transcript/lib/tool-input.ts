@@ -215,6 +215,46 @@ export const todoInputSchema = z.object({
 });
 export type TodoInput = z.infer<typeof todoInputSchema>;
 
+// ---- WP-129: tools that hand something to the user, and smaller CLI tools ----
+
+/** SendUserFile: `files` tolerant (non-strings are skipped), `display` 'render' | 'attach' (open set). */
+export const sendUserFileInputSchema = z.object({
+  files: z.array(z.unknown()),
+  caption: z.string().optional(),
+  display: z.string().optional(),
+  status: z.string().optional(),
+});
+export type SendUserFileInput = z.infer<typeof sendUserFileInputSchema>;
+
+/** Artifact: `action` absent = publish (then `file_path` is the page); other actions are tools of their own. */
+export const artifactInputSchema = z.object({
+  action: z.string().optional(),
+  file_path: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+});
+export type ArtifactInput = z.infer<typeof artifactInputSchema>;
+
+/** Live result of an Artifact publish (absent in history, A.3). */
+export const artifactResultSchema = z.object({ url: z.string(), title: z.string().optional() });
+
+export const messageInputSchema = z.object({ message: z.string() });
+
+export const taskCreateInputSchema = z.object({ subject: z.string() });
+export const taskUpdateInputSchema = z.object({
+  taskId: z.string(),
+  status: z.string().optional(),
+  subject: z.string().optional(),
+});
+
+// ---- WP-131: ReportFindings (the findings of a code review) ----
+
+/** `findings` tolerant: each entry is read on its own (lib/findings.ts), a broken one is skipped. */
+export const reportFindingsInputSchema = z.object({
+  findings: z.array(z.unknown()).optional(),
+  level: z.string().optional(),
+});
+
 // ---- readers (one cache per schema) ----
 
 export const readShellInput = reader(shellInputSchema);
@@ -239,3 +279,10 @@ export const readQuestionResult = reader(questionResultSchema);
 export const readWebFetchInput = reader(webFetchInputSchema);
 export const readWebSearchInput = reader(webSearchInputSchema);
 export const readTodoInput = reader(todoInputSchema);
+export const readSendUserFileInput = reader(sendUserFileInputSchema);
+export const readArtifactInput = reader(artifactInputSchema);
+export const readArtifactResult = reader(artifactResultSchema);
+export const readMessageInput = reader(messageInputSchema);
+export const readTaskCreateInput = reader(taskCreateInputSchema);
+export const readTaskUpdateInput = reader(taskUpdateInputSchema);
+export const readReportFindingsInput = reader(reportFindingsInputSchema);

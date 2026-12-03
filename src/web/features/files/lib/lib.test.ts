@@ -81,14 +81,18 @@ describe('files lib/file-tools', () => {
     });
     const index = fileToolIndex([write, failed, running]);
     expect([...index.writes.entries()]).toEqual([['d:\\a.ts', Date.parse(sampleTime(10))]]);
-    expect(index.signature).toBe('2:toolu_f:0');
+    expect(index.signature).toBe('2:toolu_f:0:0');
     // Cached per array.
     const items = [write];
     expect(fileToolIndex(items)).toBe(fileToolIndex(items));
     // A finished task with an output file counts as well.
     const notification = sampleSystemItems.task_notification();
     const agent = sampleItems.toolCall({ id: 'x:3', toolName: 'Agent', task: notification.task });
-    expect(fileToolIndex([write, agent]).signature).toBe('1:toolu_w:1');
+    expect(fileToolIndex([write, agent]).signature).toBe('1:toolu_w:1:0');
+    // WP-129: a finished SendUserFile or Artifact call refreshes the list (the server indexes `sent`).
+    const sendFile = sampleItems.toolCall({ id: 'x:4', toolName: 'SendUserFile', input: { files: [] } });
+    const sending = sampleItems.toolCall({ id: 'x:5', toolName: 'SendUserFile', status: 'running' });
+    expect(fileToolIndex([write, sendFile, sending]).signature).toBe('1:toolu_w:0:1');
   });
 });
 

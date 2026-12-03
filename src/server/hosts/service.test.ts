@@ -285,6 +285,7 @@ describe('hosts service: status', () => {
       kind: 'permission' as const,
       entryId: 'en_00000000000000000000000000000001',
       title: 'Session',
+      body: null,
       delivery: 'system' as const,
       at: '2026-11-18T10:00:00.000Z',
     };

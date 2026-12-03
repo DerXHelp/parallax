@@ -13,6 +13,7 @@ import type { SessionOp } from '@shared/protocol';
 import { sampleEntry, sampleId, sampleProfile, sampleTime } from '@shared/samples';
 import type { NotificationKind } from '@shared/status';
 import { FAKE_SHOT_PNG_BASE64 } from '../backend/fake/image';
+import { FAKE_PUSH_ANSWER, FAKE_PUSH_FILE_CAPTION, FAKE_PUSH_MESSAGE } from '../backend/fake/phase3';
 import { profileSummary, uncheckedClaudeStatus, type MutableProfileStore } from '../claude/profiles';
 import type { ClientPresence } from '../sync/ports';
 import { CONTINUE_PROMPT } from './continuePlan';
@@ -444,6 +445,70 @@ describe('native toasts: click URI and silent (ADR-109)', () => {
       }),
     ]);
     expect(shown[0]).toMatchObject({ entryId, kind: 'permission', options: { silent: true } });
+  });
+
+  it('WP-130 (ADR-274): fake:push → two notifications "message" with Claude\'s text, no "done" after them', async () => {
+    const { toasts, shown } = toastDouble();
+    const h = await setup({ toasts });
+    const entryId = await h.create('fake:push');
+    await h.waitFor(() => h.facts(entryId).runState === 'idle');
+    await h.settle();
+    expect(shown.map((toast) => [toast.kind, toast.options?.body ?? null])).toEqual([
+      ['message', FAKE_PUSH_MESSAGE],
+      ['message', FAKE_PUSH_FILE_CAPTION],
+    ]);
+
+    // Messages switched off: nothing stands in for "done" – it comes as before.
+    const notifications = h.stores.settings.get().notifications;
+    await h.cmd({
+      name: 'settings.update',
+      patch: {
+        notifications: {
+          ...notifications,
+          events: { ...notifications.events, message: { ...notifications.events.message, toast: false } },
+        },
+      },
+    });
+    await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text: 'fake:push' } });
+    await h.waitFor(() => shown.length === 3);
+    expect(shown[2]).toMatchObject({ kind: 'done' });
+  });
+
+  it('WP-130: a window gets the message with its text; a muted project gets nothing', async () => {
+    const window: ClientPresence = {
+      clientId: HARNESS_CLIENT_ID,
+      presence: { focused: false, visible: false, viewingEntryId: null, typing: false },
+      lastFocusAt: new Date(sampleTime(0)),
+      connectedAt: new Date(sampleTime(0)),
+    };
+    const h = await setup({ presence: [window] });
+    const entryId = await h.create('fake:push');
+    await h.waitFor(() => h.facts(entryId).runState === 'idle');
+    await h.settle();
+    expect(
+      h.publisher.notifications.map((n) => [
+        n.notification.kind,
+        n.notification.delivery,
+        n.notification.body,
+      ]),
+    ).toEqual([
+      ['message', 'system', FAKE_PUSH_MESSAGE],
+      ['message', 'system', FAKE_PUSH_FILE_CAPTION],
+    ]);
+
+    const notifications = h.stores.settings.get().notifications;
+    await h.cmd({
+      name: 'settings.update',
+      patch: { notifications: { ...notifications, mutedProjects: [HARNESS_CWD] } },
+    });
+    const before = h.publisher.notifications.length;
+    await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text: 'fake:push' } });
+    await h.waitFor(
+      () => assistantTexts(h, entryId).filter((text) => text === FAKE_PUSH_ANSWER).length === 2,
+    );
+    await h.waitFor(() => h.facts(entryId).runState === 'idle');
+    await h.settle();
+    expect(h.publisher.notifications).toHaveLength(before);
   });
 
   it('without a protocol handler: launchUri null (a click only dismisses)', async () => {

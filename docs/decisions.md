@@ -3383,6 +3383,114 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
 - **Folgen:** Bis zum ersten Ergebnis eines Modells zeigt die Anzeige das Fenster der CLI. Das FakeBackend meldet in
   seinen Ergebnissen das Fenster seiner Messung (200K), wie ein CLI ohne `autoCompactWindow`.
 
+## ADR-271 – HTML im Viewer als Seite: Sandbox mit eigenem Ursprung, nichts aus dem Netz
+- **Datum/WP:** 03.12.2026, WP-129, Nutzerbefund (HTML aus `SendUserFile` lässt sich in der Claude-App ansehen, in
+  Parallax nicht). Ergänzt ADR-142 (Text immer als `text/plain`).
+- **Entscheidung:** `/api/file` liefert eine `.html`/`.htm`-Textdatei mit `view=html` als `text/html; charset=utf-8`
+  aus, ganz (bis `LIMITS.fileBinaryBytes`), mit `FILE_HTML_CSP` (`sandbox allow-scripts`, `default-src 'none'`,
+  Skripte/Styles/Bilder/Schriften/Medien nur inline, `data:` und `blob:`, kein `connect-src`, `frame-ancestors 'self'`,
+  `form-action 'none'`, `base-uri 'none'`) und `X-Frame-Options: SAMEORIGIN`. Der Viewer zeigt die Seite in einem
+  `<iframe sandbox="allow-scripts">` als Ansicht „Gerendert“ neben „Quelltext“. Nennt die Seite Inhalte aus dem
+  Internet, sagt ein Hinweis, dass Teile fehlen können. Der Vermittler reicht `view` weiter und lässt `text/html` nur
+  für `view=html` durch. Die Zugriffsliste (ADR-141) gilt unverändert.
+- **Begründung:** Claude schickt HTML gerade für Berichte, Diagramme und kleine Werkzeuge; als Quelltext sind sie
+  wertlos. Skripte müssen laufen, sonst fehlen Diagramme und Interaktion. Ohne `allow-same-origin` (im Attribut und in
+  der CSP, damit es auch im eigenen Tab gilt) hat die Seite einen undurchsichtigen Ursprung: kein Zugriff auf das DOM
+  von Parallax, das Cookie, den Speicher oder die API. Ohne Netz kann eine Seite nichts nachladen und nichts
+  hinausschicken; das ist die strengere Wahl gegenüber der Claude-App, passt aber zur Regel „nichts aus dem Internet
+  laden“.
+- **Folgen:** Seiten mit CDN-Skripten oder Webfonts sehen unvollständig aus (Hinweis). Eine CSP verbietet dem Rahmen
+  nicht, sich selbst wegzunavigieren (Link, `location = …`, Meta-Refresh), und das neue Dokument trüge sie nicht: Der
+  Viewer zählt deshalb die Ladevorgänge des Rahmens, ab dem zweiten verschwindet er und ein Hinweis bietet „Seite neu
+  laden“. Die Anfrage der Navigation selbst geht dabei noch hinaus (sie verrät nur, dass die Seite geöffnet wurde);
+  Pop-ups und die Navigation des App-Fensters sperrt die Sandbox. „Mit Standardprogramm öffnen“ bleibt für HTML aus
+  (ADR-144).
+
+## ADR-272 – Gesendete Dateien im Session-Index (`sent`) und als eigene Karte
+- **Datum/WP:** 03.12.2026, WP-129.
+- **Entscheidung:** `SendUserFile` und `Artifact` mit Aktion `publish` tragen ihre Dateien mit der neuen Art `sent` in
+  den Session-Index ein (Pfade aus der Eingabe und aus dem Ergebnis der CLI, `<Pfad> → file_uuid: …`). Im Transkript
+  sind beide eine eigene Karte, auch in der kompakten Ansicht nie in einer Schrittgruppe; ebenso `PushNotification`.
+  Ein Renderer kann seine eigene Zeile mit `rowFor(item)` auf passende Aufrufe beschränken.
+- **Begründung:** Die Dateien liegen oft außerhalb des Projekts (Scratch-Ordner der CLI); ohne Eintrag im Index lehnte
+  der Viewer sie ab (ADR-141). Was Claude ausdrücklich dem Nutzer gibt, ist ein Ergebnis und kein Arbeitsschritt.
+  Das Ergebnis der CLI nennt die absoluten Pfade auch dann, wenn die Eingabe relativ war.
+- **Folgen:** `SESSION_FILES_SCHEMA_VERSION` 1 → 2: Die Migration setzt `backfilled: false`, damit der Index die
+  Transkripte bestehender Sessions einmal neu liest und früher gesendete Dateien findet (bekannte Einträge zählen nicht
+  doppelt). Eine ältere Version hält eine Datei v2 für neuer und führt den Index nur im Speicher, statt sie in
+  Quarantäne zu legen. Die Freigabe ist so eng wie bei gelesenen Dateien: genau die gesendeten Pfade.
+
+## ADR-273 – HTML im Standardprogramm
+- **Datum/WP:** 03.12.2026, WP-130, Entscheidung des Nutzers (Folgefrage WP-129 §7.1). Ändert die Liste aus ADR-144
+  und den letzten Satz von ADR-271.
+- **Entscheidung:** `DEFAULT_PROGRAM_EXTENSIONS` um `html` und `htm`. „Mit Standardprogramm öffnen“ steht damit im Kopf
+  des Viewers, im Kontextmenü eines Verweises, im Hinweis auf Internet-Inhalte und im Hinweis „Seite wollte eine andere
+  Adresse öffnen“ der HTML-Vorschau (ADR-271).
+- **Begründung:** Die Vorschau lädt nichts aus dem Netz und öffnet keine Links; wer die ganze Seite sehen will, braucht
+  den Browser. Der Start bleibt ein Nutzerklick über `spawnGui`/`explorer.exe` mit Prüfung der Endung am angefragten
+  und am aufgelösten Pfad.
+- **Folgen:** Die Seite läuft im Browser als lokale Datei mit dessen Regeln (Netz erlaubt, Zugriff auf andere Dateien je
+  nach Browser gesperrt). `.hta`, `.xhtml`, `.svg` und Skriptdateien bleiben ausgeschlossen.
+
+## ADR-274 – Nachrichten von Claude als Benachrichtigung (`message`)
+- **Datum/WP:** 03.12.2026, WP-130, Entscheidung des Nutzers (Folgefrage WP-129 §7.2).
+- **Entscheidung:** Neue Benachrichtigungsart `message` („Nachricht von Claude“) mit eigenem Schalter für Toast und Ton
+  (Standard: an, Klang `ping`). Sie entsteht, wenn ein `PushNotification`-Aufruf oder ein `SendUserFile` mit
+  `status: 'proactive'` des Hauptagenten ohne Fehler fertig ist – einmal je Aufruf. `notify.notification.body` trägt
+  den Text als zweite Zeile (höchstens `LIMITS.notificationBodyChars` = 300 Zeichen, eine Zeile): bei `PushNotification`
+  die Nachricht, bei einer Datei die erste Zeile der Beschriftung, sonst die Dateinamen. Kanal, Filter („Nicht stören“,
+  Schalter, stummgeschaltete Projekte) und der Wächter des steuernden Rechners gelten wie bei Statuswechseln
+  (`routeMessageNotification`).
+- **Begründung:** Beide Werkzeuge sind Claudes ausdrücklicher Weg, den Nutzer zu erreichen, wenn er weg ist; die CLI
+  zeigt unter dem SDK keine eigene Meldung. Ein `SendUserFile` mit `status: 'normal'` antwortet auf eine Bitte – das
+  Ende des Zuges meldet sich ohnehin.
+- **Folgen:** Das Urteil der CLI im Ergebnis („nicht gesendet: der Nutzer ist am Terminal“) zählt nicht; in Parallax
+  entscheidet die Präsenz der Fenster (zeigt ein fokussiertes Fenster die Session, kommt nichts). Wurde die Nachricht
+  ohne Filter zugestellt, entfällt das „fertig“ desselben Zuges: es trüge denselben Tag und ersetzte sie in Windows und
+  Chrome, obwohl die Nachricht mehr sagt. Ist `message` abgeschaltet, kommt „fertig“ wie bisher. Der Text kommt von
+  Claude: der Windows-Toast setzt ihn nur als Textknoten, unter Linux maskiert `lib/toast.ts` das Markup des
+  Benachrichtigungsdienstes (`&`, `<`, `>`), die Web-UI nimmt ihn als `t()`-Parameter. Die 300 Zeichen zählen wie das
+  Schema in UTF-16-Einheiten, gekürzt wird nie mitten in einem Ersatzpaar. Ein älteres Fenster ohne `message` im Patch
+  der Einstellungen bekommt den Standard.
+
+## ADR-275 – Parallax folgt dem Arbeitsordner der CLI (`Entry.workDir`)
+- **Datum/WP:** 03.12.2026, WP-130, Entscheidung des Nutzers (Folgefrage WP-129 §7.3).
+- **Entscheidung:** `Entry.workDir` (und `SessionSummary.workDir`) hält den Worktree, in den die CLI mit `EnterWorktree`
+  gewechselt ist; null = `cwd`. Quelle ist das Live-Ergebnis von `EnterWorktree` (`worktreePath`); `ExitWorktree`
+  setzt null. `system/init` jedes Zuges bestätigt: meldet die CLI wieder `cwd` (Resume im Worktree verweigert,
+  Worktree weg), endet `workDir`; ein anderer Ordner dort ändert nichts (ein `cd` in Bash ist kein Wechsel). Es folgen
+  dem Arbeitsordner (`effectiveCwd`): Dateizugriff und `files.project` (der Worktree ist die Wurzel `cwd`, der
+  Startordner bleibt zusätzliche Wurzel), Git (Status, Diff, Commit; Diff-Basis = Merge-Basis von `Entry.baseSha` und
+  `HEAD`, nie gespeichert), Branch und HEAD-Wache, neue Shells im Terminal und „Shell im Ordner öffnen“, relative
+  Verweise im Transkript und im Dateien-Panel. Die Kopfzeile zeigt den Worktree neben dem Startordner.
+- **Begründung:** Arbeitet Claude in einem Worktree, zeigten Änderungen, Branch und Dateien sonst den Startordner.
+  Start, Resume, externe Konsole, Claude im Terminal und Worktree-Skripte bleiben auf `Entry.cwd`: die CLI betritt den
+  Worktree beim Resume selbst und verweigert einen Start aus ihm heraus. Gruppierung, Favoriten, Projekte und
+  Stummschaltung hängen weiter an `cwd`/`worktree`.
+- **Folgen:** Ein `ExitWorktree` in Arbeit lässt die HEAD-Wache los, damit Windows den Ordner löschen kann – vom ersten
+  Stand des Aufrufs bis zu seinem Ergebnis, dem Ende des Zuges oder des Prozesses. Ist der Worktree verschwunden (außerhalb
+  eines Zuges entfernt, `git worktree remove` in Bash), fällt die nächste Branch-Abfrage auf `cwd` zurück, sobald
+  `checkCwd` ihn eindeutig verwirft (fehlt, kein Ordner, unsicherer Pfad); andere Fehler lassen `workDir` stehen. Eine Shell,
+  die der Nutzer im Worktree offen hat, kann das Löschen durch die CLI verhindern. Relative Pfade älterer Einträge
+  lösen sich nach dem Wechsel im Worktree auf. Live bestätigt (03.12.2026, CLI 2.1.333, WP-131): `init.cwd` meldet
+  nach `EnterWorktree` den Worktree, nach `ExitWorktree` den Startordner; `ExitWorktree remove` löscht den Ordner, während
+  Parallax ihn beobachtet.
+
+## ADR-276 – Befunde eines Reviews als Karte (`ReportFindings`)
+- **Datum/WP:** 03.12.2026, WP-131, Entscheidung des Nutzers (Folgefrage WP-129 §7.4).
+- **Entscheidung:** `ReportFindings` bekommt eine eigene Karte im Transkript, immer sichtbar (nie in einer
+  Schrittgruppe, auch in der kompakten Ansicht): Titel mit Anzahl („Review: 2 Befunde“, „keine Befunde“), Aufwand
+  (`level`) und bei einer Meldung nach Korrekturen die Ergebnisse („Behoben 2 · Übersprungen 1“); je Befund Schwere,
+  Ergebnis und Urteil als Badges, die Kurzfassung als Überschrift, die Datei als Chip an der Zeile (relativ zum
+  Arbeitsordner der Session, ADR-275), die volle Aussage und der Fehlerfall. Über sieben Befunde zeigt die Karte die
+  ersten fünf und einen Knopf für alle. Quelle ist die Eingabe (im Verlauf fehlt das strukturierte Ergebnis, A.3); jedes
+  Feld tolerant, unbekannte Werte erscheinen wörtlich. `Workflow` bleibt ein gewöhnlicher Schritt.
+- **Begründung:** Die Beschreibung des Werkzeugs verlangt von Claude, die Befunde nicht zusätzlich als Text zu schreiben
+  – ohne Karte stünden sie nur im eingeklappten Schritt. `Workflow` startet viele Subagenten und hat eigene Phasen;
+  eine Karte dafür lohnt erst, wenn Parallax Workflows auch steuert.
+- **Folgen:** Rein in der Web-UI (`features/transcript`), kein Contract. Die Live-Form (Ergebnis `1 finding reported.`,
+  aufgeschobenes Werkzeug) steht in `docs/sdk-findings.md`, Nachtrag 03.12.2026.
+
 ## ADR-290 – Plan sicher freigeben: Nachfrage bei Ungesendetem, „Umsetzen mit Hinweisen“ als `editedPlan`
 - **Datum/WP:** 03.12.2026, WP-140 §1 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Hebt die
   Ausnahme „keine Freigabe mit Anmerkungen“ aus WP-93 auf und ergänzt ADR-234.

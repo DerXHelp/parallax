@@ -565,6 +565,7 @@ describe('presence and notifications', () => {
         kind: 'plan',
         entryId: ENTRY,
         title: 'Sample',
+        body: null,
         delivery: 'in_app',
         at: sampleTime(),
       },

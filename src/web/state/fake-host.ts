@@ -132,7 +132,42 @@ export const FAKE_FILE_PATHS = {
   /** Listed in the session file index (access 'session'). */
   plan: 'C:\\Users\\user\\.claude\\plans\\sample.md',
   taskOutput: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\tasks\\task_01.output',
+  /** WP-129: an HTML page Claude sent (SendUserFile, access 'session'; outside the project). */
+  sentPage: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\scratchpad\\report.html',
 } as const;
+
+/** WP-129: a small self-contained page (inline style and script) for the HTML view. */
+const SENT_PAGE_TEXT = [
+  '<!doctype html>',
+  '<html lang="en">',
+  '<head>',
+  '<meta charset="utf-8">',
+  '<title>Build report</title>',
+  '<style>',
+  '  body { font: 14px system-ui, sans-serif; margin: 24px; color: #1f2328; background: #fff; }',
+  '  h1 { font-size: 20px; margin: 0 0 12px; }',
+  '  .bar { height: 18px; margin: 6px 0; background: #4f7cff; color: #fff; padding: 0 6px; border-radius: 4px; }',
+  '</style>',
+  '</head>',
+  '<body>',
+  '<h1>Build report</h1>',
+  '<p>Duration of the last five builds (seconds).</p>',
+  '<div id="chart"></div>',
+  '<script>',
+  '  const runs = [42, 38, 51, 36, 33];',
+  '  const chart = document.getElementById("chart");',
+  '  for (const seconds of runs) {',
+  '    const bar = document.createElement("div");',
+  '    bar.className = "bar";',
+  '    bar.style.width = seconds * 6 + "px";',
+  '    bar.textContent = seconds + " s";',
+  '    chart.append(bar);',
+  '  }',
+  '</script>',
+  '</body>',
+  '</html>',
+  '',
+].join('\n');
 
 const README_TEXT = [
   '# Sample project',
@@ -297,6 +332,7 @@ export function fakeFileTable(): FakeFile[] {
     { info: fakeInfo(FAKE_FILE_PATHS.folder, 'directory', { bytes: 0 }), text: null },
     textFile(FAKE_FILE_PATHS.plan, 'markdown', () => FAKE_PLAN_TEXTS[1], { access: 'session' }),
     textFile(FAKE_FILE_PATHS.taskOutput, 'text', () => TASK_OUTPUT_TEXT, { access: 'session' }),
+    textFile(FAKE_FILE_PATHS.sentPage, 'text', () => SENT_PAGE_TEXT, { access: 'session' }),
     ...SHOWCASE_FILES.map((file) =>
       textFile(file.path, file.kind, () => file.text, { mtimeMs: file.mtimeMs }),
     ),

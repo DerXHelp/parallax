@@ -368,12 +368,12 @@ export function createFileService(deps: FileServiceDeps): FileService {
 
   return {
     commands: { names: FILE_COMMAND_NAMES, handle },
-    async open(entryId, file): Promise<FileContent> {
+    async open(entryId, file, view): Promise<FileContent> {
       const entry = requireEntry(entryId);
       // The answer carries no `truncated`; reading the text for it would read the file twice.
       const info = await statFile(entryId, entry, file, 'skip');
       try {
-        return await openContent(fs, info, rules);
+        return await openContent(fs, info, rules, view);
       } catch (error) {
         throw fileAccessError(error);
       }

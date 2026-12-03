@@ -96,4 +96,41 @@ export const en = {
     notLoaded: 'Search hit further back in this conversation',
     close: 'Close the search hit',
   },
+  /** WP-129: what Claude hands to the user (SendUserFile, an Artifact publish, PushNotification). */
+  delivery: {
+    files: {
+      sending: { one: 'Sending you a file…', other: 'Sending you {count} files…' },
+      sent: { one: 'File sent to you', other: '{count} files sent to you' },
+      failed: { one: 'The file could not be sent', other: 'The files could not be sent' },
+      stopped: 'Sending stopped',
+    },
+    filesLabel: 'Files sent to you',
+    openImage: 'Open {name} in the viewer',
+    page: {
+      sending: 'Publishing a page…',
+      sent: 'Page published',
+      failed: 'The page could not be published',
+      stopped: 'Publishing stopped',
+      open: 'Open the published page',
+    },
+    /** Before the text of a PushNotification. */
+    push: 'Notification to you:',
+  },
+  /** WP-131: the findings of a code review (ReportFindings). */
+  findings: {
+    reporting: 'Reporting review findings…',
+    reported: { one: 'Review: {count} finding', other: 'Review: {count} findings' },
+    none: 'Review: no findings',
+    failed: 'The review findings could not be reported',
+    stopped: 'Reporting stopped',
+    /** The effort level the review ran at (low … max, as reported). */
+    level: 'effort {level}',
+    listLabel: 'Review findings',
+    scenario: 'Failure scenario:',
+    showAll: 'Show all {count} findings',
+    showFewer: 'Show fewer',
+    severity: { important: 'Important', pre_existing: 'Pre-existing', nit: 'Nit' },
+    verdict: { confirmed: 'Confirmed', plausible: 'Plausible' },
+    outcome: { fixed: 'Fixed', skipped: 'Skipped', no_change_needed: 'No change needed' },
+  },
 };

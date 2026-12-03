@@ -56,6 +56,12 @@ export const en = {
     imageFailed: 'The image could not be loaded.',
     pdf: 'PDF {name}',
     pdfFallback: 'Not shown? Download the PDF or open it with the default program.',
+    html: 'Page {name}',
+    htmlExternal:
+      'This page uses content from the internet. The preview loads nothing from there, so parts of it may be missing.',
+    htmlLeft:
+      'The page tried to open another address. The preview shows only the file itself – links and redirects do not open here.',
+    htmlReload: 'Reload page',
     lightbox: {
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
@@ -83,5 +89,6 @@ export const en = {
     plan: 'plan',
     output: 'output',
     attached: 'attached',
+    sent: 'sent to you',
   },
 };

@@ -337,6 +337,8 @@ export const LIMITS = {
   favoriteTextChars: 8,
   /** WP-128: looks of folders that are no favorites (`settings.folderIcons`). */
   folderIconsMax: 100,
+  /** WP-130: text of a notification `message` (PushNotification asks for < 200; longer is cut with …). */
+  notificationBodyChars: 300,
   /** Search text (`search.query`), trimmed. */
   searchTextMin: 2,
   searchTextMax: 200,

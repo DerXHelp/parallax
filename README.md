@@ -147,11 +147,20 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 - Je Projekt lassen sich ein Setup- und ein Teardown-Befehl und ein Portbereich einstellen
   ([Einstellungen](#einstellungen)). Ohne Einstellung legt Parallax nur dann einen Worktree an, wenn du „In eigenem
   Worktree“ wählst, und startet keine Befehle.
+- **Wechselt Claude selbst in einen Worktree** (`EnterWorktree`), zeigt die Kopfzeile „Claude arbeitet in …“. Dateien,
+  Änderungen, Branch und neue Shells folgen dem Worktree, bis Claude ihn wieder verlässt; die Session bleibt in der
+  Seitenleiste bei ihrem Projekt.
 
 ### Dateien, Terminal und Konsole
 - **Dateiverweise** im Transkript öffnen die Datei im Seitenpanel: Code mit Syntax-Highlighting, Markdown gerendert,
   Bilder und PDFs; dazu „Im Editor öffnen“, „Im Explorer zeigen“, „Pfad kopieren“. Der Tab „Dateien“ listet alles, was
-  die Session gelesen oder geändert hat, der Tab „Aufgaben“ To-dos, Hintergrund-Agenten und -Befehle.
+  die Session gelesen, geändert oder dir geschickt hat, der Tab „Aufgaben“ To-dos, Hintergrund-Agenten und -Befehle.
+- **Dateien, die Claude dir schickt** (auch HTML-Seiten), stehen als eigene Karte im Transkript, Bilder mit Vorschau.
+  Ein Klick öffnet sie im Seitenpanel; HTML erscheint dort als Seite mit ihren Skripten – abgeschottet von Parallax und
+  ohne Zugriff auf das Internet –, umschaltbar auf den Quelltext. „Mit Standardprogramm öffnen“ zeigt die ganze Seite
+  im Browser. Veröffentlichte Seiten zeigen ihren Link.
+- **Befunde eines Code-Reviews** stehen als Karte im Transkript: Schwere, Kurzfassung, Datei mit Zeile zum Anklicken und
+  der Fehlerfall – nach Korrekturen auch, was behoben wurde.
 - **Tab „Terminal“** (Alt+T): cmd, PowerShell oder Git Bash, unter Linux die Login-Shell, bash, zsh oder fish – bis zu
   vier je Session, im Ordner der Session. Die Shells laufen weiter, wenn das Panel schließt.
 - **„Shell im Ordner öffnen“** (Alt+K) startet die Shell als eigenes Fenster.
@@ -164,8 +173,10 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   suchen“ für den eingegebenen Text an.
 
 ### Benachrichtigungen
-- Je Ereignis („Braucht Freigabe“, „Frage“, „Plan prüfen“, „Fertig“, „Fehler“, „Limit erreicht“) eine Windows- bzw.
-  Desktop-Benachrichtigung und ein Ton; dazu „Nicht stören“ und stumme Projekte. Ein Klick öffnet die Session, wenn
+- Je Ereignis („Braucht Freigabe“, „Frage“, „Plan prüfen“, „Fertig“, „Fehler“, „Limit erreicht“, „Nachricht von
+  Claude“) eine Windows- bzw. Desktop-Benachrichtigung und ein Ton; dazu „Nicht stören“ und stumme Projekte.
+  „Nachricht von Claude“ kommt, wenn Claude dich von sich aus benachrichtigt oder dir unaufgefordert eine Datei
+  schickt – mit dem Text in der Benachrichtigung. Ein Klick öffnet die Session, wenn
   „Klick auf eine Windows-Benachrichtigung öffnet die Session“ eingeschaltet ist.
 
 ### Mehrere Rechner, Updates

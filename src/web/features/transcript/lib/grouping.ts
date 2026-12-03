@@ -1,6 +1,7 @@
 import type { SideQuestionItem, SystemItem, ToolCallItem, TranscriptItem } from '@shared/model';
 import type { HookDisplay } from '@web/state/hook-display';
 import type { TranscriptViewMode } from '@web/state/transcript-view';
+import { isArtifactPublish } from './delivery';
 import { isRenameReply } from './rename';
 
 /**
@@ -45,8 +46,24 @@ export type ItemCode = 'v' | 's' | 'i' | 'h' | 'k' | 'f' | 'F';
 /** A run shorter than this stays plain rows (one step needs no extra click). */
 export const MIN_GROUP_SIZE = 2;
 
-/** Tool calls that are decisions or cards of their own (always visible). */
-const VISIBLE_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task', 'ExitPlanMode', 'AskUserQuestion']);
+/**
+ * Tool calls that are decisions or cards of their own (always visible). WP-129: what Claude hands to
+ * the user – SendUserFile, PushNotification and an Artifact publish (`isVisibleTool`). WP-131: the
+ * findings of a code review (ReportFindings – the CLI does not repeat them as text).
+ */
+const VISIBLE_TOOLS: ReadonlySet<string> = new Set([
+  'Agent',
+  'Task',
+  'ExitPlanMode',
+  'AskUserQuestion',
+  'SendUserFile',
+  'PushNotification',
+  'ReportFindings',
+]);
+
+function isVisibleTool(item: ToolCallItem): boolean {
+  return VISIBLE_TOOLS.has(item.toolName) || (item.toolName === 'Artifact' && isArtifactPublish(item));
+}
 
 /**
  * The role of every system event without a rule of its own (hooks: `hookCode`, `rate_limit` and
@@ -143,7 +160,7 @@ export function classifyItem(item: TranscriptItem): ItemCode {
     case 'thinking':
       return 's';
     case 'tool_call':
-      if (VISIBLE_TOOLS.has(item.toolName) || item.decision !== null) return 'v';
+      if (isVisibleTool(item) || item.decision !== null) return 'v';
       return hasResultImages(item) ? 'i' : 's';
     case 'system':
       return systemCode(item);

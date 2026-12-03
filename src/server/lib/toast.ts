@@ -312,6 +312,14 @@ export function hasNotificationSession(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
+/**
+ * WP-130: `&`, `<`, `>` as entities – the freedesktop body may be interpreted as markup (links, images
+ * on some servers); the summary (title) is plain text by the specification.
+ */
+export function escapeNotificationMarkup(text: string): string {
+  return text.replace(/[&<>]/g, (char) => (char === '&' ? '&amp;' : char === '<' ? '&lt;' : '&gt;'));
+}
+
 /** A GVariant string literal (gdbus arguments are GVariant text): `'…'` with escapes. */
 export function gvariantString(text: string): string {
   const escaped = text.replace(/[\\'\n\t]/g, (char) =>
@@ -538,7 +546,8 @@ export function createLinuxNotifier(opts: LinuxNotifierOptions = {}): LinuxNotif
       const tag = cleanText(request.tag, MAX_TAG_CHARS);
       const toast = {
         title: cleanText(request.title, MAX_TEXT_CHARS),
-        body: cleanText(request.body, MAX_TEXT_CHARS),
+        // The body field of freedesktop notifications may carry markup – text from Claude (WP-130) stays text.
+        body: escapeNotificationMarkup(cleanText(request.body, MAX_TEXT_CHARS)),
         silent: request.silent === true,
         replaceId: shown.get(tag)?.id ?? null,
       };

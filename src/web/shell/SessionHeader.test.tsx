@@ -89,3 +89,39 @@ describe('SessionHeader folder (WP41-02)', () => {
     expect(last?.className.split(' ')).toContain('shrink-0');
   });
 });
+
+describe('SessionHeader working directory (WP-130, ADR-275)', () => {
+  function show(workDir: string | null): void {
+    clientStore.setState({
+      hosts: {
+        [LOCAL_HOST_ID]: {
+          ...emptyHostRecord(LOCAL_HOST_ID),
+          hostState: sampleHostState(),
+          summaries: { [SAMPLE_IDS.entry]: sampleSummary({ cwd: 'D:\\work\\sample', workDir }) },
+        },
+      },
+    });
+  }
+
+  it("shows the CLI's worktree next to the start folder (which stays); nothing without one", () => {
+    show('D:\\work\\sample\\.claude\\worktrees\\fix-login');
+    const { unmount } = render(
+      <TooltipProvider>
+        <SessionHeader sessionKey={KEY} />
+      </TooltipProvider>,
+    );
+    expect(document.querySelector('[data-slot="header-path"]')?.textContent).toBe('work\\sample');
+    const workDir = document.querySelector('[data-slot="header-workdir"]');
+    expect(workDir?.textContent).toBe('worktrees\\fix-login');
+    // The item may shrink: it truncates (the layout rule of V3-05).
+    expect(workDir?.querySelector('.truncate')).not.toBeNull();
+    unmount();
+    show(null);
+    render(
+      <TooltipProvider>
+        <SessionHeader sessionKey={KEY} />
+      </TooltipProvider>,
+    );
+    expect(document.querySelector('[data-slot="header-workdir"]')).toBeNull();
+  });
+});

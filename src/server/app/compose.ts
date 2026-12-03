@@ -47,7 +47,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import type { EntryId, ProfileId } from '@shared/common';
 import { REMOTE_PATHS, serverOrigin } from '@shared/http';
-import { WINDOWS_HOST_CAPABILITIES, type HostCapabilities, type Settings } from '@shared/model';
+import { WINDOWS_HOST_CAPABILITIES, effectiveCwd, type HostCapabilities, type Settings } from '@shared/model';
 import { WS_CLOSE, type SessionOp } from '@shared/protocol';
 import { createFakeBackend } from '../backend/fakeBackend';
 import { createFakeClaudeIntegration } from '../backend/fake/integration';
@@ -388,9 +388,12 @@ export function fileEntryLookup(
         profile === undefined
           ? []
           : (parseProfileArgs(profile.args, profile.passRawArgs).sdkOptions.additionalDirectories ?? []);
+      // WP-130 (ADR-275): in the CLI's worktree that folder is the project (`files.project`, root
+      // `cwd`); the start folder stays reachable as an additional root.
       return {
-        cwd: entry.cwd,
-        additionalDirectories,
+        cwd: effectiveCwd(entry),
+        additionalDirectories:
+          entry.workDir === null ? additionalDirectories : [...additionalDirectories, entry.cwd],
         conversationIds: entry.conversations.map((conversation) => conversation.id),
       };
     },
@@ -880,7 +883,9 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       ...platformPty,
       entry: (entryId) => {
         const entry = stores.registry.get(entryId);
-        return entry === undefined ? null : { cwd: entry.cwd, archived: entry.archived };
+        return entry === undefined
+          ? null
+          : { cwd: entry.cwd, workDir: entry.workDir, archived: entry.archived };
       },
       settings: () => stores.settings.get().console,
       killTree: killProcessTree,
@@ -982,7 +987,11 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         share.commands,
         // WP-97: `session.openShell`, `shell.detect` – the FakeBackend records (no window opens).
         createShellCommands({
-          entryCwd: (entryId) => stores.registry.get(entryId)?.cwd ?? null,
+          // WP-130 (ADR-275): the shell opens where the session works now (the CLI's worktree).
+          entryCwd: (entryId) => {
+            const entry = stores.registry.get(entryId);
+            return entry === undefined ? null : effectiveCwd(entry);
+          },
           settings: () => stores.settings.get(),
           gitFinder,
           launcher:

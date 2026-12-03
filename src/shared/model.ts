@@ -346,6 +346,7 @@ export const DEFAULT_NOTIFICATION_EVENTS = {
   done: { toast: true, sound: true, soundId: 'pop' },
   error: { toast: true, sound: true, soundId: 'alert' },
   rate_limit: { toast: true, sound: false, soundId: 'alert' },
+  message: { toast: true, sound: true, soundId: 'ping' },
 } as const satisfies Record<NotificationKind, NotificationEventSettings>;
 
 /** Strict form (settings.update replaces `notifications` as a whole – no partial nested patch). */
@@ -357,6 +358,8 @@ const notificationSettingsFields = {
     done: notificationEventSchema,
     error: notificationEventSchema,
     rate_limit: notificationEventSchema,
+    /** WP-130: with a default – a window of an older version sends `events` without it. */
+    message: notificationEventSchema.default(DEFAULT_NOTIFICATION_EVENTS.message),
   }),
   /** 0–1, gain of the client sounds. */
   volume: z.number().min(0).max(1),
@@ -401,6 +404,7 @@ export const notificationSettingsSchema = z.object({
       done: notificationEventSchema.default(DEFAULT_NOTIFICATION_EVENTS.done),
       error: notificationEventSchema.default(DEFAULT_NOTIFICATION_EVENTS.error),
       rate_limit: notificationEventSchema.default(DEFAULT_NOTIFICATION_EVENTS.rate_limit),
+      message: notificationEventSchema.default(DEFAULT_NOTIFICATION_EVENTS.message),
     })
     .default(DEFAULT_NOTIFICATION_EVENTS),
   volume: notificationSettingsFields.volume.default(DEFAULT_NOTIFICATION_SETTINGS.volume),
@@ -522,7 +526,10 @@ export const EDITOR_BLOCKED_EXECUTABLES = [
   'powershell_ise.exe',
 ] as const;
 
-/** "Open with default program" (`explorer.exe <file>`) only for these extensions (C.10, ADR-144). */
+/**
+ * "Open with default program" (`explorer.exe <file>`) only for these extensions (C.10, ADR-144);
+ * `html`/`htm` since WP-130 (ADR-273, decision of the user): the page opens in the default browser.
+ */
 export const DEFAULT_PROGRAM_EXTENSIONS = [
   'txt',
   'md',
@@ -537,6 +544,8 @@ export const DEFAULT_PROGRAM_EXTENSIONS = [
   'webp',
   'bmp',
   'pdf',
+  'html',
+  'htm',
 ] as const;
 
 /**
@@ -1943,8 +1952,19 @@ export const entrySchema = z.object({
    * current `HEAD` once and stores it).
    */
   baseSha: gitShaSchema.nullable().default(null),
+  /**
+   * WP-130 (ADR-275): the working directory the CLI switched to (`EnterWorktree`, back with
+   * `ExitWorktree`) – files, git, the branch and new shells follow it. null = `cwd`. Never the start
+   * or resume folder (the CLI re-enters the worktree on resume and refuses a start from inside it).
+   */
+  workDir: z.string().min(1).nullable().default(null),
 });
 export type Entry = z.infer<typeof entrySchema>;
+
+/** WP-130 (ADR-275): where the session works now – the CLI's worktree, else `cwd`. */
+export function effectiveCwd(entry: Pick<Entry, 'cwd' | 'workDir'>): string {
+  return entry.workDir ?? entry.cwd;
+}
 
 /** 1 → 2 (Phase 2, ADR-107): conversation end reason 'switched'; the migration is the identity. */
 export const REGISTRY_SCHEMA_VERSION = 2;
@@ -2946,6 +2966,8 @@ export const sessionSummarySchema = z.object({
   worktree: worktreeRefSchema.nullable().default(null),
   /** WP-110: `Entry.baseSha`. */
   baseSha: gitShaSchema.nullable().default(null),
+  /** WP-130 (ADR-275): `Entry.workDir` – the CLI's worktree; null = `cwd`. */
+  workDir: z.string().nullable().default(null),
   /** WP-110 (runtime only): the worktree is being created / its setup runs or failed; null = nothing. */
   worktreeSetup: worktreeSetupSchema.nullable().default(null),
 });
@@ -3279,10 +3301,33 @@ export const FILE_OPEN_TARGETS = ['editor', 'explorer', 'default'] as const;
 export const fileOpenTargetSchema = z.enum(FILE_OPEN_TARGETS);
 export type FileOpenTarget = z.infer<typeof fileOpenTargetSchema>;
 
-/** "Dateien dieser Session" (ADR-145). */
-export const SESSION_FILE_OPS = ['read', 'written', 'edited', 'plan', 'output', 'attached'] as const;
+/**
+ * "Dateien dieser Session" (ADR-145). WP-129 (ADR-272): `sent` – a file Claude handed to the user
+ * (SendUserFile, the local file of an Artifact publish).
+ */
+export const SESSION_FILE_OPS = ['read', 'written', 'edited', 'plan', 'output', 'attached', 'sent'] as const;
 export const sessionFileOpSchema = z.enum(SESSION_FILE_OPS);
 export type SessionFileOp = z.infer<typeof sessionFileOpSchema>;
+
+/**
+ * One line per delivered file in the result text of SendUserFile (CLI 2.1.3xx):
+ * `  <absolute path> → file_uuid: <uuid>` below `n file(s) delivered to user.`
+ */
+const SENT_FILE_LINE = /^\s+(\S.*?)\s+→\s+file_uuid:/;
+
+/**
+ * WP-129 (ADR-272): the paths a SendUserFile result text lists, in its order (the CLI resolved them
+ * against its cwd). The session index (`sent`) and the card in the transcript read it alike, so the
+ * card links exactly what the index allows.
+ */
+export function sentFileResultPaths(text: string): string[] {
+  const paths: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = SENT_FILE_LINE.exec(line);
+    if (match?.[1] !== undefined) paths.push(match[1]);
+  }
+  return paths;
+}
 
 export const sessionFileSchema = z.object({
   path: z.string(),
@@ -3297,7 +3342,11 @@ export const sessionFileSchema = z.object({
 });
 export type SessionFile = z.infer<typeof sessionFileSchema>;
 
-export const SESSION_FILES_SCHEMA_VERSION = 1;
+/**
+ * 2 (WP-129, ADR-272): op `sent`. The migration from 1 clears `backfilled`, so the index reads the
+ * transcripts once more and finds the files sent before the update.
+ */
+export const SESSION_FILES_SCHEMA_VERSION = 2;
 
 /** `entries/<entryId>/files.json` (only the file service writes it, ADR-145). */
 export const sessionFilesFileSchema = z.object({

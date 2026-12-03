@@ -269,6 +269,13 @@ export const demos: PlaygroundDemo[] = [
     null,
     'Chrome PDF viewer in an iframe, fallbacks below',
   ),
+  viewerDemo(
+    'viewer-html',
+    'Files – Viewer: HTML page (WP-129)',
+    FAKE_FILE_PATHS.sentPage,
+    null,
+    'The page in a sandboxed frame (scripts, no network) or the source',
+  ),
   viewerDemo('viewer-binary', 'Files – Viewer: binary file', FAKE_FILE_PATHS.binary),
   viewerDemo('viewer-folder', 'Files – Viewer: folder', FAKE_FILE_PATHS.folder),
   viewerDemo(

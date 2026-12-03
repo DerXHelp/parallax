@@ -94,6 +94,9 @@ export const en = {
       backToOverview: 'Back to overview',
       unavailable: 'The session could not be loaded.',
       cwd: 'Working directory',
+      /** WP-130 (ADR-275): the worktree Claude switched to (EnterWorktree). */
+      workDir: 'Claude works in',
+      workDirHint: 'Claude switched to this worktree. Files, changes, branch and new shells follow it.',
       model: 'Model',
       modelDefault: 'Default model',
       permissionMode: 'Mode',
@@ -194,6 +197,8 @@ export const en = {
       region: 'Notifications',
       show: 'Show session',
       toastBody: 'Click to show the session.',
+      /** WP-130: in-app hint of a message from Claude with its text. */
+      messageWithBody: '{title} – message from Claude: {body}',
       permission: {
         title: 'Get notified when a session needs you',
         description:
@@ -211,6 +216,7 @@ export const en = {
         done: '{title} – done',
         error: '{title} – error',
         rate_limit: '{title} – rate limit reached',
+        message: '{title} – message from Claude',
       } satisfies Record<NotificationKind, string>,
     },
     playground: {

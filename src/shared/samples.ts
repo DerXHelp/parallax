@@ -247,6 +247,7 @@ export function sampleNotificationSettings(p: Partial<NotificationSettings> = {}
       done: { ...DEFAULT_NOTIFICATION_EVENTS.done },
       error: { ...DEFAULT_NOTIFICATION_EVENTS.error },
       rate_limit: { ...DEFAULT_NOTIFICATION_EVENTS.rate_limit },
+      message: { ...DEFAULT_NOTIFICATION_EVENTS.message },
     },
     volume: DEFAULT_NOTIFICATION_SETTINGS.volume,
     doNotDisturb: false,
@@ -656,6 +657,7 @@ export function sampleEntry(p: Partial<Entry> = {}): Entry {
     lastSeenAt: null,
     worktree: null,
     baseSha: null,
+    workDir: null,
     ...p,
   };
 }
@@ -776,6 +778,7 @@ export function sampleSummary(p: Partial<SessionSummary> = {}): SessionSummary {
     hasDraft: false,
     worktree: null,
     baseSha: null,
+    workDir: null,
     worktreeSetup: null,
     ...p,
   };

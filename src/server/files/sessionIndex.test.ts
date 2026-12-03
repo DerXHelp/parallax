@@ -1,11 +1,23 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, type ConversationId } from '@shared/common';
-import { sessionFilesFileSchema, type ToolCallItem, type TranscriptItem } from '@shared/model';
+import {
+  SESSION_FILES_SCHEMA_VERSION,
+  sessionFilesFileSchema,
+  type ToolCallItem,
+  type TranscriptItem,
+} from '@shared/model';
 import { POSIX_PATHS, WIN32_PATHS, windowsPathKey } from '@shared/paths';
 import type { SessionOp } from '@shared/protocol';
-import { SAMPLE_IDS, sampleId, sampleItems, sampleSystemItems, sampleTime } from '@shared/samples';
+import {
+  SAMPLE_IDS,
+  sampleId,
+  sampleItems,
+  sampleSessionFile,
+  sampleSystemItems,
+  sampleTime,
+} from '@shared/samples';
 import { makeTempHome } from '../http/testServer';
 import { entryDir } from '../store/decisions';
 import type { TranscriptStore } from '../sync/ports';
@@ -137,6 +149,73 @@ describe('recordsOfItem (ADR-145)', () => {
   });
 });
 
+describe('recordsOfItem: what Claude hands to the user (WP-129, ADR-272)', () => {
+  const resultOf = (text: string): ToolCallItem['result'] => ({
+    isError: false,
+    content: [{ type: 'text', text: { text, truncated: null } }],
+    structured: null,
+    structuredTruncated: null,
+    at: sampleTime(5),
+  });
+
+  it('SendUserFile: absolute inputs and the paths of the result → sent, once per file', () => {
+    const item = tool(
+      'SendUserFile',
+      { files: ['D:\\work\\report.html', 'shots/a.png', 7], caption: 'Report', status: 'normal' },
+      {
+        result: resultOf(
+          [
+            '2 files delivered to user.',
+            '  D:\\work\\report.html → file_uuid: 39a21b8f-35ce-4e10-b6c7-b32b925903d8',
+            '  C:\\Users\\u\\AppData\\Local\\Temp\\shots\\a.png → file_uuid: a957e612-c9f1-46ea-a99d-386bb0ee28c9',
+          ].join('\n'),
+        ),
+      },
+    );
+    expect(recordsOfItem(item)).toEqual([
+      expect.objectContaining({ op: 'sent', path: 'D:\\work\\report.html', toolUseId: item.toolUseId }),
+      expect.objectContaining({ op: 'sent', path: 'C:\\Users\\u\\AppData\\Local\\Temp\\shots\\a.png' }),
+    ]);
+    const keys = recordsOfItem(item).map((record) => record.dedupeKey);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('SendUserFile: a relative input without a listed result path, a failed or running call → nothing', () => {
+    expect(recordsOfItem(tool('SendUserFile', { files: ['report.md'], status: 'normal' }))).toEqual([]);
+    expect(
+      recordsOfItem(
+        tool(
+          'SendUserFile',
+          { files: ['D:\\work\\a.md'], status: 'normal' },
+          { status: 'running', result: null },
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      recordsOfItem(
+        tool('SendUserFile', { files: ['D:\\work\\a.md'], status: 'normal' }, { status: 'error' }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('Artifact: only a publish (the default action) hands its file to the user', () => {
+    expect(recordsOfItem(tool('Artifact', { file_path: 'D:\\work\\page.html', icon: 'chart' }))).toEqual([
+      expect.objectContaining({ op: 'sent', path: 'D:\\work\\page.html' }),
+    ]);
+    expect(
+      recordsOfItem(tool('Artifact', { action: 'publish', file_path: 'D:\\work\\p.html' })),
+    ).toHaveLength(1);
+    expect(recordsOfItem(tool('Artifact', { action: 'upload_asset', file_path: 'D:\\work\\a.png' }))).toEqual(
+      [],
+    );
+    expect(recordsOfItem(tool('Artifact', { action: 'list' }))).toEqual([]);
+  });
+
+  it('a tool name from the prototype is no rule', () => {
+    expect(recordsOfItem(tool('constructor', { file_path: 'D:\\work\\a.ts' }))).toEqual([]);
+  });
+});
+
 describe('createSessionIndex: no access from free text (ADR-152)', () => {
   it('a transcript written before ADR-152 (forged output file) adds nothing; the CLI shape does', async () => {
     const base = sampleSystemItems.task_notification();
@@ -220,7 +299,7 @@ describe('createSessionIndex', () => {
     expect(before.files).toEqual([]);
     await index.flush();
     const after = sessionFilesFileSchema.parse(JSON.parse(await readFile(file, 'utf8')));
-    expect(after).toMatchObject({ schemaVersion: 1, backfilled: true });
+    expect(after).toMatchObject({ schemaVersion: SESSION_FILES_SCHEMA_VERSION, backfilled: true });
     expect(after.files.map((entry) => entry.path)).toEqual(['D:\\work\\new.ts']);
   });
 
@@ -259,6 +338,43 @@ describe('createSessionIndex', () => {
     // The tail re-published after the restart does not count again (only a newer `at` moves it).
     second.observe(ENTRY, [upsert(newer)]);
     expect((await second.list(ENTRY))[0]?.count).toBe(2);
+  });
+
+  it('WP-129: a files.json of version 1 is backfilled once more – sent files join, known ones keep their count', async () => {
+    const read = tool('Read', { file_path: 'D:\\work\\old.ts' }, { at: sampleTime(1) });
+    const sent = tool(
+      'SendUserFile',
+      { files: ['C:\\Users\\u\\AppData\\Local\\Temp\\report.html'], status: 'normal' },
+      { at: sampleTime(2) },
+    );
+    const { home, store, index } = await setup({ [CONV]: [read, sent] });
+    const file = path.join(entryDir(home, ENTRY), SESSION_FILES_FILE);
+    await mkdir(path.dirname(file), { recursive: true });
+    // Written by a version without `sent`: the read file is known, the backfill is done.
+    const known = sampleSessionFile({
+      path: 'D:\\work\\old.ts',
+      ops: ['read'],
+      count: 1,
+      firstAt: sampleTime(1),
+      lastAt: sampleTime(1),
+      lastToolUseId: read.toolUseId,
+      conversationId: CONV,
+    });
+    await writeFile(file, JSON.stringify({ schemaVersion: 1, backfilled: true, files: [known] }), 'utf8');
+
+    const files = await index.list(ENTRY);
+    expect(files.map((entry) => [entry.path, entry.ops, entry.count])).toEqual([
+      ['C:\\Users\\u\\AppData\\Local\\Temp\\report.html', ['sent'], 1],
+      ['D:\\work\\old.ts', ['read'], 1],
+    ]);
+    expect(store.reads).toEqual([`tail:${CONV}`]);
+    const keys = await index.keys(ENTRY);
+    expect(keys.has(WIN32_PATHS.key('C:\\Users\\u\\AppData\\Local\\Temp\\report.html'))).toBe(true);
+    await index.flush();
+    expect(sessionFilesFileSchema.parse(JSON.parse(await readFile(file, 'utf8')))).toMatchObject({
+      schemaVersion: SESSION_FILES_SCHEMA_VERSION,
+      backfilled: true,
+    });
   });
 
   it('CR3-10: the backfill handles each page before it reads the next one (never all pages at once)', async () => {

@@ -49,7 +49,7 @@ Set-Location .worktrees/cli-<version>
 
 - Dauer etwa 2–4 Minuten (beim ersten Mal baut Playwright `dist/`). Vorher sicherstellen, dass kein
   anderer schwerer Lauf aktiv ist.
-- Ablauf: Vorprüfung ohne Kosten → Probe (eine Haiku-Runde) → Live-Smoke `e2e/live` → Vergleich mit dem
+- Ablauf: Vorprüfung ohne Kosten → Probe (eine Haiku-Runde) → Live-Smoke `e2e/live/live.spec.ts` → Vergleich mit dem
   Profil → Bericht `test-results/cli-check/<zeitstempel>.md` → automatischer Rückbau eigener Daten.
 - **Exit 0** = grün → Schritt 3. **Exit 1** = Abweichungen → Schritt 4.
 - **Exit 2** = Abbruch. Bericht lesen („Stopped“):

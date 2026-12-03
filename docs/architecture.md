@@ -907,6 +907,13 @@ Contracts v5 (`PROTOCOL_VERSION` 8, `docs/wp/WP-110.md` §4/§8). Ob ein Rechner
   worktree.path`, `Entry.worktree`, `Entry.baseSha`. Setup/Teardown aus `settings.projects` laufen sichtbar über
   `TerminalService.runScript` (Zustand in `SessionSummary.worktreeSetup`), Portblock `PARALLAX_WORKTREE_PORT` über
   `buildEnv`. Archivieren/Entfernen fragt im Web über die Anfrage `worktree.cleanup` (Slot `WorktreeCleanup`).
+- **Arbeitsordner der CLI** (`sessions/workDir.ts`, WP-130, ADR-275): wechselt die CLI mit `EnterWorktree` in einen
+  Worktree, hält `Entry.workDir` ihn (Live-Ergebnis `worktreePath`; `ExitWorktree` oder `init.cwd` = `cwd` → null).
+  `effectiveCwd(entry)` gilt für Dateiwurzeln und `files.project` (Startordner bleibt zusätzliche Wurzel), Git (Diff-Basis
+  = Merge-Basis von `Entry.baseSha` und `HEAD`, `GitEntry.followed`), Branch und HEAD-Wache, neue Shells
+  (`TerminalEntryInfo.workDir`) und „Shell im Ordner öffnen“, im Web für relative Verweise und das Dateien-Panel.
+  Start, Resume, externe Konsole, Claude im Terminal, Worktree-Skripte, Gruppierung, Favoriten und Projekte bleiben
+  bei `Entry.cwd`.
 - **Review** (`sessions/review.ts`, `store/review.ts`, WP-111/113, ADR-254): Befehle `review.*` (Host-Befehle), Store
   `ReviewStore` (`entries/<id>/review.json`), Sync nur über die Ops `review.upsert`/`review.remove` in
   `SessionDetail.review`. Tab `changes` des Seitenpanels (Slot `ChangesPanel`, Kopfzeilen-Knopf „Änderungen“).
@@ -1237,7 +1244,7 @@ sequenceDiagram
 | `GET /api/auth/status` | „angemeldet?“ – vor dem WS und nach abnormalem Close | immer 200 `authStatusResponseSchema` `{authenticated, serverInstanceId}` | – |
 | `POST /api/launcher/code` | neuer Einmal-Code für ein weiteres Fenster | 200 `launcherCodeResponseSchema` `{code, expiresAt, serverInstanceId}` | 401 `LAUNCHER_TOKEN_INVALID`, 403 `ORIGIN_REJECTED` |
 | `GET /api/blob/:blobId` | Volltexte, Bilder (`blobPath(id)`); Phase 3: PDF-Anhänge mit dem PDF-Header-Satz (unten) | Rohbytes mit `Content-Type` aus der Meta-Datei | 401 `AUTH_REQUIRED`, 404 `BLOB_NOT_FOUND` |
-| `GET`/`HEAD /api/file?entryId=…&path=…` | Phase 3 (ADR-142): Datei-Inhalt für Viewer/Panel (`fileQuerySchema`, `fileUrl(entryId, path)`); Zugriff nur nach ADR-141; Text ≤ `LIMITS.fileTextBytes` nach UTF-8 gewandelt (größer: am Zeilenende gekürzt), Bild/PDF ≤ `LIMITS.fileBinaryBytes` | Rohbytes, `Content-Type` aus `FileContent.mediaType`, `Cache-Control: no-store`, `Content-Disposition: inline` | 401 `AUTH_REQUIRED`, 403 `PATH_REJECTED`/`PATH_NOT_ALLOWED`/`FILE_NOT_READABLE`, 404 `ENTRY_NOT_FOUND`/`FILE_NOT_FOUND`, 413 `PAYLOAD_TOO_LARGE`, 415 `UNSUPPORTED_MEDIA_TYPE` (Binärdatei, Ordner) |
+| `GET`/`HEAD /api/file?entryId=…&path=…` | Phase 3 (ADR-142): Datei-Inhalt für Viewer/Panel (`fileQuerySchema`, `fileUrl(entryId, path)`); Zugriff nur nach ADR-141; Text ≤ `LIMITS.fileTextBytes` nach UTF-8 gewandelt (größer: am Zeilenende gekürzt), Bild/PDF ≤ `LIMITS.fileBinaryBytes`; `view=html` (WP-129, ADR-271): HTML-Datei ganz als `text/html` mit `FILE_HTML_CSP` | Rohbytes, `Content-Type` aus `FileContent.mediaType`, `Cache-Control: no-store`, `Content-Disposition: inline` | 401 `AUTH_REQUIRED`, 403 `PATH_REJECTED`/`PATH_NOT_ALLOWED`/`FILE_NOT_READABLE`, 404 `ENTRY_NOT_FOUND`/`FILE_NOT_FOUND`, 413 `PAYLOAD_TOO_LARGE`, 415 `UNSUPPORTED_MEDIA_TYPE` (Binärdatei, Ordner) |
 | `POST /api/attachments?name=…&width=…&height=…` | Bild-Upload (Phase 2, ADR-103): Rohbytes, `Content-Type` ∈ `ATTACHMENT_MEDIA_TYPES`, ≤ `LIMITS.imageBytes`, Magic-Bytes geprüft (deren Bildtyp wird gespeichert, ADR-134). Phase 3 (ADR-146): `Content-Type` ∈ `UPLOAD_MEDIA_TYPES`; Typ per Magic-Bytes und deklariertem Typ (ADR-157) – deklariertes Bild wie bisher, `%PDF-` → `application/pdf` (≤ `LIMITS.pdfBytes`), sonst `application/octet-stream` (auch mit Bild-Bytes, ≤ `LIMITS.fileAttachmentBytes`, `name` Pflicht); `bodyLimit` = größtes dieser Limits | 200 `attachmentUploadResponseSchema` `{attachment: BlobRef}` | 400 `VALIDATION_FAILED` (Query, fehlender `name`), 413 `PAYLOAD_TOO_LARGE`, 415 `UNSUPPORTED_MEDIA_TYPE`, Guard wie „jede andere Route“ |
 | `GET /api/ws` | WebSocket-Upgrade (§5) | `101` | 400/401/403 + `ErrorPayload` (Browser sieht nur Close 1006) |
 | jede andere Methode/Pfad, fehlende statische Datei | – | – | 404 `ROUTE_NOT_FOUND {path}` (R1-12, V1-06) |
@@ -1303,6 +1310,14 @@ form-action 'none'`, **ohne** `sandbox`, weil Chromes PDF-Viewer in Sandbox-Doku
 und `X-Frame-Options: SAMEORIGIN`, damit das Seitenpanel sie per `<iframe>` zeigt. Die Seiten-CSP
 bleibt (`default-src 'self'` erlaubt das Frame auf `/api/file`). Upload-Typen: `UPLOAD_MEDIA_TYPES` =
 `ATTACHMENT_MEDIA_TYPES` + `application/pdf` + `application/octet-stream`.
+
+**HTML als Seite (WP-129, ADR-271):** `GET /api/file?…&view=html` liefert eine Textdatei mit Endung `html`/`htm`
+ganz (≤ `LIMITS.fileBinaryBytes`) als `text/html; charset=utf-8` mit `FILE_HTML_CSP` (`sandbox allow-scripts`,
+`default-src 'none'`, Skripte/Styles/Bilder/Schriften/Medien nur inline, `data:`, `blob:`, kein `connect-src`,
+`frame-ancestors 'self'`, `base-uri 'none'`, `form-action 'none'`) und `X-Frame-Options: SAMEORIGIN`; andere Dateien
+→ 415. Der Viewer bettet sie in `<iframe sandbox="allow-scripts">` ein: eigener, undurchsichtiger Ursprung, nichts
+aus dem Netz. Navigiert die Seite ihren Rahmen weg, entfernt ihn der Viewer ab dem zweiten Ladevorgang (Hinweis mit
+„Seite neu laden“). Der Vermittler reicht `view` weiter und gibt `text/html` nur für `view=html` durch.
 
 **Dev-Modus (`--dev`, ADR-006):** `allowedHosts`/`allowedOrigins` enthalten zusätzlich
 `127.0.0.1:5173` bzw. `http://127.0.0.1:5173` (der Vite-Proxy behält `Host`, kein `changeOrigin`).
@@ -1437,7 +1452,7 @@ bzw. das Profil.
 | `file.open` `editor` | nur Datei (Ordner → `VALIDATION_FAILED{reason:'directory'}`); Editor aus `settings.editor` (ADR-144): Preset-Exe (Override → Registry/App Paths → Standardpfade), PE-Subsystem GUI; Platzhalter je Argument; `system` → wie `default` | `EDITOR_NOT_FOUND`, `OPEN_FAILED`, `FILE_TYPE_BLOCKED` |
 | `file.open` `explorer` | Datei → `explorer.exe /select,"<p>"`, Ordner → `explorer.exe "<p>"` (`%SystemRoot%\explorer.exe`, `windowsVerbatimArguments`, Exit-Code wird ignoriert) | `OPEN_FAILED` |
 | `file.open` `default` | nur Datei mit `isDefaultProgramAllowed` für angefragten **und** aufgelösten Namen; `explorer.exe "<p>"` | `FILE_TYPE_BLOCKED`, `OPEN_FAILED` |
-| `files.session` | Index des Eintrags, neueste zuerst, ≤ `sessionFilesMax`; fehlt `files.json` → einmaliger Backfill aus den Transkript-Logs (danach `backfilled: true`) | – |
+| `files.session` | Index des Eintrags, neueste zuerst, ≤ `sessionFilesMax`; fehlt `files.json` → einmaliger Backfill aus den Transkript-Logs (danach `backfilled: true`; die Migration 1 → 2 wiederholt ihn einmal, WP-129) | – |
 | `files.project` | `cwd` existiert; `git -c core.fsmonitor=false -c core.quotepath=off ls-files -z --cached --others --exclude-standard` (git per `resolveExecutable`, Timeout 5 s); kein Repo/Fehler → Walk (keine Links/Junctions, Ignore-Liste, Tiefe ≤ 12, 3 s); ≤ `projectFilesMax`; Cache je Eintrag 30 s, verworfen bei jedem neuen Write/Edit-Item | `CWD_NOT_FOUND` |
 | `editor.detect` | sucht beide Presets und prüft eine eigene `.exe` (existiert) | – |
 | `session.stopTask` | Prozess läuft; `taskId` ∈ `backgroundTasks` oder `tool_call.task.taskId` mit Status `running`/`background`; `agent.stopTask(taskId)`; Wirkung kommt als `task_notification stopped` | `SESSION_NOT_RUNNING`, `SESSION_EXTERNAL`, `TASK_NOT_FOUND`, `CLAUDE_CONTROL_FAILED` |
@@ -1685,6 +1700,13 @@ eine aktive Remote-Control-Bridge aus (`isRemoteControlActive`: connecting/conne
 `DONE_NOTIFY_MIN_TURN_MS = 20 000`; für unfokussierte Clients ruft der Server mit `minDoneTurnMs: 0`
 auf. „Fertig“ nie bei laufender Hintergrundarbeit und nie nach User-Stop (kein `unread`).
 
+**`message` (WP-130, ADR-274)** kommt nicht aus `notificationFor`, sondern aus dem Stream: ein fertiger
+`PushNotification`-Aufruf oder ein `SendUserFile` mit `status: 'proactive'` des Hauptagenten (`sessions/claudeMessages.ts`,
+je Aufruf einmal) → `routeMessageNotification` mit demselben Kanal und denselben Filtern. `notify.notification.body`
+trägt Claudes Text (≤ `LIMITS.notificationBodyChars`); Web Notification, nativer Toast und Wächter-Toast zeigen ihn als
+zweite Zeile, der In-App-Hinweis hängt ihn an. Nach einer ohne Filter zugestellten Nachricht entfällt das „fertig“
+desselben Zuges.
+
 ## 8. Persistenz-Layout
 
 Unter `PARALLAX_HOME` (Default `%LOCALAPPDATA%\Parallax`, Dev `.parallax-dev`, Tests Temp-Ordner):
@@ -1714,9 +1736,10 @@ entries/<entryId>/plans/v<N>.md       Plan-Versionen (Text exakt wie in canUseTo
 entries/<entryId>/commands.json       Phase 2 (ADR-108/114): letzter Slash-Befehls-Katalog (Server-intern); nur Cache –
                                       unlesbar, ungültig oder neuere schemaVersion = „kein Cache“, wird
                                       überschrieben, kein Startabbruch (ADR-127)
-entries/<entryId>/files.json          Phase 3 (ADR-145): Datei-Index, sessionFilesFileSchema v1 (nur der
+entries/<entryId>/files.json          Phase 3 (ADR-145): Datei-Index, sessionFilesFileSchema v2 (nur der
                                       Datei-Dienst schreibt; atomar, 2 s entprellt, ≤ LIMITS.sessionFilesMax;
-                                      fehlt die Datei → einmaliger Backfill aus den Transkript-Logs)
+                                      fehlt die Datei → einmaliger Backfill aus den Transkript-Logs; v2 seit
+                                      WP-129: Art `sent`, Migration 1 → 2 setzt `backfilled: false`)
 entries/<entryId>/attachments/<blob16>/<name>   Phase 3 (ADR-146): Kopien von Datei-Anhängen (AttachmentFileStore,
                                       sync/ports.ts; <blob16> = erste 16 Zeichen der blobId, Name bereinigt,
                                       idempotent); der Ordner ist bei jedem Start additionalDirectory (C.11);
@@ -1916,7 +1939,7 @@ defekte Zeilen überspringen und zählen.
 | `buildId` | `dev` ohne Bundle; sonst `<package.version>+<12 Zeichen des letzten Commits, der eine Build-Eingabe geändert hat>[.dirty-<Digest>]` (`resolveBuildId`, `repo.config.ts`, ADR-065; Doku/Tests zählen nicht), Override `PARALLAX_BUILD_ID`; Web-Build zusätzlich in `dist/web/build.json` (ADR-066) | jeder Build mit anderen Build-Eingaben (Client-Reload nach `git pull`) |
 | `REGISTRY_SCHEMA_VERSION`, `PROFILES_SCHEMA_VERSION`, `SETTINGS_SCHEMA_VERSION`, `DECISIONS_SCHEMA_VERSION` | `1` | Migration nötig (Umbenennung, Strukturwechsel); neue Felder mit Default → kein Bump |
 | Transkript-Log-Zeile `v` (`TRANSCRIPT_LOG_VERSION`) | `1` | wie oben; alte Zeilen bleiben lesbar |
-| `SESSION_FILES_SCHEMA_VERSION` (Phase 3, ADR-145) | `1` | wie oben (`entries/<id>/files.json`) |
+| `SESSION_FILES_SCHEMA_VERSION` (Phase 3, ADR-145) | `1` (seit WP-129 `2`: Art `sent`, ADR-272) | wie oben (`entries/<id>/files.json`) |
 | `fixtureVersion` | `1` (ADR-010) | Formatänderung der Fixtures |
 | `SERVER_LOCK_SCHEMA_VERSION` | `1` | Strukturwechsel des Lockfiles (wird je Start neu geschrieben, keine Migration) |
 
