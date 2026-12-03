@@ -1,15 +1,16 @@
 import type { EntryId } from '@shared/common';
-import type {
-  Decision,
-  DecisionOutcome,
-  ModelOption,
-  PlanAnnotation,
-  PlanDecision,
-  PlanVersionInfo,
-  QueuedPrompt,
-  SessionDetail,
-  SessionSummary,
-  TranscriptItem,
+import {
+  NO_HOST_FEATURES,
+  type Decision,
+  type DecisionOutcome,
+  type ModelOption,
+  type PlanAnnotation,
+  type PlanDecision,
+  type PlanVersionInfo,
+  type QueuedPrompt,
+  type SessionDetail,
+  type SessionSummary,
+  type TranscriptItem,
 } from '@shared/model';
 import type { SessionSnapshot } from '@shared/protocol';
 import {
@@ -924,9 +925,13 @@ export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): Demo
   return { summaries, sessions, planVersions, planFiles: DEMO_PLAN_FILES };
 }
 
-/** Host with the standard profile plus a profile that allows bypass. */
+/**
+ * Host with the standard profile plus a profile that allows bypass; it knows plan annotations of
+ * kind `replace` (WP-130 review, `features.planReplace`).
+ */
 export function demoHostState() {
   return sampleHostState({
+    features: { ...NO_HOST_FEATURES, planReplace: true },
     profiles: [
       sampleProfileSummary(),
       sampleProfileSummary({

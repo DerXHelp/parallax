@@ -3414,6 +3414,20 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   liegen in einer Liste je Entscheidung, darum fragt die Karte für alle Orte. „Fortsetzen und umsetzen“ der abgelaufenen
   Karte übernimmt weiterhin kein `editedPlan`. Ob Claude die Rückmeldung je Nummer und die Hinweise befolgt, klärt die
   Live-Prüfung des Koordinators.
+- **Nachtrag (Review, 03.12.2026):**
+  - „Weiter planen“ und „Umsetzen mit Hinweisen“ warten, bis keine Änderung der Anmerkungen dieses Fensters mehr
+    unterwegs ist (`whenPlanAnnotationsSaved`, höchstens 10 s, sonst `COMMAND_TIMEOUT` im Popover bzw. als Notice). Der
+    Client baut Feedback und Hinweise aus seiner Überlagerung, der Server speichert seine Liste im Record – so stimmen
+    beide überein; eine abgelehnte Änderung fällt vor dem Senden weg.
+  - Scheitert der Start des frischen Kontexts erst nach dem Auflösen (ein Startfehler, keine der Prüfungen davor, kein
+    Verbindungsfehler), sind die Hinweise mitgegangen: Das Nachrichtenfeld wird auch dann geleert.
+  - **Importe aus `features/composer` sind eine bewusste Ausnahme** von „Features importieren einander nie“:
+    `lib/{approve,revise}.ts` und `components/{ApproveConfirm,FeedbackPreview,PlanCard}.tsx` lesen bzw. leeren den
+    Entwurf (`composer/state/drafts`) und fokussieren das Nachrichtenfeld (`composer/state/focus`). `decisions` und
+    `composer` sind seit WP-16 ein Paar (gemeinsamer Besitzer, Leiste über dem Composer, Feedback mit dem
+    Nachrichtentext); `eslint.config.js` erlaubt genau diese Richtung und sperrt jede andere Feature-Grenze (ADR-034).
+    Ein Umzug des Entwurfsspeichers nach `src/web/state` hätte Paste-Chips (`composer/lib/pastes`), den Abgleich mit dem
+    Server (WP-77, `draft-sync.ts`) und alle Composer-Tests mitgenommen – viel Risiko ohne Gewinn für Nutzer.
 
 ## ADR-274 – Änderungen einer Planversion: Blockabgleich im lesbaren Plan, Status alter Anmerkungen
 - **Datum/WP:** 03.12.2026, WP-130 §2 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
@@ -3506,3 +3520,12 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Ein Bereich statt globaler Tasten: `J`, `K`, `D` kollidieren so mit keinem globalen Kürzel und nie mit Tippen.
 - **Folgen:** Ein älterer Stand liest Datensätze mit `replace` nicht (Downgrade nur mit dem Backup von vor dem Update).
   Neue Etiketten sind reine Texte in `lib/plan-labels.ts` und den Wörterbüchern.
+- **Nachtrag (Review, 03.12.2026):**
+  - Neues Host-Flag `HostState.features.planReplace` (Default `false`, additiv, `PROTOCOL_VERSION` bleibt 9): Der
+    Server meldet es; die Web-UI bietet „Ersetzen …“ und das Übernehmen einer Ersetzen-Anmerkung nur an, wenn der
+    Rechner der Session es meldet – ein älterer Rechner würde `replace` als unbekannten Wert ablehnen. Vorhandene
+    Ersetzen-Anmerkungen werden weiter angezeigt.
+  - „Übernehmen“ weitet nie aus: Streichen und Ersetzen nur, wenn ihr Zitat im neuen Block wiedergefunden wird; nur ein
+    Kommentar fällt auf die ganze Stelle zurück; ein Ersetzen wird nie zum Ersetzen einer ganzen Stelle.
+  - Der Titel des Plans (einzige oberste Überschrift, wie die Gliederung sie bestimmt) ist kein Abschnitt: Streichen am
+    Titel betrifft nur die Titelzeile, nie den ganzen Plan.

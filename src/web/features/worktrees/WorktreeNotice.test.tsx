@@ -34,7 +34,14 @@ async function start(setup: WorktreeSetup | null, portBase: number | null = 4100
     immediate: true,
     hostState: sampleHostState({
       terminalAvailable: true,
-      features: { git: true, search: false, overview: false, favorites: false, folderIcons: false },
+      features: {
+        git: true,
+        search: false,
+        overview: false,
+        favorites: false,
+        folderIcons: false,
+        planReplace: false,
+      },
     }),
     summaries: [
       sampleSummary({

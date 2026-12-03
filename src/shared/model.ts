@@ -1645,6 +1645,11 @@ export const hostFeaturesSchema = z.object({
   favorites: z.boolean().default(false),
   /** `favorite.image` and `settings.folderIcons` (WP-128): an older host would drop both. */
   folderIcons: z.boolean().default(false),
+  /**
+   * Plan annotations of kind `replace` (WP-130 §4, ADR-276): an older host would refuse them
+   * (unknown enum value), so the web offers "Replace…" and takes them over only with this flag.
+   */
+  planReplace: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1653,6 +1658,7 @@ export const NO_HOST_FEATURES = {
   overview: false,
   favorites: false,
   folderIcons: false,
+  planReplace: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({

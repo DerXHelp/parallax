@@ -25,6 +25,12 @@ interface Pending {
 /** Longest wait for the echo after the ack (another window may have changed the list meanwhile). */
 export const SETTLE_AFTER_ACK_MS = 2_000;
 
+/**
+ * WP-130 review: longest wait of an answer (feedback, notes) for this window's change to reach the
+ * server – the server keeps its own list with the record, so both must be the same.
+ */
+export const SAVE_WAIT_MS = 10_000;
+
 const store = createStore<Readonly<Record<DecisionId, Pending>>>(() => ({}));
 let nextToken = 0;
 
@@ -43,6 +49,7 @@ function sameAnnotations(a: readonly PlanAnnotation[], b: readonly PlanAnnotatio
         x.prefix === y.prefix &&
         x.suffix === y.suffix &&
         x.comment === y.comment &&
+        x.replacement === y.replacement &&
         x.createdAt === y.createdAt
       );
     })
@@ -64,6 +71,40 @@ export function usePlanAnnotations(decision: PlanDecision | null): readonly Plan
 /** Non-reactive read (send path). */
 export function getPlanAnnotations(decision: PlanDecision): readonly PlanAnnotation[] {
   return shown(store.getState()[decision.id], decision);
+}
+
+/** A change of this window is on its way to the server (sent, not yet acknowledged). */
+function saving(decisionId: DecisionId): boolean {
+  const pending = store.getState()[decisionId];
+  return pending !== undefined && !pending.acked;
+}
+
+/** WP-130 review: a change of this window's annotations of `decision` is on its way (non-reactive). */
+export function planAnnotationsSaving(decision: PlanDecision): boolean {
+  return saving(decision.id);
+}
+
+/**
+ * WP-130 review: resolves `true` once no change of the decision's annotations is on its way to the
+ * server (at once when none is) – then this window shows what the server keeps (a refused change is
+ * gone again). `false` after `timeoutMs`. The answers that send the annotations wait for it, so the
+ * record holds exactly the annotations that went to Claude.
+ */
+export function whenPlanAnnotationsSaved(decision: PlanDecision, timeoutMs = SAVE_WAIT_MS): Promise<boolean> {
+  if (!saving(decision.id)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    // Both callbacks run later (a store change, the timer), never before both exist.
+    const unsubscribe = store.subscribe(() => {
+      if (saving(decision.id)) return;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(true);
+    });
+    const timer = setTimeout(() => {
+      unsubscribe();
+      resolve(false);
+    }, timeoutMs);
+  });
 }
 
 function settle(decisionId: DecisionId, token: number): void {

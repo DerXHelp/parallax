@@ -4,9 +4,15 @@ import { makeError } from '@shared/errors';
 import type { PlanDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { joinPlanFeedback, planFeedbackSection } from '@web/lib/plan-feedback';
+import { showErrorNotice } from '@web/state/notices';
 import { clearDraft, getDraft, useDraft } from '../../composer/state/drafts';
 import { requestComposerFocus } from '../../composer/state/focus';
-import { getPlanAnnotations, usePlanAnnotations } from '../state/annotations';
+import {
+  getPlanAnnotations,
+  planAnnotationsSaving,
+  usePlanAnnotations,
+  whenPlanAnnotationsSaved,
+} from '../state/annotations';
 import { respondReporting, respondToDecision, type RespondResult } from './respond';
 
 /**
@@ -58,8 +64,22 @@ function sendable(feedback: string): boolean {
   return feedback !== '' && feedback.length <= LIMITS.planFeedbackChars;
 }
 
-/** Sends `revise` with the feedback; clears the composer on success. False when nothing was sent. */
+/**
+ * WP-130 review: the server keeps its list of the annotations with the record (they stay with
+ * `plan_revised`) – a change still on its way is awaited before the feedback is built from them.
+ */
+const SAVE_TIMEOUT = makeError('COMMAND_TIMEOUT', { name: 'decision.annotatePlan' });
+
+/**
+ * Sends `revise` with the feedback; clears the composer on success. False when nothing was sent
+ * (a change of the annotations that does not reach the server in time: a notice).
+ */
 export async function revisePlan(sessionKey: string, decision: PlanDecision, t: Translate): Promise<boolean> {
+  // Only then an await: without a change on its way, the focus moves at once (as before).
+  if (planAnnotationsSaving(decision) && !(await whenPlanAnnotationsSaved(decision))) {
+    showErrorNotice(SAVE_TIMEOUT, { sessionKey, id: `decisions.respond.${decision.id}` });
+    return false;
+  }
   const feedback = currentFeedback(sessionKey, decision, t);
   if (!sendable(feedback)) {
     requestComposerFocus(sessionKey, decision.id);
@@ -82,6 +102,7 @@ export async function revisePlanReporting(
   decision: PlanDecision,
   t: Translate,
 ): Promise<RespondResult> {
+  if (!(await whenPlanAnnotationsSaved(decision))) return { ok: false, error: SAVE_TIMEOUT };
   const feedback = currentFeedback(sessionKey, decision, t);
   if (!sendable(feedback)) {
     return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'feedback' }) };

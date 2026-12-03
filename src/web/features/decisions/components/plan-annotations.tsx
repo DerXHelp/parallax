@@ -24,6 +24,7 @@ import {
 import { annotationLines, sortAnnotations, struckSectionEnd } from '@web/lib/plan-feedback';
 import type { TextQuote } from '@web/lib/text-anchor';
 import { useFeatureSlots } from '@web/shell/slots';
+import { useSessionFeature } from '@web/state/hosts';
 import { Badge, type BadgeProps } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
@@ -211,7 +212,10 @@ interface PreviousRow {
   annotation: PlanAnnotation;
   lines: { from: number; to: number } | null;
   carry: AnnotationCarry | null;
-  /** The anchor "Take over" uses (null: nothing to take over). */
+  /**
+   * The anchor "Take over" uses (null: nothing to take over – a removed block, a strike or a
+   * replacement whose quote is gone, a replacement for a host without `features.planReplace`).
+   */
   anchor: TextQuote | null;
   /** WP-130 §4: a strike of a whole heading (its section) in the old version. */
   section: boolean;
@@ -247,6 +251,8 @@ export function PreviousAnnotations({
   const target = openDecision?.state === 'open' ? openDecision : null;
   const current = usePlanAnnotations(target);
   const changes = usePlanChanges(next === null ? null : text, next?.text ?? null);
+  // WP-130 review: a replacement is taken over only to a host that knows the kind.
+  const canReplace = useSessionFeature(sessionKey, 'planReplace');
   const rows = useMemo<PreviousRow[]>(() => {
     if (annotations === null || annotations.length === 0) return [];
     const blocks = changes?.oldBlocks ?? splitPlanBlocks(text);
@@ -258,13 +264,13 @@ export function PreviousAnnotations({
         lines: annotationLines(blocks, annotation),
         carry,
         anchor:
-          carry === null || carry.status === 'removed' || newBlock === undefined
+          carry === null || newBlock === undefined || (annotation.kind === 'replace' && !canReplace)
             ? null
             : carryAnchor(annotation, carry.status, newBlock.text),
         section: struckSectionEnd(blocks, annotation) !== null,
       };
     });
-  }, [annotations, changes, text]);
+  }, [annotations, canReplace, changes, text]);
   if (rows.length === 0) return null;
   const unchanged = rows.filter((row) => row.carry?.status === 'unchanged').length;
   const full = current.length >= LIMITS.planAnnotations;

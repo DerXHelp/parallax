@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@shared/common';
-import { makeError } from '@shared/errors';
+import { makeError, type ErrorCode } from '@shared/errors';
 import type { PlanAnnotation, PlanDecision } from '@shared/model';
 import type { Command } from '@shared/protocol';
 import { samplePlanAnnotation } from '@shared/samples';
@@ -335,6 +335,40 @@ describe('"Implement" asks first (WP-130 §1)', () => {
     expect(alert.textContent).toContain('This permission mode is not allowed for the profile.');
     expect(approvals(h)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Implement · Auto' })).toBeTruthy();
+  });
+
+  it('WP-130 review: a fresh start that failed after the server took the notes clears the composer; a refused one keeps it', async () => {
+    localStorage.setItem('parallax.decisions.approveFresh', 'true');
+    let code: ErrorCode = 'MODE_NOT_ALLOWED';
+    const h = start({
+      onCommand: (cmd) =>
+        cmd.name === 'decision.respond' ? { ok: false, error: makeError(code) } : undefined,
+    });
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: 'Implement · Auto · fresh context' });
+    annotate(h);
+    act(() => {
+      setDraft(h.key('plan'), 'Keep it small.');
+    });
+    await user.click(screen.getByRole('button', { name: 'Implement · Auto · fresh context' }));
+    const dialog = await confirmation();
+    const withNotes = within(dialog).getByRole('button', {
+      name: 'Implement with notes · Auto · fresh context',
+    });
+    // Checked before resolving: nothing went out, the text stays.
+    await user.click(withNotes);
+    await within(dialog).findByRole('alert');
+    expect(approvals(h)).toHaveLength(1);
+    expect(getDraft(h.key('plan'))).toBe('Keep it small.');
+    // A start error comes after the server resolved the decision: the notes went out.
+    code = 'CLAUDE_SPAWN_FAILED';
+    await user.click(withNotes);
+    await waitFor(() => {
+      expect(approvals(h)).toHaveLength(2);
+    });
+    await waitFor(() => {
+      expect(getDraft(h.key('plan'))).toBe('');
+    });
   });
 
   it('an expired plan never asks (it cannot keep planning); nothing unsent never asks', () => {

@@ -29,6 +29,7 @@ import { findQuote, quoteAt, rangeOfSpan, spanOfRange, type TextQuote } from '@w
 import { isEditable, useShortcut } from '@web/shell/shortcuts';
 import { useSidePanelWide } from '@web/shell/side-panel/state';
 import { useFeatureSlots } from '@web/shell/slots';
+import { useSessionFeature } from '@web/state/hosts';
 import { Button } from '@web/ui/button';
 import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/highlights';
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
@@ -191,6 +192,8 @@ export function PlanAnnotator({
   const [active, setActive] = useState<string | null>(null);
   const editable = onChange !== null;
   const full = annotations.length >= LIMITS.planAnnotations;
+  // WP-130 review: "Replace…" only for a host that knows the kind (an older one refuses it).
+  const canReplace = useSessionFeature(sessionKey, 'planReplace');
   // WP-130 §3: checkpoints and outline (cached per text; same blocks as `splitPlanBlocks`).
   const planNavigation = usePlanNavigation(navigation ? text : null);
   const outline = planNavigation?.outline ?? null;
@@ -205,13 +208,14 @@ export function PlanAnnotator({
     () => new Map<number, PlanHeading>(outline?.headings.map((heading) => [heading.block, heading]) ?? []),
     [outline],
   );
-  // WP-130 §4: the sections of the plan (a strike of a whole heading strikes its section).
+  // WP-130 §4: the sections of the plan (a strike of a whole heading strikes its section) – the
+  // plan's title not (WP-130 review: that would strike the whole plan; there it is just its line).
   const structure = useMemo(() => outline ?? planOutline(blocks), [blocks, outline]);
   const sectionHeadings = useMemo(
     () =>
       new Set(
         structure.headings
-          .filter((heading) => heading.end > heading.block + 1)
+          .filter((heading) => isFoldable(structure, heading))
           .map((heading) => heading.block),
       ),
     [structure],
@@ -862,9 +866,13 @@ export function PlanAnnotator({
             onStrike={() => {
               create('strike', toolbarFor);
             }}
-            onReplace={() => {
-              create('replace', toolbarFor);
-            }}
+            onReplace={
+              canReplace
+                ? () => {
+                    create('replace', toolbarFor);
+                  }
+                : null
+            }
             onLabel={(chosen) => {
               label(chosen, toolbarFor);
             }}

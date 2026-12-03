@@ -68,7 +68,8 @@ export function SelectionToolbar({
   full: boolean;
   onComment: () => void;
   onStrike: () => void;
-  onReplace: () => void;
+  /** WP-130 §4: "Replace…"; null = not offered (WP-130 review: the host does not know the kind). */
+  onReplace: (() => void) | null;
   onLabel: (label: PlanLabel) => void;
   /** The label menu opened or closed (the annotator keeps the passage meanwhile). */
   onLabelMenu: (open: boolean) => void;
@@ -101,17 +102,19 @@ export function SelectionToolbar({
         <StrikethroughIcon aria-hidden />
         {t('decisions.annotations.strike')}
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        data-action="replace-selection"
-        disabled={full}
-        title={full ? fullTitle : t('decisions.annotations.replaceHint')}
-        onClick={onReplace}
-      >
-        <ReplaceIcon aria-hidden />
-        {t('decisions.annotations.replace')}
-      </Button>
+      {onReplace === null ? null : (
+        <Button
+          variant="ghost"
+          size="sm"
+          data-action="replace-selection"
+          disabled={full}
+          title={full ? fullTitle : t('decisions.annotations.replaceHint')}
+          onClick={onReplace}
+        >
+          <ReplaceIcon aria-hidden />
+          {t('decisions.annotations.replace')}
+        </Button>
+      )}
       <DropdownMenu
         modal={false}
         onOpenChange={(open) => {
