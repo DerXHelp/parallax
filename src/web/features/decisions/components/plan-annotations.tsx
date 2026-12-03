@@ -4,6 +4,7 @@ import {
   CopyPlusIcon,
   MessageSquareIcon,
   MessageSquareTextIcon,
+  ReplaceIcon,
   StrikethroughIcon,
 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
@@ -20,7 +21,7 @@ import {
   type AnnotationCarry,
   type CarryStatus,
 } from '@web/lib/plan-compare';
-import { annotationLines, sortAnnotations } from '@web/lib/plan-feedback';
+import { annotationLines, sortAnnotations, struckSectionEnd } from '@web/lib/plan-feedback';
 import type { TextQuote } from '@web/lib/text-anchor';
 import { useFeatureSlots } from '@web/shell/slots';
 import { Badge, type BadgeProps } from '@web/ui/badge';
@@ -29,6 +30,7 @@ import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
 import { hasPlanNavigation, usePlanNavigation } from '../lib/plan-navigation';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
 import { getPlanAnnotations, savePlanAnnotations, usePlanAnnotations } from '../state/annotations';
+import { ReplacementLine } from './annotation-parts';
 import { usePlanVersionAnnotations } from '../state/plan-data';
 import { FeedbackPreview } from './FeedbackPreview';
 import { PlanAnnotator } from './PlanAnnotator';
@@ -40,6 +42,7 @@ import { PlanAnnotator } from './PlanAnnotator';
  * next one. WP-130 §2 (ADR-274): every view of a version after v1 shows its changes, and the
  * previous version's annotations say what became of them (status, "Show in vN", "Take over").
  * WP-130 §3 (ADR-275): in the plan tab both views show the checkpoints and the outline.
+ * WP-130 §4 (ADR-276): a replacement shows its struck quote and "→ replacement" here too.
  */
 
 /** "(3)" next to "Keep planning" when the plan has annotations. */
@@ -210,6 +213,8 @@ interface PreviousRow {
   carry: AnnotationCarry | null;
   /** The anchor "Take over" uses (null: nothing to take over). */
   anchor: TextQuote | null;
+  /** WP-130 §4: a strike of a whole heading (its section) in the old version. */
+  section: boolean;
 }
 
 /**
@@ -256,6 +261,7 @@ export function PreviousAnnotations({
           carry === null || carry.status === 'removed' || newBlock === undefined
             ? null
             : carryAnchor(annotation, carry.status, newBlock.text),
+        section: struckSectionEnd(blocks, annotation) !== null,
       };
     });
   }, [annotations, changes, text]);
@@ -272,6 +278,7 @@ export function PreviousAnnotations({
       block: row.carry.block,
       ...row.anchor,
       comment: annotation.comment,
+      replacement: annotation.replacement,
       createdAt: new Date().toISOString(),
     };
     void savePlanAnnotations(sessionKey, target, [...getPlanAnnotations(target), added]);
@@ -317,7 +324,13 @@ export function PreviousAnnotations({
               takenOver={
                 row.carry !== null &&
                 row.anchor !== null &&
-                isCarried(current, row.annotation, row.carry.block, row.anchor)
+                isCarried(
+                  // WP-130 §4: a replacement counts as taken over only with the same replacement.
+                  current.filter((candidate) => candidate.replacement === row.annotation.replacement),
+                  row.annotation,
+                  row.carry.block,
+                  row.anchor,
+                )
               }
               full={full}
               onReveal={onReveal}
@@ -352,10 +365,14 @@ function PreviousRowItem({
   onTakeOver: () => void;
 }) {
   const t = useT();
-  const { annotation, lines, carry } = row;
+  const { annotation, lines, carry, section } = row;
+  let quoted = annotation.quote;
+  if (quoted === '') {
+    quoted = section ? t('decisions.annotations.wholeSection') : t('decisions.annotations.wholeBlock');
+  }
   const quote = (
     <span className="text-muted-foreground line-clamp-1 italic">
-      {annotation.quote === '' ? t('decisions.annotations.wholeBlock') : annotation.quote}
+      <span className={cn(annotation.kind === 'replace' && 'decoration-success line-through')}>{quoted}</span>
       {lines === null ? null : (
         <span className="ml-1.5 not-italic">
           {t('decisions.annotations.oldLine', { line: lines.from, version })}
@@ -372,6 +389,8 @@ function PreviousRowItem({
     >
       {annotation.kind === 'strike' ? (
         <StrikethroughIcon aria-hidden className="text-destructive mt-0.5 size-3.5 shrink-0" />
+      ) : annotation.kind === 'replace' ? (
+        <ReplaceIcon aria-hidden className="text-success mt-0.5 size-3.5 shrink-0" />
       ) : (
         <MessageSquareIcon aria-hidden className="text-warning mt-0.5 size-3.5 shrink-0" />
       )}
@@ -393,8 +412,11 @@ function PreviousRowItem({
           </button>
         )}
         {annotation.kind === 'strike' ? (
-          <span className="font-medium">{t('decisions.annotations.struck')}</span>
+          <span className="font-medium">
+            {section ? t('decisions.annotations.struckSection') : t('decisions.annotations.struck')}
+          </span>
         ) : null}
+        {annotation.kind === 'replace' ? <ReplacementLine replacement={annotation.replacement} /> : null}
         {annotation.comment.trim() === '' ? null : (
           <span className="break-words whitespace-pre-wrap">{annotation.comment.trim()}</span>
         )}

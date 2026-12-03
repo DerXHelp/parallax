@@ -238,7 +238,9 @@ export function ApproveConfirmPopover({
           // The first choice that can answer ("Keep planning…" unless it is too long) – never the
           // container, so Tab and Enter work at once.
           event.preventDefault();
-          contentRef.current?.querySelector<HTMLButtonElement>('[data-action^="confirm-"]:not(:disabled)')?.focus();
+          contentRef.current
+            ?.querySelector<HTMLButtonElement>('[data-action^="confirm-"]:not(:disabled)')
+            ?.focus();
         }}
         onEscapeKeyDown={() => {
           closedByEscape.current = true;

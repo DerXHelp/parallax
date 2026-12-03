@@ -2485,8 +2485,12 @@ export const questionDecisionSchema = z.object({
 });
 export type QuestionDecision = z.infer<typeof questionDecisionSchema>;
 
-/** WP-93 (ADR-234): a comment on a passage, or "strike" (the passage should go; the comment is the reason). */
-export const PLAN_ANNOTATION_KINDS = ['comment', 'strike'] as const;
+/**
+ * WP-93 (ADR-234): a comment on a passage, or "strike" (the passage should go; the comment is the
+ * reason). WP-130 §4 (ADR-276): "replace" – a marked passage should read `replacement` instead (the
+ * comment is the optional reason; never the whole block).
+ */
+export const PLAN_ANNOTATION_KINDS = ['comment', 'strike', 'replace'] as const;
 export const planAnnotationKindSchema = z.enum(PLAN_ANNOTATION_KINDS);
 export type PlanAnnotationKind = z.infer<typeof planAnnotationKindSchema>;
 
@@ -2508,8 +2512,13 @@ export const planAnnotationSchema = z.object({
   /** Up to 32 characters of the block's text right before / after the quote. */
   prefix: z.string().max(LIMITS.planAnnotationContextChars).default(''),
   suffix: z.string().max(LIMITS.planAnnotationContextChars).default(''),
-  /** The comment; for `strike` the optional reason (''). */
+  /** The comment; for `strike` and `replace` the optional reason (''). */
   comment: z.string().max(LIMITS.planAnnotationChars),
+  /**
+   * WP-130 §4 (ADR-276): for `replace` the text the quoted passage should become (the window requires
+   * it); '' for every other kind and in records written before.
+   */
+  replacement: z.string().max(LIMITS.planAnnotationChars).default(''),
   createdAt: isoDateTimeSchema,
 });
 export type PlanAnnotation = z.infer<typeof planAnnotationSchema>;

@@ -47,6 +47,12 @@ export const en = {
       lines: 'lines {from}–{to}',
       strike: 'Remove this passage.',
       strikeReason: 'Remove this passage: {reason}',
+      /** WP-130 §4 (ADR-276): a strike of a whole heading removes its section. */
+      strikeSection: 'Remove this whole section.',
+      strikeSectionReason: 'Remove this whole section: {reason}',
+      /** WP-130 §4: "replace" – also used by the notes of "Implement with notes". */
+      replace: 'Replace with: "{replacement}"',
+      replaceReason: 'Replace with: "{replacement}" – {reason}',
       general: 'General:',
       /** WP-130 §1 (ADR-273): after the numbered annotations – change only those passages, report per number. */
       rules:
@@ -62,6 +68,9 @@ export const en = {
         'The plan was approved with these notes. Follow them while implementing; where they contradict the plan, the notes take precedence.',
       strike: 'Leave this passage out.',
       strikeReason: 'Leave this passage out: {reason}',
+      /** WP-130 §4: a strike of a whole heading leaves its section out. */
+      strikeSection: 'Leave this whole section out.',
+      strikeSectionReason: 'Leave this whole section out: {reason}',
     },
   },
   shell: {
@@ -94,7 +103,8 @@ export const en = {
       contextTokens: '{used} of {max} tokens · {source}',
       contextSource: { sdk: 'measured', estimate: 'estimated' },
       /** WP-63 §1.4: the bar runs up to the autocompact; the color is the share of the model window. */
-      contextUntilCompact: '{used} of {threshold} until autocompact ({compactPercent}) · model {max} ({percent})',
+      contextUntilCompact:
+        '{used} of {threshold} until autocompact ({compactPercent}) · model {max} ({percent})',
       contextOfWindow: '{used} of {max} ({percent})',
       contextCompactSoon: 'Autocompact in about {left}',
       /** WP-63 §1.1: effective effort next to the model. */

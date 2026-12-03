@@ -2,6 +2,7 @@ import type { PlanAnnotation } from '@shared/model';
 import type { TranslationKey, TranslationParams } from '@web/i18n';
 import { clipText, plainInline } from './plain-text';
 import { splitPlanBlocks, type PlanBlock } from './plan-blocks';
+import { planOutline, type PlanOutline } from './plan-outline';
 
 /**
  * WP-93 (ADR-234): the feedback of "Keep planning" from the annotations of a plan version plus the
@@ -12,6 +13,8 @@ import { splitPlanBlocks, type PlanBlock } from './plan-blocks';
  * is joined per keystroke (`joinPlanFeedback`). WP-130 §1 (ADR-273): with annotations the feedback
  * asks to change only those passages and to report per number; "Implement with notes" appends the
  * same entries to the approved plan as a section of its own (`planHintsSection`, `planWithHints`).
+ * WP-130 §4 (ADR-276): "replace" reads "Replace with: "…"" (plus the reason), a strike of a whole
+ * heading strikes its section (the entry names all of its lines).
  */
 
 type Translate = (key: TranslationKey, params?: TranslationParams) => string;
@@ -67,13 +70,38 @@ export function sortAnnotations(
   return keyed.map((entry) => entry.annotation);
 }
 
-/** Plan lines of an annotation: the quote's line, else the lines of its block; null without block. */
+/**
+ * WP-130 §4: the end (exclusive block index) of the section a strike removes – a strike of a whole
+ * heading with content below it strikes everything up to the next heading of the same or a higher
+ * level (like folding, `plan-outline.ts`); null for every other annotation. `outline` = the
+ * outline of `blocks` when the caller has it.
+ */
+export function struckSectionEnd(
+  blocks: readonly PlanBlock[],
+  annotation: PlanAnnotation,
+  outline?: PlanOutline,
+): number | null {
+  if (annotation.kind !== 'strike' || annotation.quote !== '') return null;
+  if (blocks[annotation.block]?.kind !== 'heading') return null;
+  const heading = (outline ?? planOutline(blocks)).headings.find(
+    (candidate) => candidate.block === annotation.block,
+  );
+  return heading === undefined || heading.end <= heading.block + 1 ? null : heading.end;
+}
+
+/**
+ * Plan lines of an annotation: the quote's line, else the lines of its block (of its section for a
+ * struck heading, WP-130 §4); null without block.
+ */
 export function annotationLines(
   blocks: readonly PlanBlock[],
   annotation: PlanAnnotation,
 ): { from: number; to: number } | null {
   const block = blocks[annotation.block];
   if (block === undefined) return null;
+  const sectionEnd = struckSectionEnd(blocks, annotation);
+  const last = sectionEnd === null ? undefined : blocks[sectionEnd - 1];
+  if (last !== undefined) return { from: block.startLine, to: last.endLine };
   const line = annotation.quote === '' ? null : quoteLine(block, annotation.quote);
   return line === null ? { from: block.startLine, to: block.endLine } : { from: line, to: line };
 }
@@ -92,27 +120,51 @@ function location(blocks: readonly PlanBlock[], annotation: PlanAnnotation, t: T
   return parts.join(', ');
 }
 
-/** How a strike reads: "Remove this passage" (feedback) or "Leave this passage out" (notes). */
-interface StrikeTexts {
+/**
+ * How a strike and a replacement read: "Remove this passage" (feedback) or "Leave this passage out"
+ * (notes); "Replace with: "…"" in both (WP-130 §4).
+ */
+interface KindTexts {
   strike: TranslationKey;
   strikeReason: TranslationKey;
+  strikeSection: TranslationKey;
+  strikeSectionReason: TranslationKey;
+  replace: TranslationKey;
+  replaceReason: TranslationKey;
 }
 
-const FEEDBACK_STRIKE: StrikeTexts = {
+const FEEDBACK_TEXTS: KindTexts = {
   strike: 'common.planFeedback.strike',
   strikeReason: 'common.planFeedback.strikeReason',
+  strikeSection: 'common.planFeedback.strikeSection',
+  strikeSectionReason: 'common.planFeedback.strikeSectionReason',
+  replace: 'common.planFeedback.replace',
+  replaceReason: 'common.planFeedback.replaceReason',
 };
 
-const HINTS_STRIKE: StrikeTexts = {
+const HINTS_TEXTS: KindTexts = {
   strike: 'common.planHints.strike',
   strikeReason: 'common.planHints.strikeReason',
+  strikeSection: 'common.planHints.strikeSection',
+  strikeSectionReason: 'common.planHints.strikeSectionReason',
+  replace: 'common.planFeedback.replace',
+  replaceReason: 'common.planFeedback.replaceReason',
 };
 
-/** The comment lines of one annotation (a strike says so, with its reason). */
-function commentOf(annotation: PlanAnnotation, t: Translate, texts: StrikeTexts): string {
+/** The comment lines of one annotation (a strike or a replacement says so, with its reason). */
+function commentOf(annotation: PlanAnnotation, section: boolean, t: Translate, texts: KindTexts): string {
   const comment = annotation.comment.trim();
   if (annotation.kind === 'strike') {
+    if (section) {
+      return comment === '' ? t(texts.strikeSection) : t(texts.strikeSectionReason, { reason: comment });
+    }
     return comment === '' ? t(texts.strike) : t(texts.strikeReason, { reason: comment });
+  }
+  if (annotation.kind === 'replace') {
+    const replacement = annotation.replacement.trim();
+    return comment === ''
+      ? t(texts.replace, { replacement })
+      : t(texts.replaceReason, { replacement, reason: comment });
   }
   return comment;
 }
@@ -129,16 +181,17 @@ function annotationEntries(
   plan: string,
   annotations: readonly PlanAnnotation[],
   t: Translate,
-  texts: StrikeTexts,
+  texts: KindTexts,
 ): string[] {
   const blocks = splitPlanBlocks(plan);
   return sortAnnotations(plan, annotations, blocks).map((annotation, index) => {
     const block = blocks[annotation.block];
     const head = `${String(index + 1)}. ${location(blocks, annotation, t) ?? ''}`.trimEnd();
     const quoted = annotation.quote === '' ? (block === undefined ? '' : blockLead(block)) : annotation.quote;
+    const section = struckSectionEnd(blocks, annotation) !== null;
     const lines = [head];
     if (quoted.trim() !== '') lines.push(`   > ${clipText(oneLine(quoted), FEEDBACK_QUOTE_CHARS)}`);
-    lines.push(indent(commentOf(annotation, t, texts), '   '));
+    lines.push(indent(commentOf(annotation, section, t, texts), '   '));
     return lines.join('\n');
   });
 }
@@ -147,11 +200,15 @@ function annotationEntries(
  * The annotation part of the feedback: an intro, the numbered entries and the request to change
  * only those passages and to report per number (WP-130 §1); '' without annotations.
  */
-export function planFeedbackSection(plan: string, annotations: readonly PlanAnnotation[], t: Translate): string {
+export function planFeedbackSection(
+  plan: string,
+  annotations: readonly PlanAnnotation[],
+  t: Translate,
+): string {
   if (annotations.length === 0) return '';
   return [
     t('common.planFeedback.intro', { count: annotations.length }),
-    ...annotationEntries(plan, annotations, t, FEEDBACK_STRIKE),
+    ...annotationEntries(plan, annotations, t, FEEDBACK_TEXTS),
     t('common.planFeedback.rules'),
   ].join('\n\n');
 }
@@ -201,9 +258,10 @@ export function planHintsSection(
   const parts = [
     '---',
     `## ${t('common.planHints.heading')}\n${t('common.planHints.intro')}`,
-    ...annotationEntries(plan, annotations, t, HINTS_STRIKE),
+    ...annotationEntries(plan, annotations, t, HINTS_TEXTS),
   ];
-  if (rest !== '') parts.push(annotations.length === 0 ? rest : `${t('common.planFeedback.general')}\n${rest}`);
+  if (rest !== '')
+    parts.push(annotations.length === 0 ? rest : `${t('common.planFeedback.general')}\n${rest}`);
   return parts.join('\n\n');
 }
 

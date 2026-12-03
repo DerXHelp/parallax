@@ -5,12 +5,13 @@ import {
   FileTextIcon,
   GitCompareArrowsIcon,
 } from 'lucide-react';
-import { lazy, memo, Suspense, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PlanDecision } from '@shared/model';
 import { useI18n, useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { countPlanLines } from '@web/lib/plan-compare';
 import { focusDecision } from '@web/shell/decision-focus';
+import { useShortcut } from '@web/shell/shortcuts';
 import { useFeatureSlots } from '@web/shell/slots';
 import {
   useDecisions,
@@ -37,6 +38,7 @@ import { ToggleGroup, ToggleGroupItem } from '@web/ui/toggle-group';
 import { NO_OUTCOMES, selectDecisionOutcomes } from '../lib/outcomes';
 import { usePlanLineStats, type PlanReveal } from '../lib/plan-changes';
 import { liveWriteContent } from '../lib/plan-file';
+import { PLAN_KEYS, PlanShortcutScope } from '../lib/plan-shortcuts';
 import {
   isPendingStatus,
   mergePlanVersions,
@@ -56,6 +58,7 @@ import {
   type TextState,
 } from '../state/plan-data';
 import { PlanChangeStats } from './plan-changes';
+import { PlanShortcutsHelp } from './PlanShortcutsHelp';
 import {
   OpenPlanAnnotations,
   PreviousAnnotations,
@@ -551,6 +554,8 @@ function CompareBaseMenu({
  * pick, else the automatic rule (lib/plan-versions.ts). WP-130 §2 (ADR-274): "+N −M to v(n−1)" and
  * the plan's length in the header, changes in the readable plan, a base for "Changes" (v(n−1) or
  * any older stored version) and "Show in vN" of the previous annotations (switches to the plan).
+ * WP-130 §4 (ADR-276): shortcuts while the focus is inside the tab – D switches "Plan"/"Changes",
+ * ? opens the overview (keyboard button in the header); J / K belong to the annotator.
  */
 const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }) {
   const { t, tError } = useI18n();
@@ -565,6 +570,9 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   // WP-130 §2: "Show in vN" and the base of "Changes", each for the view it was chosen in.
   const [reveal, setReveal] = useState<(PlanReveal & { view: string }) | null>(null);
   const [baseChoice, setBaseChoice] = useState<{ view: string; version: number } | null>(null);
+  // WP-130 §4: the tab is the scope of its shortcuts (focusable, so a click into it counts).
+  const sectionRef = useRef<HTMLElement>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const planDecisions = decisions.filter(isPlanDecision);
   const newestDecision = planDecisions.at(-1) ?? null;
@@ -644,6 +652,41 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   };
   const shownReveal = reveal !== null && reveal.view === shownKey ? reveal : null;
 
+  // WP-130 §4: D switches "Plan" / "Changes"; the focus stays in the tab when its element goes away.
+  useShortcut(
+    {
+      id: 'decisions.plan.toggleChanges',
+      keys: PLAN_KEYS.changes,
+      description: 'decisions.shortcuts.toggleChanges',
+      scopeRef: sectionRef,
+      run: () => {
+        if (!canDiff) return false;
+        setReveal(null);
+        setMode(effectiveMode === 'changes' ? 'plan' : 'changes');
+        requestAnimationFrame(() => {
+          const section = sectionRef.current;
+          if (section !== null && !section.contains(document.activeElement)) {
+            section.focus({ preventScroll: true });
+          }
+        });
+        return true;
+      },
+    },
+    previous !== null,
+  );
+  // `?` inside the tab: the overview of its shortcuts (it links to the window's help).
+  useShortcut({
+    id: 'decisions.plan.shortcuts',
+    keys: PLAN_KEYS.help,
+    description: 'decisions.shortcuts.overview',
+    scopeRef: sectionRef,
+    hidden: true,
+    run: () => {
+      setShortcutsOpen((open) => !open);
+      return true;
+    },
+  });
+
   const choose = (next: PlanPanelView) => {
     setReveal(null);
     choosePlanView(sessionKey, {
@@ -661,13 +704,16 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
 
   return (
     <section
+      ref={sectionRef}
       data-plan-panel={sessionKey}
       data-slot="plan-panel"
       data-plan-view={view === null ? 'none' : viewKey(view)}
       data-plan-mode={effectiveMode}
       aria-labelledby={headingId}
       aria-busy={list.loading}
-      className="flex min-h-0 flex-1 flex-col"
+      // WP-130 §4: a click into the tab puts the focus here (scope of its shortcuts), never a ring.
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col outline-none"
     >
       <header className="flex shrink-0 flex-col gap-1.5 border-b px-3 py-2">
         <div className="flex min-h-7 min-w-0 items-center gap-2">
@@ -694,6 +740,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
             <CopyButton text={copyText} label={t('decisions.panel.copyPlan')} className="shrink-0" />
           )}
           <span className="flex-1" />
+          <PlanShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
           {pending === null ? null : (
             <Button
               variant="ghost"
@@ -791,32 +838,34 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
         )
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-slot="plan-content">
-          {view === 'current' ? (
-            <CurrentContent
-              sessionKey={sessionKey}
-              path={filePath}
-              liveItemId={activity.liveItemId}
-              stamp={stamp}
-              fallback={fallback}
-              latest={base}
-              mode={effectiveMode}
-              onShown={reportShown}
-            />
-          ) : (
-            <VersionContent
-              key={view}
-              sessionKey={sessionKey}
-              version={view}
-              entry={entry}
-              prior={previous}
-              base={base}
-              mode={effectiveMode}
-              decision={viewDecision}
-              onShown={reportShown}
-              reveal={shownReveal}
-              onReveal={revealAt}
-            />
-          )}
+          <PlanShortcutScope value={sectionRef}>
+            {view === 'current' ? (
+              <CurrentContent
+                sessionKey={sessionKey}
+                path={filePath}
+                liveItemId={activity.liveItemId}
+                stamp={stamp}
+                fallback={fallback}
+                latest={base}
+                mode={effectiveMode}
+                onShown={reportShown}
+              />
+            ) : (
+              <VersionContent
+                key={view}
+                sessionKey={sessionKey}
+                version={view}
+                entry={entry}
+                prior={previous}
+                base={base}
+                mode={effectiveMode}
+                decision={viewDecision}
+                onShown={reportShown}
+                reveal={shownReveal}
+                onReveal={revealAt}
+              />
+            )}
+          </PlanShortcutScope>
         </div>
       )}
     </section>

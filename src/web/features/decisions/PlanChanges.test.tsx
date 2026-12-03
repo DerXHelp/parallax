@@ -289,7 +289,7 @@ describe('changes at a glance (WP-130 §2)', () => {
     });
     expect(list.querySelector('[data-carry="changed"]')).not.toBeNull();
     expect(within(list).queryByRole('button', { name: 'Take over' })).toBeNull();
-    expect(within(tab).queryByRole('button', { name: 'Comment on this passage' })).toBeNull();
+    expect(within(tab).queryByRole('button', { name: 'Annotate this passage' })).toBeNull();
   });
 
   it('"Changes" compares with any older stored version; "+N −M" stays on v(n−1)', async () => {

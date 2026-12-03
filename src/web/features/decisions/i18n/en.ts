@@ -187,13 +187,14 @@ export const en = {
   /** WP-93: annotations of a plan in the plan tab (and in the card without a side panel). */
   annotations: {
     count: { one: '{count} annotation', other: '{count} annotations' },
-    hint: 'Select text to comment (C) or strike it, or use + at the left of a passage.',
+    hint: 'Select text to comment (C), strike or replace it, or use + at the left of a passage.',
     previous: 'Previous annotation',
     next: 'Next annotation',
     comment: 'Comment',
     commentKey: 'C',
     strike: 'Strike',
-    addBlock: 'Comment on this passage',
+    /** WP-130 §4: the + at a passage's edge opens a menu (comment, strike, label). */
+    addBlock: 'Annotate this passage',
     full: 'At most {max} annotations per plan.',
     placeholder: 'Your comment…',
     reasonPlaceholder: 'Reason (optional)…',
@@ -209,6 +210,20 @@ export const en = {
     tooLong: 'The feedback is too long ({length} of {max} characters).',
     previousTitle: { one: 'Your annotation on v{version}', other: 'Your {count} annotations on v{version}' },
     oldLine: 'line {line} in v{version}',
+    /** WP-130 §4 (ADR-276): selection toolbar, + menu, "replace", a struck section. */
+    toolbar: 'Annotate the marked text',
+    replace: 'Replace…',
+    replaceHint: 'Suggest a replacement for the marked text',
+    strikeBlock: 'Strike passage',
+    strikeSection: 'Strike section',
+    struckSection: 'Strike whole section',
+    wholeSection: 'Whole section',
+    replacementLabel: 'Replace with',
+    replacementPlaceholder: 'New text…',
+    replacementHint: 'Type a replacement that differs from the marked text.',
+    replacementArrow: '→',
+    reasonLabel: 'Reason',
+    withKey: '{label} ({key})',
   },
   /** Status of a plan version (plan tab, WP-56). */
   versions: {
@@ -228,6 +243,11 @@ export const en = {
   },
   shortcuts: {
     respond: 'Decision bar: answer with the focused button or the main action',
+    /** WP-130 §4: the plan tab's shortcuts in the window's `?` help. */
+    nextAnnotation: 'Plan tab: next annotation',
+    previousAnnotation: 'Plan tab: previous annotation',
+    toggleChanges: 'Plan tab: switch between plan and changes',
+    overview: 'Plan tab: overview of its shortcuts',
   },
   notices: {
     elsewhere: {
@@ -425,5 +445,36 @@ export const en = {
     fold: 'Fold the section “{title}”',
     unfold: 'Unfold the section “{title}”',
     hidden: { one: '{count} passage hidden', other: '{count} passages hidden' },
+  },
+  /**
+   * WP-130 §4 (ADR-276): labels – a click opens the comment editor with `comment` (editable); Claude
+   * gets it like any other comment.
+   */
+  labels: {
+    menu: 'Label',
+    title: 'Comment with a label',
+    tests: { name: 'Missing tests', comment: 'Missing tests: add tests that cover this.' },
+    scope: { name: 'Out of scope', comment: 'Out of scope: leave this out of the plan.' },
+    assumption: {
+      name: 'Check assumption',
+      comment: 'Check assumption: verify this before you rely on it, and say what you found.',
+    },
+    example: { name: 'Give an example', comment: 'Give an example: show a concrete example of this.' },
+    simpler: { name: 'Make it simpler', comment: 'Make it simpler: find a simpler way to do this.' },
+  },
+  /** WP-130 §4: the overview of the plan tab's shortcuts (`?` or the keyboard button). */
+  planShortcuts: {
+    open: 'Keyboard shortcuts',
+    openHint: 'Keyboard shortcuts of the plan ({key})',
+    title: 'Shortcuts in the plan',
+    next: 'Next annotation',
+    previous: 'Previous annotation',
+    comment: 'Comment on the marked text',
+    changes: 'Switch between plan and changes (from v2)',
+    help: 'This overview',
+    escape: 'Close the editor without saving',
+    scope:
+      'They work while the focus is in the plan tab (a click into the plan is enough), not while typing.',
+    all: 'All shortcuts',
   },
 };

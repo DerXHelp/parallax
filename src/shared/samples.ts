@@ -1103,6 +1103,7 @@ export function samplePlanAnnotation(p: Partial<PlanAnnotation> = {}): PlanAnnot
     prefix: 'Create ',
     suffix: '',
     comment: 'Name it greeting.txt instead.',
+    replacement: '',
     createdAt: sampleTime(4),
     ...p,
   };
