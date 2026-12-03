@@ -1,5 +1,5 @@
 import { EyeIcon } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { PlanDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { joinPlanFeedback, planHintsSection } from '@web/lib/plan-feedback';
@@ -79,6 +79,7 @@ function PreviewBody({ sessionKey, decision }: { sessionKey: string; decision: P
 
 export function FeedbackPreview({ sessionKey, decision }: { sessionKey: string; decision: PlanDecision }) {
   const t = useT();
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -88,9 +89,20 @@ export function FeedbackPreview({ sessionKey, decision }: { sessionKey: string; 
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         align="end"
         aria-label={t('decisions.preview.title')}
         className="w-[min(36rem,calc(100vw-2rem))]"
+        onOpenAutoFocus={(event) => {
+          // The text (else the chosen view) – not "Copy text", the first focusable element: its
+          // tooltip opens on focus and would take the first Escape (live check WP-140).
+          event.preventDefault();
+          const content = contentRef.current;
+          (
+            content?.querySelector<HTMLElement>('[data-slot="plan-feedback-preview-text"]') ??
+            content?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+          )?.focus();
+        }}
       >
         <PreviewBody sessionKey={sessionKey} decision={decision} />
       </PopoverContent>
