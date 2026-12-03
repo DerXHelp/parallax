@@ -413,6 +413,36 @@ describe('plan tab: view feedback, copy plan, approved with notes (WP-140 §1)',
     expect(approvals(h)).toEqual([]);
   });
 
+  it('"View feedback" opens with the focus on the text, not on Copy; one Escape closes it', async () => {
+    const h = start({ openTab: true });
+    const user = userEvent.setup();
+    const tab = await screen.findByRole('complementary', { name: 'Plan' });
+    await within(tab).findByRole('button', { name: 'View feedback' });
+    annotate(h);
+    await user.click(within(tab).getByRole('button', { name: 'View feedback' }));
+    const preview = await screen.findByRole('dialog', { name: 'What Claude would get' });
+    // "Copy text" first would open its tooltip, which takes the first Escape (live check WP-140).
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('data-slot')).toBe('plan-feedback-preview-text');
+    });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(preview.isConnected).toBe(false);
+    });
+  });
+
+  it('"View feedback" without anything to send: the focus is on the chosen view', async () => {
+    start({ openTab: true });
+    const user = userEvent.setup();
+    const tab = await screen.findByRole('complementary', { name: 'Plan' });
+    await user.click(await within(tab).findByRole('button', { name: 'View feedback' }));
+    const preview = await screen.findByRole('dialog', { name: 'What Claude would get' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(preview).getByRole('radio', { name: 'As feedback' }));
+    });
+  });
+
   it('"View feedback" without anything to send says so', async () => {
     start({ openTab: true });
     const user = userEvent.setup();
