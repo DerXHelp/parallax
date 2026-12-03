@@ -312,14 +312,18 @@ export const en = {
       other: '{count} annotations have not been sent yet',
     },
     draft: 'Your text in the message field has not been sent yet',
-    keepPlanning: { one: 'Keep planning with {count} annotation', other: 'Keep planning with {count} annotations' },
+    keepPlanning: {
+      one: 'Keep planning with {count} annotation',
+      other: 'Keep planning with {count} annotations',
+    },
     keepPlanningText: 'Keep planning with your text',
     approveHints: 'Implement with notes · {mode}',
     approveHintsFresh: 'Implement with notes · {mode} · fresh context',
     approveHintsHint: 'Claude implements the plan with your feedback appended to it as notes.',
     hintsTooLong: 'The plan with notes is too long ({length} of {max} characters).',
     discard: 'Discard and implement',
-    discardHint: 'Implements the plan as it is; the annotations are dropped, your text stays in the message field.',
+    discardHint:
+      'Implements the plan as it is; the annotations are dropped, your text stays in the message field.',
     discardText: 'Implement without the text',
     discardTextHint: 'Implements the plan as it is; your text stays in the message field.',
     failed: 'The answer could not be sent',
@@ -383,5 +387,43 @@ export const en = {
       collapse: 'Hide the list',
       expand: 'Show the list',
     },
+  },
+  /** WP-130 §3 (ADR-275): the checkpoints of a plan – above the plan in the tab, counted in the card. */
+  checkpoints: {
+    title: 'Checkpoints',
+    expand: 'Show the checkpoints',
+    collapse: 'Hide the checkpoints',
+    groups: {
+      decisions: 'To decide',
+      questions: 'Open questions',
+      risks: 'Risks',
+    },
+    count: {
+      decisions: { one: '{count} decision', other: '{count} decisions' },
+      questions: { one: '{count} open question', other: '{count} open questions' },
+      questionsAnswered: {
+        one: '{answered} of {count} question answered',
+        other: '{answered} of {count} questions answered',
+      },
+      risks: { one: '{count} risk', other: '{count} risks' },
+    },
+    jump: 'Show in the plan',
+    answerLabel: 'Answer to: {question}',
+    answerPlaceholder: 'Your answer…',
+    answerHint:
+      'Enter adds your answer as a comment on this question – it goes to Claude with your other annotations.',
+    /** The comment an answer becomes (it goes to Claude with the feedback or the notes). */
+    answerComment: 'Answer: {answer}',
+    answered: 'Answered',
+    unanswered: 'Not answered',
+  },
+  /** WP-130 §3: the outline of a plan (jump marks; sections fold at their heading). */
+  outline: {
+    label: 'Outline',
+    jump: 'Go to “{title}”',
+    foldedEntry: '{title} (folded)',
+    fold: 'Fold the section “{title}”',
+    unfold: 'Unfold the section “{title}”',
+    hidden: { one: '{count} passage hidden', other: '{count} passages hidden' },
   },
 };

@@ -62,12 +62,27 @@ function approvals(h: Harness) {
 
 describe('PlanCard (Plan "Plan-Modus & Plan-Freigabe")', () => {
   it('shows "Plan v2 ready", title, summary and the context gauge', async () => {
-    start();
+    const h = start();
     expect(await screen.findByText('Plan v2 ready')).toBeTruthy();
     expect(screen.getByText('· Move the session registry to JSON files')).toBeTruthy();
-    expect(screen.getByText(/Replace the SQLite registry/)).toBeTruthy();
+    // WP-130 §3: the demo plan has a section "Risks" – the card counts it instead of the first paragraph.
+    expect(document.querySelector('[data-slot="plan-checkpoint-summary"]')?.textContent).toBe('2 risks');
+    expect(screen.queryByText(/Replace the SQLite registry/)).toBeNull();
     const meter = screen.getByRole('meter', { name: 'Context' });
     expect(meter.getAttribute('aria-valuenow')).toBe('78');
+    // Without checkpoints the card shows the plan's first paragraph.
+    const decision = h.host.view(DEMO_ENTRIES.plan)?.decisions[0];
+    if (decision?.kind !== 'plan') throw new Error('plan decision missing');
+    act(() => {
+      h.host.pushOps(DEMO_ENTRIES.plan, [
+        {
+          op: 'decision.upsert',
+          decision: { ...decision, plan: '# Plan\n\nCreate hello.txt and commit it.\n' },
+        },
+      ]);
+    });
+    expect(await screen.findByText('Create hello.txt and commit it.')).toBeTruthy();
+    expect(document.querySelector('[data-slot="plan-checkpoint-summary"]')).toBeNull();
   });
 
   it('"Implement" sends only the chosen mode – default auto mode (WP-74, ADR-204)', async () => {

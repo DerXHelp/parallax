@@ -567,7 +567,8 @@ async function handle(
       await question(ctx, c, turn);
       break;
     case 'fake:plan':
-      await plan(ctx, c, turn);
+    case 'fake:plan-checkpoints':
+      await plan(ctx, c, turn, keyword);
       break;
     case 'fake:subagent':
       await subagent(ctx, c, turn);

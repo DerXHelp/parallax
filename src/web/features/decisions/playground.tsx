@@ -389,8 +389,7 @@ export const demos: PlaygroundDemo[] = [
   {
     id: 'plan-approved-hints',
     title: 'Plan tab – approved with notes (WP-130)',
-    description:
-      'Status "Approved with notes"; the annotations sent as notes show read-only on the version.',
+    description: 'Status "Approved with notes"; the annotations sent as notes show read-only on the version.',
     render: () => (
       <DemoSession
         entries={['approvedHints']}
@@ -415,6 +414,19 @@ export const demos: PlaygroundDemo[] = [
       'Open the plan: bars mark changed / new blocks, a removed risk stands folded where it was, "Highlight changes" marks new words; the annotations on v2 say "unchanged" / "changed" / "removed" ("Take over", "Show in v3"); "Changes" can compare with v1. The card names "+N −M to v2".',
     render: () => (
       <DemoSession entries={['fresh']} show="fresh" controls={() => <OpenPlanTab entry="fresh" />} />
+    ),
+  },
+  {
+    id: 'plan-checkpoints',
+    title: 'Plan v2 – the important parts first (WP-130 §3)',
+    description:
+      'The card counts "1 decision · 2 open questions · 2 risks". Open the plan: "Checkpoints" above it (a click shows the place, Enter in an answer field adds "Answer: …" as a comment), an outline row (with "Wide" a column on the left), sections fold at their heading. v1 shows its answered question read-only.',
+    render: () => (
+      <DemoSession
+        entries={['checkpoints']}
+        show="checkpoints"
+        controls={() => <OpenPlanTab entry="checkpoints" />}
+      />
     ),
   },
   {

@@ -293,14 +293,18 @@ export const de: typeof en = {
       other: '{count} Anmerkungen sind noch nicht gesendet',
     },
     draft: 'Dein Text im Nachrichtenfeld ist noch nicht gesendet',
-    keepPlanning: { one: 'Weiter planen mit {count} Anmerkung', other: 'Weiter planen mit {count} Anmerkungen' },
+    keepPlanning: {
+      one: 'Weiter planen mit {count} Anmerkung',
+      other: 'Weiter planen mit {count} Anmerkungen',
+    },
     keepPlanningText: 'Weiter planen mit deinem Text',
     approveHints: 'Umsetzen mit Hinweisen · {mode}',
     approveHintsFresh: 'Umsetzen mit Hinweisen · {mode} · frischer Kontext',
     approveHintsHint: 'Claude setzt den Plan um; dein Feedback hängt als Hinweise an seinem Ende.',
     hintsTooLong: 'Der Plan mit Hinweisen ist zu lang ({length} von {max} Zeichen).',
     discard: 'Verwerfen und umsetzen',
-    discardHint: 'Setzt den Plan unverändert um; die Anmerkungen fallen weg, dein Text bleibt im Nachrichtenfeld.',
+    discardHint:
+      'Setzt den Plan unverändert um; die Anmerkungen fallen weg, dein Text bleibt im Nachrichtenfeld.',
     discardText: 'Ohne den Text umsetzen',
     discardTextHint: 'Setzt den Plan unverändert um; dein Text bleibt im Nachrichtenfeld.',
     failed: 'Die Antwort konnte nicht gesendet werden',
@@ -362,5 +366,42 @@ export const de: typeof en = {
       collapse: 'Liste ausblenden',
       expand: 'Liste einblenden',
     },
+  },
+  /** WP-130 §3 (ADR-275): Prüfpunkte eines Plans – über dem Plan im Tab, gezählt in der Karte. */
+  checkpoints: {
+    title: 'Prüfpunkte',
+    expand: 'Prüfpunkte einblenden',
+    collapse: 'Prüfpunkte ausblenden',
+    groups: {
+      decisions: 'Zu entscheiden',
+      questions: 'Offene Fragen',
+      risks: 'Risiken',
+    },
+    count: {
+      decisions: { one: '{count} Entscheidung', other: '{count} Entscheidungen' },
+      questions: { one: '{count} offene Frage', other: '{count} offene Fragen' },
+      questionsAnswered: {
+        one: '{answered} von {count} Frage beantwortet',
+        other: '{answered} von {count} Fragen beantwortet',
+      },
+      risks: { one: '{count} Risiko', other: '{count} Risiken' },
+    },
+    jump: 'Im Plan zeigen',
+    answerLabel: 'Antwort auf: {question}',
+    answerPlaceholder: 'Deine Antwort …',
+    answerHint:
+      'Enter legt deine Antwort als Kommentar an dieser Frage an – sie geht mit deinen anderen Anmerkungen an Claude.',
+    answerComment: 'Antwort: {answer}',
+    answered: 'Beantwortet',
+    unanswered: 'Nicht beantwortet',
+  },
+  /** WP-130 §3: Gliederung eines Plans (Sprungmarken; Abschnitte klappen an ihrer Überschrift ein). */
+  outline: {
+    label: 'Gliederung',
+    jump: 'Zu „{title}“ springen',
+    foldedEntry: '{title} (eingeklappt)',
+    fold: 'Abschnitt „{title}“ einklappen',
+    unfold: 'Abschnitt „{title}“ aufklappen',
+    hidden: { one: '{count} Stelle ausgeblendet', other: '{count} Stellen ausgeblendet' },
   },
 };
