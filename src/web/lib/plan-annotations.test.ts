@@ -135,7 +135,7 @@ describe('text anchors (WP-93)', () => {
 
 /** WP-140 §1: the request after the numbered annotations. */
 const RULES =
-  'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the revised plan, write the user a short visible reply (not only in your thinking): one line per number, e.g. "1: done" or "2: not done, because …".';
+  'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Start the revised plan with a short section "## On your annotations": one line per number, e.g. "1: done" or "2: not done, because …".';
 
 describe('buildPlanFeedback (WP-93)', () => {
   const at = (block: number, p: Partial<PlanAnnotation>) =>

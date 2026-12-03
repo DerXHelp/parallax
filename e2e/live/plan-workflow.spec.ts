@@ -522,7 +522,7 @@ test('plan workflow live: checkpoints, per-number reply, implement with notes', 
     await expect(preview).toBeVisible();
     ui.feedbackV1 = (await preview.textContent()) ?? '';
     expect(ui.feedbackV1).toContain(COMMENT_V1);
-    expect(ui.feedbackV1).toContain('schreib dem Nutzer eine kurze sichtbare Antwort');
+    expect(ui.feedbackV1).toContain('Beginne den überarbeiteten Plan mit einem kurzen Abschnitt');
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
 
@@ -648,6 +648,21 @@ test('plan workflow live: checkpoints, per-number reply, implement with notes', 
                 (v2Call === undefined || item.order < v2Call.order),
             );
       const reply = between.map(itemText).join('\n\n');
+      const v2Text = (await planText(server.home, entryId, 2)) ?? '';
+      // The lines under the heading "Zu deinen Anmerkungen" up to the next heading.
+      const v2Lines = v2Text.split('\n');
+      const statusStart = v2Lines.findIndex((line) => /^#{1,6}\s*Zu deinen Anmerkungen/.test(line));
+      const statusLines: string[] = [];
+      for (const line of statusStart < 0 ? [] : v2Lines.slice(statusStart + 1)) {
+        if (/^#{1,6}\s/.test(line)) break;
+        statusLines.push(line);
+      }
+      const statusSection = statusLines.join('\n');
+      soft.record(
+        '§1 per-number status section at the top of v2',
+        /\b1\b/.test(statusSection) && /\b2\b/.test(statusSection),
+        statusSection.slice(0, 600),
+      );
       soft.record(
         '§1 per-number reply before v2',
         /\b1\b/.test(reply) && /\b2\b/.test(reply) && /umgesetzt|übernommen|erledigt/i.test(reply),

@@ -45,7 +45,7 @@ export const de: typeof en = {
       replaceReason: 'Ersetze durch: „{replacement}“ – {reason}',
       general: 'Allgemein:',
       rules:
-        'Ändere nur die Stellen, die diese Anmerkungen betreffen – außer eine verlangt einen größeren Umbau. Bevor du den überarbeiteten Plan vorlegst, schreib dem Nutzer eine kurze sichtbare Antwort (nicht nur in deinen Gedanken): je Nummer eine Zeile, etwa „1: umgesetzt“ oder „2: nicht umgesetzt, weil …“.',
+        'Ändere nur die Stellen, die diese Anmerkungen betreffen – außer eine verlangt einen größeren Umbau. Beginne den überarbeiteten Plan mit einem kurzen Abschnitt „## Zu deinen Anmerkungen“: je Nummer eine Zeile, etwa „1: umgesetzt“ oder „2: nicht umgesetzt, weil …“.',
     },
     planHints: {
       heading: 'Hinweise zur Umsetzung',
