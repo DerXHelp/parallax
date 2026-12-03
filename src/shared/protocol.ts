@@ -1373,6 +1373,11 @@ export const notifySchema = z.object({
     /** in_app = hint in the window, system = Web Notification (tag = sessionKey on the client). */
     delivery: z.enum(['in_app', 'system']),
     at: isoDateTimeSchema,
+    /**
+     * WP-130: Claude's own words for kind `message` (the PushNotification text, or what a file sent
+     * unasked is); null for every other kind and from older servers.
+     */
+    body: z.string().max(LIMITS.notificationBodyChars).nullable().default(null),
   }),
 });
 export type Notification = z.infer<typeof notifySchema>['notification'];

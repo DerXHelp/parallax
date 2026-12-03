@@ -50,6 +50,9 @@ import {
   FAKE_BACKGROUND_STARTED,
   FAKE_BACKGROUND_SUMMARY,
   FAKE_CONTEXT_HIGH_TEXT,
+  FAKE_PUSH_ANSWER,
+  FAKE_PUSH_FILE_CAPTION,
+  FAKE_PUSH_MESSAGE,
   FAKE_SEND_FILE_ANSWER,
   FAKE_SEND_FILE_CAPTION,
   FAKE_SEND_FILE_SCRIPT_TEXT,
@@ -870,6 +873,28 @@ describe('interactive scenario – Phase 3 (WP-52)', () => {
     );
     expect(readFileSync(page, 'utf8')).toContain(FAKE_SEND_FILE_SCRIPT_TEXT);
     expect(texts(h.items()).at(-1)).toBe(FAKE_SEND_FILE_ANSWER);
+    expect(h.handle.diagnostics).toEqual([]);
+    await h.close();
+  });
+
+  it('fake:push (WP-130) – PushNotification, then a proactive SendUserFile, both done', async () => {
+    const h = harness();
+    h.send('fake:push');
+    await h.turnDone(1);
+    const summary = path.join(h.root, h.handle.sessionId ?? '', 'files', 'night-run.md');
+    const calls = h.items().flatMap((i) => (i.kind === 'tool_call' ? [i] : []));
+    expect(calls.map((call) => [call.toolName, call.status, call.result?.isError])).toEqual([
+      ['PushNotification', 'done', false],
+      ['SendUserFile', 'done', false],
+    ]);
+    expect(calls[0]?.input).toEqual({ message: FAKE_PUSH_MESSAGE, status: 'proactive' });
+    expect(calls[1]?.input).toEqual({
+      files: [summary],
+      caption: FAKE_PUSH_FILE_CAPTION,
+      status: 'proactive',
+    });
+    expect(readFileSync(summary, 'utf8')).toContain('3 checks passed');
+    expect(texts(h.items()).at(-1)).toBe(FAKE_PUSH_ANSWER);
     expect(h.handle.diagnostics).toEqual([]);
     await h.close();
   });

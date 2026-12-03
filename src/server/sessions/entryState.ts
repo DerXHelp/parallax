@@ -13,6 +13,7 @@ import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   currentConversation,
   currentSessionId,
+  effectiveCwd,
   isRemoteControlActive,
   type CappedText,
   type ContextBreakdown,
@@ -325,6 +326,11 @@ export interface EngineCore {
   clearNotifications(entryId: EntryId): void;
   /** Notifications, clearing, sleep policy – after every change of the facts. */
   factsChanged(state: EntryState, prev: StatusFacts, next: StatusFacts): void;
+  /**
+   * WP-130 (ADR-274): Claude addressed the user (`PushNotification`, a file sent unasked) – a
+   * notification of the kind `message`; `body` its second line (null = none).
+   */
+  claudeMessage(state: EntryState, body: string | null): void;
   /** Re-plans the idle sleep of one entry (facts, presence or settings changed). */
   considerSleep(state: EntryState): void;
   /** A claude.exe was spawned (its record is in processes.json): starts the heartbeat (WP22-06). */
@@ -471,6 +477,8 @@ export class EntryState {
   private contextAgain = false;
   private titleBusy = false;
   private gitBusy = false;
+  /** WP-130: an `ExitWorktree` is under way – no HEAD watch on the worktree the CLI deletes. */
+  private worktreeExiting = false;
   private readonly activityTracker = new ActivityTracker();
   private activityTimer: TimerHandle | null = null;
   private activityChangedAt = 0;
@@ -1337,6 +1345,33 @@ export class EntryState {
     };
   }
 
+  /** WP-130 (ADR-275): where the session works now – the CLI's worktree, else `cwd`. */
+  get workingDir(): string {
+    return effectiveCwd(this.entry);
+  }
+
+  /**
+   * WP-130: an `ExitWorktree` call is under way – no HEAD watch in the worktree (Windows would keep the
+   * CLI from deleting the folder) until it ends, the turn ends or the process ends.
+   */
+  setWorktreeExiting(exiting: boolean): void {
+    if (this.worktreeExiting === exiting) return;
+    this.worktreeExiting = exiting;
+    if (exiting) this.stopHeadWatch();
+  }
+
+  /**
+   * WP-130 (ADR-275): the CLI moved into a worktree (`dir`) or back (null). Persisted and published;
+   * the HEAD watch lets go of the old folder and the branch is looked up in the new one.
+   */
+  setWorkDir(dir: string | null): void {
+    if (this.entry.workDir === dir) return;
+    this.core.log.info({ entryId: this.entry.id, inWorktree: dir !== null }, 'working directory changed');
+    this.patch((e) => ({ ...e, workDir: dir }));
+    this.stopHeadWatch();
+    void this.refreshGitBranch();
+  }
+
   /**
    * ADR-113: branch via `resolveExecutable('git')` (R1-04), one lookup at a time – after readiness,
    * at the end of every turn, every 60 s while a visible window shows the entry (also dormant: only
@@ -1346,11 +1381,15 @@ export class EntryState {
   async refreshGitBranch(): Promise<void> {
     if (this.gitBusy || this.core.shuttingDown()) return;
     this.gitBusy = true;
+    let dir = this.workingDir;
     try {
+      await this.dropMissingWorkDir();
+      dir = this.workingDir;
       const env = this.runtime?.launch.env ?? this.lastEnv ?? (await this.launchEnv());
       if (env === null || this.core.shuttingDown()) return;
-      const found = await this.core.gitBranch(this.entry.cwd, env);
-      if (this.core.shuttingDown()) return;
+      const found = await this.core.gitBranch(dir, env);
+      // WP-130: the working directory changed meanwhile – the lookup of the new one follows.
+      if (this.core.shuttingDown() || this.workingDir !== dir) return;
       const branch = found === null ? null : found.slice(0, GIT_BRANCH_CHARS);
       this.patch((e) => (e.gitBranch === branch ? e : { ...e, gitBranch: branch }));
       // WP-111: a repository → watch its HEAD while the entry is shown or runs.
@@ -1360,7 +1399,28 @@ export class EntryState {
       this.core.log.debug({ err: error, entryId: this.entry.id }, 'git branch lookup failed');
     } finally {
       this.gitBusy = false;
+      if (this.workingDir !== dir && !this.removed) void this.refreshGitBranch();
     }
+  }
+
+  /**
+   * WP-130 (ADR-275): the CLI's worktree is gone (removed outside a turn, `git worktree remove` in a
+   * Bash call) – the session works in its start folder again. Only a definite verdict of `checkCwd`
+   * (missing, no folder, unsafe path) counts; any other error keeps the working directory.
+   */
+  private async dropMissingWorkDir(): Promise<void> {
+    const workDir = this.entry.workDir;
+    if (workDir === null) return;
+    try {
+      await this.core.checkCwd(workDir);
+      return;
+    } catch (error) {
+      if (!(error instanceof CommandError)) throw error;
+    }
+    if (this.entry.workDir !== workDir || this.removed) return;
+    this.core.log.info({ entryId: this.entry.id }, 'worktree gone, back to the start folder');
+    this.patch((e) => ({ ...e, workDir: null }));
+    this.stopHeadWatch();
   }
 
   /** WP-111: the HEAD watch is worth its handle – not removed or archived, and running or shown. */
@@ -1368,6 +1428,7 @@ export class EntryState {
     return (
       !this.removed &&
       !this.entry.archived &&
+      !this.worktreeExiting &&
       !this.core.shuttingDown() &&
       (this.runtime !== null || this.viewedByVisibleClient || this.subscribers > 0)
     );
@@ -1381,18 +1442,21 @@ export class EntryState {
     }
     if (this.headWatch !== null || this.headWatchStarting) return;
     this.headWatchStarting = true;
-    const cwd = this.entry.cwd;
+    const cwd = this.workingDir;
     // Like `gitEnv`: without a PATH (a launch spec without one) the server's neutral environment.
     const watchEnv = getEnvVar(env, 'PATH') !== undefined ? env : { ...guiEnvironment(), ...env };
     void watchGitHead(cwd, watchEnv, () => {
-      if (!this.wantsHeadWatch() || this.entry.cwd !== cwd) {
+      if (!this.wantsHeadWatch() || this.workingDir !== cwd) {
         this.stopHeadWatch();
         return;
       }
       void this.refreshGitBranch();
     })
       .then((watch) => {
-        if (watch !== null && (this.headWatch !== null || !this.wantsHeadWatch() || this.entry.cwd !== cwd)) {
+        if (
+          watch !== null &&
+          (this.headWatch !== null || !this.wantsHeadWatch() || this.workingDir !== cwd)
+        ) {
           watch.close();
           return;
         }

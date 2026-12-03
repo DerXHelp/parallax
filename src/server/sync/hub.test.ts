@@ -185,6 +185,7 @@ describe('handshake', () => {
       kind: 'done',
       entryId: ENTRY,
       title: 'Sample session',
+      body: null,
       delivery: 'system',
       at: new Date().toISOString(),
     });
@@ -790,6 +791,7 @@ describe('remote connections: relay (watcher of the controlling computer)', () =
       kind: 'done',
       entryId: ENTRY,
       title: 'Sample session',
+      body: null,
       delivery: 'system',
       at: new Date().toISOString(),
     });

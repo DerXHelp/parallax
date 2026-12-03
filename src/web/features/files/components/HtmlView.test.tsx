@@ -39,6 +39,28 @@ describe('HtmlView (WP-129, ADR-271)', () => {
     expect(frame()).toBe(again);
   });
 
+  it('the notice also offers the default program (the browser) when the host allows it', async () => {
+    const user = userEvent.setup();
+    const opened: string[] = [];
+    render(
+      <HtmlView
+        src="fake:///page"
+        name="report.html"
+        version={1}
+        external={false}
+        onOpenDefault={() => {
+          opened.push('default');
+        }}
+      />,
+    );
+    const first = frame();
+    if (first === null) throw new Error('frame missing');
+    fireEvent.load(first);
+    fireEvent.load(first);
+    await user.click(screen.getByRole('button', { name: 'Open with default program' }));
+    expect(opened).toEqual(['default']);
+  });
+
   it('a new version of the file mounts a fresh frame with its own count', () => {
     const { rerender } = render(
       <HtmlView src="fake:///page" name="report.html" version={1} external={false} onOpenDefault={null} />,
@@ -46,7 +68,9 @@ describe('HtmlView (WP-129, ADR-271)', () => {
     const first = frame();
     if (first === null) throw new Error('frame missing');
     fireEvent.load(first);
-    rerender(<HtmlView src="fake:///page" name="report.html" version={2} external={false} onOpenDefault={null} />);
+    rerender(
+      <HtmlView src="fake:///page" name="report.html" version={2} external={false} onOpenDefault={null} />,
+    );
     const second = frame();
     if (second === null) throw new Error('frame missing');
     expect(second).not.toBe(first);

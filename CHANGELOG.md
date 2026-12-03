@@ -17,6 +17,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   umschaltbar auf den Quelltext (WP-129).
 - Veröffentlichte Seiten (`Artifact`) zeigen ihren Link, Benachrichtigungen an dich (`PushNotification`) stehen als
   eigene Zeile im Transkript; Berichte von Subagenten und Aufgaben der CLI sind lesbar statt JSON (WP-129).
+- HTML-Dateien lassen sich auch mit dem Standardprogramm öffnen, etwa im Browser (WP-130).
+- Schickt Claude dir eine Benachrichtigung oder unaufgefordert eine Datei, meldet Parallax das als „Nachricht von
+  Claude“ mit dem Text in der Benachrichtigung; in den Einstellungen eigens schaltbar (WP-130).
+- Wechselt Claude selbst in einen Worktree, folgen Dateien, Änderungen, Branch und neue Shells diesem Ordner; die
+  Kopfzeile zeigt ihn neben dem Startordner (WP-130).
 
 ### Behoben
 - Ein Projektkopf in der Seitenleiste leuchtet beim Überfahren als ganze Zeile auf; der Pfad-Tooltip steht daneben und

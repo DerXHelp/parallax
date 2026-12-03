@@ -718,9 +718,15 @@ export function engineGitCommands(engine: WorktreeEngine): HostCommandHandler {
     entry: (entryId) => {
       const s = live(entryId);
       // CR5: a removed worktree is no worktree for the git commands (diff base, inspect).
+      // WP-130 (ADR-275): status, diff and commits follow the CLI into its worktree.
       return s === null
         ? null
-        : { cwd: s.entry.cwd, worktree: liveWorktree(s.entry.worktree), baseSha: s.entry.baseSha };
+        : {
+            cwd: s.workingDir,
+            worktree: liveWorktree(s.entry.worktree),
+            baseSha: s.entry.baseSha,
+            followed: s.entry.workDir !== null,
+          };
     },
     env: async (entryId) => (await live(entryId)?.gitEnv()) ?? hostGitEnv(),
     hostEnv: hostGitEnv,

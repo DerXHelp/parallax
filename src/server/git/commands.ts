@@ -5,12 +5,14 @@
  * handler answers ENTRY_NOT_FOUND itself. Every git call goes through `runner.ts` (absolute `git` on the
  * session's PATH, argument arrays, reads hardened) and `repo.ts`.
  *
- * - Every command of an entry runs in its `cwd` (a worktree session: the worktree folder) with the
+ * - Every command of an entry runs in its `cwd` (a worktree session: the worktree folder; WP-130: the
+ *   worktree the CLI switched to) with the
  *   session's environment (`GitCommandDeps.env`).
  * - Diff base (ADR-253): `session` = the merge base of `worktree.baseRef` and `HEAD` (worktree
  *   sessions; `worktree.baseSha` when it cannot be computed), else `Entry.baseSha` (HEAD at
  *   `session.create`); an entry from before WP-111 without one takes the current HEAD once and keeps it
- *   (`setBaseSha`). No commit yet → the empty tree. `onlySessionFiles` keeps the files of
+ *   (`setBaseSha`). WP-130 (ADR-275): in a worktree the CLI switched to (`followed`) the merge base of
+ *   `Entry.baseSha` and its `HEAD`, never stored. No commit yet → the empty tree. `onlySessionFiles` keeps the files of
  *   `files.session` (`sessionFiles`; unknown → no filter).
  * - After a commit or a branch change `headChanged` refreshes `Entry.gitBranch` at once.
  * - `worktree.remove` needs the session engine (busy check, teardown, terminals, the entry) –
@@ -71,10 +73,15 @@ export function isGitCommand(cmd: HostCommand): cmd is GitCommand {
 
 /** What the git commands need to know about an entry. */
 export interface GitEntry {
-  /** Exactly as stored (a worktree session: the worktree folder). */
+  /** Exactly as stored (a worktree session: the worktree folder; WP-130: the CLI's worktree). */
   cwd: string;
   worktree: WorktreeRef | null;
   baseSha: string | null;
+  /**
+   * WP-130 (ADR-275): `cwd` is a worktree the CLI switched to (`EnterWorktree`) – the diff starts at the
+   * merge base of `baseSha` and its HEAD (such a worktree may branch from another commit), never stored.
+   */
+  followed?: boolean;
 }
 
 export interface GitCommandDeps {
@@ -111,6 +118,11 @@ export async function sessionDiffBase(
   remember: (sha: string) => void,
 ): Promise<string | null> {
   const cwd = entry.cwd;
+  if (entry.followed === true) {
+    const known = entry.baseSha === null ? null : await resolveCommit(ctx, cwd, entry.baseSha);
+    const merged = known === null ? null : await mergeBase(ctx, cwd, known, 'HEAD');
+    return merged ?? (await headCommit(ctx, cwd));
+  }
   if (entry.worktree !== null) {
     const base = await resolveCommit(ctx, cwd, entry.worktree.baseRef);
     const merged = base === null ? null : await mergeBase(ctx, cwd, base, 'HEAD');

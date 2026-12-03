@@ -263,7 +263,15 @@ describe('Notifications', () => {
       within(table)
         .getAllByRole('rowheader')
         .map((cell) => cell.textContent),
-    ).toEqual(['Permission needed', 'Question', 'Plan to review', 'Done', 'Error', 'Usage limit']);
+    ).toEqual([
+      'Permission needed',
+      'Question',
+      'Plan to review',
+      'Done',
+      'Error',
+      'Usage limit',
+      'Message from Claude',
+    ]);
     await user.click(screen.getByRole('switch', { name: 'Windows notification: Question' }));
     await user.click(screen.getByRole('switch', { name: 'Sound: Done' }));
     const defaults = sampleNotificationSettings();

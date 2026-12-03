@@ -391,17 +391,43 @@ export function routeNotification(
   muted = false,
 ): NotificationRoute | null {
   const relay = history === null ? null : relayTarget(clients, history);
-  const { channel, reason, tieBreak, minDoneTurnMs } = chooseChannelWithReason(
-    clients,
-    entryId,
-    nativeAvailable || relay !== null,
-    {
-      focusedElsewhere: notifications.focusedElsewhere,
-      focusedDoneMinMs: notifications.doneMinSeconds * 1000,
-    },
-  );
-  const kind = notificationFor(prev, next, now, { minDoneTurnMs });
-  if (kind === null) return null;
+  const choice = chooseChannelWithReason(clients, entryId, nativeAvailable || relay !== null, {
+    focusedElsewhere: notifications.focusedElsewhere,
+    focusedDoneMinMs: notifications.doneMinSeconds * 1000,
+  });
+  const kind = notificationFor(prev, next, now, { minDoneTurnMs: choice.minDoneTurnMs });
+  return kind === null ? null : routeOfKind(kind, choice, relay, notifications, muted);
+}
+
+/**
+ * WP-130 (ADR-274): the route of a message Claude addresses to the user (`PushNotification`, a file
+ * sent unasked) – kind `message`, the same channel choice, filters and watcher as a status
+ * transition (`routeNotification`); never null.
+ */
+export function routeMessageNotification(
+  clients: readonly ClientPresence[],
+  entryId: EntryId,
+  nativeAvailable = false,
+  notifications: NotificationSettings = DEFAULT_NOTIFICATION_SETTINGS,
+  history: FocusHistory | null = null,
+  muted = false,
+): NotificationRoute {
+  const relay = history === null ? null : relayTarget(clients, history);
+  const choice = chooseChannelWithReason(clients, entryId, nativeAvailable || relay !== null, {
+    focusedElsewhere: notifications.focusedElsewhere,
+    focusedDoneMinMs: notifications.doneMinSeconds * 1000,
+  });
+  return routeOfKind('message', choice, relay, notifications, muted);
+}
+
+/** Settings filter, watcher and channel for one notification of `kind` (both routes above). */
+function routeOfKind(
+  kind: NotificationKind,
+  { channel, reason, tieBreak }: ChannelChoice,
+  relay: RelayTarget | null,
+  notifications: NotificationSettings,
+  muted: boolean,
+): NotificationRoute {
   // WP-112: a muted project gets nothing (neither toast nor sound nor the watcher's toast).
   if (muted) return { kind, planned: null, reason, tieBreak, filter: 'muted' };
   if (channel === null) return { kind, planned: null, reason, tieBreak, filter: null };

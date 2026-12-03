@@ -26,6 +26,7 @@ import {
   projectOf,
   relayTarget,
   routeChannel,
+  routeMessageNotification,
   routeNotification,
   type ChannelReason,
   type FocusHistory,
@@ -1116,5 +1117,51 @@ describe('muted projects (WP-112, WP-110 §3.7)', () => {
     expect(isProjectMuted(entry, ['/home/user//work/sample'], POSIX_PATHS)).toBe(true);
     expect(isProjectMuted(entry, ['/home/user/work/Sample'], POSIX_PATHS)).toBe(false);
     expect(isProjectMuted(entry, ['/home/user/work'], POSIX_PATHS)).toBe(false);
+  });
+});
+
+describe('routeMessageNotification (WP-130, ADR-274)', () => {
+  const cl1 = sampleId('cl', 1);
+  const away = [client(1, { focused: false, visible: false, viewing: null })];
+  const viewing = [client(1, { focused: true, visible: true, viewing: ENTRY })];
+
+  it('the channel of a status transition, kind message – never null', () => {
+    expect(routeMessageNotification(away, ENTRY)).toEqual({
+      kind: 'message',
+      planned: { clientId: cl1, kind: 'message', delivery: 'system', native: false },
+      reason: 'last_focused',
+      tieBreak: null,
+      filter: null,
+    });
+    // The user looks at the session: the transcript shows the message already.
+    expect(routeMessageNotification(viewing, ENTRY).planned).toBeNull();
+    expect(routeMessageNotification([], ENTRY, true).planned).toEqual({
+      clientId: null,
+      kind: 'message',
+      delivery: 'system',
+      native: true,
+    });
+  });
+
+  it('its own switches, "Do not disturb", the muted project and the watcher', () => {
+    const events = sampleNotificationSettings().events;
+    const quiet = sampleNotificationSettings({
+      events: { ...events, message: { ...events.message, toast: false } },
+    });
+    expect(routeMessageNotification(away, ENTRY, true, quiet)).toMatchObject({
+      planned: { clientId: cl1, delivery: 'in_app', native: false },
+      filter: 'toast_off',
+    });
+    const dnd = sampleNotificationSettings({ doNotDisturb: true });
+    expect(routeMessageNotification(away, ENTRY, true, dnd).filter).toBe('do_not_disturb');
+    expect(routeMessageNotification(away, ENTRY, true, undefined, null, true)).toMatchObject({
+      planned: null,
+      filter: 'muted',
+    });
+    const clients = [relay()];
+    expect(routeMessageNotification(clients, ENTRY, false, undefined, history(clients))).toMatchObject({
+      planned: { clientId: null, kind: 'message', native: false, relayClientId: RELAY },
+      relay: 'no_local_focus',
+    });
   });
 });

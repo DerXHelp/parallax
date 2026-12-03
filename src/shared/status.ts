@@ -258,7 +258,19 @@ export function canSleep(facts: StatusFacts, now: Date): boolean {
   );
 }
 
-export const NOTIFICATION_KINDS = ['permission', 'question', 'plan', 'done', 'error', 'rate_limit'] as const;
+/**
+ * WP-130 (ADR-274): `message` – Claude turns to the user itself (the tool `PushNotification`, a file
+ * sent unasked with `SendUserFile`); no status transition, the server raises it from the live item.
+ */
+export const NOTIFICATION_KINDS = [
+  'permission',
+  'question',
+  'plan',
+  'done',
+  'error',
+  'rate_limit',
+  'message',
+] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 

@@ -55,6 +55,7 @@ describe('createMemoryPublisher', () => {
       kind: 'done',
       entryId: E,
       title: 'T',
+      body: null,
       delivery: 'in_app',
       at: '2026-10-15T08:00:00.000Z',
     });

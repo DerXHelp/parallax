@@ -182,6 +182,29 @@ describe('native toasts (WP22-03/-15, A.9)', () => {
     ]);
   });
 
+  it('WP-130 (ADR-274): a message from Claude brings its own second line', async () => {
+    const { toasts, shown } = setup([], 'de');
+    toasts.show(ENTRY, 'message', 'Nachtlauf', { launchUri: null, silent: false, body: 'Build ist grün' });
+    toasts.show(ENTRY, 'message', 'Nachtlauf', { launchUri: null, silent: false, body: null });
+    await toasts.idle();
+    expect(shown).toEqual([
+      {
+        title: 'Nachtlauf – Nachricht von Claude',
+        body: 'Build ist grün',
+        tag: ENTRY,
+        launchUri: null,
+        silent: false,
+      },
+      {
+        title: 'Nachtlauf – Nachricht von Claude',
+        body: TOAST_TEXTS.de.body,
+        tag: ENTRY,
+        launchUri: null,
+        silent: false,
+      },
+    ]);
+  });
+
   it.each<[string, NotificationKind, boolean, string | null, { launchUri: string | null; silent: boolean }]>([
     [
       'handler registered, sound on',

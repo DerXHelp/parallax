@@ -232,6 +232,23 @@ describe('createTerminalService – connect and open (WP-99)', () => {
     expect(other.sink.of('terminals')).toEqual([{ type: 'terminals', items: [] }]);
   });
 
+  it("WP-130 (ADR-275): a shell starts in the CLI's worktree, claude stays in the start folder", async () => {
+    const { service, connect, open, lastPty, entries } = setup();
+    const worktree = `${CWD}\\.claude\\worktrees\\fix`;
+    entries.set(ENTRY, { cwd: CWD, workDir: worktree, archived: false });
+    const client = connect();
+    const info = await open(client, 'req-1', 'powershell', { cols: 100, rows: 30 });
+    expect(info.cwd).toBe(worktree);
+    expect(lastPty().options.cwd).toBe(worktree);
+    const result = await service.openClaude(ENTRY, {
+      executablePath: 'C:\\Tools\\claude\\claude.exe',
+      args: ['--resume', 'session-1'],
+      env: { PATH: 'C:\\Windows' },
+    });
+    if (result.kind !== 'opened') throw new Error(result.error.code);
+    expect(lastPty().options.cwd).toBe(CWD);
+  });
+
   it('refuses archived and removed entries', async () => {
     const { connect, entries, openError } = setup();
     const client = connect();

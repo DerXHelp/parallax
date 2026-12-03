@@ -70,6 +70,7 @@ export const en = {
       done: 'Done',
       error: 'Error',
       rate_limit: 'Usage limit',
+      message: 'Message from Claude',
     },
     toastFor: 'Windows notification: {event}',
     soundFor: 'Sound: {event}',

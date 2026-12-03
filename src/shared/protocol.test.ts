@@ -332,6 +332,7 @@ const serverMessages: ServerMessage[] = [
       kind: 'plan',
       entryId,
       title: 'Sample session',
+      body: null,
       delivery: 'system',
       at: sampleTime(),
     },

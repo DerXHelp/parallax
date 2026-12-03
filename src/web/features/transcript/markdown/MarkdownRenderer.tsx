@@ -10,7 +10,7 @@ import {
 } from 'react';
 import ReactMarkdown, { type Components, type ExtraProps, type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { SessionSummary } from '@shared/model';
+import { effectiveCwd, type SessionSummary } from '@shared/model';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { onExternalLinkClick } from '@web/lib/external-link';
@@ -50,7 +50,8 @@ function fileRefPlugins(fileRefs: FileRefBase | null): RehypePlugins {
   return [[rehypeFileRefs, { rules: fileRefs.rules, cwd: fileRefs.cwd }]];
 }
 
-const selectCwd = (summary: SessionSummary): string | null => summary.cwd;
+/** WP-130 (ADR-275): relative references resolve in the CLI's worktree while it works there. */
+const selectCwd = (summary: SessionSummary): string | null => effectiveCwd(summary);
 
 /** The current block ends in an unclosed fence (no highlighting until it closes). */
 const OpenFenceContext = createContext(false);

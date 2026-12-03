@@ -101,6 +101,7 @@ export function summaryOf(
     runningTasks: o.runningTasks ?? null,
     hasDraft: o.hasDraft ?? false,
     worktree: entry.worktree,
+    workDir: entry.workDir,
     baseSha: entry.baseSha,
     worktreeSetup: o.worktreeSetup ?? null,
   };

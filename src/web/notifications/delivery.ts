@@ -47,6 +47,7 @@ const TONE: Readonly<Record<NotificationKind, NoticeTone>> = {
   done: 'success',
   error: 'error',
   rate_limit: 'warning',
+  message: 'info',
 };
 
 /** Notice id of a server notification (a repeated id replaces, never stacks). */
@@ -158,7 +159,8 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
     if (channel === 'system') {
       const toast = notifier.show({
         title: t(textKey(notification.kind), params),
-        body: t('shell.notifications.toastBody'),
+        // WP-130: a message from Claude brings its own second line.
+        body: notification.body ?? t('shell.notifications.toastBody'),
         tag: notification.sessionKey,
         // Silent when the window plays the sound itself or the event has none; a locked or
         // missing Web Audio leaves the sound to the browser.
@@ -179,7 +181,9 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       }
     }
     const noticeId = showNotice(
-      { text: textKey(notification.kind), params },
+      notification.body === null
+        ? { text: textKey(notification.kind), params }
+        : { text: 'shell.notifications.messageWithBody', params: { ...params, body: notification.body } },
       {
         id: noticeIdOf(notification.id),
         sessionKey: notification.sessionKey,

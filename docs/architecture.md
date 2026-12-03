@@ -907,6 +907,13 @@ Contracts v5 (`PROTOCOL_VERSION` 8, `docs/wp/WP-110.md` §4/§8). Ob ein Rechner
   worktree.path`, `Entry.worktree`, `Entry.baseSha`. Setup/Teardown aus `settings.projects` laufen sichtbar über
   `TerminalService.runScript` (Zustand in `SessionSummary.worktreeSetup`), Portblock `PARALLAX_WORKTREE_PORT` über
   `buildEnv`. Archivieren/Entfernen fragt im Web über die Anfrage `worktree.cleanup` (Slot `WorktreeCleanup`).
+- **Arbeitsordner der CLI** (`sessions/workDir.ts`, WP-130, ADR-275): wechselt die CLI mit `EnterWorktree` in einen
+  Worktree, hält `Entry.workDir` ihn (Live-Ergebnis `worktreePath`; `ExitWorktree` oder `init.cwd` = `cwd` → null).
+  `effectiveCwd(entry)` gilt für Dateiwurzeln und `files.project` (Startordner bleibt zusätzliche Wurzel), Git (Diff-Basis
+  = Merge-Basis von `Entry.baseSha` und `HEAD`, `GitEntry.followed`), Branch und HEAD-Wache, neue Shells
+  (`TerminalEntryInfo.workDir`) und „Shell im Ordner öffnen“, im Web für relative Verweise und das Dateien-Panel.
+  Start, Resume, externe Konsole, Claude im Terminal, Worktree-Skripte, Gruppierung, Favoriten und Projekte bleiben
+  bei `Entry.cwd`.
 - **Review** (`sessions/review.ts`, `store/review.ts`, WP-111/113, ADR-254): Befehle `review.*` (Host-Befehle), Store
   `ReviewStore` (`entries/<id>/review.json`), Sync nur über die Ops `review.upsert`/`review.remove` in
   `SessionDetail.review`. Tab `changes` des Seitenpanels (Slot `ChangesPanel`, Kopfzeilen-Knopf „Änderungen“).
@@ -1691,6 +1698,13 @@ eine aktive Remote-Control-Bridge aus (`isRemoteControlActive`: connecting/conne
 
 `DONE_NOTIFY_MIN_TURN_MS = 20 000`; für unfokussierte Clients ruft der Server mit `minDoneTurnMs: 0`
 auf. „Fertig“ nie bei laufender Hintergrundarbeit und nie nach User-Stop (kein `unread`).
+
+**`message` (WP-130, ADR-274)** kommt nicht aus `notificationFor`, sondern aus dem Stream: ein fertiger
+`PushNotification`-Aufruf oder ein `SendUserFile` mit `status: 'proactive'` des Hauptagenten (`sessions/claudeMessages.ts`,
+je Aufruf einmal) → `routeMessageNotification` mit demselben Kanal und denselben Filtern. `notify.notification.body`
+trägt Claudes Text (≤ `LIMITS.notificationBodyChars`); Web Notification, nativer Toast und Wächter-Toast zeigen ihn als
+zweite Zeile, der In-App-Hinweis hängt ihn an. Nach einer ohne Filter zugestellten Nachricht entfällt das „fertig“
+desselben Zuges.
 
 ## 8. Persistenz-Layout
 

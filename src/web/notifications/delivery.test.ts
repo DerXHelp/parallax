@@ -66,6 +66,7 @@ function notification(
     kind,
     entryId,
     title: 'Auth service',
+    body: null,
     delivery,
     at: sampleTime(),
     hostId: LOCAL_HOST_ID,
@@ -165,6 +166,29 @@ describe('notification delivery (A.9, Phase-1 minimum)', () => {
       { title: 'Auth service – needs permission', body: 'Click to show the session.', tag: KEY },
     ]);
     expect(store.getState().notices).toHaveLength(0);
+  });
+
+  it('WP-130 (ADR-274): a message from Claude shows its text – as the toast body or in the hint', () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier });
+    setFocus(store, false);
+    push(store, { ...notification('n1', 'message'), body: 'Build is green' });
+    expect(notifier.shown).toMatchObject([
+      { title: 'Auth service – message from Claude', body: 'Build is green', tag: KEY },
+    ]);
+    setFocus(store, true);
+    push(store, { ...notification('n2', 'message', OTHER, 'in_app'), body: 'Report ready' });
+    push(store, notification('n3', 'message', OTHER, 'in_app'));
+    expect(store.getState().notices.map((n) => [n.tone, n.content])).toEqual([
+      [
+        'info',
+        {
+          text: 'shell.notifications.messageWithBody',
+          params: { title: 'Auth service', body: 'Report ready' },
+        },
+      ],
+      ['info', { text: 'shell.notifications.kinds.message', params: { title: 'Auth service' } }],
+    ]);
   });
 
   it('also follows the window when the server still thought it was focused (race)', () => {

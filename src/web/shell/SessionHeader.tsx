@@ -1,4 +1,4 @@
-import { FolderIcon } from 'lucide-react';
+import { FolderGitIcon, FolderIcon } from 'lucide-react';
 import { memo } from 'react';
 import { LOCAL_HOST_ID, parseSessionKey } from '@shared/common';
 import type { EffortLevel } from '@shared/common';
@@ -276,6 +276,28 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
               </Tooltip>
             </dd>
           </div>
+          {summary.workDir === null ? null : (
+            <div className="flex min-w-0 items-center gap-1">
+              <dt className="sr-only">{t('shell.session.workDir')}</dt>
+              <dd className="flex min-w-0">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      data-slot="header-workdir"
+                      className="flex max-w-full min-w-0 items-center gap-1 font-mono text-2xs"
+                    >
+                      <FolderGitIcon aria-hidden className="size-3 shrink-0" />
+                      <PathTail path={summary.workDir} />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <span className="block font-medium">{t('shell.session.workDirHint')}</span>
+                    <span className="font-mono break-all">{summary.workDir}</span>
+                  </TooltipContent>
+                </Tooltip>
+              </dd>
+            </div>
+          )}
           <div className="hidden min-w-0 items-center gap-1 lg:flex">
             <dt className="sr-only">{t('shell.session.model')}</dt>
             <dd className="truncate" data-slot="header-model">

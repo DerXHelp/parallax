@@ -15,6 +15,7 @@ import type { ToastRequest, ToastResult } from '../lib/toast';
 import type { RelayEvents } from './ports';
 import {
   RELAY_TOAST_BODY,
+  relayToastBody,
   RELAY_TOAST_RATE,
   createRelayToasts,
   relayToastTag,
@@ -32,6 +33,7 @@ function notification(p: Partial<Notification> = {}): Notification {
     kind: 'permission',
     entryId: ENTRY,
     title: 'Auth service',
+    body: null,
     delivery: 'system',
     at: sampleTime(),
     ...p,
@@ -152,6 +154,17 @@ describe('createRelayToasts (WP-81, ADR-211)', () => {
         silent: false,
       },
     ]);
+  });
+
+  it('WP-130 (ADR-274): a message from Claude names the other computer and the text, literally', async () => {
+    const r = rig();
+    r.relay.notify(HOST, notification({ kind: 'message', body: 'Build is green {host} $&' }));
+    await r.idle();
+    expect(r.shown.map((toast) => [toast.title, toast.body])).toEqual([
+      ['Auth service – message from Claude', 'On Computer B: Build is green {host} $&'],
+    ]);
+    expect(relayToastBody('de', 'PC {body}', 'Fertig')).toBe('Auf PC {body}: Fertig');
+    expect(relayToastBody('en', 'PC', null)).toBe(RELAY_TOAST_BODY.en.replace('{host}', 'PC'));
   });
 
   it('a click opens the session of that computer when the protocol handler is registered (openOnClick)', async () => {
