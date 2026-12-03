@@ -50,6 +50,9 @@ import {
   FAKE_BACKGROUND_STARTED,
   FAKE_BACKGROUND_SUMMARY,
   FAKE_CONTEXT_HIGH_TEXT,
+  FAKE_SEND_FILE_ANSWER,
+  FAKE_SEND_FILE_CAPTION,
+  FAKE_SEND_FILE_SCRIPT_TEXT,
   FAKE_UNC_PATH,
   FAKE_WRITES_LOST_TEXT,
 } from './phase3';
@@ -847,6 +850,30 @@ describe('interactive scenario – Phase 3 (WP-52)', () => {
     await h.close();
   });
 
+  it('fake:send-file (WP-129) – SendUserFile with an HTML page under the fake root, result in the CLI shape', async () => {
+    const h = harness();
+    h.send('fake:send-file');
+    await h.turnDone(1);
+    const page = path.join(h.root, h.handle.sessionId ?? '', 'files', 'report.html');
+    const calls = h.items().flatMap((i) => (i.kind === 'tool_call' ? [i] : []));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      toolName: 'SendUserFile',
+      status: 'done',
+      input: { files: [page], caption: FAKE_SEND_FILE_CAPTION, status: 'normal', display: 'render' },
+      result: { isError: false },
+    });
+    const resultText =
+      calls[0]?.result?.content.flatMap((part) => (part.type === 'text' ? [part.text.text] : [])) ?? [];
+    expect(resultText.join('')).toBe(
+      ['1 file delivered to user.', `  ${page} → file_uuid: 00000000-0000-4000-8000-000000000129`].join('\n'),
+    );
+    expect(readFileSync(page, 'utf8')).toContain(FAKE_SEND_FILE_SCRIPT_TEXT);
+    expect(texts(h.items()).at(-1)).toBe(FAKE_SEND_FILE_ANSWER);
+    expect(h.handle.diagnostics).toEqual([]);
+    await h.close();
+  });
+
   it('fake:writes-lost – on close: system/session_writes_lost → error item SESSION_WRITES_LOST, exit 0', async () => {
     const h = harness();
     h.send('fake:writes-lost');
@@ -998,15 +1025,28 @@ describe('WP-95 internal CLI messages', () => {
     await h.turnDone(1);
     const items = h.items();
     const calls = items.flatMap((i) => (i.kind === 'tool_call' ? [i] : []));
-    expect(calls.map((call) => [call.toolName, call.status, call.permissionCheck])).toEqual([['Bash', 'done', false]]);
+    expect(calls.map((call) => [call.toolName, call.status, call.permissionCheck])).toEqual([
+      ['Bash', 'done', false],
+    ]);
     // While the check ran the call was marked (an upsert with permissionCheck true came first).
-    expect(h.events.some((e) => e.type === 'message' && JSON.stringify(e.message).includes('"status":"checking"'))).toBe(true);
+    expect(
+      h.events.some((e) => e.type === 'message' && JSON.stringify(e.message).includes('"status":"checking"')),
+    ).toBe(true);
     expect(h.signals.filter((s) => s.type === 'vcs_changed')).toHaveLength(1);
     const systems = items.flatMap((i) => (i.kind === 'system' ? [i] : []));
-    expect(systems.map((i) => i.event)).toEqual(['model_fallback', 'attachments_missing', 'peer_message_hold']);
+    expect(systems.map((i) => i.event)).toEqual([
+      'model_fallback',
+      'attachments_missing',
+      'peer_message_hold',
+    ]);
     expect(systems[0]).toMatchObject({ originalModel: FAKE_FALLBACK.from, fallbackModel: FAKE_FALLBACK.to });
     expect(systems[1]).toMatchObject({ sentCount: 2, missingCount: 1 });
-    expect(systems[2]).toMatchObject({ state: 'dropped', fromName: FAKE_PEER.name, cause: 'explicit-setting', outcome: 'expired' });
+    expect(systems[2]).toMatchObject({
+      state: 'dropped',
+      fromName: FAKE_PEER.name,
+      cause: 'explicit-setting',
+      outcome: 'expired',
+    });
     expect(texts(items).at(-1)).toBe(FAKE_CLI_NOTICES_ANSWER);
     expect(h.handle.diagnostics).toEqual([]);
     await h.close();
@@ -1014,7 +1054,8 @@ describe('WP-95 internal CLI messages', () => {
 });
 
 describe('WP-73 Claude settings (model, modelPicker)', () => {
-  const values = (list: unknown[]) => list.map((row) => z.looseObject({ value: z.string() }).parse(row).value);
+  const values = (list: unknown[]) =>
+    list.map((row) => z.looseObject({ value: z.string() }).parse(row).value);
 
   it('a start without model runs on the settings model; the list carries its tail row and the picker rows', async () => {
     const h = harness({}, { claudeSettings: { model: 'opusplan', modelPicker: FAKE_MODEL_PICKER } });
@@ -1048,7 +1089,12 @@ describe('WP-73 Claude settings (model, modelPicker)', () => {
       'Fake: Claude modelPicker on (replaces the built-in list).',
     ]);
     expect(h.backend.claudeSettings.model).toBe('opusplan');
-    expect(values(await h.agent.supportedModels())).toEqual(['default', 'sonnet[1m]', 'claude-opus-4-8', 'opusplan']);
+    expect(values(await h.agent.supportedModels())).toEqual([
+      'default',
+      'sonnet[1m]',
+      'claude-opus-4-8',
+      'opusplan',
+    ]);
     h.send('fake:model-picker off');
     await h.turnDone(3);
     h.send('fake:claude-model none');
@@ -1089,7 +1135,7 @@ describe('interactive scenario: Remote Control (WP-64)', () => {
     await h.close();
   });
 
-  it('failures per option; the default of Claude\'s setting; closed sessions', async () => {
+  it("failures per option; the default of Claude's setting; closed sessions", async () => {
     for (const [mode, code] of [
       ['unavailable', 'REMOTE_CONTROL_UNAVAILABLE'],
       ['auth', 'REMOTE_CONTROL_AUTH'],
@@ -1125,7 +1171,9 @@ describe('interactive scenario: Remote Control (WP-64)', () => {
     expect(texts(h.items()).at(-1)).toBe('From the app: Was macht der Build?');
     const remoteUuid = users[1]?.id ?? '';
     expect(
-      h.signals.flatMap((s) => (s.type === 'prompt_lifecycle' && s.messageUuid === remoteUuid ? [s.state] : [])),
+      h.signals.flatMap((s) =>
+        s.type === 'prompt_lifecycle' && s.messageUuid === remoteUuid ? [s.state] : [],
+      ),
     ).toEqual(['queued', 'started', 'completed']);
     await h.close();
   });
@@ -1165,7 +1213,9 @@ describe('interactive scenario: Remote Control (WP-64)', () => {
     await h.backend.settle();
     h.send('fake:remote-fail');
     await h.turnDone(2);
-    const bridge = h.signals.flatMap((s) => (s.type === 'bridge_state' ? [[s.state, s.failureKind, s.recovered]] : []));
+    const bridge = h.signals.flatMap((s) =>
+      s.type === 'bridge_state' ? [[s.state, s.failureKind, s.recovered]] : [],
+    );
     expect(bridge).toEqual([
       ['ready', null, false],
       ['connected', null, false],

@@ -96,16 +96,36 @@ export function blobPath(blobId: BlobId): string {
   return API_PATHS.blob.replace(':blobId', blobId);
 }
 
+/**
+ * WP-129 (ADR-271): optional views of `GET /api/file`. `html` – an HTML file (`.html`/`.htm`) as a
+ * document of its own: the whole file (up to LIMITS.fileBinaryBytes) as `text/html; charset=utf-8`
+ * with FILE_HTML_CSP (sandboxed, opaque origin, nothing from the network) for the viewer's iframe.
+ */
+export const FILE_VIEWS = ['html'] as const;
+export const fileViewSchema = z.enum(FILE_VIEWS);
+export type FileView = z.infer<typeof fileViewSchema>;
+
+/** Endings (lower case, without the dot) of the files the `html` view serves; any other → 415. */
+export const FILE_HTML_VIEW_EXTENSIONS: ReadonlySet<string> = new Set(['html', 'htm']);
+
 /** Query of `GET /api/file` (Phase 3, ADR-142); the server runs the checks of file.stat (ADR-141). */
 export const fileQuerySchema = z.object({
   entryId: entryIdSchema,
   path: z.string().min(1).max(LIMITS.pathChars),
+  /** WP-129: absent = the content as ADR-142 describes it (text always `text/plain`). */
+  view: fileViewSchema.optional(),
 });
 export type FileQuery = z.infer<typeof fileQuerySchema>;
 
-/** `/api/file?entryId=…&path=…` (both encoded with encodeURIComponent). */
-export function fileUrl(entryId: EntryId, path: string): string {
-  return `${API_PATHS.file}?entryId=${encodeURIComponent(entryId)}&path=${encodeURIComponent(path)}`;
+/** Query string of a file URL: `entryId=…&path=…[&view=…]` (encoded with encodeURIComponent). */
+function fileQueryString(entryId: EntryId, path: string, view?: FileView): string {
+  const base = `entryId=${encodeURIComponent(entryId)}&path=${encodeURIComponent(path)}`;
+  return view === undefined ? base : `${base}&view=${view}`;
+}
+
+/** `/api/file?entryId=…&path=…` (both encoded with encodeURIComponent); WP-129: `&view=html`. */
+export function fileUrl(entryId: EntryId, path: string, view?: FileView): string {
+  return `${API_PATHS.file}?${fileQueryString(entryId, path, view)}`;
 }
 
 // ---- WP-87: updates (docs/wp/WP-87.md §1.4) ----
@@ -417,6 +437,30 @@ export const FILE_PDF_CSP_DIRECTIVES: CspDirectives = [
 /** `Content-Security-Policy` of PDF answers. */
 export const FILE_PDF_CSP = cspHeaderValue(FILE_PDF_CSP_DIRECTIVES);
 
+/**
+ * WP-129 (ADR-271): HTML answers (`GET /api/file?…&view=html`). `sandbox allow-scripts` without
+ * `allow-same-origin` gives the page an opaque origin – no cookie, no storage of the app, no access
+ * to the parent window, and its requests to this server are cross-site (the guard refuses them).
+ * Scripts and styles of the page itself run; nothing loads from the network (only `data:`/`blob:`),
+ * no forms, no `<base>`; only same-origin framing (side panel iframe, X-Frame-Options SAMEORIGIN).
+ */
+export const FILE_HTML_CSP_DIRECTIVES: CspDirectives = [
+  ['sandbox', ['allow-scripts']],
+  ['default-src', ["'none'"]],
+  ['script-src', ["'unsafe-inline'", "'unsafe-eval'", 'data:', 'blob:']],
+  ['style-src', ["'unsafe-inline'", 'data:', 'blob:']],
+  ['img-src', ['data:', 'blob:']],
+  ['font-src', ['data:', 'blob:']],
+  ['media-src', ['data:', 'blob:']],
+  ['worker-src', ['blob:']],
+  ['frame-ancestors', ["'self'"]],
+  ['base-uri', ["'none'"]],
+  ['form-action', ["'none'"]],
+];
+
+/** `Content-Security-Policy` of HTML answers. */
+export const FILE_HTML_CSP = cspHeaderValue(FILE_HTML_CSP_DIRECTIVES);
+
 // =====================================================================================
 // Launcher authorization header
 // =====================================================================================
@@ -592,10 +636,10 @@ export function hostBlobPath(hostId: HostId, blobId: BlobId): string {
 }
 
 /** `fileUrl()` for this computer, the forwarding path for another. */
-export function hostFileUrl(hostId: HostId, entryId: EntryId, path: string): string {
-  if (hostId === LOCAL_HOST_ID) return fileUrl(entryId, path);
+export function hostFileUrl(hostId: HostId, entryId: EntryId, path: string, view?: FileView): string {
+  if (hostId === LOCAL_HOST_ID) return fileUrl(entryId, path, view);
   const base = HOST_API_PATHS.file.replace(':hostId', hostId);
-  return `${base}?entryId=${encodeURIComponent(entryId)}&path=${encodeURIComponent(path)}`;
+  return `${base}?${fileQueryString(entryId, path, view)}`;
 }
 
 /** `/api/attachments` for this computer, the forwarding path for another. */

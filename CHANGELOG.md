@@ -11,6 +11,12 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - „Ordner-Icon…“ im Menü von Projektkopf, Session und Kopfzeile gibt jedem Verzeichnis Icon, Farbe und Namen, ohne es zum
   Favoriten zu machen; der Schalter „In der Favoritenleiste“ im selben Dialog macht daraus einen Favoriten und zurück
   (WP-128).
+- Dateien, die Claude dir mit `SendUserFile` schickt, stehen als eigene Karte im Transkript, auch in der kompakten Ansicht:
+  mit Beschriftung, Dateien zum Anklicken und Vorschau für Bilder; der Tab „Dateien“ listet sie mit (WP-129).
+- HTML-Dateien zeigt der Viewer als Seite mit ihren eigenen Skripten – abgeschottet von Parallax und ohne Internet –,
+  umschaltbar auf den Quelltext (WP-129).
+- Veröffentlichte Seiten (`Artifact`) zeigen ihren Link, Benachrichtigungen an dich (`PushNotification`) stehen als
+  eigene Zeile im Transkript; Berichte von Subagenten und Aufgaben der CLI sind lesbar statt JSON (WP-129).
 
 ### Behoben
 - Ein Projektkopf in der Seitenleiste leuchtet beim Überfahren als ganze Zeile auf; der Pfad-Tooltip steht daneben und

@@ -3382,3 +3382,40 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Prozess) bleibt der bisherige Wert der Rückfall.
 - **Folgen:** Bis zum ersten Ergebnis eines Modells zeigt die Anzeige das Fenster der CLI. Das FakeBackend meldet in
   seinen Ergebnissen das Fenster seiner Messung (200K), wie ein CLI ohne `autoCompactWindow`.
+
+## ADR-271 – HTML im Viewer als Seite: Sandbox mit eigenem Ursprung, nichts aus dem Netz
+- **Datum/WP:** 03.12.2026, WP-129, Nutzerbefund (HTML aus `SendUserFile` lässt sich in der Claude-App ansehen, in
+  Parallax nicht). Ergänzt ADR-142 (Text immer als `text/plain`).
+- **Entscheidung:** `/api/file` liefert eine `.html`/`.htm`-Textdatei mit `view=html` als `text/html; charset=utf-8`
+  aus, ganz (bis `LIMITS.fileBinaryBytes`), mit `FILE_HTML_CSP` (`sandbox allow-scripts`, `default-src 'none'`,
+  Skripte/Styles/Bilder/Schriften/Medien nur inline, `data:` und `blob:`, kein `connect-src`, `frame-ancestors 'self'`,
+  `form-action 'none'`, `base-uri 'none'`) und `X-Frame-Options: SAMEORIGIN`. Der Viewer zeigt die Seite in einem
+  `<iframe sandbox="allow-scripts">` als Ansicht „Gerendert“ neben „Quelltext“. Nennt die Seite Inhalte aus dem
+  Internet, sagt ein Hinweis, dass Teile fehlen können. Der Vermittler reicht `view` weiter und lässt `text/html` nur
+  für `view=html` durch. Die Zugriffsliste (ADR-141) gilt unverändert.
+- **Begründung:** Claude schickt HTML gerade für Berichte, Diagramme und kleine Werkzeuge; als Quelltext sind sie
+  wertlos. Skripte müssen laufen, sonst fehlen Diagramme und Interaktion. Ohne `allow-same-origin` (im Attribut und in
+  der CSP, damit es auch im eigenen Tab gilt) hat die Seite einen undurchsichtigen Ursprung: kein Zugriff auf das DOM
+  von Parallax, das Cookie, den Speicher oder die API. Ohne Netz kann eine Seite nichts nachladen und nichts
+  hinausschicken; das ist die strengere Wahl gegenüber der Claude-App, passt aber zur Regel „nichts aus dem Internet
+  laden“.
+- **Folgen:** Seiten mit CDN-Skripten oder Webfonts sehen unvollständig aus (Hinweis). Eine CSP verbietet dem Rahmen
+  nicht, sich selbst wegzunavigieren (Link, `location = …`, Meta-Refresh), und das neue Dokument trüge sie nicht: Der
+  Viewer zählt deshalb die Ladevorgänge des Rahmens, ab dem zweiten verschwindet er und ein Hinweis bietet „Seite neu
+  laden“. Die Anfrage der Navigation selbst geht dabei noch hinaus (sie verrät nur, dass die Seite geöffnet wurde);
+  Pop-ups und die Navigation des App-Fensters sperrt die Sandbox. „Mit Standardprogramm öffnen“ bleibt für HTML aus
+  (ADR-144).
+
+## ADR-272 – Gesendete Dateien im Session-Index (`sent`) und als eigene Karte
+- **Datum/WP:** 03.12.2026, WP-129.
+- **Entscheidung:** `SendUserFile` und `Artifact` mit Aktion `publish` tragen ihre Dateien mit der neuen Art `sent` in
+  den Session-Index ein (Pfade aus der Eingabe und aus dem Ergebnis der CLI, `<Pfad> → file_uuid: …`). Im Transkript
+  sind beide eine eigene Karte, auch in der kompakten Ansicht nie in einer Schrittgruppe; ebenso `PushNotification`.
+  Ein Renderer kann seine eigene Zeile mit `rowFor(item)` auf passende Aufrufe beschränken.
+- **Begründung:** Die Dateien liegen oft außerhalb des Projekts (Scratch-Ordner der CLI); ohne Eintrag im Index lehnte
+  der Viewer sie ab (ADR-141). Was Claude ausdrücklich dem Nutzer gibt, ist ein Ergebnis und kein Arbeitsschritt.
+  Das Ergebnis der CLI nennt die absoluten Pfade auch dann, wenn die Eingabe relativ war.
+- **Folgen:** `SESSION_FILES_SCHEMA_VERSION` 1 → 2: Die Migration setzt `backfilled: false`, damit der Index die
+  Transkripte bestehender Sessions einmal neu liest und früher gesendete Dateien findet (bekannte Einträge zählen nicht
+  doppelt). Eine ältere Version hält eine Datei v2 für neuer und führt den Index nur im Speicher, statt sie in
+  Quarantäne zu legen. Die Freigabe ist so eng wie bei gelesenen Dateien: genau die gesendeten Pfade.

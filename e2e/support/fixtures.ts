@@ -49,6 +49,28 @@ const SERVER_LOG_LINES = 200;
  */
 const FOREIGN_INJECTIONS = [/^https?:\/\/[^/]*\.kaspersky-labs\.com\//i];
 
+/** CSP sources the same software adds to an HTML answer it rewrites (its hosts, http and ws). */
+const FOREIGN_CSP_SOURCES = [/^(?:https?|wss?):\/\/[^/\s]*\.kaspersky-labs\.com(?:[:/]|$)/i];
+
+/**
+ * WP-129: the directives of a CSP without what such software added to an HTML answer – its sources,
+ * and the directives that only held those. Sorted, because it also reorders them: compare the result
+ * of the expected and of the received header.
+ */
+export function cspDirectives(csp: string): string[] {
+  return csp
+    .split(';')
+    .map((directive) =>
+      directive
+        .trim()
+        .split(/\s+/)
+        .filter((token) => token !== '' && !FOREIGN_CSP_SOURCES.some((pattern) => pattern.test(token))),
+    )
+    .filter((tokens) => tokens.length > 1)
+    .map((tokens) => tokens.join(' '))
+    .sort();
+}
+
 interface WindowOptions {
   /** 'same' (default): a new page in the test's context; 'new': a fresh browser context. */
   context?: 'same' | 'new';

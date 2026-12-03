@@ -3,6 +3,14 @@ import { AgentCard } from '../items/AgentCard';
 import { PlanCard } from '../items/PlanCard';
 import { readAgentInput } from '../lib/tool-input';
 import { editRenderer, writeRenderer } from './edit';
+import {
+  artifactRenderer,
+  pushNotificationRenderer,
+  sendUserFileRenderer,
+  subagentHandbackRenderer,
+  taskCreateRenderer,
+  taskUpdateRenderer,
+} from './delivery';
 import { genericToolRenderer, isMcpTool, mcpToolRenderer } from './generic';
 import {
   notebookEditRenderer,
@@ -48,6 +56,13 @@ export const toolRenderers: Record<string, ToolRenderer> = {
   TodoWrite: todoRenderer,
   WebFetch: webFetchRenderer,
   WebSearch: webSearchRenderer,
+  // WP-129: what Claude hands to the user, and smaller CLI tools with a readable line.
+  SendUserFile: sendUserFileRenderer,
+  Artifact: artifactRenderer,
+  PushNotification: pushNotificationRenderer,
+  SubagentHandback: subagentHandbackRenderer,
+  TaskCreate: taskCreateRenderer,
+  TaskUpdate: taskUpdateRenderer,
 };
 
 /** Renderer of a tool; never undefined (generic fallback, MCP tools with a plug icon). */

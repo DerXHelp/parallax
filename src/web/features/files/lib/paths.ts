@@ -1,3 +1,4 @@
+import { FILE_HTML_VIEW_EXTENSIONS } from '@shared/http';
 import { WIN32_PATHS, type PathRules } from '@shared/paths';
 
 /**
@@ -44,4 +45,9 @@ export function parentPath(path: string, rules: PathRules = WIN32_PATHS): string
 export function fileName(path: string, rules: PathRules = WIN32_PATHS): string {
   const name = rules.baseName(path);
   return name === '' ? path : name;
+}
+
+/** An HTML file the viewer renders as a page, by its ending (WP-129, ADR-271; rules of its host). */
+export function isHtmlPath(path: string, rules: PathRules = WIN32_PATHS): boolean {
+  return FILE_HTML_VIEW_EXTENSIONS.has(rules.extension(path));
 }

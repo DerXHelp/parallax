@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LIMITS, type EntryId } from '@shared/common';
 import {
+  SESSION_FILES_SCHEMA_VERSION,
   sessionFilesFileSchema,
   settingsSchema,
   type EditorSettings,
@@ -402,7 +403,7 @@ describe('createFileService – files.session / files.project', () => {
     const stored = sessionFilesFileSchema.parse(
       JSON.parse(await readFile(path.join(entryDir(s.home, ENTRY), SESSION_FILES_FILE), 'utf8')),
     );
-    expect(stored).toMatchObject({ schemaVersion: 1, backfilled: true });
+    expect(stored).toMatchObject({ schemaVersion: SESSION_FILES_SCHEMA_VERSION, backfilled: true });
     expect(stored.files).toHaveLength(3);
   });
 

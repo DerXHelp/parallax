@@ -3262,10 +3262,33 @@ export const FILE_OPEN_TARGETS = ['editor', 'explorer', 'default'] as const;
 export const fileOpenTargetSchema = z.enum(FILE_OPEN_TARGETS);
 export type FileOpenTarget = z.infer<typeof fileOpenTargetSchema>;
 
-/** "Dateien dieser Session" (ADR-145). */
-export const SESSION_FILE_OPS = ['read', 'written', 'edited', 'plan', 'output', 'attached'] as const;
+/**
+ * "Dateien dieser Session" (ADR-145). WP-129 (ADR-272): `sent` – a file Claude handed to the user
+ * (SendUserFile, the local file of an Artifact publish).
+ */
+export const SESSION_FILE_OPS = ['read', 'written', 'edited', 'plan', 'output', 'attached', 'sent'] as const;
 export const sessionFileOpSchema = z.enum(SESSION_FILE_OPS);
 export type SessionFileOp = z.infer<typeof sessionFileOpSchema>;
+
+/**
+ * One line per delivered file in the result text of SendUserFile (CLI 2.1.3xx):
+ * `  <absolute path> → file_uuid: <uuid>` below `n file(s) delivered to user.`
+ */
+const SENT_FILE_LINE = /^\s+(\S.*?)\s+→\s+file_uuid:/;
+
+/**
+ * WP-129 (ADR-272): the paths a SendUserFile result text lists, in its order (the CLI resolved them
+ * against its cwd). The session index (`sent`) and the card in the transcript read it alike, so the
+ * card links exactly what the index allows.
+ */
+export function sentFileResultPaths(text: string): string[] {
+  const paths: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = SENT_FILE_LINE.exec(line);
+    if (match?.[1] !== undefined) paths.push(match[1]);
+  }
+  return paths;
+}
 
 export const sessionFileSchema = z.object({
   path: z.string(),
@@ -3280,7 +3303,11 @@ export const sessionFileSchema = z.object({
 });
 export type SessionFile = z.infer<typeof sessionFileSchema>;
 
-export const SESSION_FILES_SCHEMA_VERSION = 1;
+/**
+ * 2 (WP-129, ADR-272): op `sent`. The migration from 1 clears `backfilled`, so the index reads the
+ * transcripts once more and finds the files sent before the update.
+ */
+export const SESSION_FILES_SCHEMA_VERSION = 2;
 
 /** `entries/<entryId>/files.json` (only the file service writes it, ADR-145). */
 export const sessionFilesFileSchema = z.object({

@@ -140,7 +140,10 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 ### Dateien, Terminal und Konsole
 - **Dateiverweise** im Transkript öffnen die Datei im Seitenpanel: Code mit Syntax-Highlighting, Markdown gerendert,
   Bilder und PDFs; dazu „Im Editor öffnen“, „Im Explorer zeigen“, „Pfad kopieren“. Der Tab „Dateien“ listet alles, was
-  die Session gelesen oder geändert hat, der Tab „Aufgaben“ To-dos, Hintergrund-Agenten und -Befehle.
+  die Session gelesen, geändert oder dir geschickt hat, der Tab „Aufgaben“ To-dos, Hintergrund-Agenten und -Befehle.
+- **Dateien, die Claude dir schickt** (auch HTML-Seiten), stehen als eigene Karte im Transkript, Bilder mit Vorschau.
+  Ein Klick öffnet sie im Seitenpanel; HTML erscheint dort als Seite mit ihren Skripten – abgeschottet von Parallax und
+  ohne Zugriff auf das Internet –, umschaltbar auf den Quelltext. Veröffentlichte Seiten zeigen ihren Link.
 - **Tab „Terminal“** (Alt+T): cmd, PowerShell oder Git Bash, unter Linux die Login-Shell, bash, zsh oder fish – bis zu
   vier je Session, im Ordner der Session. Die Shells laufen weiter, wenn das Panel schließt.
 - **„Shell im Ordner öffnen“** (Alt+K) startet die Shell als eigenes Fenster.

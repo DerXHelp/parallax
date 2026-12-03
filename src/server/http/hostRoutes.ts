@@ -79,9 +79,18 @@ const FORWARDED_MEDIA_TYPES: ReadonlyMap<string, string> = new Map([
   ['application/pdf', 'application/pdf'],
 ]);
 
-/** The header for the other side's Content-Type, or null when it is outside the closed set. */
-export function forwardedMediaType(header: string | undefined): string | null {
-  return FORWARDED_MEDIA_TYPES.get(mediaTypeEssence(header)) ?? null;
+/** WP-129 (ADR-271): the type of a file answer asked for with `view=html` – and only of such an answer. */
+const FORWARDED_HTML_TYPE = 'text/html; charset=utf-8';
+
+/**
+ * The header for the other side's Content-Type, or null when it is outside the closed set. WP-129:
+ * with `html` (a file request with `view=html`) also `text/html`, which is then served with the HTML
+ * policy (sandboxed, opaque origin) – never for any other request.
+ */
+export function forwardedMediaType(header: string | undefined, html = false): string | null {
+  const essence = mediaTypeEssence(header);
+  if (html && essence === 'text/html') return FORWARDED_HTML_TYPE;
+  return FORWARDED_MEDIA_TYPES.get(essence) ?? null;
 }
 
 /** WP-107: a forwarder that also opens the terminal of the other computer (hosts/service.ts). */
@@ -390,15 +399,17 @@ export async function registerHostRoutes(
 
   /**
    * A 200 answer with content: this server's headers (policy `blob`, or `pdf` for a GET whose type
-   * is application/pdf and whose bytes start with `%PDF-`), the checked body for GET.
+   * is application/pdf and whose bytes start with `%PDF-`; WP-129: `html` for a file request with
+   * `view=html` whose type is text/html), the checked body for GET.
    */
   const sendContent = async (
     request: FastifyRequest,
     reply: FastifyReply,
     response: UpstreamResponse,
-    extra: { headers: Record<string, string>; sha256?: string },
+    extra: { headers: Record<string, string>; sha256?: string; html?: boolean },
   ): Promise<FastifyReply | ErrorPayload> => {
-    const forwarded = forwardedMediaType(response.headers['content-type']);
+    const forwarded = forwardedMediaType(response.headers['content-type'], extra.html === true);
+    const html = forwarded === FORWARDED_HTML_TYPE;
     const mediaType = forwarded ?? DOWNLOAD_MEDIA_TYPE;
     const length = declaredLength(response, FORWARDED_BODY_MAX_BYTES);
     if (response.headers['content-length'] !== undefined && length === null) {
@@ -423,7 +434,7 @@ export async function registerHostRoutes(
     const headers: Record<string, string> = {
       'content-type': mediaType,
       ...(length === null ? {} : { 'content-length': String(length) }),
-      ...contentPolicyHeaders(pdf ? 'pdf' : 'blob'),
+      ...contentPolicyHeaders(html ? 'html' : pdf ? 'pdf' : 'blob'),
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
       'cross-origin-opener-policy': 'same-origin',
@@ -616,7 +627,11 @@ export async function registerHostRoutes(
           {
             method: request.method === 'HEAD' ? 'HEAD' : 'GET',
             path: REMOTE_PATHS.file,
-            query: new URLSearchParams({ entryId: query.data.entryId, path: query.data.path }).toString(),
+            query: new URLSearchParams({
+              entryId: query.data.entryId,
+              path: query.data.path,
+              ...(query.data.view === undefined ? {} : { view: query.data.view }),
+            }).toString(),
             headers: {},
             signal: abortOnClose(reply),
           },
@@ -632,6 +647,7 @@ export async function registerHostRoutes(
             ),
             'cache-control': 'no-store',
           },
+          html: query.data.view === 'html',
         });
       },
     });
