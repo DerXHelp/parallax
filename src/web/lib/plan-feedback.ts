@@ -10,10 +10,10 @@ import { isFoldable, planOutline, type PlanOutline } from './plan-outline';
  * the plan file again, so every entry says where it belongs (headings, lines) and quotes the marked
  * text. Entries in plan order. Texts come from `common.planFeedback` (the user's language). Pure.
  * The annotation part (`planFeedbackSection`) is built once per annotation list; the composer text
- * is joined per keystroke (`joinPlanFeedback`). WP-130 §1 (ADR-273): with annotations the feedback
+ * is joined per keystroke (`joinPlanFeedback`). WP-140 §1 (ADR-290): with annotations the feedback
  * asks to change only those passages and to report per number; "Implement with notes" appends the
  * same entries to the approved plan as a section of its own (`planHintsSection`, `planWithHints`).
- * WP-130 §4 (ADR-276): "replace" reads "Replace with: "…"" (plus the reason), a strike of a whole
+ * WP-140 §4 (ADR-293): "replace" reads "Replace with: "…"" (plus the reason), a strike of a whole
  * heading strikes its section (the entry names all of its lines).
  */
 
@@ -71,10 +71,10 @@ export function sortAnnotations(
 }
 
 /**
- * WP-130 §4: the end (exclusive block index) of the section a strike removes – a strike of a whole
+ * WP-140 §4: the end (exclusive block index) of the section a strike removes – a strike of a whole
  * heading with content below it strikes everything up to the next heading of the same or a higher
  * level (like folding, `plan-outline.ts`); null for every other annotation. The plan's title (the
- * only heading at the top level) is no section (WP-130 review): striking it strikes its line, never
+ * only heading at the top level) is no section (WP-140 review): striking it strikes its line, never
  * the whole plan. `outline` = the outline of `blocks` when the caller has it.
  */
 export function struckSectionEnd(
@@ -91,7 +91,7 @@ export function struckSectionEnd(
 
 /**
  * Plan lines of an annotation: the quote's line, else the lines of its block (of its section for a
- * struck heading, WP-130 §4); null without block.
+ * struck heading, WP-140 §4); null without block.
  */
 export function annotationLines(
   blocks: readonly PlanBlock[],
@@ -122,7 +122,7 @@ function location(blocks: readonly PlanBlock[], annotation: PlanAnnotation, t: T
 
 /**
  * How a strike and a replacement read: "Remove this passage" (feedback) or "Leave this passage out"
- * (notes); "Replace with: "…"" in both (WP-130 §4).
+ * (notes); "Replace with: "…"" in both (WP-140 §4).
  */
 interface KindTexts {
   strike: TranslationKey;
@@ -198,7 +198,7 @@ function annotationEntries(
 
 /**
  * The annotation part of the feedback: an intro, the numbered entries and the request to change
- * only those passages and to report per number (WP-130 §1); '' without annotations.
+ * only those passages and to report per number (WP-140 §1); '' without annotations.
  */
 export function planFeedbackSection(
   plan: string,
@@ -242,7 +242,7 @@ export function buildPlanFeedback(
 }
 
 /**
- * WP-130 §1 (ADR-273): the section "Implement with notes" appends to the approved plan – a rule,
+ * WP-140 §1 (ADR-290): the section "Implement with notes" appends to the approved plan – a rule,
  * the heading, an intro (the notes win over the plan), the numbered entries like the feedback
  * (same locations, order and quotes; a strike is "Leave this passage out") and the composer text
  * ("General:" after entries, alone without a label). '' when both are empty.

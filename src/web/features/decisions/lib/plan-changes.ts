@@ -4,7 +4,7 @@ import { comparePlans, type PlanChanges } from '@web/lib/plan-compare';
 import { SizedLru } from '@web/lib/sized-cache';
 
 /**
- * WP-130 §2 (ADR-274): the changes of a plan version for the card and the plan tab – the block
+ * WP-140 §2 (ADR-291): the changes of a plan version for the card and the plan tab – the block
  * comparison (`@web/lib/plan-compare`, once per pair of texts: cached, shared by the annotator, the
  * list of old annotations and the inline card) and "+N −M" (lines, jsdiff `structuredPatch` via
  * `@web/lib/diff` – the same cache as the line diff of "Changes").
@@ -63,7 +63,7 @@ export function usePlanLineStats(oldText: string | null, newText: string | null)
     : null;
 }
 
-/** A request to show a place of the plan (WP-130 §2: "Show in vN" of an old annotation). */
+/** A request to show a place of the plan (WP-140 §2: "Show in vN" of an old annotation). */
 export interface PlanReveal {
   /** Block of the plan; with `removed` the removed passages standing before it. */
   block: number;

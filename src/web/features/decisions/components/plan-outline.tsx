@@ -5,7 +5,7 @@ import type { PlanOutline } from '@web/lib/plan-outline';
 import { Button } from '@web/ui/button';
 
 /**
- * WP-130 §3 (ADR-275): the outline of the plan tab – its headings as jump marks (a row below the
+ * WP-140 §3 (ADR-292): the outline of the plan tab – its headings as jump marks (a row below the
  * annotation bar; with the side panel "Wide" a narrow column on the left) – and folding a section at
  * its heading: the toggle in the margin and, while folded, a line with the number of hidden passages
  * and of the annotations on them (folding hides, it never drops an annotation).

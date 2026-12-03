@@ -38,12 +38,12 @@ import { PlanAnnotator } from './PlanAnnotator';
 
 /**
  * WP-93 (ADR-234): the annotation views of the plan tab – the open version (editable, with
- * "Keep planning" and, WP-130 §1, "View feedback"), an answered version (what was sent – as
+ * "Keep planning" and, WP-140 §1, "View feedback"), an answered version (what was sent – as
  * feedback or as notes – read-only) and the previous version's annotations above the diff of the
- * next one. WP-130 §2 (ADR-274): every view of a version after v1 shows its changes, and the
+ * next one. WP-140 §2 (ADR-291): every view of a version after v1 shows its changes, and the
  * previous version's annotations say what became of them (status, "Show in vN", "Take over").
- * WP-130 §3 (ADR-275): in the plan tab both views show the checkpoints and the outline.
- * WP-130 §4 (ADR-276): a replacement shows its struck quote and "→ replacement" here too.
+ * WP-140 §3 (ADR-292): in the plan tab both views show the checkpoints and the outline.
+ * WP-140 §4 (ADR-293): a replacement shows its struck quote and "→ replacement" here too.
  */
 
 /** "(3)" next to "Keep planning" when the plan has annotations. */
@@ -97,7 +97,7 @@ function ReviseButton({ sessionKey, decision }: { sessionKey: string; decision: 
 
 const NO_ANNOTATIONS: readonly PlanAnnotation[] = [];
 
-/** A version and its text (the previous one of a plan view, WP-130 §2). */
+/** A version and its text (the previous one of a plan view, WP-140 §2). */
 export interface VersionText {
   version: number;
   text: string;
@@ -123,9 +123,9 @@ export function OpenPlanAnnotations({
   decision: PlanDecision;
   /** Inside the card (no side panel): no sticky bar, no own send button (the card has one). */
   inline?: boolean;
-  /** WP-130 §2: the version compared with (default: v(n−1) from the decision); null = none. */
+  /** WP-140 §2: the version compared with (default: v(n−1) from the decision); null = none. */
   previous?: VersionText | null;
-  /** WP-130 §2: above the plan (the previous version's annotations). */
+  /** WP-140 §2: above the plan (the previous version's annotations). */
   header?: ReactNode;
   reveal?: PlanReveal | null;
 }) {
@@ -143,7 +143,7 @@ export function OpenPlanAnnotations({
       actions={
         inline ? undefined : (
           <>
-            {/* WP-130 §1: what "Keep planning" / "Implement with notes" would send. */}
+            {/* WP-140 §1: what "Keep planning" / "Implement with notes" would send. */}
             <FeedbackPreview sessionKey={sessionKey} decision={decision} />
             <ReviseButton sessionKey={sessionKey} decision={decision} />
           </>
@@ -159,7 +159,7 @@ export function OpenPlanAnnotations({
 }
 
 /**
- * An answered (or expired) version: its annotations read-only (WP-130 §2: also its changes to the
+ * An answered (or expired) version: its annotations read-only (WP-140 §2: also its changes to the
  * previous version; §3: its checkpoints with their answers and its outline), else just the Markdown.
  */
 export function VersionAnnotations({
@@ -217,13 +217,13 @@ interface PreviousRow {
    * replacement whose quote is gone, a replacement for a host without `features.planReplace`).
    */
   anchor: TextQuote | null;
-  /** WP-130 §4: a strike of a whole heading (its section) in the old version. */
+  /** WP-140 §4: a strike of a whole heading (its section) in the old version. */
   section: boolean;
 }
 
 /**
  * What the user annotated on an earlier version (with its old lines) – above the diff to it and,
- * WP-130 §2, above the plan of the next version: per entry its status there ("unchanged" = probably
+ * WP-140 §2, above the plan of the next version: per entry its status there ("unchanged" = probably
  * skipped, "changed", "removed"), "Show in vN" and – while that version is open – "Take over".
  */
 export function PreviousAnnotations({
@@ -237,11 +237,11 @@ export function PreviousAnnotations({
   sessionKey: string;
   version: number;
   text: string;
-  /** WP-130 §2: the version shown (status per entry); null = just the list. */
+  /** WP-140 §2: the version shown (status per entry); null = just the list. */
   next?: VersionText | null;
-  /** WP-130 §2: the shown version's open decision ("Take over" adds there). */
+  /** WP-140 §2: the shown version's open decision ("Take over" adds there). */
   openDecision?: PlanDecision | null;
-  /** WP-130 §2: "Show in vN" (the plan tab scrolls there). */
+  /** WP-140 §2: "Show in vN" (the plan tab scrolls there). */
   onReveal?: (target: Omit<PlanReveal, 'token'>) => void;
 }) {
   const t = useT();
@@ -251,7 +251,7 @@ export function PreviousAnnotations({
   const target = openDecision?.state === 'open' ? openDecision : null;
   const current = usePlanAnnotations(target);
   const changes = usePlanChanges(next === null ? null : text, next?.text ?? null);
-  // WP-130 review: a replacement is taken over only to a host that knows the kind.
+  // WP-140 review: a replacement is taken over only to a host that knows the kind.
   const canReplace = useSessionFeature(sessionKey, 'planReplace');
   const rows = useMemo<PreviousRow[]>(() => {
     if (annotations === null || annotations.length === 0) return [];
@@ -331,7 +331,7 @@ export function PreviousAnnotations({
                 row.carry !== null &&
                 row.anchor !== null &&
                 isCarried(
-                  // WP-130 §4: a replacement counts as taken over only with the same replacement.
+                  // WP-140 §4: a replacement counts as taken over only with the same replacement.
                   current.filter((candidate) => candidate.replacement === row.annotation.replacement),
                   row.annotation,
                   row.carry.block,

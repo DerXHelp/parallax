@@ -1646,7 +1646,7 @@ export const hostFeaturesSchema = z.object({
   /** `favorite.image` and `settings.folderIcons` (WP-128): an older host would drop both. */
   folderIcons: z.boolean().default(false),
   /**
-   * Plan annotations of kind `replace` (WP-130 §4, ADR-276): an older host would refuse them
+   * Plan annotations of kind `replace` (WP-140 §4, ADR-293): an older host would refuse them
    * (unknown enum value), so the web offers "Replace…" and takes them over only with this flag.
    */
   planReplace: z.boolean().default(false),
@@ -2493,7 +2493,7 @@ export type QuestionDecision = z.infer<typeof questionDecisionSchema>;
 
 /**
  * WP-93 (ADR-234): a comment on a passage, or "strike" (the passage should go; the comment is the
- * reason). WP-130 §4 (ADR-276): "replace" – a marked passage should read `replacement` instead (the
+ * reason). WP-140 §4 (ADR-293): "replace" – a marked passage should read `replacement` instead (the
  * comment is the optional reason; never the whole block).
  */
 export const PLAN_ANNOTATION_KINDS = ['comment', 'strike', 'replace'] as const;
@@ -2521,7 +2521,7 @@ export const planAnnotationSchema = z.object({
   /** The comment; for `strike` and `replace` the optional reason (''). */
   comment: z.string().max(LIMITS.planAnnotationChars),
   /**
-   * WP-130 §4 (ADR-276): for `replace` the text the quoted passage should become (the window requires
+   * WP-140 §4 (ADR-293): for `replace` the text the quoted passage should become (the window requires
    * it); '' for every other kind and in records written before.
    */
   replacement: z.string().max(LIMITS.planAnnotationChars).default(''),
@@ -2760,7 +2760,7 @@ export const decisionRecordSchema = z.object({
   decision: decisionSchema.nullable().default(null),
   /**
    * WP-93 (ADR-234): annotations of a plan decision while it is open; after the answer kept only
-   * when they were sent with it – "Keep planning" (`plan_revised`) or, WP-130 (ADR-273), an approval
+   * when they were sent with it – "Keep planning" (`plan_revised`) or, WP-140 (ADR-290), an approval
    * with an edited plan (`plan_approved` with `edited: true`: "Implement with notes" appended them);
    * the snapshot above is dropped then, so `plan.read` still knows what was sent with it. Any other
    * answer empties the list.

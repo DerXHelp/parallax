@@ -20,7 +20,7 @@ import { resetDecisionBarState } from './state/bar-store';
 import { resetPlanData } from './state/plan-data';
 
 /**
- * WP-130 §4 (ADR-276): "Replace…", labels, the + menu and the plan tab's shortcuts (J / K, D, ?).
+ * WP-140 §4 (ADR-293): "Replace…", labels, the + menu and the plan tab's shortcuts (J / K, D, ?).
  * The open `plan` demo: v2 with blocks 0 "# Move…", 1 intro, 2–4 steps, 5 "## Risks", 6–7 risks,
  * 8 "## Tests", 9 code; v1 is stored before it.
  */
@@ -127,7 +127,7 @@ function revisedFeedback(h: Harness): string | null {
     : null;
 }
 
-describe('replace (WP-130 §4)', () => {
+describe('replace (WP-140 §4)', () => {
   it('"Replace…" opens with the quote selected; it needs a different text; the note shows → replacement', async () => {
     const h = start();
     const user = userEvent.setup();
@@ -236,7 +236,7 @@ describe('replace (WP-130 §4)', () => {
   });
 });
 
-describe('labels (WP-130 §4)', () => {
+describe('labels (WP-140 §4)', () => {
   it('a label of the toolbar opens the comment prefilled; the text stays editable', async () => {
     const h = start();
     const user = userEvent.setup();
@@ -298,7 +298,7 @@ describe('labels (WP-130 §4)', () => {
   });
 });
 
-describe('the + menu (WP-130 §4)', () => {
+describe('the + menu (WP-140 §4)', () => {
   it('"Strike passage" strikes one passage; "Strike section" at a heading strikes its section', async () => {
     const h = start();
     const user = userEvent.setup();
@@ -348,7 +348,7 @@ describe('the + menu (WP-130 §4)', () => {
     );
   });
 
-  it('WP-130 review: at the title the + strikes just its line, never the whole plan', async () => {
+  it('WP-140 review: at the title the + strikes just its line, never the whole plan', async () => {
     const h = start();
     const user = userEvent.setup();
     const tab = await findTab();
@@ -431,7 +431,7 @@ describe('the + menu (WP-130 §4)', () => {
   });
 });
 
-describe('shortcuts in the plan tab (WP-130 §4)', () => {
+describe('shortcuts in the plan tab (WP-140 §4)', () => {
   it('J / K jump between the annotations – inside the tab, never while typing', async () => {
     const h = start();
     const user = userEvent.setup();
@@ -533,7 +533,7 @@ describe('shortcuts in the plan tab (WP-130 §4)', () => {
   });
 });
 
-describe('earlier annotations (WP-130 §2 with §4)', () => {
+describe('earlier annotations (WP-140 §2 with §4)', () => {
   const REPLACE_ON_V1 = samplePlanAnnotation({
     id: 'pa_replace',
     kind: 'replace',
@@ -593,7 +593,7 @@ describe('earlier annotations (WP-130 §2 with §4)', () => {
     expect(noteOf(block(tab, 4), 'replace').textContent).toContain('SQLite package');
   });
 
-  it('WP-130 review: a strike or a replacement whose quote is gone is not taken over; a comment is (whole passage)', async () => {
+  it('WP-140 review: a strike or a replacement whose quote is gone is not taken over; a comment is (whole passage)', async () => {
     // v1 block 1 "Replace the SQLite registry with JSON files." is changed in v2 ("with atomic JSON files …").
     const lost = { block: 1, quote: 'with JSON files', prefix: 'registry ', suffix: '.' };
     const annotations = [
@@ -628,7 +628,7 @@ describe('earlier annotations (WP-130 §2 with §4)', () => {
     });
   });
 
-  it('WP-130 review: a host without features.planReplace offers neither "Replace…" nor taking one over', async () => {
+  it('WP-140 review: a host without features.planReplace offers neither "Replace…" nor taking one over', async () => {
     const older = { ...demoHostState(), features: { ...NO_HOST_FEATURES } };
     start(
       (cmd) =>

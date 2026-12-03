@@ -42,7 +42,7 @@ export function renderWithHost(
     onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
     armDelayMs?: number;
     slots?: Partial<FeatureSlots>;
-    /** Default `demoHostState()` (WP-130 review: a host without `planReplace` for the fallback). */
+    /** Default `demoHostState()` (WP-140 review: a host without `planReplace` for the fallback). */
     hostState?: HostState;
   },
 ): Harness {
@@ -76,7 +76,7 @@ export function renderWithHost(
   };
 }
 
-/** WP-130 §4: + at a passage's edge → "Comment" in its menu – the editor opens. */
+/** WP-140 §4: + at a passage's edge → "Comment" in its menu – the editor opens. */
 export async function openBlockComment(user: UserEvent, block: HTMLElement): Promise<void> {
   await user.click(within(block).getByRole('button', { name: 'Annotate this passage' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Comment' }));

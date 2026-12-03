@@ -384,7 +384,7 @@ export const de: typeof en = {
       expand: 'Liste einblenden',
     },
   },
-  /** WP-130 §3 (ADR-275): Prüfpunkte eines Plans – über dem Plan im Tab, gezählt in der Karte. */
+  /** WP-140 §3 (ADR-292): Prüfpunkte eines Plans – über dem Plan im Tab, gezählt in der Karte. */
   checkpoints: {
     title: 'Prüfpunkte',
     expand: 'Prüfpunkte einblenden',
@@ -412,7 +412,7 @@ export const de: typeof en = {
     answered: 'Beantwortet',
     unanswered: 'Nicht beantwortet',
   },
-  /** WP-130 §3: Gliederung eines Plans (Sprungmarken; Abschnitte klappen an ihrer Überschrift ein). */
+  /** WP-140 §3: Gliederung eines Plans (Sprungmarken; Abschnitte klappen an ihrer Überschrift ein). */
   outline: {
     label: 'Gliederung',
     jump: 'Zu „{title}“ springen',
@@ -421,7 +421,7 @@ export const de: typeof en = {
     unfold: 'Abschnitt „{title}“ aufklappen',
     hidden: { one: '{count} Stelle ausgeblendet', other: '{count} Stellen ausgeblendet' },
   },
-  /** WP-130 §4: Etiketten – ein Klick öffnet den Kommentar-Editor mit `comment` (bearbeitbar). */
+  /** WP-140 §4: Etiketten – ein Klick öffnet den Kommentar-Editor mit `comment` (bearbeitbar). */
   labels: {
     menu: 'Etikett',
     title: 'Mit Etikett kommentieren',
@@ -434,7 +434,7 @@ export const de: typeof en = {
     example: { name: 'Beispiel nennen', comment: 'Beispiel nennen: Zeig ein konkretes Beispiel dafür.' },
     simpler: { name: 'Einfacher machen', comment: 'Einfacher machen: Finde einen einfacheren Weg dafür.' },
   },
-  /** WP-130 §4: Übersicht der Tastenkürzel im Plan-Tab (`?` oder die Tastatur-Schaltfläche). */
+  /** WP-140 §4: Übersicht der Tastenkürzel im Plan-Tab (`?` oder die Tastatur-Schaltfläche). */
   planShortcuts: {
     open: 'Tastenkürzel',
     openHint: 'Tastenkürzel im Plan ({key})',

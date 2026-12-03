@@ -22,7 +22,7 @@ import { usePlanAnnotations } from '../state/annotations';
 import { useCardDisabled, useCardRespond, type CardAnswer } from './card-shell';
 
 /**
- * WP-130 §1 (ADR-273): "Implement" with something unsent – annotations of the open version in this
+ * WP-140 §1 (ADR-290): "Implement" with something unsent – annotations of the open version in this
  * window (made in the card, inline or in the plan tab: one list per decision) or text in the
  * composer – asks first, in a popover at the button (non-modal, never on its own). It names what
  * is unsent (icon and text) and offers:

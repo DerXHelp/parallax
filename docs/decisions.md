@@ -3383,8 +3383,8 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
 - **Folgen:** Bis zum ersten Ergebnis eines Modells zeigt die Anzeige das Fenster der CLI. Das FakeBackend meldet in
   seinen Ergebnissen das Fenster seiner Messung (200K), wie ein CLI ohne `autoCompactWindow`.
 
-## ADR-273 – Plan sicher freigeben: Nachfrage bei Ungesendetem, „Umsetzen mit Hinweisen“ als `editedPlan`
-- **Datum/WP:** 03.12.2026, WP-130 §1 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Hebt die
+## ADR-290 – Plan sicher freigeben: Nachfrage bei Ungesendetem, „Umsetzen mit Hinweisen“ als `editedPlan`
+- **Datum/WP:** 03.12.2026, WP-140 §1 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Hebt die
   Ausnahme „keine Freigabe mit Anmerkungen“ aus WP-93 auf und ergänzt ADR-234.
 - **Entscheidung:**
   - „Umsetzen“ der Live-Karte (Hauptknopf, `Mod+Enter`, Modus aus dem Menü, frischer Kontext) fragt nach, wenn beim
@@ -3429,8 +3429,8 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     Ein Umzug des Entwurfsspeichers nach `src/web/state` hätte Paste-Chips (`composer/lib/pastes`), den Abgleich mit dem
     Server (WP-77, `draft-sync.ts`) und alle Composer-Tests mitgenommen – viel Risiko ohne Gewinn für Nutzer.
 
-## ADR-274 – Änderungen einer Planversion: Blockabgleich im lesbaren Plan, Status alter Anmerkungen
-- **Datum/WP:** 03.12.2026, WP-130 §2 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
+## ADR-291 – Änderungen einer Planversion: Blockabgleich im lesbaren Plan, Status alter Anmerkungen
+- **Datum/WP:** 03.12.2026, WP-140 §2 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
   ADR-148 (Plan-Tab, Zeilen-Diff) und ADR-234 (Anmerkungen).
 - **Entscheidung:**
   - **Umfang:** „+N −M zu v(n−1)“ (Zeilen, jsdiff wie der Zeilen-Diff, derselbe Cache) an der Karte in der Leiste und
@@ -3460,9 +3460,9 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Anmerkungen), dafür liest der Tab v(n−1) einmal mit (`plan.read`, Cache). Ein Block, der zugleich verschoben und
   geändert wurde, erscheint als neu und entfernt.
 
-## ADR-275 – Das Wichtige zuerst: Prüfpunkte nur aus Überschriften, Antwort als Anmerkung, Gliederung mit Einklappen
-- **Datum/WP:** 03.12.2026, WP-130 §3 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
-  ADR-234 (Anmerkungen) und ADR-274 (Änderungen einer Planversion).
+## ADR-292 – Das Wichtige zuerst: Prüfpunkte nur aus Überschriften, Antwort als Anmerkung, Gliederung mit Einklappen
+- **Datum/WP:** 03.12.2026, WP-140 §3 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
+  ADR-234 (Anmerkungen) und ADR-291 (Änderungen einer Planversion).
 - **Entscheidung:**
   - **Prüfpunkte** („Zu entscheiden“, „Offene Fragen“, „Risiken“) erkennt der Client rein aus dem Plantext
     (`web/lib/plan-checkpoints.ts`): nur an **Überschriften** jeder Ebene, deren normalisierter Name (ohne Nummer,
@@ -3493,9 +3493,9 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   `fake:plan-checkpoints`; ob Claude mit der Vorlage die Abschnitte zuverlässig schreibt, klärt die Live-Prüfung des
   Koordinators.
 
-## ADR-276 – Schneller kommentieren: „Ersetzen“ als Anmerkungsart, Etiketten als vorbelegter Kommentar, Kürzel im Plan-Tab
-- **Datum/WP:** 03.12.2026, WP-130 §4 (`feature/plan-workflow`), Contract vom Koordinator freigegeben. Ergänzt
-  ADR-234 (Anmerkungen), ADR-273 (Hinweise) und ADR-275 (Gliederung).
+## ADR-293 – Schneller kommentieren: „Ersetzen“ als Anmerkungsart, Etiketten als vorbelegter Kommentar, Kürzel im Plan-Tab
+- **Datum/WP:** 03.12.2026, WP-140 §4 (`feature/plan-workflow`), Contract vom Koordinator freigegeben. Ergänzt
+  ADR-234 (Anmerkungen), ADR-290 (Hinweise) und ADR-292 (Gliederung).
 - **Entscheidung:**
   - **Ersetzen** ist eine dritte Anmerkungsart (`PLAN_ANNOTATION_KINDS` + `replace`) mit eigenem Feld
     `planAnnotationSchema.replacement` (Default `''`, additiv, `PROTOCOL_VERSION` bleibt 9); `comment` ist bei `replace`

@@ -5,7 +5,7 @@ import { splitPlanBlocks, type PlanBlock } from './plan-blocks';
 import { findQuote, quoteAt, type TextQuote, type TextSpan } from './text-anchor';
 
 /**
- * WP-130 §2 (ADR-274): what changed between two versions of a plan, in the blocks the plan tab
+ * WP-140 §2 (ADR-291): what changed between two versions of a plan, in the blocks the plan tab
  * renders (`splitPlanBlocks`). Blocks with the same text (LCS over normalized texts) are "same";
  * among the rest, pairs in plan order with similar words are "changed" (the best total similarity
  * per gap between two same blocks), identical texts at another place "moved", the rest "added"
@@ -502,7 +502,7 @@ const WHOLE_BLOCK: TextQuote = { quote: '', prefix: '', suffix: '' };
  * The anchor of an old annotation on its block in the new plan; null = nothing to take over (a
  * removed block). Unchanged block → the same anchor; changed block → the quote while the new block
  * still contains it. Only a comment falls back to the whole block when the quote is gone: a strike
- * or a replacement would then cover more than the user marked (WP-130 review), and a replacement
+ * or a replacement would then cover more than the user marked (WP-140 review), and a replacement
  * never covers a whole block.
  */
 export function carryAnchor(

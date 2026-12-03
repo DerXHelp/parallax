@@ -214,7 +214,7 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     expect(plan([{ ...samplePlanAnnotation(), kind: 'highlight' }]).success).toBe(false);
   });
 
-  it('WP-130 §4: "replace" carries the replacement; older annotations get "" (round trip, limit)', () => {
+  it('WP-140 §4: "replace" carries the replacement; older annotations get "" (round trip, limit)', () => {
     const replace = samplePlanAnnotation({
       kind: 'replace',
       comment: 'Matches the README.',
@@ -225,7 +225,7 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     expect(planDecisionSchema.parse(JSON.parse(JSON.stringify(decision)))).toEqual(decision);
     const record = { ...sampleDecisionRecord(), decision, annotations: [replace] };
     expect(decisionRecordSchema.parse(JSON.parse(JSON.stringify(record)))).toEqual(record);
-    // Written before WP-130 §4: no `replacement` field.
+    // Written before WP-140 §4: no `replacement` field.
     const { replacement: _dropped, ...older } = samplePlanAnnotation();
     expect(planDecisionSchema.parse({ ...sampleDecisions.plan(), annotations: [older] }).annotations).toEqual(
       [samplePlanAnnotation()],
@@ -244,7 +244,7 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     ).toBe(true);
   });
 
-  it('WP-130 review: a host names "replace" with features.planReplace; an older host has none', () => {
+  it('WP-140 review: a host names "replace" with features.planReplace; an older host has none', () => {
     const host = sampleHostState();
     expect(host.features.planReplace).toBe(false);
     const { planReplace: _p, ...older } = host.features;

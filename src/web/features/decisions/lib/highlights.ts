@@ -10,9 +10,9 @@ export const HIGHLIGHT_KINDS = [
   'plan-annotation',
   'plan-strike',
   'plan-annotation-active',
-  // WP-130 §2: new words of a changed block ("Highlight changes").
+  // WP-140 §2: new words of a changed block ("Highlight changes").
   'plan-inserted',
-  // WP-130 §4: a passage to replace (the replacement stands in the note below it).
+  // WP-140 §4: a passage to replace (the replacement stands in the note below it).
   'plan-replace',
 ] as const;
 export type HighlightKind = (typeof HIGHLIGHT_KINDS)[number];

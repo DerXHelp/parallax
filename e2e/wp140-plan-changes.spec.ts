@@ -1,5 +1,5 @@
 /**
- * WP-130 §2 in Chrome against the built server (FakeBackend `fake:plan`): v1 → an annotation →
+ * WP-140 §2 in Chrome against the built server (FakeBackend `fake:plan`): v1 → an annotation →
  * "Keep planning" → v2 (one new line). The card and the plan tab name "+1 −0 to v1", the tab the
  * length; the new block carries the bar "New"; the annotation on v1 is "unchanged" (its passage
  * stayed), "Show in v2" scrolls there, "Take over" adds it to v2 (marked in the text);
@@ -11,7 +11,7 @@ import { expect, test } from './support/fixtures';
 
 test.use({ ownServer: 'p130changes', viewport: { width: 1600, height: 900 } });
 
-/** Comments on a whole passage of the plan tab with + at its edge (its menu: "Comment", WP-130 §4). */
+/** Comments on a whole passage of the plan tab with + at its edge (its menu: "Comment", WP-140 §4). */
 async function commentOn(panel: Locator, block: Locator, text: string): Promise<void> {
   await block.hover();
   await block.getByRole('button', { name: 'Annotate this passage' }).click();

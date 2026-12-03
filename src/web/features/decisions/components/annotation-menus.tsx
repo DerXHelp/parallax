@@ -25,7 +25,7 @@ import { PLAN_LABELS, type PlanLabel } from '../lib/plan-labels';
 
 /**
  * WP-93 (ADR-234): what the plan tab offers on a marked passage (the selection toolbar) and at the
- * + on a passage's left edge. WP-130 §4 (ADR-276): the toolbar adds "Replace…" and "Label"; the +
+ * + on a passage's left edge. WP-140 §4 (ADR-293): the toolbar adds "Replace…" and "Label"; the +
  * opens a small menu – "Comment", "Strike passage" (at a heading: "Strike section") and "Label ▸".
  * Menus are Radix menus (arrows, Enter, Escape; → opens the labels). A choice that opens the editor
  * keeps the focus there instead of returning it to the menu's button.
@@ -68,7 +68,7 @@ export function SelectionToolbar({
   full: boolean;
   onComment: () => void;
   onStrike: () => void;
-  /** WP-130 §4: "Replace…"; null = not offered (WP-130 review: the host does not know the kind). */
+  /** WP-140 §4: "Replace…"; null = not offered (WP-140 review: the host does not know the kind). */
   onReplace: (() => void) | null;
   onLabel: (label: PlanLabel) => void;
   /** The label menu opened or closed (the annotator keeps the passage meanwhile). */

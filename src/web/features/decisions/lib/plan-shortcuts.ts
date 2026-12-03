@@ -1,7 +1,7 @@
 import { createContext, type RefObject } from 'react';
 
 /**
- * WP-130 §4 (ADR-276): keyboard shortcuts of the plan tab. They fire through the window's shortcut
+ * WP-140 §4 (ADR-293): keyboard shortcuts of the plan tab. They fire through the window's shortcut
  * registry (shell/shortcuts.ts) only while the focus is inside the plan tab of their session and not
  * in a text field: J / K next and previous annotation, C comments on the marked text (as before,
  * only with a selection), D switches between "Plan" and "Changes", ? shows the overview. No global

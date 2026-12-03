@@ -12,7 +12,7 @@ import { Toggle } from '@web/ui/toggle';
 import { setHighlightChanges, useHighlightChanges } from '../state/bar-store';
 
 /**
- * WP-130 §2 (ADR-274): the parts that show what changed since the previous version – "+N −M to
+ * WP-140 §2 (ADR-291): the parts that show what changed since the previous version – "+N −M to
  * vK" (card, plan tab), the bar and label of a changed/new/moved block, the removed passages
  * (folded, the old text struck through), the removed words below a changed block and the toggle
  * "Highlight changes". A status is never color only: every bar comes with a text.

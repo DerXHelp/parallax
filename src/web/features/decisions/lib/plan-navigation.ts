@@ -5,7 +5,7 @@ import { planOutline, type PlanOutline } from '@web/lib/plan-outline';
 import { SizedLru } from '@web/lib/sized-cache';
 
 /**
- * WP-130 §3 (ADR-275): what helps to find the important parts of a plan – its checkpoints
+ * WP-140 §3 (ADR-292): what helps to find the important parts of a plan – its checkpoints
  * (`@web/lib/plan-checkpoints`) and its outline (`@web/lib/plan-outline`), once per plan text
  * (cached, shared by the card in the bar, the plan tab and the annotator).
  */

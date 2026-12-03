@@ -20,7 +20,7 @@ const TITLED = [
   '- D',
 ].join('\n');
 
-describe('planOutline (WP-130 §3)', () => {
+describe('planOutline (WP-140 §3)', () => {
   it('one H1 is the title: the outline shows levels 2–3, every section ends at its next sibling', () => {
     const outline = outlineOf(TITLED);
     expect(outline.title).toBe(0);

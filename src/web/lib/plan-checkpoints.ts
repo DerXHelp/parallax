@@ -4,7 +4,7 @@ import { headingOf, type PlanBlock } from './plan-blocks';
 import { clipText, plainInline } from './plain-text';
 
 /**
- * WP-130 §3 (ADR-275): the checkpoints of a plan – what the user has to decide, the open questions
+ * WP-140 §3 (ADR-292): the checkpoints of a plan – what the user has to decide, the open questions
  * and the risks. Found only under headings (any level) whose text names such a section, never in
  * running text: "## 3. Risiken", "### ⚠️ Open questions:" and "## Offene Fragen und Annahmen" count,
  * "Risikoanalyse des Codes" in a paragraph does not. Entries are the section's top-level list items
@@ -85,7 +85,7 @@ const GROUP_OF_NAME: ReadonlyMap<string, CheckpointGroup> = new Map(
 const LETTER_NUMBERING = /^(?:(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})|[a-z])[.):]\s+/u;
 /**
  * A remark in brackets after the name: "Offene Fragen (bitte beantworten)" – also with punctuation
- * after it ("(bitte beantworten):", WP-130 review).
+ * after it ("(bitte beantworten):", WP-140 review).
  */
 const TRAILING_REMARK = /\s*[([][^()[\]]*[)\]][^\p{L}\p{N}]*$/u;
 

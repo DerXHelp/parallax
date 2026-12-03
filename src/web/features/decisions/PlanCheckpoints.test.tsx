@@ -18,7 +18,7 @@ import { resetDecisionBarState } from './state/bar-store';
 import { resetPlanData } from './state/plan-data';
 
 /**
- * WP-130 §3 (ADR-275) with the `checkpoints` demo (v2 open, v1 answered): the checkpoints above the
+ * WP-140 §3 (ADR-292) with the `checkpoints` demo (v2 open, v1 answered): the checkpoints above the
  * plan (groups, jump, answer → comment, read-only answers, folding the block), the summary in the
  * card, the outline (row, "Wide" column, jumps) and folding sections (annotations stay and count).
  */
@@ -96,7 +96,7 @@ async function showV1(tab: HTMLElement): Promise<void> {
   await within(tab).findByRole('heading', { name: 'Plan v1' });
 }
 
-describe('checkpoints (WP-130 §3)', () => {
+describe('checkpoints (WP-140 §3)', () => {
   it('stand above the plan in three groups, each entry at its block', async () => {
     start();
     const tab = await findTab();
@@ -246,7 +246,7 @@ describe('checkpoints (WP-130 §3)', () => {
   });
 });
 
-describe('outline and folding (WP-130 §3)', () => {
+describe('outline and folding (WP-140 §3)', () => {
   it('a row of the headings (levels 2–3 below the one H1) jumps to a heading', async () => {
     start();
     const user = userEvent.setup();

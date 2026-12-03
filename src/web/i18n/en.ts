@@ -47,19 +47,19 @@ export const en = {
       lines: 'lines {from}–{to}',
       strike: 'Remove this passage.',
       strikeReason: 'Remove this passage: {reason}',
-      /** WP-130 §4 (ADR-276): a strike of a whole heading removes its section. */
+      /** WP-140 §4 (ADR-293): a strike of a whole heading removes its section. */
       strikeSection: 'Remove this whole section.',
       strikeSectionReason: 'Remove this whole section: {reason}',
-      /** WP-130 §4: "replace" – also used by the notes of "Implement with notes". */
+      /** WP-140 §4: "replace" – also used by the notes of "Implement with notes". */
       replace: 'Replace with: "{replacement}"',
       replaceReason: 'Replace with: "{replacement}" – {reason}',
       general: 'General:',
-      /** WP-130 §1 (ADR-273): after the numbered annotations – change only those passages, report per number. */
+      /** WP-140 §1 (ADR-290): after the numbered annotations – change only those passages, report per number. */
       rules:
         'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the new plan, briefly report for each number whether you addressed it – and if not, why not.',
     },
     /**
-     * WP-130 §1 (ADR-273): the section "Implement with notes" appends to the approved plan
+     * WP-140 §1 (ADR-290): the section "Implement with notes" appends to the approved plan
      * (lib/plan-feedback.ts `planHintsSection`); location and "General:" come from `planFeedback`.
      */
     planHints: {
@@ -68,7 +68,7 @@ export const en = {
         'The plan was approved with these notes. Follow them while implementing; where they contradict the plan, the notes take precedence.',
       strike: 'Leave this passage out.',
       strikeReason: 'Leave this passage out: {reason}',
-      /** WP-130 §4: a strike of a whole heading leaves its section out. */
+      /** WP-140 §4: a strike of a whole heading leaves its section out. */
       strikeSection: 'Leave this whole section out.',
       strikeSectionReason: 'Leave this whole section out: {reason}',
     },

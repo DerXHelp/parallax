@@ -19,7 +19,7 @@ export type PlanVersionStatus =
   | { kind: 'open' }
   | { kind: 'waiting' }
   | { kind: 'revised' }
-  /** `edited`: approved with an edited plan – "Implement with notes" (WP-130 §1). */
+  /** `edited`: approved with an edited plan – "Implement with notes" (WP-140 §1). */
   | { kind: 'approved'; mode: PermissionMode; fresh: boolean; edited: boolean }
   | { kind: 'cancelled' }
   | { kind: 'expired' }
@@ -73,7 +73,7 @@ type Translate = (key: TranslationKey, params?: TranslationParams) => string;
 
 /**
  * Text of a version status; an approval names the mode with the shell's label (one label per mode
- * everywhere, R2W-03) and a fresh context as "Implemented in a new conversation (mode)"; WP-130 §1:
+ * everywhere, R2W-03) and a fresh context as "Implemented in a new conversation (mode)"; WP-140 §1:
  * an approval with notes says so ("Approved with notes · mode").
  */
 export function planStatusLabel(status: PlanVersionStatus, t: Translate): string {

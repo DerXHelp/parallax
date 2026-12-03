@@ -319,11 +319,11 @@
   ::highlight(plan-annotation-active) {
     background-color: color-mix(in oklch, var(--warning) 55%, transparent);
   }
-  /* WP-130 §2: new words of a changed plan passage ("Highlight changes"). */
+  /* WP-140 §2: new words of a changed plan passage ("Highlight changes"). */
   ::highlight(plan-inserted) {
     background-color: color-mix(in oklch, var(--success) 26%, transparent);
   }
-  /* WP-130 §4: a passage to replace – struck, tinted like its replacement ("→ …" in the note). */
+  /* WP-140 §4: a passage to replace – struck, tinted like its replacement ("→ …" in the note). */
   ::highlight(plan-replace) {
     color: var(--muted-foreground);
     text-decoration: line-through 2px var(--success);

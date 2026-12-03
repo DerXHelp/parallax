@@ -113,7 +113,7 @@ function lastAnnotations(h: Harness): PlanAnnotation[] {
   return h.commands('decision.annotatePlan').at(-1)?.annotations ?? [];
 }
 
-describe('changes at a glance (WP-130 §2)', () => {
+describe('changes at a glance (WP-140 §2)', () => {
   it('the tab marks changed and new blocks and names "+N −M to v1" and the length', async () => {
     start('plan');
     const tab = await findTab();
@@ -339,7 +339,7 @@ describe('changes at a glance (WP-130 §2)', () => {
   });
 });
 
-describe('PlanAnnotator with a previous version (WP-130 §2)', () => {
+describe('PlanAnnotator with a previous version (WP-140 §2)', () => {
   function renderAnnotator(oldText: string, newText: string) {
     return render(
       <TooltipProvider>

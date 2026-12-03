@@ -60,7 +60,7 @@ test('plan annotations: comment, strike, whole passage, reload, wide, keep plann
   await expect(blocks.nth(2).locator('[data-slot="plan-annotation"][data-kind="strike"]')).toBeVisible();
   await expect.poll(() => highlightSize(page, 'plan-strike')).toBe(1);
 
-  // The whole heading with + at its edge (its menu: "Comment", WP-130 §4).
+  // The whole heading with + at its edge (its menu: "Comment", WP-140 §4).
   await blocks.nth(0).hover();
   await blocks.nth(0).getByRole('button', { name: 'Annotate this passage' }).click();
   await page.getByRole('menuitem', { name: 'Comment' }).click();

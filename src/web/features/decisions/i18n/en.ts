@@ -140,7 +140,7 @@ export const en = {
     description: 'Parallax restarted while this was open, so Claude stopped. Continue the session.',
     resume: 'Continue',
     resumeApprove: 'Continue & implement · {mode}',
-    /** WP-130 §2: "Continue & implement" takes no annotations along. */
+    /** WP-140 §2: "Continue & implement" takes no annotations along. */
     notSent: {
       one: '{count} annotation will not be sent along',
       other: '{count} annotations will not be sent along',
@@ -181,7 +181,7 @@ export const en = {
     oldLine: 'Line {line} in v{version}',
     newLine: 'Line {line}',
     moreLines: { one: 'Show {count} more line', other: 'Show {count} more lines' },
-    /** WP-130 §1: copies the Markdown of the shown version. */
+    /** WP-140 §1: copies the Markdown of the shown version. */
     copyPlan: 'Copy plan (Markdown)',
   },
   /** WP-93: annotations of a plan in the plan tab (and in the card without a side panel). */
@@ -193,7 +193,7 @@ export const en = {
     comment: 'Comment',
     commentKey: 'C',
     strike: 'Strike',
-    /** WP-130 §4: the + at a passage's edge opens a menu (comment, strike, label). */
+    /** WP-140 §4: the + at a passage's edge opens a menu (comment, strike, label). */
     addBlock: 'Annotate this passage',
     full: 'At most {max} annotations per plan.',
     placeholder: 'Your comment…',
@@ -210,7 +210,7 @@ export const en = {
     tooLong: 'The feedback is too long ({length} of {max} characters).',
     previousTitle: { one: 'Your annotation on v{version}', other: 'Your {count} annotations on v{version}' },
     oldLine: 'line {line} in v{version}',
-    /** WP-130 §4 (ADR-276): selection toolbar, + menu, "replace", a struck section. */
+    /** WP-140 §4 (ADR-293): selection toolbar, + menu, "replace", a struck section. */
     toolbar: 'Annotate the marked text',
     replace: 'Replace…',
     replaceHint: 'Suggest a replacement for the marked text',
@@ -233,7 +233,7 @@ export const en = {
       revised: 'Rejected with feedback',
       approved: 'Approved · {mode}',
       approvedFresh: 'Implemented in a new conversation ({mode})',
-      /** WP-130 §1: approved with "Implement with notes" (`plan_approved.edited`). */
+      /** WP-140 §1: approved with "Implement with notes" (`plan_approved.edited`). */
       approvedHints: 'Approved with notes · {mode}',
       approvedFreshHints: 'Implemented with notes in a new conversation ({mode})',
       cancelled: 'Withdrawn',
@@ -243,7 +243,7 @@ export const en = {
   },
   shortcuts: {
     respond: 'Decision bar: answer with the focused button or the main action',
-    /** WP-130 §4: the plan tab's shortcuts in the window's `?` help. */
+    /** WP-140 §4: the plan tab's shortcuts in the window's `?` help. */
     nextAnnotation: 'Plan tab: next annotation',
     previousAnnotation: 'Plan tab: previous annotation',
     toggleChanges: 'Plan tab: switch between plan and changes',
@@ -324,7 +324,7 @@ export const en = {
     unsupportedTitle: 'Parallax cannot show this form',
     invalidUrl: 'The request has no valid http(s) link.',
   },
-  /** WP-130 §1 (ADR-273): "Implement" with unsent annotations or composer text asks first. */
+  /** WP-140 §1 (ADR-290): "Implement" with unsent annotations or composer text asks first. */
   confirm: {
     title: 'Not sent yet',
     annotations: {
@@ -348,7 +348,7 @@ export const en = {
     discardTextHint: 'Implements the plan as it is; your text stays in the message field.',
     failed: 'The answer could not be sent',
   },
-  /** WP-130 §1: "View feedback" in the plan tab – what Claude would get. */
+  /** WP-140 §1: "View feedback" in the plan tab – what Claude would get. */
   preview: {
     open: 'View feedback',
     title: 'What Claude would get',
@@ -360,7 +360,7 @@ export const en = {
     empty: 'Nothing to send yet – add annotations or type in the message field.',
     copy: 'Copy text',
   },
-  /** WP-130 §2 (ADR-274): what changed since the previous version (card, plan tab). */
+  /** WP-140 §2 (ADR-291): what changed since the previous version (card, plan tab). */
   changes: {
     added: '+{count}',
     removed: '−{count}',
@@ -408,7 +408,7 @@ export const en = {
       expand: 'Show the list',
     },
   },
-  /** WP-130 §3 (ADR-275): the checkpoints of a plan – above the plan in the tab, counted in the card. */
+  /** WP-140 §3 (ADR-292): the checkpoints of a plan – above the plan in the tab, counted in the card. */
   checkpoints: {
     title: 'Checkpoints',
     expand: 'Show the checkpoints',
@@ -437,7 +437,7 @@ export const en = {
     answered: 'Answered',
     unanswered: 'Not answered',
   },
-  /** WP-130 §3: the outline of a plan (jump marks; sections fold at their heading). */
+  /** WP-140 §3: the outline of a plan (jump marks; sections fold at their heading). */
   outline: {
     label: 'Outline',
     jump: 'Go to “{title}”',
@@ -447,7 +447,7 @@ export const en = {
     hidden: { one: '{count} passage hidden', other: '{count} passages hidden' },
   },
   /**
-   * WP-130 §4 (ADR-276): labels – a click opens the comment editor with `comment` (editable); Claude
+   * WP-140 §4 (ADR-293): labels – a click opens the comment editor with `comment` (editable); Claude
    * gets it like any other comment.
    */
   labels: {
@@ -462,7 +462,7 @@ export const en = {
     example: { name: 'Give an example', comment: 'Give an example: show a concrete example of this.' },
     simpler: { name: 'Make it simpler', comment: 'Make it simpler: find a simpler way to do this.' },
   },
-  /** WP-130 §4: the overview of the plan tab's shortcuts (`?` or the keyboard button). */
+  /** WP-140 §4: the overview of the plan tab's shortcuts (`?` or the keyboard button). */
   planShortcuts: {
     open: 'Keyboard shortcuts',
     openHint: 'Keyboard shortcuts of the plan ({key})',

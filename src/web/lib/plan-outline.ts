@@ -1,7 +1,7 @@
 import { headingOf, type PlanBlock } from './plan-blocks';
 
 /**
- * WP-130 §3 (ADR-275): the outline of a plan – its headings as jump marks and the sections they open
+ * WP-140 §3 (ADR-292): the outline of a plan – its headings as jump marks and the sections they open
  * (for folding a section at its heading). The outline shows the top two levels; a single heading at
  * the top level is the plan's title: then the two levels below it (for the usual plan: levels 1–2,
  * with one H1 levels 2–3). Below `OUTLINE_MIN_HEADINGS` entries a plan is short and gets none. Pure.

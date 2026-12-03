@@ -615,7 +615,7 @@ describe('broker – plan annotations (WP-93)', () => {
     // The same text is no edit: nothing was sent with it.
     ['approve', 'v1 text', false],
   ] as const)(
-    'WP-130: %s with editedPlan keeps the annotations (sent as notes) – edited %s',
+    'WP-140: %s with editedPlan keeps the annotations (sent as notes) – edited %s',
     (behavior, editedPlan, edited) => {
       const t = setup();
       void t.broker.handler(planRequest('p1', 'v1 text'), new AbortController().signal);

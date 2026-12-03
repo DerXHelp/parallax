@@ -120,7 +120,7 @@ const commands: Command[] = [
     annotations: [
       samplePlanAnnotation(),
       samplePlanAnnotation({ id: 'pa_2', kind: 'strike', comment: '' }),
-      // WP-130 §4
+      // WP-140 §4
       samplePlanAnnotation({ id: 'pa_3', kind: 'replace', comment: '', replacement: 'greeting.txt' }),
     ],
   },
@@ -576,7 +576,7 @@ describe('server messages', () => {
     expect(parseServerMessage(JSON.stringify(message))).toEqual({ ok: true, message });
   });
 
-  it('WP-130 §4: decision.upsert carries a "replace" annotation; one without `replacement` gets ""', () => {
+  it('WP-140 §4: decision.upsert carries a "replace" annotation; one without `replacement` gets ""', () => {
     const upsert = (annotations: unknown[]) => ({
       type: 'session.ops',
       entryId,

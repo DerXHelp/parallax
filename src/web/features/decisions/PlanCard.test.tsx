@@ -65,7 +65,7 @@ describe('PlanCard (Plan "Plan-Modus & Plan-Freigabe")', () => {
     const h = start();
     expect(await screen.findByText('Plan v2 ready')).toBeTruthy();
     expect(screen.getByText('· Move the session registry to JSON files')).toBeTruthy();
-    // WP-130 §3: the demo plan has a section "Risks" – the card counts it instead of the first paragraph.
+    // WP-140 §3: the demo plan has a section "Risks" – the card counts it instead of the first paragraph.
     expect(document.querySelector('[data-slot="plan-checkpoint-summary"]')?.textContent).toBe('2 risks');
     expect(screen.queryByText(/Replace the SQLite registry/)).toBeNull();
     const meter = screen.getByRole('meter', { name: 'Context' });

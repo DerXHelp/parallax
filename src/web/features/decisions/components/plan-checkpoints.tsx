@@ -24,7 +24,7 @@ import { Input } from '@web/ui/input';
 import { setCheckpointsOpen, useCheckpointsOpen } from '../state/bar-store';
 
 /**
- * WP-130 §3 (ADR-275): the checkpoints of a plan – the block "Checkpoints" above the plan in the tab
+ * WP-140 §3 (ADR-292): the checkpoints of a plan – the block "Checkpoints" above the plan in the tab
  * (groups "To decide", "Open questions", "Risks"; a click shows the place in the plan; an open
  * question of the open version takes an answer, which becomes a comment on the question's block;
  * folded or not per window) and the summary "1 decision · 2 open questions · 1 risk" (card, folded

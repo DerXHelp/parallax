@@ -18,7 +18,7 @@ import { respondReporting, respondToDecision, type RespondResult } from './respo
 /**
  * "Keep planning" (WP-93, ADR-234): the feedback is built from the plan's annotations plus the
  * composer text ("General"); one entry point for the card, the plan tab and the confirmation at
- * "Implement" (WP-130 §1). Without either the focus moves into the composer (R2W-01), as before.
+ * "Implement" (WP-140 §1). Without either the focus moves into the composer (R2W-01), as before.
  */
 
 type Translate = ReturnType<typeof useT>;
@@ -65,7 +65,7 @@ function sendable(feedback: string): boolean {
 }
 
 /**
- * WP-130 review: the server keeps its list of the annotations with the record (they stay with
+ * WP-140 review: the server keeps its list of the annotations with the record (they stay with
  * `plan_revised`) – a change still on its way is awaited before the feedback is built from them.
  */
 const SAVE_TIMEOUT = makeError('COMMAND_TIMEOUT', { name: 'decision.annotatePlan' });
@@ -94,7 +94,7 @@ export async function revisePlan(sessionKey: string, decision: PlanDecision, t: 
 }
 
 /**
- * "Keep planning with N annotations" of the confirmation at "Implement" (WP-130 §1): the same
+ * "Keep planning with N annotations" of the confirmation at "Implement" (WP-140 §1): the same
  * answer as revisePlan, but a failure is returned for the confirmation to show (ADR-126).
  */
 export async function revisePlanReporting(

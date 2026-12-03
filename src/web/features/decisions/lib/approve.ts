@@ -15,7 +15,7 @@ import {
 } from './respond';
 
 /**
- * "Implement" of a plan (Plan "Umsetzen ▾", C.4, ADR-147) and – WP-130 §1 (ADR-273) – what a plain
+ * "Implement" of a plan (Plan "Umsetzen ▾", C.4, ADR-147) and – WP-140 §1 (ADR-290) – what a plain
  * approval would leave unsent: annotations of this window and text in the composer. Then the card
  * asks first (components/ApproveConfirm.tsx): keep planning with them, implement with them as notes
  * appended to the plan (`editedPlan`), or discard them and implement as before.
@@ -129,7 +129,7 @@ function failedAfterResolving(code: ErrorCode): boolean {
 }
 
 /**
- * WP-130 review: a failed fresh start whose answer the server had taken – it reported the failure
+ * WP-140 review: a failed fresh start whose answer the server had taken – it reported the failure
  * after it resolved the decision (a start error), so the notes went out. Not for a failure of this
  * window's connection (then nobody knows, and the composer keeps its text).
  */
@@ -146,9 +146,9 @@ export function currentPlanWithHints(sessionKey: string, decision: PlanDecision,
  * "Implement with notes": the plan plus the section "Notes for implementation" as `editedPlan`
  * (the CLI hands it to Claude as the approved plan and writes it to the plan file; a fresh context
  * starts with it). The server keeps the annotations with the record (edited) – so a change of the
- * annotations still on its way is awaited first (WP-130 review; `COMMAND_TIMEOUT` when it does not
+ * annotations still on its way is awaited first (WP-140 review; `COMMAND_TIMEOUT` when it does not
  * arrive). Clears the composer on success, like "Keep planning" – and when a fresh start failed
- * after the server had resolved the decision (the notes went out; WP-130 review).
+ * after the server had resolved the decision (the notes went out; WP-140 review).
  */
 export async function approveWithHints(
   sessionKey: string,

@@ -2,7 +2,7 @@
 
 Parallax zeigt über jedem Plan den Block **„Prüfpunkte“**: was du entscheiden musst, die offenen Fragen und die
 Risiken – mit einem Antwortfeld je offener Frage. Die Karte in der Leiste fasst das zusammen („1 Entscheidung · 2 offene
-Fragen · 1 Risiko“). Der Block erkennt diese Abschnitte nur an ihren **Überschriften** (WP-130 §3, ADR-275), nie im
+Fragen · 1 Risiko“). Der Block erkennt diese Abschnitte nur an ihren **Überschriften** (WP-140 §3, ADR-292), nie im
 Fließtext. Claude benennt die Abschnitte eines Plans aber nicht immer gleich, und oft fehlen sie ganz.
 
 Mit dem Textbaustein unten in deiner `CLAUDE.md` endet jeder Plan mit denselben vier Abschnitten. Er legt nur fest, wie

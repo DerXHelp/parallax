@@ -1,5 +1,5 @@
 /**
- * `fake:plan-checkpoints` (WP-130 §3): the flow of `fake:plan` with the plan of the plan template – the
+ * `fake:plan-checkpoints` (WP-140 §3): the flow of `fake:plan` with the plan of the plan template – the
  * decision carries it, the plan file holds it, approve → IMPLEMENTED; the stream is valid fixture
  * format v1 and normalizes schema-true. `fake:plan` keeps its own plan.
  */

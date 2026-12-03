@@ -23,7 +23,7 @@ function summary(plan: string): { group: string; text: string; block: string }[]
   }));
 }
 
-describe('checkpointGroupOf (WP-130 §3)', () => {
+describe('checkpointGroupOf (WP-140 §3)', () => {
   it.each([
     ['Zu entscheiden', 'decisions'],
     ['Entscheidungen', 'decisions'],
@@ -60,7 +60,7 @@ describe('checkpointGroupOf (WP-130 §3)', () => {
     ['Zu entscheiden 🧭', 'decisions'],
     ['Offene Fragen (bitte beantworten)', 'questions'],
     ['Risks (3)', 'risks'],
-    // WP-130 review: punctuation after the remark.
+    // WP-140 review: punctuation after the remark.
     ['Offene Fragen (bitte beantworten):', 'questions'],
     ['Risks (3) –', 'risks'],
     ['Open questions [please answer].', 'questions'],
@@ -90,7 +90,7 @@ describe('checkpointGroupOf (WP-130 §3)', () => {
   });
 });
 
-describe('findPlanCheckpoints (WP-130 §3)', () => {
+describe('findPlanCheckpoints (WP-140 §3)', () => {
   it('takes the top-level items of each section, with their blocks', () => {
     const plan = [
       '# Rollout',

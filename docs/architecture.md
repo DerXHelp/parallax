@@ -1017,7 +1017,7 @@ die der Datei-Dienst selbst prüft) und `editor.detect` (ohne) – sie stehen in
 laufen an der Lebenszyklus-Sperre vorbei und gehen an `FileService.commands`. Neue Eintragsbefehle der
 Engine: `session.stopTask {taskId}`, `plan.list`, `plan.read {version}` (WP-93: mit `annotations`),
 `decision.annotatePlan {decisionId, annotations}` (WP-93, ADR-234: ersetzt die Anmerkungen der offenen
-Plan-Entscheidung, verteilt per `decision.upsert`; Arten `comment`, `strike` und – WP-130 §4, ADR-276 – `replace`
+Plan-Entscheidung, verteilt per `decision.upsert`; Arten `comment`, `strike` und – WP-140 §4, ADR-293 – `replace`
 mit `replacement` (Default `''`), das Feedback baut nur der Client); `decision.respond`
 `approve_fresh_context {mode, editedPlan}` ist umgesetzt (ADR-147). `promptInput` hat zusätzlich
 `pastes` (eingefügte Texte, die wörtlich in `text` stehen → SDK `inline_pastes`, ADR-146);

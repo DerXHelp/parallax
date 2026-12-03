@@ -937,7 +937,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         // 102e: `~/…` in the transcript (web); only a home folder the host's path rules accept.
         homeDir: safeHomeDir(),
         // WP-110: the commands of Ausbau 1 are routed here (stubs until WP-111/112 fill them);
-        // WP-130: plan annotations of kind `replace` are known here.
+        // WP-140: plan annotations of kind `replace` are known here.
         features: {
           git: true,
           search: true,

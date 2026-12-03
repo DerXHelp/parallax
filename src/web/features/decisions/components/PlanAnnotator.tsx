@@ -55,15 +55,15 @@ import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline
  * and "Strike", the + at a block's left edge annotates the whole block. Annotations stand right
  * below their block and are marked in the text (Custom Highlight API, lib/highlights.ts). A bar on
  * top counts them, jumps between them and carries `actions` (the plan tab's "Keep planning").
- * `onChange` null = read-only (an answered version: what was sent). WP-130 §2 (ADR-274): with the
+ * `onChange` null = read-only (an answered version: what was sent). WP-140 §2 (ADR-291): with the
  * previous version, bars mark changed/new/moved blocks, removed passages stand folded where they
  * were, and "Highlight changes" marks new words (Custom Highlight API `plan-inserted`), lists
  * removed ones and dims unchanged blocks; `reveal` scrolls to a place and marks it briefly.
- * WP-130 §3 (ADR-275): with `navigation` (the plan tab) the checkpoints stand above the plan (a click
+ * WP-140 §3 (ADR-292): with `navigation` (the plan tab) the checkpoints stand above the plan (a click
  * shows the place, an open question takes an answer = a comment on its block), an outline of the
  * headings jumps (a row below the bar; with the panel "Wide" a narrow column on the left), and a
  * section folds at its heading (this view only; jumps unfold what they need).
- * WP-130 §4 (ADR-276): the selection also offers "Replace…" (marked `plan-replace`, "→ replacement"
+ * WP-140 §4 (ADR-293): the selection also offers "Replace…" (marked `plan-replace`, "→ replacement"
  * in the note) and labels (a prefilled comment); the + opens a menu (comment, strike – a heading's
  * whole section –, label); in the plan tab J / K jump between the annotations.
  */
@@ -153,13 +153,13 @@ export interface PlanAnnotatorProps {
   emptyHint?: ReactNode;
   /** The bar sticks to the top of the scrolling panel. */
   stickyBar?: boolean;
-  /** WP-130 §2: the previous version (bars, removed passages, "Highlight changes"); null = none. */
+  /** WP-140 §2: the previous version (bars, removed passages, "Highlight changes"); null = none. */
   previous?: { version: number; text: string } | null;
-  /** WP-130 §2: between the bar and the plan (the previous version's annotations with their status). */
+  /** WP-140 §2: between the bar and the plan (the previous version's annotations with their status). */
   header?: ReactNode;
-  /** WP-130 §2: scroll to a place of the plan and mark it briefly. */
+  /** WP-140 §2: scroll to a place of the plan and mark it briefly. */
   reveal?: PlanReveal | null;
-  /** WP-130 §3: the plan tab – checkpoints above the plan, an outline, sections fold at their heading. */
+  /** WP-140 §3: the plan tab – checkpoints above the plan, an outline, sections fold at their heading. */
   navigation?: boolean;
 }
 
@@ -180,21 +180,21 @@ export function PlanAnnotator({
   const { Markdown } = useFeatureSlots();
   const owner = useId();
   const containerRef = useRef<HTMLDivElement>(null);
-  // WP-130 §2: the comparison is cached per pair of texts; its new blocks are this text's blocks.
+  // WP-140 §2: the comparison is cached per pair of texts; its new blocks are this text's blocks.
   const changes = usePlanChanges(previous?.text ?? null, text);
   const highlightChanges = useHighlightChanges() && changes !== null;
   const blocks = useMemo(() => changes?.newBlocks ?? splitPlanBlocks(text), [changes, text]);
   const sorted = useMemo(() => sortAnnotations(text, annotations, blocks), [annotations, blocks, text]);
   const [draft, setDraft] = useState<AnnotationDraft | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
-  // WP-130 §4: the passage the label menu of the toolbar was opened for (kept while it is open).
+  // WP-140 §4: the passage the label menu of the toolbar was opened for (kept while it is open).
   const [labelFor, setLabelFor] = useState<Selected | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const editable = onChange !== null;
   const full = annotations.length >= LIMITS.planAnnotations;
-  // WP-130 review: "Replace…" only for a host that knows the kind (an older one refuses it).
+  // WP-140 review: "Replace…" only for a host that knows the kind (an older one refuses it).
   const canReplace = useSessionFeature(sessionKey, 'planReplace');
-  // WP-130 §3: checkpoints and outline (cached per text; same blocks as `splitPlanBlocks`).
+  // WP-140 §3: checkpoints and outline (cached per text; same blocks as `splitPlanBlocks`).
   const planNavigation = usePlanNavigation(navigation ? text : null);
   const outline = planNavigation?.outline ?? null;
   const checkpoints = planNavigation?.checkpoints ?? null;
@@ -208,8 +208,8 @@ export function PlanAnnotator({
     () => new Map<number, PlanHeading>(outline?.headings.map((heading) => [heading.block, heading]) ?? []),
     [outline],
   );
-  // WP-130 §4: the sections of the plan (a strike of a whole heading strikes its section) – the
-  // plan's title not (WP-130 review: that would strike the whole plan; there it is just its line).
+  // WP-140 §4: the sections of the plan (a strike of a whole heading strikes its section) – the
+  // plan's title not (WP-140 review: that would strike the whole plan; there it is just its line).
   const structure = useMemo(() => outline ?? planOutline(blocks), [blocks, outline]);
   const sectionHeadings = useMemo(
     () =>
@@ -248,7 +248,7 @@ export function PlanAnnotator({
     requestScroll(`[data-plan-block="${String(block)}"]`, position, true);
   };
 
-  // WP-130 §2: "Show in vN" of the plan tab – unfolds the place (while rendering, so the scroll below
+  // WP-140 §2: "Show in vN" of the plan tab – unfolds the place (while rendering, so the scroll below
   // finds it) and scrolls there once per request.
   const [seenReveal, setSeenReveal] = useState<number | null>(null);
   if (reveal !== null && reveal.token !== seenReveal) {
@@ -295,7 +295,7 @@ export function PlanAnnotator({
       }
       const pending = anchor === null ? null : rangeOf(container, anchor);
       if (pending !== null) ranges['plan-annotation-active'].push(pending);
-      // WP-130 §2: the new words of changed blocks, found again in the rendered text.
+      // WP-140 §2: the new words of changed blocks, found again in the rendered text.
       if (highlightChanges) {
         for (const [index, words] of changes.words) {
           if (words.inserted.length === 0) continue;
@@ -404,7 +404,7 @@ export function PlanAnnotator({
 
   /**
    * A new annotation on `anchor`: a strike right away, a comment (`text` = a label's text) or a
-   * replacement (WP-130 §4; it starts as the quote) in the editor.
+   * replacement (WP-140 §4; it starts as the quote) in the editor.
    */
   const create = useCallback(
     (kind: PlanAnnotationKind, anchor: Anchor, text = '') => {
@@ -527,7 +527,7 @@ export function PlanAnnotator({
     requestScroll(`[data-annotation-id="${target.id}"]`, 'center', false);
   };
 
-  // WP-130 §4: J / K in the plan tab (focus inside it, not in a text field; shell/shortcuts.ts).
+  // WP-140 §4: J / K in the plan tab (focus inside it, not in a text field; shell/shortcuts.ts).
   const shortcutScope = useContext(PlanShortcutScope);
   const withShortcuts = navigation && shortcutScope !== null;
   useShortcut(
@@ -559,7 +559,7 @@ export function PlanAnnotator({
     withShortcuts,
   );
 
-  // WP-130 §3: an answer to an open question is a comment on the question's whole block.
+  // WP-140 §3: an answer to an open question is a comment on the question's whole block.
   const answer = (block: number, value: string) => {
     if (onChange === null || full) return;
     const annotation: PlanAnnotation = {
@@ -606,7 +606,7 @@ export function PlanAnnotator({
   const orphans = sorted.filter((annotation) => annotation.block >= blocks.length);
   const count = annotations.length;
   const showBar = count > 0 || emptyHint !== undefined || actions !== undefined || changes !== null;
-  // WP-130 §3: the outline (a row below the bar; "Wide": a column on the left when there is room).
+  // WP-140 §3: the outline (a row below the bar; "Wide": a column on the left when there is room).
   const hasOutline = outline !== null && outline.entries.length > 0;
   const sidebar = hasOutline && wide;
   const jumpToHeading = (block: number) => {
@@ -768,7 +768,7 @@ export function PlanAnnotator({
           const foldable = outline !== null && heading !== undefined && isFoldable(outline, heading);
           const isFolded = foldable && folded.has(index);
           const struckWhole = notes.some((item) => item.kind === 'strike' && item.quote === '');
-          // WP-130 §4: inside a struck section every passage reads struck.
+          // WP-140 §4: inside a struck section every passage reads struck.
           const struck =
             struckWhole || struckSections.some((section) => index > section.from && index < section.end);
           const marked = notes.some((item) => item.quote === '');
@@ -783,7 +783,7 @@ export function PlanAnnotator({
                 data-change={change === 'same' ? undefined : change}
                 data-folded={isFolded ? 'true' : undefined}
                 data-struck={struck ? 'true' : undefined}
-                // A target of "Show in vN" (WP-130 §2), a checkpoint or the outline (§3) takes the focus.
+                // A target of "Show in vN" (WP-140 §2), a checkpoint or the outline (§3) takes the focus.
                 tabIndex={changes === null && !navigation ? undefined : -1}
                 className={cn(
                   'group/block data-[revealed=true]:ring-ring relative pl-6 outline-none data-[revealed=true]:rounded-sm data-[revealed=true]:ring-2',

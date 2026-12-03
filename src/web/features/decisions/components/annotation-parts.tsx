@@ -9,7 +9,7 @@ import { Button } from '@web/ui/button';
 import { Textarea } from '@web/ui/textarea';
 
 /**
- * WP-93 (ADR-234): the editor of an annotation and the note below its passage. WP-130 §4 (ADR-276):
+ * WP-93 (ADR-234): the editor of an annotation and the note below its passage. WP-140 §4 (ADR-293):
  * "replace" edits two fields (the replacement, required and different from the quote, and the
  * optional reason) and shows the quote struck with "→ replacement" below it; a strike of a whole
  * heading reads "Strike whole section".
@@ -22,7 +22,7 @@ export interface AnnotationDraft extends TextQuote {
   block: number;
   /** The comment; for strike and replace the reason. */
   text: string;
-  /** WP-130 §4: the replacement ("replace" only, else ''). */
+  /** WP-140 §4: the replacement ("replace" only, else ''). */
   replacement: string;
   /** What the editor opened with (a label's text, the saved annotation): unchanged = nothing to lose. */
   initial: { text: string; replacement: string };
@@ -162,7 +162,7 @@ function NoteIcon({ kind }: { kind: PlanAnnotationKind }) {
   return <MessageSquareIcon aria-hidden className="text-warning mt-0.5 size-3.5 shrink-0" />;
 }
 
-/** "→ replacement" (WP-130 §4) – the arrow is decoration, a screen reader hears "Replace with". */
+/** "→ replacement" (WP-140 §4) – the arrow is decoration, a screen reader hears "Replace with". */
 export function ReplacementLine({ replacement, className }: { replacement: string; className?: string }) {
   const t = useT();
   return (
@@ -188,7 +188,7 @@ export function AnnotationNote({
   onRemove,
 }: {
   annotation: PlanAnnotation;
-  /** WP-130 §4: a strike of a whole heading (it strikes its section). */
+  /** WP-140 §4: a strike of a whole heading (it strikes its section). */
   section: boolean;
   active: boolean;
   editable: boolean;

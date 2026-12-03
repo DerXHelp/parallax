@@ -164,7 +164,7 @@ describe('startServer (composition)', () => {
     expect(page.status).toBe(200);
     expect(page.body).toContain('<title>Parallax</title>');
     expect(server.manager.hostState()).toMatchObject({ backend: 'fake', dev: false, setupRequired: false });
-    // WP-130 review: this server knows plan annotations of kind `replace` (the web offers "Replace…").
+    // WP-140 review: this server knows plan annotations of kind `replace` (the web offers "Replace…").
     expect(server.manager.hostState().features).toMatchObject({ folderIcons: true, planReplace: true });
 
     await server.shutdown.stop('command');

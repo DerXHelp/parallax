@@ -21,7 +21,7 @@ function lines(...parts: string[]): string {
   return parts.join('\n');
 }
 
-describe('comparePlanBlocks (WP-130 §2)', () => {
+describe('comparePlanBlocks (WP-140 §2)', () => {
   it('a renamed heading is changed, the blocks around it stay the same', () => {
     const result = compare(
       lines('# Plan', '', '## Risks', '', '- Scanner holds the file'),
@@ -172,7 +172,7 @@ describe('comparePlanBlocks (WP-130 §2)', () => {
   });
 });
 
-describe('blockPlainText and countPlanLines (WP-130 §2)', () => {
+describe('blockPlainText and countPlanLines (WP-140 §2)', () => {
   it('drops block marks and inline Markdown, keeps code lines, drops fences', () => {
     expect(blockPlainText('## Part **A** ##')).toBe('Part A');
     expect(blockPlainText('3. Add `JsonStore<T>` ([docs](https://example.com))')).toBe(
@@ -190,7 +190,7 @@ describe('blockPlainText and countPlanLines (WP-130 §2)', () => {
   });
 });
 
-describe('diffWords and mapSpans (WP-130 §2)', () => {
+describe('diffWords and mapSpans (WP-140 §2)', () => {
   it('finds new words and removed passages (adjacent ones joined)', () => {
     const result = diffWords(
       'Remove the old SQLite dependency now',
@@ -215,7 +215,7 @@ describe('diffWords and mapSpans (WP-130 §2)', () => {
   });
 });
 
-describe('annotations of the old version (WP-130 §2)', () => {
+describe('annotations of the old version (WP-140 §2)', () => {
   const oldText = lines('## Plan', '', '- Create hello.txt', '- Reply with IMPLEMENTED', '- Drop the cache');
   const newText = lines('## Plan', '', '- Create hello.txt in the project root', '- Reply with IMPLEMENTED');
   const changes = comparePlans(oldText, newText);
@@ -262,7 +262,7 @@ describe('annotations of the old version (WP-130 §2)', () => {
     expect(carryAnchor(quoted, 'removed', '')).toBeNull();
   });
 
-  it('WP-130 review: a strike or a replacement never widens to the whole block', () => {
+  it('WP-140 review: a strike or a replacement never widens to the whole block', () => {
     const lost = { quote: 'world.txt', prefix: '', suffix: '' };
     // The quote is gone from the changed block: nothing to take over (not the whole passage).
     expect(carryAnchor({ kind: 'strike', ...lost }, 'changed', '- Create hello.txt')).toBeNull();

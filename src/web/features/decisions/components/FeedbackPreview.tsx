@@ -12,7 +12,7 @@ import { usePlanFeedbackSection } from '../lib/revise';
 import { usePlanAnnotations } from '../state/annotations';
 
 /**
- * WP-130 §1: "View feedback" in the annotation bar of the plan tab – the exact text "Keep planning"
+ * WP-140 §1: "View feedback" in the annotation bar of the plan tab – the exact text "Keep planning"
  * would send now (annotations and the composer text), switchable to the section "Implement with
  * notes" appends to the plan. Read-only, with "Copy". Nothing here answers.
  */

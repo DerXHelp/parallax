@@ -1,5 +1,5 @@
 /**
- * WP-130 §1 in Chrome against the built server (FakeBackend `fake:plan`): "Implement" with an
+ * WP-140 §1 in Chrome against the built server (FakeBackend `fake:plan`): "Implement" with an
  * annotation and text in the composer asks first (popover at the button); Escape closes it without
  * an answer. "Implement with notes" sends the plan plus the section "Notes for implementation"
  * (`editedPlan`): the approved plan in the transcript shows it, the composer is empty, the plan tab
@@ -12,7 +12,7 @@ import { expect, test } from './support/fixtures';
 
 test.use({ ownServer: 'p130approve', viewport: { width: 1600, height: 900 } });
 
-/** Comments on a whole passage of the plan tab with + at its edge (its menu: "Comment", WP-130 §4). */
+/** Comments on a whole passage of the plan tab with + at its edge (its menu: "Comment", WP-140 §4). */
 async function commentOn(panel: Locator, block: Locator, text: string): Promise<void> {
   await block.hover();
   await block.getByRole('button', { name: 'Annotate this passage' }).click();

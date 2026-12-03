@@ -99,7 +99,7 @@ function confirmation(): Promise<HTMLElement> {
   return screen.findByRole('dialog', { name: 'Not sent yet' });
 }
 
-describe('"Implement" asks first (WP-130 §1)', () => {
+describe('"Implement" asks first (WP-140 §1)', () => {
   it('without annotations and text it answers at once – no confirmation', async () => {
     const h = start();
     const user = userEvent.setup();
@@ -337,7 +337,7 @@ describe('"Implement" asks first (WP-130 §1)', () => {
     expect(screen.getByRole('button', { name: 'Implement · Auto' })).toBeTruthy();
   });
 
-  it('WP-130 review: a fresh start that failed after the server took the notes clears the composer; a refused one keeps it', async () => {
+  it('WP-140 review: a fresh start that failed after the server took the notes clears the composer; a refused one keeps it', async () => {
     localStorage.setItem('parallax.decisions.approveFresh', 'true');
     let code: ErrorCode = 'MODE_NOT_ALLOWED';
     const h = start({
@@ -383,7 +383,7 @@ describe('"Implement" asks first (WP-130 §1)', () => {
   });
 });
 
-describe('plan tab: view feedback, copy plan, approved with notes (WP-130 §1)', () => {
+describe('plan tab: view feedback, copy plan, approved with notes (WP-140 §1)', () => {
   /** user-event installs its own clipboard in `setup()`: replace it afterwards. */
   function stubClipboard(): ReturnType<typeof vi.fn> {
     const writeText = vi.fn(() => Promise.resolve());
@@ -445,7 +445,7 @@ describe('plan tab: view feedback, copy plan, approved with notes (WP-130 §1)',
       expect(tab.querySelectorAll('[data-slot="plan-annotation"]')).toHaveLength(3);
     });
     expect(tab.textContent).toContain('At most three retries.');
-    // WP-130 §4: the replacement read-only – struck quote, "→ replacement", reason.
+    // WP-140 §4: the replacement read-only – struck quote, "→ replacement", reason.
     const replace = tab.querySelector('[data-slot="plan-annotation"][data-kind="replace"]');
     expect(replace?.querySelector('[data-slot="plan-annotation-replacement"]')?.textContent).toBe(
       '→Replace withits runtime code',

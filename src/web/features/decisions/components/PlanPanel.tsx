@@ -95,7 +95,7 @@ function isPlanDecision(decision: { kind: string }): decision is PlanDecision {
   return decision.kind === 'plan';
 }
 
-/** A place to show ("Show in vN", WP-130 §2) – for the view it was asked in. */
+/** A place to show ("Show in vN", WP-140 §2) – for the view it was asked in. */
 type RevealTarget = Omit<PlanReveal, 'token'>;
 
 /**
@@ -167,13 +167,13 @@ function PlanBody({
   previous: { version: number; text: TextState } | null;
   /** WP-93: the plan view of a version (annotations); default the plain Markdown. */
   renderPlan?: (text: string) => ReactNode;
-  /** WP-130 §1: the text of the shown version for "Copy plan" in the header (null while loading). */
+  /** WP-140 §1: the text of the shown version for "Copy plan" in the header (null while loading). */
   onShown?: (text: string | null) => void;
-  /** WP-130 §2: the shown version (status of the compared version's annotations); null = the file. */
+  /** WP-140 §2: the shown version (status of the compared version's annotations); null = the file. */
   shownVersion?: number | null;
-  /** WP-130 §2: its open decision ("Take over"). */
+  /** WP-140 §2: its open decision ("Take over"). */
   openDecision?: PlanDecision | null;
-  /** WP-130 §2: "Show in vN" of an old annotation. */
+  /** WP-140 §2: "Show in vN" of an old annotation. */
   onReveal?: (target: RevealTarget) => void;
 }) {
   const { t, tError } = useI18n();
@@ -226,7 +226,7 @@ function PlanBody({
 }
 
 /**
- * A stored version (`plan.read`, or the text the client already knows). WP-130 §2: the plan view
+ * A stored version (`plan.read`, or the text the client already knows). WP-140 §2: the plan view
  * compares it with v(n−1) (`prior`), "Changes" with the chosen base (default v(n−1)).
  */
 function VersionContent({
@@ -267,7 +267,7 @@ function VersionContent({
     prior === null || priorText.text === null ? null : { version: prior.version, text: priorText.text };
   const openDecision = decision?.state === 'open' ? decision : null;
   // WP-93: the open version takes annotations; an answered or expired one shows what it carries.
-  // WP-130 §2: above the plan what became of the annotations on v(n−1).
+  // WP-140 §2: above the plan what became of the annotations on v(n−1).
   const renderPlan = (plan: string) => {
     const header =
       previous === null ? null : (
@@ -483,7 +483,7 @@ function VersionMenu({
   );
 }
 
-/** WP-130 §2: the base of "Changes" – v(n−1) or any older stored version. */
+/** WP-140 §2: the base of "Changes" – v(n−1) or any older stored version. */
 function CompareBaseMenu({
   base,
   previous,
@@ -551,10 +551,10 @@ function CompareBaseMenu({
  * newest first, with its status) as Markdown or as the line diff to the version before, the plan
  * file as a `FileLink`, and "Go to decision" while a plan decision waits. It stays usable after the
  * approval (header "Plan", WP-58) and never answers anything. Which version shows: the user's
- * pick, else the automatic rule (lib/plan-versions.ts). WP-130 §2 (ADR-274): "+N −M to v(n−1)" and
+ * pick, else the automatic rule (lib/plan-versions.ts). WP-140 §2 (ADR-291): "+N −M to v(n−1)" and
  * the plan's length in the header, changes in the readable plan, a base for "Changes" (v(n−1) or
  * any older stored version) and "Show in vN" of the previous annotations (switches to the plan).
- * WP-130 §4 (ADR-276): shortcuts while the focus is inside the tab – D switches "Plan"/"Changes",
+ * WP-140 §4 (ADR-293): shortcuts while the focus is inside the tab – D switches "Plan"/"Changes",
  * ? opens the overview (keyboard button in the header); J / K belong to the annotator.
  */
 const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }) {
@@ -567,10 +567,10 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   const planMode = useSummarySelector(sessionKey, (summary) => summary.permissionMode === 'plan', false);
   const outcomes = useSessionSelector(sessionKey, selectDecisionOutcomes, NO_OUTCOMES);
   const [mode, setMode] = useState<PanelMode>('plan');
-  // WP-130 §2: "Show in vN" and the base of "Changes", each for the view it was chosen in.
+  // WP-140 §2: "Show in vN" and the base of "Changes", each for the view it was chosen in.
   const [reveal, setReveal] = useState<(PlanReveal & { view: string }) | null>(null);
   const [baseChoice, setBaseChoice] = useState<{ view: string; version: number } | null>(null);
-  // WP-130 §4: the tab is the scope of its shortcuts (focusable, so a click into it counts).
+  // WP-140 §4: the tab is the scope of its shortcuts (focusable, so a click into it counts).
   const sectionRef = useRef<HTMLElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
@@ -624,7 +624,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   const viewDecision =
     typeof view === 'number' ? (planDecisions.find((decision) => decision.version === view) ?? null) : null;
   const stamp = `${detail?.planFile?.updatedAt ?? ''}|${String(activity.writtenAt ?? '')}`;
-  // WP-130 §1: "Copy plan" copies the Markdown of what the content shows (reported by PlanBody,
+  // WP-140 §1: "Copy plan" copies the Markdown of what the content shows (reported by PlanBody,
   // tagged with its view; nothing while Claude writes the file).
   const [shown, setShown] = useState<{ view: string; text: string } | null>(null);
   const reportShown = (text: string | null) => {
@@ -636,7 +636,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
     });
   };
   const copyText = !live && shown !== null && shown.view === shownKey ? shown.text : null;
-  // WP-130 §2: "+N −M to v(n−1)" of a version (always to the version before it) and its length.
+  // WP-140 §2: "+N −M to v(n−1)" of a version (always to the version before it) and its length.
   const priorText = usePlanText(
     sessionKey,
     typeof view === 'number' && previous !== null ? previous.version : null,
@@ -652,7 +652,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   };
   const shownReveal = reveal !== null && reveal.view === shownKey ? reveal : null;
 
-  // WP-130 §4: D switches "Plan" / "Changes"; the focus stays in the tab when its element goes away.
+  // WP-140 §4: D switches "Plan" / "Changes"; the focus stays in the tab when its element goes away.
   useShortcut(
     {
       id: 'decisions.plan.toggleChanges',
@@ -711,7 +711,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
       data-plan-mode={effectiveMode}
       aria-labelledby={headingId}
       aria-busy={list.loading}
-      // WP-130 §4: a click into the tab puts the focus here (scope of its shortcuts), never a ring.
+      // WP-140 §4: a click into the tab puts the focus here (scope of its shortcuts), never a ring.
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col outline-none"
     >

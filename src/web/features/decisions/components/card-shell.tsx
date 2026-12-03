@@ -51,7 +51,7 @@ export const RESPOND_KEYS = 'Mod+Enter';
 
 /**
  * An answer: resolves true once the server accepted it. A plain `false` (not a promise) means
- * nothing was sent and the card does not enter its sending state – WP-130 §1: "Implement" opened
+ * nothing was sent and the card does not enter its sending state – WP-140 §1: "Implement" opened
  * its confirmation instead.
  */
 export type CardAnswer = () => Promise<boolean> | false;

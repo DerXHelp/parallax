@@ -1,8 +1,8 @@
 /**
- * WP-130 §4 in Chrome against the built server (FakeBackend `fake:plan`): a marked passage →
+ * WP-140 §4 in Chrome against the built server (FakeBackend `fake:plan`): a marked passage →
  * "Replace…" (replacement and reason; marked `plan-replace`, "→ replacement" in the note); + at a
  * passage → "Label ▸ Missing tests" (the comment opens prefilled); + at the heading – the plan's
- * title, its only heading – offers "Strike passage", not "Strike section" (WP-130 review: it strikes
+ * title, its only heading – offers "Strike passage", not "Strike section" (WP-140 review: it strikes
  * the title line, never the whole plan); J / K jump between the annotations, ? opens the overview
  * of the tab's shortcuts. "Keep planning" sends "Replace with: …" and "Remove this passage." (the
  * transcript shows the feedback); in v2 D switches to "Changes" and back, the list of the
@@ -99,7 +99,7 @@ test('plan quick comments: replace, label, strike the title, J/K, ?, keep planni
   );
 
   // + at the heading: `## Plan` is the plan's title (its only heading) – no "Strike section";
-  // "Strike passage" strikes the title line, the passages below stay (WP-130 review).
+  // "Strike passage" strikes the title line, the passages below stay (WP-140 review).
   const headingMenu = await openBlockMenu(page, blocks.nth(0));
   await expect(headingMenu.getByRole('menuitem', { name: 'Strike section' })).toHaveCount(0);
   await headingMenu.getByRole('menuitem', { name: 'Strike passage' }).click();

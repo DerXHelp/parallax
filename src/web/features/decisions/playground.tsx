@@ -298,7 +298,7 @@ export const demos: PlaygroundDemo[] = [
     id: 'plan',
     title: 'Decisions – plan v2 (implement ▾, keep planning, side panel)',
     description:
-      'Type feedback in the composer: "Keep planning with feedback". Context 78 %. WP-130: with annotations (plan tab) or text in the composer, "Implement" asks first (keep planning, implement with notes, discard); the plan tab has "View feedback" and "Copy plan".',
+      'Type feedback in the composer: "Keep planning with feedback". Context 78 %. WP-140: with annotations (plan tab) or text in the composer, "Implement" asks first (keep planning, implement with notes, discard); the plan tab has "View feedback" and "Copy plan".',
     render: () => <DemoSession entries={['plan']} show="plan" />,
   },
   {
@@ -388,7 +388,7 @@ export const demos: PlaygroundDemo[] = [
   },
   {
     id: 'plan-approved-hints',
-    title: 'Plan tab – approved with notes (WP-130)',
+    title: 'Plan tab – approved with notes (WP-140)',
     description: 'Status "Approved with notes"; the annotations sent as notes show read-only on the version.',
     render: () => (
       <DemoSession
@@ -409,7 +409,7 @@ export const demos: PlaygroundDemo[] = [
   },
   {
     id: 'plan-changes',
-    title: 'Plan v3 – changes at a glance (WP-130 §2)',
+    title: 'Plan v3 – changes at a glance (WP-140 §2)',
     description:
       'Open the plan: bars mark changed / new blocks, a removed risk stands folded where it was, "Highlight changes" marks new words; the annotations on v2 say "unchanged" / "changed" / "removed" ("Take over", "Show in v3"); "Changes" can compare with v1. The card names "+N −M to v2".',
     render: () => (
@@ -418,7 +418,7 @@ export const demos: PlaygroundDemo[] = [
   },
   {
     id: 'plan-checkpoints',
-    title: 'Plan v2 – the important parts first (WP-130 §3)',
+    title: 'Plan v2 – the important parts first (WP-140 §3)',
     description:
       'The card counts "1 decision · 2 open questions · 2 risks". Open the plan: "Checkpoints" above it (a click shows the place, Enter in an answer field adds "Answer: …" as a comment), an outline row (with "Wide" a column on the left), sections fold at their heading. v1 shows its answered question read-only.',
     render: () => (
@@ -431,7 +431,7 @@ export const demos: PlaygroundDemo[] = [
   },
   {
     id: 'plan-quick-comments',
-    title: 'Plan – comment faster (WP-130 §4)',
+    title: 'Plan – comment faster (WP-140 §4)',
     description:
       'Open the plan: mark text → "Replace…" (replacement and reason; struck with "→ …") or "Label" (a prefilled comment); + at a passage opens a menu (comment, strike – at a heading the whole section –, label). Click into the plan: J / K jump between annotations, D switches plan / changes, ? shows the overview. "View feedback" shows how Claude reads it. The approved-with-notes demo shows a replacement read-only.',
     render: () => (

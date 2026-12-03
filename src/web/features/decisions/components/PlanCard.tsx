@@ -31,9 +31,9 @@ import {
  * this plan the composer's Enter target (R2W-01). Its label never changes with the draft (R2W-16:
  * the buttons to its right do not move while the user types); "…with feedback" is the composer's.
  * WP-93: the plan's annotations go along (lib/revise.ts) and their number stands on the button.
- * WP-130 §1: with unsent annotations or composer text "Implement" asks first (ApproveConfirm).
- * WP-130 §2: "+N −M to v(n−1)" (lines) in the header when the decision carries v(n−1).
- * WP-130 §3: a plan with checkpoints shows "1 decision · 2 open questions · 1 risk" instead of its
+ * WP-140 §1: with unsent annotations or composer text "Implement" asks first (ApproveConfirm).
+ * WP-140 §2: "+N −M to v(n−1)" (lines) in the header when the decision carries v(n−1).
+ * WP-140 §3: a plan with checkpoints shows "1 decision · 2 open questions · 1 risk" instead of its
  * first paragraph.
  */
 export function PlanCard({
@@ -51,13 +51,13 @@ export function PlanCard({
   const [inlineOpen, setInlineOpen] = useState(false);
   const title = planTitle(decision.plan);
   const titleSuffix = title === null ? null : ` · ${title}`;
-  // WP-130 §3: the checkpoints (answered questions count) instead of the first paragraph.
+  // WP-140 §3: the checkpoints (answered questions count) instead of the first paragraph.
   const checkpoints = usePlanNavigation(decision.plan)?.checkpoints ?? null;
   const hasCheckpoints = checkpoints !== null && checkpoints.entries.length > 0;
   const annotations = usePlanAnnotations(decision);
   const summary = hasCheckpoints ? null : planSummary(decision.plan);
   const feedback = usePlanFeedback(sessionKey, decision);
-  // WP-130 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
+  // WP-140 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
   const guard = useApproveGuard(sessionKey, decision, choice);
   const stats = usePlanLineStats(decision.previousVersionPlan, decision.plan);
 

@@ -129,7 +129,7 @@ describe('text anchors (WP-93)', () => {
   });
 });
 
-/** WP-130 §1: the request after the numbered annotations. */
+/** WP-140 §1: the request after the numbered annotations. */
 const RULES =
   'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the new plan, briefly report for each number whether you addressed it – and if not, why not.';
 
@@ -197,7 +197,7 @@ describe('planFeedbackSection, joinPlanFeedback, feedbackOverhead (WP-93)', () =
   });
 });
 
-describe('planHintsSection, planWithHints (WP-130 §1)', () => {
+describe('planHintsSection, planWithHints (WP-140 §1)', () => {
   const at = (block: number, p: Partial<PlanAnnotation>) =>
     samplePlanAnnotation({ id: `pa_${String(block)}_${p.quote ?? ''}`, block, ...p });
   const HEAD =
@@ -250,7 +250,7 @@ describe('planHintsSection, planWithHints (WP-130 §1)', () => {
   });
 });
 
-describe('replace and section strikes (WP-130 §4)', () => {
+describe('replace and section strikes (WP-140 §4)', () => {
   const at = (block: number, p: Partial<PlanAnnotation>) =>
     samplePlanAnnotation({ id: `pa_${String(block)}_${p.quote ?? ''}`, block, ...p });
   const replace = at(1, { kind: 'replace', quote: 'bold text', comment: '', replacement: 'plain words' });
@@ -293,7 +293,7 @@ describe('replace and section strikes (WP-130 §4)', () => {
     expect(struckSectionEnd(blocks, strike(2))).toBe(7);
     expect(struckSectionEnd(blocks, strike(5))).toBe(7);
     expect(annotationLines(blocks, strike(5))).toEqual({ from: 17, to: 18 });
-    // WP-130 review: the title (the only `#`) is no section – striking it strikes its line, not the plan.
+    // WP-140 review: the title (the only `#`) is no section – striking it strikes its line, not the plan.
     expect(struckSectionEnd(blocks, strike(0))).toBeNull();
     expect(annotationLines(blocks, strike(0))).toEqual({ from: 1, to: 1 });
     // Two headings at the top: no title, each one a section.

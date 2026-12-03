@@ -9,7 +9,7 @@ import { Composer } from './Composer';
 import { resetDraftStore } from './state/drafts';
 
 /**
- * WP-130 review: Enter in the composer with the plan as its target waits until an annotation still
+ * WP-140 review: Enter in the composer with the plan as its target waits until an annotation still
  * on its way has reached the server, so the feedback and the decision record name the same notes.
  */
 
@@ -40,7 +40,7 @@ afterEach(() => {
   resetDecisionBarState();
 });
 
-describe('composer answer to a plan (WP-130 review)', () => {
+describe('composer answer to a plan (WP-140 review)', () => {
   it('waits for an annotation save on its way before "Keep planning" goes out', async () => {
     harness = renderWithHost(
       (key) => (

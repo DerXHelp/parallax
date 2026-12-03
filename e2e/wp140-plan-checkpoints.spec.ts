@@ -1,5 +1,5 @@
 /**
- * WP-130 §3 in Chrome against the built server (FakeBackend `fake:plan-checkpoints`): a German plan
+ * WP-140 §3 in Chrome against the built server (FakeBackend `fake:plan-checkpoints`): a German plan
  * with the sections of the plan template. The card names "1 decision · 2 open questions · 1 risk";
  * the plan tab starts with the checkpoints block (collapsible), an answer typed there becomes the
  * comment "Answer: …" on the question and the summary counts it; an entry jumps to its passage.

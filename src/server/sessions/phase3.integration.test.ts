@@ -754,7 +754,7 @@ describe('plan versions (ADR-148)', () => {
     });
   });
 
-  it('WP-130: "Implement with notes" (editedPlan) – Claude gets the edited plan, plan.read keeps the annotations', async () => {
+  it('WP-140: "Implement with notes" (editedPlan) – Claude gets the edited plan, plan.read keeps the annotations', async () => {
     const h = await setup();
     const results = captureResults(h);
     const { entryId, decision } = await planEntry(h);

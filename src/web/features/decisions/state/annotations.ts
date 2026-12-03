@@ -26,7 +26,7 @@ interface Pending {
 export const SETTLE_AFTER_ACK_MS = 2_000;
 
 /**
- * WP-130 review: longest wait of an answer (feedback, notes) for this window's change to reach the
+ * WP-140 review: longest wait of an answer (feedback, notes) for this window's change to reach the
  * server – the server keeps its own list with the record, so both must be the same.
  */
 export const SAVE_WAIT_MS = 10_000;
@@ -79,13 +79,13 @@ function saving(decisionId: DecisionId): boolean {
   return pending !== undefined && !pending.acked;
 }
 
-/** WP-130 review: a change of this window's annotations of `decision` is on its way (non-reactive). */
+/** WP-140 review: a change of this window's annotations of `decision` is on its way (non-reactive). */
 export function planAnnotationsSaving(decision: PlanDecision): boolean {
   return saving(decision.id);
 }
 
 /**
- * WP-130 review: resolves `true` once no change of the decision's annotations is on its way to the
+ * WP-140 review: resolves `true` once no change of the decision's annotations is on its way to the
  * server (at once when none is) – then this window shows what the server keeps (a refused change is
  * gone again). `false` after `timeoutMs`. The answers that send the annotations wait for it, so the
  * record holds exactly the annotations that went to Claude.

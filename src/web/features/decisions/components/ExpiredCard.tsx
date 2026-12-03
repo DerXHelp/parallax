@@ -42,7 +42,7 @@ function ExpiredSummary({ decision }: { decision: Decision }) {
   }
 }
 
-/** WP-130 §2: "Continue & implement" takes no annotations along – say so when there are some. */
+/** WP-140 §2: "Continue & implement" takes no annotations along – say so when there are some. */
 function UnsentAnnotations({ decision }: { decision: PlanDecision }) {
   const t = useT();
   const count = usePlanAnnotations(decision).length;

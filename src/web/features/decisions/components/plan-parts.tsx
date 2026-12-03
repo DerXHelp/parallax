@@ -77,7 +77,7 @@ export function ApproveSplit({
   /** Main button text (live: "Implement · …", expired: "Continue & implement · …"). */
   label: (modeLabel: string, fresh: boolean) => string;
   /**
-   * WP-130 §1: the main button (and the card's Mod+Enter) asks first when something would stay
+   * WP-140 §1: the main button (and the card's Mod+Enter) asks first when something would stay
    * unsent (useApproveGuard); without it the button answers at once (expired card).
    */
   guard?: ApproveGuard;
@@ -101,7 +101,7 @@ export function ApproveSplit({
         data-action="approve"
         data-mode={choice.mode}
         data-fresh={choice.fresh ? 'true' : 'false'}
-        // WP-130 §1: with something unsent the button opens the confirmation (a non-modal dialog).
+        // WP-140 §1: with something unsent the button opens the confirmation (a non-modal dialog).
         aria-haspopup={guard?.pending === true ? 'dialog' : undefined}
         aria-expanded={guard?.pending === true ? guard.open : undefined}
         onAnswer={guard?.request ?? approvePlan(sessionKey, decision, choice)}

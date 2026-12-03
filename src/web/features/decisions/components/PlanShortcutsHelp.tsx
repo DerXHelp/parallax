@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@web/ui/popover';
 import { PLAN_KEYS } from '../lib/plan-shortcuts';
 
 /**
- * WP-130 §4 (ADR-276): the overview of the plan tab's shortcuts – `?` inside the tab or the keyboard
+ * WP-140 §4 (ADR-293): the overview of the plan tab's shortcuts – `?` inside the tab or the keyboard
  * button in its header. Non-modal (Radix popover: Escape and a click outside close it, the focus goes
  * back to the button); "All shortcuts" opens the window's `?` help.
  */

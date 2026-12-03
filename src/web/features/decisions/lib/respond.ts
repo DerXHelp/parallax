@@ -112,7 +112,7 @@ export async function respondInCard(
 }
 
 /**
- * WP-130 §1: an answer whose failure the caller shows itself (the confirmation at "Implement",
+ * WP-140 §1: an answer whose failure the caller shows itself (the confirmation at "Implement",
  * ADR-126); only "answered elsewhere first" stays a notice. Every other failure leaves the decision
  * open on the client (the mark is dropped), like respondToDecision.
  */

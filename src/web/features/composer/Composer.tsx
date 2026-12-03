@@ -893,7 +893,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
           if (!ok) restoreDraft(message, decision.id, previousPastes);
         });
       };
-      // WP-130 review: an annotation still on its way to the server is awaited first, so the
+      // WP-140 review: an annotation still on its way to the server is awaited first, so the
       // feedback and the record name the same annotations (after the timeout it is sent as shown).
       if (decision.kind === 'plan' && planAnnotationsSaving(decision)) {
         setSending((count) => count + 1);

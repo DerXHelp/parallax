@@ -117,7 +117,7 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     expect(panel.querySelector('[data-slot="plan-file"]')).not.toBeNull();
     expect(within(tab).getByRole('button', { name: 'Go to decision' })).toBeTruthy();
     expect(planText(tab)).toContain('## Tests');
-    // The open decision brings its own text and v1's: no plan.read for either text (WP-130 §2: v1 is
+    // The open decision brings its own text and v1's: no plan.read for either text (WP-140 §2: v1 is
     // read once for the annotations kept with it).
     await waitFor(() => {
       expect(h.commands('plan.list').length).toBeGreaterThan(0);
@@ -139,7 +139,7 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     ]);
     await user.click(screen.getByRole('menuitemradio', { name: /^v1/ }));
     expect(await within(tab).findByRole('heading', { name: 'Plan v1' })).toBeTruthy();
-    // WP-130 §3: v1 has a section "Risks" – block by block, with its checkpoints above.
+    // WP-140 §3: v1 has a section "Risks" – block by block, with its checkpoints above.
     await waitFor(() => {
       expect(planText(tab)).toBe(DEMO_PLAN_V1.replace(/\n\n/g, '\n'));
     });
@@ -174,7 +174,7 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     expect(planPanel(tab).querySelector('[data-slot="plan-status"]')?.textContent).toBe(
       'Implemented in a new conversation (Auto)',
     );
-    // WP-130 §2: block by block with its changes to v1.
+    // WP-140 §2: block by block with its changes to v1.
     await waitFor(() => {
       expect(planText(tab)).toContain('## Tests');
     });

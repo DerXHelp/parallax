@@ -1,5 +1,5 @@
 /**
- * WP-130 §3 (ADR-275): `fake:plan-checkpoints` of the interactive fake scenario – `fake:plan` (plan.ts:
+ * WP-140 §3 (ADR-292): `fake:plan-checkpoints` of the interactive fake scenario – `fake:plan` (plan.ts:
  * plan mode, the plan file written for real, ExitPlanMode, feedback → next version, approve →
  * IMPLEMENTED) with a plan that has the sections of the plan template (`docs/plan-vorlage.md`): one
  * decision, two open questions (an assumption in the first person), one risk and a verification, in

@@ -87,7 +87,7 @@ describe('plan annotations overlay (WP-93)', () => {
     expect(getPlanAnnotations(decision)).toEqual([]);
   });
 
-  it('WP-130 review: a changed replacement alone is a change – the old one is not shown after the ack', async () => {
+  it('WP-140 review: a changed replacement alone is a change – the old one is not shown after the ack', async () => {
     const before = samplePlanAnnotation({ kind: 'replace', quote: 'hello.txt', replacement: 'greeting.txt' });
     const decision = sampleDecisions.plan({ annotations: [before] });
     const edited = { ...before, replacement: 'welcome.txt' };
@@ -121,7 +121,7 @@ describe('plan annotations overlay (WP-93)', () => {
   });
 });
 
-describe('answers wait for a change on its way (WP-130 review)', () => {
+describe('answers wait for a change on its way (WP-140 review)', () => {
   it('whenPlanAnnotationsSaved: at once without a change; after the ack or a refusal; false after the limit', async () => {
     const decision = sampleDecisions.plan();
     await expect(whenPlanAnnotationsSaved(decision)).resolves.toBe(true);

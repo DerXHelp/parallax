@@ -270,7 +270,7 @@ function refOf(record: DecisionRecord, outcome: DecisionOutcome | null): ToolDec
 
 /**
  * The answer sent the plan's annotations, so the record keeps them (`plan.read` shows them):
- * "Keep planning" (WP-93, the feedback) and an approval with an edited plan (WP-130 §1, ADR-273:
+ * "Keep planning" (WP-93, the feedback) and an approval with an edited plan (WP-140 §1, ADR-290:
  * "Implement with notes" appends them to the plan). Any other answer drops them – never sent.
  */
 function sentAnnotations(outcome: DecisionOutcome): boolean {

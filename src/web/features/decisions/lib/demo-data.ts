@@ -62,9 +62,9 @@ export const DEMO_ENTRIES = {
   elicitForm: sampleId('en', 0xaf),
   elicitUrl: sampleId('en', 0xb0),
   elicitUnsupported: sampleId('en', 0xb1),
-  // WP-130 §1: approved with notes (edited plan, the annotations kept with the version).
+  // WP-140 §1: approved with notes (edited plan, the annotations kept with the version).
   approvedHints: sampleId('en', 0xb2),
-  // WP-130 §3: a plan with checkpoints (decisions, open questions, risks) and an outline.
+  // WP-140 §3: a plan with checkpoints (decisions, open questions, risks) and an outline.
   checkpoints: sampleId('en', 0xb3),
 } as const satisfies Record<string, EntryId>;
 
@@ -111,7 +111,7 @@ export const DEMO_PLAN_V1 = [
 ].join('\n');
 
 /**
- * v3 (the `fresh` demo): v2 with one risk reworded and one dropped, plus a rollout section (WP-130
+ * v3 (the `fresh` demo): v2 with one risk reworded and one dropped, plus a rollout section (WP-140
  * §2: changed, removed and new blocks).
  */
 export const DEMO_PLAN_V3 = [
@@ -127,7 +127,7 @@ export const DEMO_PLAN_V3 = [
 ].join('\n');
 
 /**
- * WP-130 §3: a plan with the sections of the plan template (docs/plan-vorlage.md) – one decision, two
+ * WP-140 §3: a plan with the sections of the plan template (docs/plan-vorlage.md) – one decision, two
  * open questions, two risks – and enough headings for an outline (the `checkpoints` demo, v2).
  */
 export const DEMO_CHECKPOINT_PLAN = [
@@ -187,7 +187,7 @@ export const DEMO_FRESH_PLAN_PATH = 'C:\\Users\\user\\.claude\\plans\\json-regis
 /** Plan file the `planning` demo writes (missing until the write finished, lib/demo-plan.ts). */
 export const DEMO_PLANNING_PATH = 'C:\\Users\\user\\.claude\\plans\\json-registry-draft.md';
 
-/** Plan file of the `checkpoints` demo (WP-130 §3). */
+/** Plan file of the `checkpoints` demo (WP-140 §3). */
 export const DEMO_CHECKPOINT_PLAN_PATH = 'C:\\Users\\user\\.claude\\plans\\markdown-export.md';
 
 /** Texts of the plan files that exist from the start. */
@@ -343,7 +343,7 @@ function approvedPlans(fresh: boolean): DemoPlanVersion[] {
   ];
 }
 
-/** WP-130 §1: the annotations "Implement with notes" sent along with v2 of the demo plan (§4: one replaces). */
+/** WP-140 §1: the annotations "Implement with notes" sent along with v2 of the demo plan (§4: one replaces). */
 export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
   samplePlanAnnotation({
     id: 'pa_demo_hint_1',
@@ -362,7 +362,7 @@ export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
     suffix: '',
     comment: 'Not needed – there are no old files.',
   }),
-  // WP-130 §4: a replacement (read-only with the notes).
+  // WP-140 §4: a replacement (read-only with the notes).
   samplePlanAnnotation({
     id: 'pa_demo_hint_3',
     kind: 'replace',
@@ -376,7 +376,7 @@ export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
 ];
 
 /**
- * WP-130 §2: what the user annotated on v2 of the `fresh` demo – one passage v3 left unchanged
+ * WP-140 §2: what the user annotated on v2 of the `fresh` demo – one passage v3 left unchanged
  * (probably skipped), one it changed, one it removed.
  */
 export const DEMO_V2_ANNOTATIONS: PlanAnnotation[] = [
@@ -407,7 +407,7 @@ export const DEMO_V2_ANNOTATIONS: PlanAnnotation[] = [
   }),
 ];
 
-/** WP-130 §3: the answer the user gave to the open question of v1 (a comment on its block). */
+/** WP-140 §3: the answer the user gave to the open question of v1 (a comment on its block). */
 export const DEMO_CHECKPOINT_ANSWERS: PlanAnnotation[] = [
   samplePlanAnnotation({
     id: 'pa_demo_answer_1',
@@ -927,7 +927,7 @@ export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): Demo
 
 /**
  * Host with the standard profile plus a profile that allows bypass; it knows plan annotations of
- * kind `replace` (WP-130 review, `features.planReplace`).
+ * kind `replace` (WP-140 review, `features.planReplace`).
  */
 export function demoHostState() {
   return sampleHostState({
