@@ -119,6 +119,7 @@ import {
 } from './notifier';
 import type { ReduceStatus } from './ports';
 import { withPlanIndex } from './planIndex';
+import { endPlanReviews } from './planReview/run';
 import type { ProcessRecord, ProcessStore } from './processStore';
 import {
   cleanupOrphans,
@@ -1107,6 +1108,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
           s.broker.freeze();
           // WP-66: a side question cannot survive its process – it ends `failed` (logged before the flush).
           endSideQuestions(core, s, null, 'shutdown');
+          // WP-141: plan reviews are aborted (their process trees end; `running` → `cancelled` on load).
+          endPlanReviews(s);
         }
         /** True when `work` settled within `ms` on the engine clock (timers seam), false on timeout. */
         const within = (work: Promise<unknown>, ms: number): Promise<boolean> =>

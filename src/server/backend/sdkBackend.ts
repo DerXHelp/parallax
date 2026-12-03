@@ -13,6 +13,10 @@
  * `taskkill /PID <pid> /T /F` and wait ≤ killWaitMs, else synthesize `exit{code:null,
  * signal:'SIGKILL', expected:true}`. Every control call has a timeout; a rejection is an Error (the
  * manager maps it to CLAUDE_CONTROL_FAILED). History runs in a worker per config dir (history/pool.ts).
+ *
+ * The same SdkSession also carries two short-lived runs beside a session (`SessionMode`): the login
+ * (WP-70) and the plan review (WP-141, ADR-294: `reviewPlan`, read-only tools, options from
+ * `buildPlanReviewOptions`, outcome from planReview.ts). Their stderr is logged by length only.
  */
 // Types only: the SDK module itself is loaded by `loadAgentSdk()` (dynamic import). esbuild hoists
 // a static import of an external package to the top of the one-file bundle, so `dist/server.js`
@@ -26,13 +30,14 @@ import type {
   Query,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { UUID } from 'node:crypto';
+import { randomUUID, type UUID } from 'node:crypto';
 import path from 'node:path';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import { messageUuidSchema } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import type { McpAction, ReloadTarget, SessionInfoSection, SessionInfoSectionName } from '@shared/model';
+import type { LaunchSpec } from '../claude/ports';
 import { toError } from '../lib/async';
 import { logger } from '../lib/logger';
 import { killProcessTree as killTree, spawnHidden } from '../lib/process';
@@ -43,13 +48,16 @@ import { AsyncQueue } from './lib/asyncQueue';
 import { createLoginSession, type LoginQueryMethods } from './login';
 import { outputStylesOf } from './outputStyle';
 import { toPermissionRequest } from './permissionRequest';
+import { PlanReviewTracker } from './planReview';
 import {
   buildLoginOptions,
+  buildPlanReviewOptions,
   buildQueryOptions,
   flagSettingsAfterStart,
   optionIssues,
   toElicitationRequest,
   toElicitResult,
+  type QueryOptionHooks,
   type StartFlagSettings,
 } from './sdkOptions';
 import { titleOf, usageLimitsOf } from './overview';
@@ -69,6 +77,8 @@ import type {
   OutgoingContent,
   OutgoingPrompt,
   OutputStyles,
+  PlanReviewOutcome,
+  PlanReviewRequest,
   RemoteControlRequest,
   RemoteControlResult,
   SideQuestionOptions,
@@ -343,6 +353,34 @@ interface SessionContext {
 
 type ProcessState = 'none' | 'running' | 'exited';
 
+/**
+ * What one SdkSession runs: a session, a WP-70 login process (own options: no settings sources, no
+ * MCP, no transcript) or a WP-141 plan review (own options: read-only, one prompt, no transcript).
+ * Login and review log stderr by length only (it may name the account / quote the prompt).
+ */
+type SessionMode =
+  | { kind: 'session' }
+  | { kind: 'login'; req: LoginRequest }
+  | {
+      kind: 'review';
+      req: PlanReviewRequest;
+      abort: AbortController;
+      onDenied: (toolName: string) => void;
+    };
+
+const SESSION_MODE: SessionMode = { kind: 'session' };
+
+function sessionLogFields(mode: SessionMode, entryId: string): Record<string, unknown> {
+  switch (mode.kind) {
+    case 'session':
+      return { entryId };
+    case 'login':
+      return { login: true };
+    case 'review':
+      return { planReview: true };
+  }
+}
+
 class SdkSession implements AgentSession {
   readonly entryId: string;
   readonly events: AsyncIterable<BackendEvent>;
@@ -370,18 +408,14 @@ class SdkSession implements AgentSession {
   /** WP-66: open title requests (they share the CLI's progress messages with side questions). */
   private openTitles = 0;
 
-  /**
-   * `login`: WP-70 login process of a profile (its own options: no settings sources, no MCP, no
-   * transcript; stderr logged by length only – it may name the account).
-   */
   constructor(
     private readonly req: StartSessionRequest,
     private readonly ctx: SessionContext,
-    private readonly login: LoginRequest | null = null,
+    private readonly mode: SessionMode = SESSION_MODE,
   ) {
     this.entryId = req.entryId;
     this.events = this.queue;
-    this.log = login === null ? ctx.log.child({ entryId: req.entryId }) : ctx.log.child({ login: true });
+    this.log = ctx.log.child(sessionLogFields(mode, req.entryId));
   }
 
   get pid(): number | null {
@@ -391,9 +425,8 @@ class SdkSession implements AgentSession {
   // ---- start ----
 
   start(): void {
-    const { req, ctx } = this;
-    const login = this.login;
-    if (login === null) {
+    const { req, ctx, mode } = this;
+    if (mode.kind === 'session') {
       for (const issue of optionIssues(req))
         this.log.warn({ issue }, 'claude option not mapped as configured');
     }
@@ -423,7 +456,7 @@ class SdkSession implements AgentSession {
         this.onStderr(text);
       },
     };
-    const options = login === null ? buildQueryOptions(req, hooks) : buildLoginOptions(login, hooks);
+    const options = this.optionsFor(hooks);
 
     let q: SdkQueryHandle;
     try {
@@ -438,8 +471,25 @@ class SdkSession implements AgentSession {
     }
     this.q = q;
     void this.pump(q);
-    const flags = login === null ? flagSettingsAfterStart(req) : null;
+    const flags = mode.kind === 'session' ? flagSettingsAfterStart(req) : null;
     if (flags !== null) void this.applyAfterReady(q, flags);
+  }
+
+  private optionsFor(hooks: QueryOptionHooks): Options {
+    const mode = this.mode;
+    switch (mode.kind) {
+      case 'session':
+        return buildQueryOptions(this.req, hooks);
+      case 'login':
+        return buildLoginOptions(mode.req, hooks);
+      case 'review':
+        return buildPlanReviewOptions(mode.req, {
+          spawn: hooks.spawn,
+          stderr: hooks.stderr,
+          abortController: mode.abort,
+          onDenied: mode.onDenied,
+        });
+    }
   }
 
   private async pump(q: SdkQueryHandle): Promise<void> {
@@ -515,11 +565,15 @@ class SdkSession implements AgentSession {
   }
 
   private onStderr(text: string): void {
-    // F.16: always read, always logged (the logger redacts tokens) – a login process by length only.
-    if (this.login === null) {
+    // F.16: always read, always logged (the logger redacts tokens) – a login process (account) and a
+    // plan review (the plan) by length only.
+    if (this.mode.kind === 'session') {
       this.log.info({ pid: this.currentPid, stderr: text.slice(0, STDERR_LOG_CHARS) }, 'claude stderr');
     } else {
-      this.log.info({ pid: this.currentPid, chars: text.length }, 'claude stderr (login, not logged)');
+      this.log.info(
+        { pid: this.currentPid, chars: text.length },
+        `claude stderr (${this.mode.kind}, not logged)`,
+      );
     }
     this.emit({ type: 'stderr', data: text, at: this.ctx.now() });
   }
@@ -1038,10 +1092,13 @@ class SdkSession implements AgentSession {
 
 // ---- backend ----
 
-/** WP-70: the StartSessionRequest a login process carries (only its launch and cwd are used). */
-function loginStartRequest(req: LoginRequest): StartSessionRequest {
+/**
+ * WP-70/WP-141: the StartSessionRequest a login or plan review process carries (only its launch and
+ * cwd are used; its own options deny every permission request).
+ */
+function auxStartRequest(entryId: string, req: { launch: LaunchSpec; cwd: string }): StartSessionRequest {
   return {
-    entryId: 'login',
+    entryId,
     cwd: req.cwd,
     launch: req.launch,
     resumeSessionId: null,
@@ -1134,19 +1191,60 @@ export function createSdkBackend(deps: SdkBackendDeps = {}): AgentBackend & { re
       return session;
     },
 
-    /** WP-141: stub until the server part lands. */
-    reviewPlan() {
-      return Promise.resolve({
-        ok: false,
-        cancelled: false,
-        error: makeError('NOT_IMPLEMENTED', { command: 'decision.reviewPlan' }),
-        costUsd: null,
+    /**
+     * WP-141 (ADR-294): a plan review – an SdkSession in review mode, one prompt, closed after its
+     * `result` (or ended at once when the signal fires: tree kill). Never rejects; resolves once the
+     * process ended.
+     */
+    async reviewPlan(req): Promise<PlanReviewOutcome> {
+      const tracker = new PlanReviewTracker();
+      if (req.signal.aborted) return tracker.outcome(true, req.model);
+      const reviewLog = backendLog.child({ planReview: true });
+      const abort = new AbortController();
+      const session = new SdkSession(auxStartRequest('plan-review', req), ctx, {
+        kind: 'review',
+        req,
+        abort,
+        onDenied: (toolName) => {
+          reviewLog.info({ toolName }, 'plan review: permission request denied');
+        },
       });
+      const onAbort = (): void => {
+        abort.abort();
+        void session.kill();
+      };
+      req.signal.addEventListener('abort', onAbort, { once: true });
+      live.add(session);
+      try {
+        session.start();
+        try {
+          session.send({
+            uuid: randomUUID(),
+            content: [{ type: 'text', text: req.prompt }],
+            priority: 'next',
+          });
+        } catch (error) {
+          // The CLI did not start (the session closed at once) – its events tell why.
+          reviewLog.debug({ err: error }, 'plan review prompt not sent');
+        }
+        for await (const event of session.events) {
+          if (event.type === 'message') {
+            tracker.message(event.message);
+            if (tracker.finished) void session.close();
+          } else if (event.type === 'error') {
+            tracker.processError();
+          }
+        }
+        await session.close();
+      } finally {
+        req.signal.removeEventListener('abort', onAbort);
+      }
+      return tracker.outcome(req.signal.aborted, req.model);
     },
 
     /** WP-70: a login process (SdkSession in login mode; closed with the backend like any session). */
     startLogin(req): LoginSession {
-      const session = new SdkSession(loginStartRequest(req), ctx, req);
+      const session = new SdkSession(auxStartRequest('login', req), ctx, { kind: 'login', req });
       live.add(session);
       session.start();
       return createLoginSession(session, ctx.timeouts, backendLog.child({ login: true }));

@@ -5,7 +5,6 @@
  * from the `FakeHistoryStore` through the same mapping as the SdkBackend (`history/parse.ts`).
  * Default of `pnpm dev`, all engine tests and E2E.
  */
-import { makeError } from '@shared/errors';
 import { realSetImmediate } from '../lib/async';
 import type { FixtureEvent, ParsedFixture } from './fixture';
 import { mergeHistory, sliceSubagentMessages, toHistoryMessages, toSessionInfo } from './history/parse';
@@ -18,8 +17,10 @@ import { FakeUsage } from './fake/overview';
 import { interactiveScenario } from './fake/interactive';
 import { FakeLoginSession } from './fake/login';
 import { FakeOutputStyles } from './fake/outputStyle';
+import { runFakePlanReview } from './fake/planReview';
 import { FakeSession } from './fake/session';
 import type { FakeBackend, FakeBackendOptions, FakeEventsOptions, FakeScenario } from './fake/types';
+import type { PlanReviewRequest } from './types';
 
 export type {
   FakeBackend,
@@ -52,6 +53,8 @@ export { FAKE_FRESH_SKILL, FAKE_INFO_ACTION_ERROR } from './fake/sessionInfo';
 export type { FakeLoginHandle, FakeLoginOptions } from './fake/login';
 export { FAKE_LOGIN_EXPIRED_CODE, FAKE_LOGIN_HOST, FAKE_LOGIN_REFUSED_CODE } from './fake/login';
 export { FAKE_OUTPUT_STYLES, FakeOutputStyles } from './fake/outputStyle';
+export type { FakePlanReviewOptions, FakePlanReviewResult } from './fake/planReview';
+export { FAKE_PLAN_REVIEW_DELAY_MS, FAKE_PLAN_REVIEW_MODEL } from './fake/planReview';
 export type { FakeClaudeSettingsOptions, FakeModelPicker, FakeModelPickerRow } from './fake/claudeSettings';
 export {
   FAKE_MODEL_PICKER,
@@ -107,6 +110,7 @@ export function createFakeBackend(options: FakeBackendOptions = {}): FakeBackend
   const outputStyles = new FakeOutputStyles();
   const claudeSettings = new FakeClaudeSettings(options.claudeSettings);
   const logins: FakeLoginSession[] = [];
+  const planReviews: PlanReviewRequest[] = [];
 
   /** R2-12: drop the oldest exited sessions and start requests beyond `keep`. */
   const prune = (): void => {
@@ -137,6 +141,8 @@ export function createFakeBackend(options: FakeBackendOptions = {}): FakeBackend
     loginOptions: { ...options.login },
     outputStyles,
     claudeSettings,
+    planReviewOptions: { ...options.planReview },
+    planReviews,
 
     start(req) {
       prune();
@@ -196,14 +202,11 @@ export function createFakeBackend(options: FakeBackendOptions = {}): FakeBackend
       return Promise.resolve();
     },
 
-    /** WP-141: stub until the server part lands. */
-    reviewPlan() {
-      return Promise.resolve({
-        ok: false,
-        cancelled: false,
-        error: makeError('NOT_IMPLEMENTED', { command: 'decision.reviewPlan' }),
-        costUsd: null,
-      });
+    /** WP-141: a fake plan review (fake/planReview.ts; no process, levers in `planReviewOptions`). */
+    reviewPlan(req) {
+      planReviews.push(req);
+      if (planReviews.length > keep) planReviews.splice(0, planReviews.length - keep);
+      return runFakePlanReview(req, backend.planReviewOptions);
     },
 
     /** WP-70: a fake login process (no real `claude`, no browser). */

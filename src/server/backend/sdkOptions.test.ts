@@ -9,14 +9,17 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_IDS } from '@shared/samples';
 import type { LaunchSpec } from '../claude/ports';
 import {
+  buildPlanReviewOptions,
   buildQueryOptions,
   flagSettingsAfterStart,
   optionIssues,
+  PLAN_REVIEW_DENY_MESSAGE,
+  PLAN_REVIEW_TOOLS,
   SETTING_SOURCES,
   toElicitationRequest,
   toElicitResult,
 } from './sdkOptions';
-import type { StartSessionRequest } from './types';
+import type { PlanReviewRequest, StartSessionRequest } from './types';
 
 const canUseTool: CanUseTool = () => Promise.resolve({ behavior: 'deny', message: 'test' });
 const spawn = (_o: SpawnOptions): SpawnedProcess => {
@@ -526,5 +529,113 @@ describe('MCP elicitation (WP-112, ADR-256)', () => {
     expect(toElicitResult({ action: 'accept', content: null })).toEqual({ action: 'accept' });
     expect(toElicitResult({ action: 'decline', content: null })).toEqual({ action: 'decline' });
     expect(toElicitResult({ action: 'cancel', content: null })).toEqual({ action: 'cancel' });
+  });
+});
+
+describe('buildPlanReviewOptions (WP-141, ADR-294)', () => {
+  const env = { PATH: 'C:\\Windows\\System32', PARALLAX: '1' };
+  const schema = { type: 'object', properties: {}, additionalProperties: false };
+
+  function review(p: Partial<PlanReviewRequest> = {}): PlanReviewRequest {
+    return {
+      launch: launch({
+        env,
+        // Profile args never reach a reviewer – only its settings file.
+        sdkOptions: {
+          allowedTools: ['Bash(*)'],
+          disallowedTools: ['WebFetch'],
+          additionalDirectories: ['D:\\Other'],
+          plugins: ['C:\\plugins\\p'],
+          mcpConfig: ['C:\\mcp.json'],
+          appendSystemPrompt: 'profile prompt',
+          permissionMode: 'bypassPermissions',
+          model: 'opus',
+        },
+        extraArgs: { verbose: null },
+        allowDangerouslySkipPermissions: true,
+      }),
+      cwd: 'c:\\Work\\Repo',
+      model: null,
+      instructions: 'You are reviewing a plan.',
+      prompt: 'Review this plan.',
+      outputSchema: schema,
+      maxBudgetUsd: 2,
+      maxTurns: 40,
+      signal: new AbortController().signal,
+      ...p,
+    };
+  }
+
+  it('a fresh, read-only claude: read tools only, no allowedTools, default mode, no transcript, no MCP, JSON answer, caps', () => {
+    const abortController = new AbortController();
+    const options = buildPlanReviewOptions(review(), { spawn, stderr, abortController });
+    const { canUseTool: deny, ...rest } = options;
+    expect(rest).toEqual({
+      cwd: 'c:\\Work\\Repo',
+      pathToClaudeCodeExecutable: EXE,
+      env,
+      settingSources: [...SETTING_SOURCES],
+      persistSession: false,
+      strictMcpConfig: true,
+      tools: ['Read', 'Grep', 'Glob'],
+      permissionMode: 'default',
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: 'You are reviewing a plan.' },
+      outputFormat: { type: 'json_schema', schema },
+      maxBudgetUsd: 2,
+      maxTurns: 40,
+      thinking: { type: 'adaptive' },
+      abortController,
+      stderr,
+      spawnClaudeCodeProcess: spawn,
+    } satisfies Options);
+    expect(PLAN_REVIEW_TOOLS).toEqual(['Read', 'Grep', 'Glob']);
+    expect(deny).toBeTypeOf('function');
+    for (const key of [
+      'allowedTools',
+      'mcpServers',
+      'resume',
+      'model',
+      'additionalDirectories',
+      'extraArgs',
+    ]) {
+      expect(options).not.toHaveProperty(key);
+    }
+    expect(options).not.toHaveProperty('allowDangerouslySkipPermissions');
+    // A copy: the SDK mutates the env it gets.
+    expect(options.env).not.toBe(env);
+  });
+
+  it('the model only when one is chosen, the profile settings file rides along', () => {
+    const options = buildPlanReviewOptions(
+      review({ model: 'claude-sonnet-5-5', launch: launch({ sdkOptions: { settings: 'C:\\s.json' } }) }),
+      { spawn, stderr, abortController: new AbortController() },
+    );
+    expect(options).toMatchObject({ model: 'claude-sonnet-5-5', settings: 'C:\\s.json' });
+  });
+
+  it('canUseTool denies every request without asking and reports the tool name', async () => {
+    const denied: string[] = [];
+    const options = buildPlanReviewOptions(review(), {
+      spawn,
+      stderr,
+      abortController: new AbortController(),
+      onDenied: (toolName) => denied.push(toolName),
+    });
+    const signal = new AbortController().signal;
+    const ask = options.canUseTool;
+    if (ask === undefined) throw new Error('canUseTool missing');
+    for (const [toolName, input] of [
+      ['Read', { file_path: 'D:\\Secrets\\a.txt' }],
+      ['Bash', { command: 'rm -rf .' }],
+      ['Edit', { file_path: 'c:\\Work\\Repo\\a.ts' }],
+    ] as const) {
+      expect(await ask(toolName, input, { signal, suggestions: [], toolUseID: 't', requestId: 'r' })).toEqual(
+        {
+          behavior: 'deny',
+          message: PLAN_REVIEW_DENY_MESSAGE,
+        },
+      );
+    }
+    expect(denied).toEqual(['Read', 'Bash', 'Edit']);
   });
 });
