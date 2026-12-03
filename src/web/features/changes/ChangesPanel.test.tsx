@@ -218,7 +218,7 @@ describe('ChangesPanel – status and list (WP-113)', () => {
     ).toBeTruthy();
     view.unmount();
     host().stop();
-    start({ hostState: { features: { git: false, search: false, overview: false, favorites: false, folderIcons: false } } });
+    start({ hostState: { features: { git: false, search: false, overview: false, favorites: false, folderIcons: false, planReplace: false } } });
     renderPanel();
     await settle();
     expect(

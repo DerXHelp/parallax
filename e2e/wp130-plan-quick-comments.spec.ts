@@ -1,11 +1,12 @@
 /**
  * WP-130 §4 in Chrome against the built server (FakeBackend `fake:plan`): a marked passage →
  * "Replace…" (replacement and reason; marked `plan-replace`, "→ replacement" in the note); + at a
- * passage → "Label ▸ Missing tests" (the comment opens prefilled); + at the heading → "Strike
- * section" (the passages below read struck); J / K jump between the annotations, ? opens the
- * overview of the tab's shortcuts. "Keep planning" sends "Replace with: …" and "Remove this whole
- * section." (the transcript shows the feedback); in v2 D switches to "Changes" and back, the list of
- * the annotations on v1 shows the replacement.
+ * passage → "Label ▸ Missing tests" (the comment opens prefilled); + at the heading – the plan's
+ * title, its only heading – offers "Strike passage", not "Strike section" (WP-130 review: it strikes
+ * the title line, never the whole plan); J / K jump between the annotations, ? opens the overview
+ * of the tab's shortcuts. "Keep planning" sends "Replace with: …" and "Remove this passage." (the
+ * transcript shows the feedback); in v2 D switches to "Changes" and back, the list of the
+ * annotations on v1 shows the replacement.
  * Own server; 1600 px wide (the side panel next to the transcript).
  */
 import type { Locator, Page } from '@playwright/test';
@@ -49,7 +50,7 @@ async function openBlockMenu(page: Page, block: Locator): Promise<Locator> {
   return menu;
 }
 
-test('plan quick comments: replace, label, strike section, J/K, ?, keep planning, D', async ({
+test('plan quick comments: replace, label, strike the title, J/K, ?, keep planning, D', async ({
   app,
   server,
   page,
@@ -97,14 +98,17 @@ test('plan quick comments: replace, label, strike section, J/K, ?, keep planning
     'Missing tests: add tests that cover this. Check the content.',
   );
 
-  // + at the heading → "Strike section": the passages below read struck.
+  // + at the heading: `## Plan` is the plan's title (its only heading) – no "Strike section";
+  // "Strike passage" strikes the title line, the passages below stay (WP-130 review).
   const headingMenu = await openBlockMenu(page, blocks.nth(0));
-  await headingMenu.getByRole('menuitem', { name: 'Strike section' }).click();
+  await expect(headingMenu.getByRole('menuitem', { name: 'Strike section' })).toHaveCount(0);
+  await headingMenu.getByRole('menuitem', { name: 'Strike passage' }).click();
   await expect(blocks.nth(0).locator('[data-slot="plan-annotation"][data-kind="strike"]')).toContainText(
-    'Strike whole section',
+    'Whole passage',
   );
-  await expect(blocks.nth(1)).toHaveAttribute('data-struck', 'true');
-  await expect(blocks.nth(2)).toHaveAttribute('data-struck', 'true');
+  await expect(blocks.nth(0)).toHaveAttribute('data-struck', 'true');
+  await expect(blocks.nth(1)).not.toHaveAttribute('data-struck', 'true');
+  await expect(blocks.nth(2)).not.toHaveAttribute('data-struck', 'true');
   await expect(panel.locator('[data-slot="plan-annotation-count"]')).toHaveText('3 annotations');
 
   // J / K in the tab (plan order: the section, the replacement, the label comment).
@@ -125,12 +129,13 @@ test('plan quick comments: replace, label, strike section, J/K, ?, keep planning
   await page.keyboard.press('Escape');
   await expect(overview).toHaveCount(0);
 
-  // "Keep planning": the feedback names the replacement and the struck section.
+  // "Keep planning": the feedback names the replacement and the struck title line.
   await panel.locator('[data-action="revise-annotations"]').click();
   await expect(session.card).toContainText('Plan v2 ready');
   const revised = session.transcript.locator('[data-plan-state="plan_revised"]');
   await expect(revised).toContainText('Replace with: "greeting.txt" – Clearer name.');
-  await expect(revised).toContainText('Remove this whole section.');
+  await expect(revised).toContainText('Remove this passage.');
+  await expect(revised).not.toContainText('Remove this whole section.');
   await expect(revised).toContainText('Missing tests: add tests that cover this. Check the content.');
 
   // v2: D switches to "Changes" (the annotations on v1 with the replacement) and back.
@@ -141,7 +146,7 @@ test('plan quick comments: replace, label, strike section, J/K, ?, keep planning
   const previous = panel.locator('[data-slot="plan-previous-annotations"]');
   await expect(previous).toContainText('Your 3 annotations on v1');
   await expect(previous.locator('[data-slot="plan-annotation-replacement"]')).toContainText('greeting.txt');
-  await expect(previous).toContainText('Strike whole section');
+  await expect(previous).toContainText('Whole passage');
   await page.keyboard.press('d');
   await expect(panel.getByRole('radio', { name: 'Plan' })).toBeChecked();
 });

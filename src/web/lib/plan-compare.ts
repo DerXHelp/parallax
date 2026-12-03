@@ -499,17 +499,26 @@ export function carryOf(comparison: PlanComparison, annotation: PlanAnnotation):
 const WHOLE_BLOCK: TextQuote = { quote: '', prefix: '', suffix: '' };
 
 /**
- * The anchor of an old annotation on its block in the new plan: unchanged block → the same anchor;
- * changed block → the quote while the new block still contains it, else the whole block.
+ * The anchor of an old annotation on its block in the new plan; null = nothing to take over (a
+ * removed block). Unchanged block → the same anchor; changed block → the quote while the new block
+ * still contains it. Only a comment falls back to the whole block when the quote is gone: a strike
+ * or a replacement would then cover more than the user marked (WP-130 review), and a replacement
+ * never covers a whole block.
  */
-export function carryAnchor(annotation: TextQuote, status: CarryStatus, newBlockText: string): TextQuote {
-  if (annotation.quote === '' || status === 'removed') return WHOLE_BLOCK;
+export function carryAnchor(
+  annotation: TextQuote & Pick<PlanAnnotation, 'kind'>,
+  status: CarryStatus,
+  newBlockText: string,
+): TextQuote | null {
+  if (status === 'removed') return null;
+  if (annotation.quote === '') return annotation.kind === 'replace' ? null : WHOLE_BLOCK;
   if (status === 'unchanged') {
     return { quote: annotation.quote, prefix: annotation.prefix, suffix: annotation.suffix };
   }
   const plain = blockPlainText(newBlockText);
   const span = findQuote(plain, annotation);
-  return span === null ? WHOLE_BLOCK : quoteAt(plain, span);
+  if (span !== null) return quoteAt(plain, span);
+  return annotation.kind === 'comment' ? WHOLE_BLOCK : null;
 }
 
 /** An annotation of the new version that already carries `annotation` over to `block` (taken over). */

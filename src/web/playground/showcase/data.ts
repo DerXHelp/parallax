@@ -624,7 +624,14 @@ function hostState(now: number, settings: Settings): HostState {
     nativeNotifications: true,
     systemIntegration: true,
     // Git, search and overview (WP-110…116) like every current server.
-    features: { git: true, search: true, overview: true, favorites: true, folderIcons: true },
+    features: {
+      git: true,
+      search: true,
+      overview: true,
+      favorites: true,
+      folderIcons: true,
+      planReplace: true,
+    },
     // German, light/dark from the system (the screenshot script emulates the color scheme); the
     // infra project is muted (bell in its group header, WP-115). Zoom 85 % (WP-96 made 100 % look
     // like the former 110 %): every session and the German filter labels fit the sidebar, and the

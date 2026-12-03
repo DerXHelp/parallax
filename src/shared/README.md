@@ -39,6 +39,10 @@ Rechnerliste, Fernzugang und Verbindungsprotokoll (`model.ts`); Befehle `multiHo
 `folderIconSchema` (Favorit ohne Profil), `settings.folderIcons`, `HostState.features.folderIcons` (`model.ts`),
 `LIMITS.folderIconsMax` (`common.ts`), `sampleFolderIcon`.
 
+**Plan-Workflow (WP-130, ADR-276):** additiv zu v9 – Anmerkungsart `replace` mit `planAnnotationSchema.replacement`,
+`HostState.features.planReplace` (Review: die Web-UI bietet „Ersetzen …“ und das Übernehmen nur Rechnern an, die die
+Art kennen; Default `false`).
+
 Tests liegen daneben (`*.test.ts`, Typ-Tests in `contracts.types.test.ts`).
 
 - Import-Reihenfolge ohne Zyklen: `common` → `errors` → `status` → `model` → `protocol` → `sync`;

@@ -236,22 +236,55 @@ describe('annotations of the old version (WP-130 §2)', () => {
     expect(carryOf(changes.comparison, samplePlanAnnotation({ block: 9 }))).toBeNull();
   });
 
-  it('carryAnchor keeps the quote while the new block has it, else the whole block', () => {
-    const quoted = { quote: 'hello.txt', prefix: 'Create ', suffix: '' };
-    expect(carryAnchor(quoted, 'unchanged', 'ignored')).toEqual(quoted);
+  it('carryAnchor keeps the quote while the new block has it; a comment falls back to the whole block', () => {
+    const quoted = { kind: 'comment', quote: 'hello.txt', prefix: 'Create ', suffix: '' } as const;
+    expect(carryAnchor(quoted, 'unchanged', 'ignored')).toEqual({
+      quote: 'hello.txt',
+      prefix: 'Create ',
+      suffix: '',
+    });
     expect(carryAnchor(quoted, 'changed', '- Create hello.txt in the project root')).toEqual({
       quote: 'hello.txt',
       prefix: 'Create ',
       suffix: ' in the project root',
     });
     expect(
-      carryAnchor({ quote: 'world.txt', prefix: '', suffix: '' }, 'changed', '- Create hello.txt'),
+      carryAnchor(
+        { kind: 'comment', quote: 'world.txt', prefix: '', suffix: '' },
+        'changed',
+        '- Create hello.txt',
+      ),
     ).toEqual({
       quote: '',
       prefix: '',
       suffix: '',
     });
-    expect(carryAnchor(quoted, 'removed', '')).toEqual({ quote: '', prefix: '', suffix: '' });
+    expect(carryAnchor(quoted, 'removed', '')).toBeNull();
+  });
+
+  it('WP-130 review: a strike or a replacement never widens to the whole block', () => {
+    const lost = { quote: 'world.txt', prefix: '', suffix: '' };
+    // The quote is gone from the changed block: nothing to take over (not the whole passage).
+    expect(carryAnchor({ kind: 'strike', ...lost }, 'changed', '- Create hello.txt')).toBeNull();
+    expect(carryAnchor({ kind: 'replace', ...lost }, 'changed', '- Create hello.txt')).toBeNull();
+    // Still there: the same passage.
+    expect(
+      carryAnchor(
+        { kind: 'replace', quote: 'hello.txt', prefix: '', suffix: '' },
+        'changed',
+        '- Create hello.txt now',
+      ),
+    ).toEqual({
+      quote: 'hello.txt',
+      prefix: 'Create ',
+      suffix: ' now',
+    });
+    // A strike of a whole passage stays one; a replacement of a whole passage does not exist.
+    const whole = { quote: '', prefix: '', suffix: '' };
+    expect(carryAnchor({ kind: 'strike', ...whole }, 'changed', '- Create hello.txt')).toEqual(whole);
+    expect(carryAnchor({ kind: 'strike', ...whole }, 'unchanged', '- Create hello.txt')).toEqual(whole);
+    expect(carryAnchor({ kind: 'replace', ...whole }, 'unchanged', '- Create hello.txt')).toBeNull();
+    expect(carryAnchor({ kind: 'replace', ...whole }, 'changed', '- Create hello.txt')).toBeNull();
   });
 
   it('isCarried: the same kind, comment and quote on the target block', () => {

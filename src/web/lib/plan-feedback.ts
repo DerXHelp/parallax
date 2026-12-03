@@ -2,7 +2,7 @@ import type { PlanAnnotation } from '@shared/model';
 import type { TranslationKey, TranslationParams } from '@web/i18n';
 import { clipText, plainInline } from './plain-text';
 import { splitPlanBlocks, type PlanBlock } from './plan-blocks';
-import { planOutline, type PlanOutline } from './plan-outline';
+import { isFoldable, planOutline, type PlanOutline } from './plan-outline';
 
 /**
  * WP-93 (ADR-234): the feedback of "Keep planning" from the annotations of a plan version plus the
@@ -73,8 +73,9 @@ export function sortAnnotations(
 /**
  * WP-130 §4: the end (exclusive block index) of the section a strike removes – a strike of a whole
  * heading with content below it strikes everything up to the next heading of the same or a higher
- * level (like folding, `plan-outline.ts`); null for every other annotation. `outline` = the
- * outline of `blocks` when the caller has it.
+ * level (like folding, `plan-outline.ts`); null for every other annotation. The plan's title (the
+ * only heading at the top level) is no section (WP-130 review): striking it strikes its line, never
+ * the whole plan. `outline` = the outline of `blocks` when the caller has it.
  */
 export function struckSectionEnd(
   blocks: readonly PlanBlock[],
@@ -83,10 +84,9 @@ export function struckSectionEnd(
 ): number | null {
   if (annotation.kind !== 'strike' || annotation.quote !== '') return null;
   if (blocks[annotation.block]?.kind !== 'heading') return null;
-  const heading = (outline ?? planOutline(blocks)).headings.find(
-    (candidate) => candidate.block === annotation.block,
-  );
-  return heading === undefined || heading.end <= heading.block + 1 ? null : heading.end;
+  const structure = outline ?? planOutline(blocks);
+  const heading = structure.headings.find((candidate) => candidate.block === annotation.block);
+  return heading === undefined || !isFoldable(structure, heading) ? null : heading.end;
 }
 
 /**

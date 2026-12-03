@@ -60,6 +60,10 @@ describe('checkpointGroupOf (WP-130 §3)', () => {
     ['Zu entscheiden 🧭', 'decisions'],
     ['Offene Fragen (bitte beantworten)', 'questions'],
     ['Risks (3)', 'risks'],
+    // WP-130 review: punctuation after the remark.
+    ['Offene Fragen (bitte beantworten):', 'questions'],
+    ['Risks (3) –', 'risks'],
+    ['Open questions [please answer].', 'questions'],
     ['  Open   Questions  ', 'questions'],
   ] as const)('tolerates "%s" → %s', (heading, group) => {
     expect(checkpointGroupOf(heading)).toBe(group);

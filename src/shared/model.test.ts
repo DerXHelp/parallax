@@ -244,6 +244,15 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     ).toBe(true);
   });
 
+  it('WP-130 review: a host names "replace" with features.planReplace; an older host has none', () => {
+    const host = sampleHostState();
+    expect(host.features.planReplace).toBe(false);
+    const { planReplace: _p, ...older } = host.features;
+    expect(hostStateSchema.parse({ ...host, features: older }).features.planReplace).toBe(false);
+    const named = { ...host, features: { ...host.features, planReplace: true } };
+    expect(hostStateSchema.parse(JSON.parse(JSON.stringify(named))).features.planReplace).toBe(true);
+  });
+
   it('a minimal profile gets every default', () => {
     const profile = profileSchema.parse({
       id: 'standard',

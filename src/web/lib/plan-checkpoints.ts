@@ -83,8 +83,11 @@ const GROUP_OF_NAME: ReadonlyMap<string, CheckpointGroup> = new Map(
 
 /** "III. ", "a) ", "B: " before the name (after digits and symbols are gone; roman up to 39). */
 const LETTER_NUMBERING = /^(?:(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})|[a-z])[.):]\s+/u;
-/** A remark in brackets after the name: "Offene Fragen (bitte beantworten)". */
-const TRAILING_REMARK = /\s*[([][^()[\]]*[)\]]\s*$/u;
+/**
+ * A remark in brackets after the name: "Offene Fragen (bitte beantworten)" – also with punctuation
+ * after it ("(bitte beantworten):", WP-130 review).
+ */
+const TRAILING_REMARK = /\s*[([][^()[\]]*[)\]][^\p{L}\p{N}]*$/u;
 
 /** The heading text as matched against the section names. */
 export function normalizeSectionName(heading: string): string {

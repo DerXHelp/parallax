@@ -292,8 +292,12 @@ describe('replace and section strikes (WP-130 §4)', () => {
     // `## Part A` ends at `## Part B` (its `###` belongs to it), `### Part A.1` at `## Part B`.
     expect(struckSectionEnd(blocks, strike(2))).toBe(7);
     expect(struckSectionEnd(blocks, strike(5))).toBe(7);
-    expect(struckSectionEnd(blocks, strike(0))).toBe(10);
     expect(annotationLines(blocks, strike(5))).toEqual({ from: 17, to: 18 });
+    // WP-130 review: the title (the only `#`) is no section – striking it strikes its line, not the plan.
+    expect(struckSectionEnd(blocks, strike(0))).toBeNull();
+    expect(annotationLines(blocks, strike(0))).toEqual({ from: 1, to: 1 });
+    // Two headings at the top: no title, each one a section.
+    expect(struckSectionEnd(splitPlanBlocks('# A\n\ntext\n\n# B\n\nmore\n'), strike(0))).toBe(2);
     // A marked part of a heading, a comment, an item: just the passage.
     expect(struckSectionEnd(blocks, strike(2, 'Part'))).toBeNull();
     expect(struckSectionEnd(blocks, at(2, { quote: '' }))).toBeNull();

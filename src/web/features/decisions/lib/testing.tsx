@@ -1,6 +1,7 @@
 import { render, screen, within, type RenderResult } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import type { HostState } from '@shared/model';
 import type { Command } from '@shared/protocol';
 import { installShortcutListener } from '@web/shell/shortcuts';
 import { FeatureSlotsProvider, type FeatureSlots } from '@web/shell/slots';
@@ -41,11 +42,13 @@ export function renderWithHost(
     onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
     armDelayMs?: number;
     slots?: Partial<FeatureSlots>;
+    /** Default `demoHostState()` (WP-130 review: a host without `planReplace` for the fallback). */
+    hostState?: HostState;
   },
 ): Harness {
   const running = startDemoHost({
     ...demoData(options.entries),
-    hostState: demoHostState(),
+    hostState: options.hostState ?? demoHostState(),
     onCommand: options.onCommand,
     immediate: true,
   });

@@ -1,10 +1,10 @@
 import { LIMITS, type PermissionMode } from '@shared/common';
-import { makeError } from '@shared/errors';
+import { errorSpec, makeError, type ErrorCode } from '@shared/errors';
 import type { DecisionResponse, PlanDecision } from '@shared/model';
 import type { useT } from '@web/i18n';
 import { planWithHints } from '@web/lib/plan-feedback';
 import { clearDraft, getDraft } from '../../composer/state/drafts';
-import { getPlanAnnotations } from '../state/annotations';
+import { getPlanAnnotations, whenPlanAnnotationsSaved } from '../state/annotations';
 import { clearFreshContextError, setFreshContextError, writeApproveFresh } from '../state/bar-store';
 import {
   failsBeforeResolving,
@@ -117,11 +117,24 @@ export async function approveReporting(
     rememberChoice(choice);
     return result;
   }
-  const code = result.error.code;
-  if (code !== 'DECISION_ALREADY_RESOLVED' && !failsBeforeResolving(code)) {
+  if (failedAfterResolving(result.error.code)) {
     setFreshContextError(sessionKey, decision.id, result.error);
   }
   return result;
+}
+
+/** A fresh start's failure after the server closed the decision (not one of its checks before). */
+function failedAfterResolving(code: ErrorCode): boolean {
+  return code !== 'DECISION_ALREADY_RESOLVED' && !failsBeforeResolving(code);
+}
+
+/**
+ * WP-130 review: a failed fresh start whose answer the server had taken – it reported the failure
+ * after it resolved the decision (a start error), so the notes went out. Not for a failure of this
+ * window's connection (then nobody knows, and the composer keeps its text).
+ */
+function notesWentOut(code: ErrorCode): boolean {
+  return failedAfterResolving(code) && errorSpec(code).category !== 'client';
 }
 
 /** The plan with the notes of this window's annotations and composer text (non-reactive). */
@@ -132,8 +145,10 @@ export function currentPlanWithHints(sessionKey: string, decision: PlanDecision,
 /**
  * "Implement with notes": the plan plus the section "Notes for implementation" as `editedPlan`
  * (the CLI hands it to Claude as the approved plan and writes it to the plan file; a fresh context
- * starts with it). The server keeps the annotations with the record (edited). Clears the composer
- * on success, like "Keep planning".
+ * starts with it). The server keeps the annotations with the record (edited) – so a change of the
+ * annotations still on its way is awaited first (WP-130 review; `COMMAND_TIMEOUT` when it does not
+ * arrive). Clears the composer on success, like "Keep planning" – and when a fresh start failed
+ * after the server had resolved the decision (the notes went out; WP-130 review).
  */
 export async function approveWithHints(
   sessionKey: string,
@@ -141,11 +156,14 @@ export async function approveWithHints(
   choice: ApproveChoice,
   t: Translate,
 ): Promise<RespondResult> {
+  if (!(await whenPlanAnnotationsSaved(decision))) {
+    return { ok: false, error: makeError('COMMAND_TIMEOUT', { name: 'decision.annotatePlan' }) };
+  }
   const editedPlan = currentPlanWithHints(sessionKey, decision, t);
   if (editedPlan.length > LIMITS.planChars) {
     return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'editedPlan' }) };
   }
   const result = await approveReporting(sessionKey, decision, choice, editedPlan);
-  if (result.ok) clearDraft(sessionKey);
+  if (result.ok || (choice.fresh && notesWentOut(result.error.code))) clearDraft(sessionKey);
   return result;
 }

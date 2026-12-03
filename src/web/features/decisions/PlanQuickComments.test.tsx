@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PlanAnnotation } from '@shared/model';
+import { NO_HOST_FEATURES, type HostState, type PlanAnnotation } from '@shared/model';
 import type { Command } from '@shared/protocol';
 import { samplePlanAnnotation } from '@shared/samples';
 import { rangeOfSpan } from '@web/lib/text-anchor';
@@ -12,7 +12,7 @@ import type { FakeAck, FakeHost } from '@web/state/fake-host';
 import { resetClientStore } from '@web/state/store';
 import { resetDraftStore } from '../composer/state/drafts';
 import { DecisionBar } from './DecisionBar';
-import { DEMO_PLAN_V1 } from './lib/demo-data';
+import { DEMO_PLAN_V1, demoHostState } from './lib/demo-data';
 import { resetPlanChanges } from './lib/plan-changes';
 import { openBlockComment, renderWithHost, type Harness } from './lib/testing';
 import { resetPlanAnnotations } from './state/annotations';
@@ -44,7 +44,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function start(onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined): Harness {
+function start(
+  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined,
+  hostState?: HostState,
+): Harness {
   const h = renderWithHost(
     (key) => (
       <>
@@ -53,7 +56,7 @@ function start(onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined
         <DecisionBar sessionKey={key('plan')} />
       </>
     ),
-    { entries: ['plan'], onCommand },
+    { entries: ['plan'], onCommand, hostState },
   );
   harness = h;
   act(() => {
@@ -345,6 +348,38 @@ describe('the + menu (WP-130 §4)', () => {
     );
   });
 
+  it('WP-130 review: at the title the + strikes just its line, never the whole plan', async () => {
+    const h = start();
+    const user = userEvent.setup();
+    const tab = await findTab();
+    // Block 0 is the only `#` (the title): no "Strike section".
+    await user.click(within(block(tab, 0)).getByRole('button', { name: 'Annotate this passage' }));
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Comment', 'Strike passage', 'Label']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Strike passage' }));
+    await waitFor(() => {
+      expect(lastAnnotations(h)).toEqual([expect.objectContaining({ kind: 'strike', block: 0, quote: '' })]);
+    });
+    const note = noteOf(block(tab, 0), 'strike');
+    expect(note.dataset.section).toBeUndefined();
+    expect(note.textContent).not.toContain('Strike whole section');
+    expect([0, 1, 5].map((index) => block(tab, index).dataset.struck ?? null)).toEqual(['true', null, null]);
+
+    await user.click(required(tab.querySelector<HTMLElement>('[data-action="revise-annotations"]')));
+    await waitFor(() => {
+      expect(h.commands('decision.respond')).toHaveLength(1);
+    });
+    const feedback = required(revisedFeedback(h));
+    expect(feedback).toContain(
+      '1. Section "Move the session registry to JSON files", line 1\n   > Move the session registry to JSON files\n   Remove this passage.',
+    );
+    expect(feedback).not.toContain('whole section');
+  });
+
   it('works with the keyboard: arrows, Enter, Escape back to the +', async () => {
     const h = start();
     const user = userEvent.setup();
@@ -556,5 +591,70 @@ describe('earlier annotations (WP-130 §2 with §4)', () => {
     });
     expect(await within(replaced).findByText('Taken over')).toBeTruthy();
     expect(noteOf(block(tab, 4), 'replace').textContent).toContain('SQLite package');
+  });
+
+  it('WP-130 review: a strike or a replacement whose quote is gone is not taken over; a comment is (whole passage)', async () => {
+    // v1 block 1 "Replace the SQLite registry with JSON files." is changed in v2 ("with atomic JSON files …").
+    const lost = { block: 1, quote: 'with JSON files', prefix: 'registry ', suffix: '.' };
+    const annotations = [
+      samplePlanAnnotation({ id: 'pa_r', kind: 'replace', ...lost, comment: '', replacement: 'with JSON' }),
+      samplePlanAnnotation({ id: 'pa_s', kind: 'strike', ...lost, comment: '' }),
+      samplePlanAnnotation({ id: 'pa_c', kind: 'comment', ...lost, comment: 'Which format?' }),
+    ];
+    const h = start((cmd) =>
+      cmd.name === 'plan.read' && cmd.version === 1
+        ? { ok: true, result: { version: 1, text: DEMO_PLAN_V1, annotations } }
+        : undefined,
+    );
+    const user = userEvent.setup();
+    const tab = await findTab();
+    const list = await waitFor(() =>
+      required(tab.querySelector<HTMLElement>('[data-slot="plan-previous-annotations"]')),
+    );
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-slot="plan-previous-annotation"]')];
+    expect(rows.map((row) => [row.dataset.kind, row.dataset.carry])).toEqual([
+      ['replace', 'changed'],
+      ['strike', 'changed'],
+      ['comment', 'changed'],
+    ]);
+    const [replaced, struck, commented] = rows as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(replaced).queryByRole('button', { name: 'Take over' })).toBeNull();
+    expect(within(struck).queryByRole('button', { name: 'Take over' })).toBeNull();
+    await user.click(within(commented).getByRole('button', { name: 'Take over' }));
+    await waitFor(() => {
+      expect(lastAnnotations(h)).toEqual([
+        expect.objectContaining({ kind: 'comment', block: 1, quote: '', comment: 'Which format?' }),
+      ]);
+    });
+  });
+
+  it('WP-130 review: a host without features.planReplace offers neither "Replace…" nor taking one over', async () => {
+    const older = { ...demoHostState(), features: { ...NO_HOST_FEATURES } };
+    start(
+      (cmd) =>
+        cmd.name === 'plan.read' && cmd.version === 1
+          ? {
+              ok: true,
+              result: { version: 1, text: DEMO_PLAN_V1, annotations: [REPLACE_ON_V1, SECTION_ON_V1] },
+            }
+          : undefined,
+      older,
+    );
+    const tab = await findTab();
+    const list = await waitFor(() =>
+      required(tab.querySelector<HTMLElement>('[data-slot="plan-previous-annotations"]')),
+    );
+    const [replaced, section] = [
+      ...list.querySelectorAll<HTMLElement>('[data-slot="plan-previous-annotation"]'),
+    ] as [HTMLElement, HTMLElement];
+    // The replacement still reads as one; only taking it over is not offered.
+    expect(replaced.querySelector('[data-slot="plan-annotation-replacement"]')).not.toBeNull();
+    expect(within(replaced).queryByRole('button', { name: 'Take over' })).toBeNull();
+    expect(within(section).getByRole('button', { name: 'Take over' })).toBeTruthy();
+
+    await select(tab, 1, 'atomic JSON files');
+    const toolbar = required(tab.querySelector<HTMLElement>('[data-slot="plan-selection-toolbar"]'));
+    expect(within(toolbar).getByRole('button', { name: /Comment/ })).toBeTruthy();
+    expect(within(toolbar).queryByRole('button', { name: 'Replace…' })).toBeNull();
   });
 });

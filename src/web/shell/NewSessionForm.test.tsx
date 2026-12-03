@@ -153,7 +153,7 @@ describe('NewSessionForm: own worktree (WP-114, ADR-250)', () => {
       hostState: sampleHostState({
         profiles: PROFILES,
         defaultProfileId: WORK,
-        features: { git: options.git ?? true, search: false, overview: false, favorites: false, folderIcons: false },
+        features: { git: options.git ?? true, search: false, overview: false, favorites: false, folderIcons: false, planReplace: false },
         settings: sampleSettings({ projects: options.projects ?? {} }),
       }),
       onCommand: (cmd) => {
