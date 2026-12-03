@@ -3419,3 +3419,59 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Transkripte bestehender Sessions einmal neu liest und früher gesendete Dateien findet (bekannte Einträge zählen nicht
   doppelt). Eine ältere Version hält eine Datei v2 für neuer und führt den Index nur im Speicher, statt sie in
   Quarantäne zu legen. Die Freigabe ist so eng wie bei gelesenen Dateien: genau die gesendeten Pfade.
+
+## ADR-273 – HTML im Standardprogramm
+- **Datum/WP:** 03.12.2026, WP-130, Entscheidung des Nutzers (Folgefrage WP-129 §7.1). Ändert die Liste aus ADR-144
+  und den letzten Satz von ADR-271.
+- **Entscheidung:** `DEFAULT_PROGRAM_EXTENSIONS` um `html` und `htm`. „Mit Standardprogramm öffnen“ steht damit im Kopf
+  des Viewers, im Kontextmenü eines Verweises, im Hinweis auf Internet-Inhalte und im Hinweis „Seite wollte eine andere
+  Adresse öffnen“ der HTML-Vorschau (ADR-271).
+- **Begründung:** Die Vorschau lädt nichts aus dem Netz und öffnet keine Links; wer die ganze Seite sehen will, braucht
+  den Browser. Der Start bleibt ein Nutzerklick über `spawnGui`/`explorer.exe` mit Prüfung der Endung am angefragten
+  und am aufgelösten Pfad.
+- **Folgen:** Die Seite läuft im Browser als lokale Datei mit dessen Regeln (Netz erlaubt, Zugriff auf andere Dateien je
+  nach Browser gesperrt). `.hta`, `.xhtml`, `.svg` und Skriptdateien bleiben ausgeschlossen.
+
+## ADR-274 – Nachrichten von Claude als Benachrichtigung (`message`)
+- **Datum/WP:** 03.12.2026, WP-130, Entscheidung des Nutzers (Folgefrage WP-129 §7.2).
+- **Entscheidung:** Neue Benachrichtigungsart `message` („Nachricht von Claude“) mit eigenem Schalter für Toast und Ton
+  (Standard: an, Klang `ping`). Sie entsteht, wenn ein `PushNotification`-Aufruf oder ein `SendUserFile` mit
+  `status: 'proactive'` des Hauptagenten ohne Fehler fertig ist – einmal je Aufruf. `notify.notification.body` trägt
+  den Text als zweite Zeile (höchstens `LIMITS.notificationBodyChars` = 300 Zeichen, eine Zeile): bei `PushNotification`
+  die Nachricht, bei einer Datei die erste Zeile der Beschriftung, sonst die Dateinamen. Kanal, Filter („Nicht stören“,
+  Schalter, stummgeschaltete Projekte) und der Wächter des steuernden Rechners gelten wie bei Statuswechseln
+  (`routeMessageNotification`).
+- **Begründung:** Beide Werkzeuge sind Claudes ausdrücklicher Weg, den Nutzer zu erreichen, wenn er weg ist; die CLI
+  zeigt unter dem SDK keine eigene Meldung. Ein `SendUserFile` mit `status: 'normal'` antwortet auf eine Bitte – das
+  Ende des Zuges meldet sich ohnehin.
+- **Folgen:** Das Urteil der CLI im Ergebnis („nicht gesendet: der Nutzer ist am Terminal“) zählt nicht; in Parallax
+  entscheidet die Präsenz der Fenster (zeigt ein fokussiertes Fenster die Session, kommt nichts). Wurde die Nachricht
+  ohne Filter zugestellt, entfällt das „fertig“ desselben Zuges: es trüge denselben Tag und ersetzte sie in Windows und
+  Chrome, obwohl die Nachricht mehr sagt. Ist `message` abgeschaltet, kommt „fertig“ wie bisher. Der Text kommt von
+  Claude: der Windows-Toast setzt ihn nur als Textknoten, unter Linux maskiert `lib/toast.ts` das Markup des
+  Benachrichtigungsdienstes (`&`, `<`, `>`), die Web-UI nimmt ihn als `t()`-Parameter. Die 300 Zeichen zählen wie das
+  Schema in UTF-16-Einheiten, gekürzt wird nie mitten in einem Ersatzpaar. Ein älteres Fenster ohne `message` im Patch
+  der Einstellungen bekommt den Standard.
+
+## ADR-275 – Parallax folgt dem Arbeitsordner der CLI (`Entry.workDir`)
+- **Datum/WP:** 03.12.2026, WP-130, Entscheidung des Nutzers (Folgefrage WP-129 §7.3).
+- **Entscheidung:** `Entry.workDir` (und `SessionSummary.workDir`) hält den Worktree, in den die CLI mit `EnterWorktree`
+  gewechselt ist; null = `cwd`. Quelle ist das Live-Ergebnis von `EnterWorktree` (`worktreePath`); `ExitWorktree`
+  setzt null. `system/init` jedes Zuges bestätigt: meldet die CLI wieder `cwd` (Resume im Worktree verweigert,
+  Worktree weg), endet `workDir`; ein anderer Ordner dort ändert nichts (ein `cd` in Bash ist kein Wechsel). Es folgen
+  dem Arbeitsordner (`effectiveCwd`): Dateizugriff und `files.project` (der Worktree ist die Wurzel `cwd`, der
+  Startordner bleibt zusätzliche Wurzel), Git (Status, Diff, Commit; Diff-Basis = Merge-Basis von `Entry.baseSha` und
+  `HEAD`, nie gespeichert), Branch und HEAD-Wache, neue Shells im Terminal und „Shell im Ordner öffnen“, relative
+  Verweise im Transkript und im Dateien-Panel. Die Kopfzeile zeigt den Worktree neben dem Startordner.
+- **Begründung:** Arbeitet Claude in einem Worktree, zeigten Änderungen, Branch und Dateien sonst den Startordner.
+  Start, Resume, externe Konsole, Claude im Terminal und Worktree-Skripte bleiben auf `Entry.cwd`: die CLI betritt den
+  Worktree beim Resume selbst und verweigert einen Start aus ihm heraus. Gruppierung, Favoriten, Projekte und
+  Stummschaltung hängen weiter an `cwd`/`worktree`.
+- **Folgen:** Ein `ExitWorktree` in Arbeit lässt die HEAD-Wache los, damit Windows den Ordner löschen kann – vom ersten
+  Stand des Aufrufs bis zu seinem Ergebnis, dem Ende des Zuges oder des Prozesses. Ist der Worktree verschwunden (außerhalb
+  eines Zuges entfernt, `git worktree remove` in Bash), fällt die nächste Branch-Abfrage auf `cwd` zurück, sobald
+  `checkCwd` ihn eindeutig verwirft (fehlt, kein Ordner, unsicherer Pfad); andere Fehler lassen `workDir` stehen. Eine Shell,
+  die der Nutzer im Worktree offen hat, kann das Löschen durch die CLI verhindern. Relative Pfade älterer Einträge
+  lösen sich nach dem Wechsel im Worktree auf. Ob `init.cwd` nach `EnterWorktree` wirklich den Worktree meldet, ist
+  nur mit dem FakeBackend geprüft (das SDK beschreibt `cwd` als Arbeitsverzeichnis, `original_cwd` getrennt); die
+  Live-Prüfung braucht eine Freigabe des Nutzers.

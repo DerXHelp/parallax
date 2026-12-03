@@ -62,6 +62,9 @@ export const de: typeof en = {
       backToOverview: 'Zur Übersicht',
       unavailable: 'Die Session konnte nicht geladen werden.',
       cwd: 'Arbeitsverzeichnis',
+      workDir: 'Claude arbeitet in',
+      workDirHint:
+        'Claude ist in diesen Worktree gewechselt. Dateien, Änderungen, Branch und neue Shells folgen ihm.',
       model: 'Modell',
       modelDefault: 'Standardmodell',
       permissionMode: 'Modus',
@@ -70,7 +73,8 @@ export const de: typeof en = {
       context: 'Kontext',
       contextTokens: '{used} von {max} Tokens · {source}',
       contextSource: { sdk: 'gemessen', estimate: 'geschätzt' },
-      contextUntilCompact: '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
+      contextUntilCompact:
+        '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
       contextOfWindow: '{used} von {max} ({percent})',
       contextCompactSoon: 'Autocompact in ca. {left}',
       effort: 'Aufwand',
@@ -156,6 +160,7 @@ export const de: typeof en = {
       region: 'Benachrichtigungen',
       show: 'Session anzeigen',
       toastBody: 'Klicken, um die Session anzuzeigen.',
+      messageWithBody: '{title} – Nachricht von Claude: {body}',
       permission: {
         title: 'Benachrichtigen, wenn eine Session dich braucht',
         description:
@@ -173,6 +178,7 @@ export const de: typeof en = {
         done: '{title} – fertig',
         error: '{title} – Fehler',
         rate_limit: '{title} – Rate-Limit erreicht',
+        message: '{title} – Nachricht von Claude',
       },
     },
     playground: {

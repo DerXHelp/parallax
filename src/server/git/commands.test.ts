@@ -43,6 +43,27 @@ describe('sessionDiffBase (ADR-253)', () => {
     expect(remember).toHaveBeenCalledWith(head);
   });
 
+  it("WP-130 (ADR-275): the CLI's worktree from an older commit: the merge base with baseSha, never stored", async () => {
+    const repo = await createTestRepo();
+    const fork = (await repo.git(['rev-parse', 'HEAD'])).trim();
+    await repo.write('local.txt', 'an unpushed commit on main\n');
+    const baseSha = await repo.commitAll('local work');
+    // Like EnterWorktree with `fresh`: the worktree starts at an older commit than the session's base.
+    const wt = path.join(repo.root, '.claude', 'worktrees', 'fix');
+    await repo.git(['worktree', 'add', '-q', '-b', 'worktree-fix', wt, fork]);
+    await repo.git(['commit', '-q', '--allow-empty', '-m', 'work in the worktree'], wt);
+    const remember = vi.fn();
+    expect(
+      await sessionDiffBase(repo.ctx, { cwd: wt, worktree: null, baseSha, followed: true }, remember),
+    ).toBe(fork);
+    // No base yet (an entry from before WP-111): the worktree's HEAD, not stored.
+    const head = (await repo.git(['rev-parse', 'HEAD'], wt)).trim();
+    expect(
+      await sessionDiffBase(repo.ctx, { cwd: wt, worktree: null, baseSha: null, followed: true }, remember),
+    ).toBe(head);
+    expect(remember).not.toHaveBeenCalled();
+  });
+
   it('an unborn repository: null (the empty tree), nothing stored', async () => {
     const repo = await createTestRepo({ empty: true });
     const remember = vi.fn();

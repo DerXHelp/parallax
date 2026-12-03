@@ -62,16 +62,24 @@ export function HtmlView({
           <Alert
             tone="warning"
             actions={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setAttempt((value) => value + 1);
-                }}
-              >
-                <RefreshCwIcon aria-hidden />
-                {t('files.viewer.htmlReload')}
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setAttempt((value) => value + 1);
+                  }}
+                >
+                  <RefreshCwIcon aria-hidden />
+                  {t('files.viewer.htmlReload')}
+                </Button>
+                {onOpenDefault === null ? null : (
+                  <Button variant="outline" size="sm" onClick={onOpenDefault}>
+                    <AppWindowIcon aria-hidden />
+                    {t('files.actions.default')}
+                  </Button>
+                )}
+              </>
             }
           >
             {t('files.viewer.htmlLeft')}

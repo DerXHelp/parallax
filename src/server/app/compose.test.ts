@@ -664,6 +664,12 @@ describe('startServer: Phase-2 wiring (WP-40)', () => {
     // A deleted profile: no extra roots.
     entry = { ...entry, profileId: sampleId('pf', 999) };
     expect(lookup.entry(entry.id)?.additionalDirectories).toEqual([]);
+    // WP-130 (ADR-275): in the CLI's worktree that folder is the project, the start folder stays a root.
+    entry = { ...entry, workDir: 'D:\\work\\Sample\\.claude\\worktrees\\fix' };
+    expect(lookup.entry(entry.id)).toMatchObject({
+      cwd: 'D:\\work\\Sample\\.claude\\worktrees\\fix',
+      additionalDirectories: ['D:\\work\\Sample'],
+    });
   });
 
   it('terminalClosingPublisher (WP-99): archiving or removing an entry ends its terminals, everything passes through', () => {

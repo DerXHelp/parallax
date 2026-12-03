@@ -204,12 +204,15 @@ describe('FilePanel (WP-54, ADR-142/143)', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer');
     expect(frame.getAttribute('src')).toBe(`fake:///html/${encodeURIComponent(page)}`);
-    // The page names a script on the internet: the hint. HTML is no default-program extension
-    // (ADR-144), so the hint offers no button.
+    // The page names a script on the internet: the hint, with the default program (the browser,
+    // ADR-273), which loads everything.
     const hint = document.querySelector<HTMLElement>('[data-slot="html-external"]');
     if (hint === null) throw new Error('hint missing');
     expect(hint.textContent).toContain('content from the internet');
-    expect(within(hint).queryByRole('button')).toBeNull();
+    await user.click(within(hint).getByRole('button', { name: 'Open with default program' }));
+    expect(running.host.fileOpens).toEqual([
+      { name: 'file.open', entryId: SAMPLE_IDS.entry, path: page, target: 'default', line: null, col: null },
+    ]);
     await user.click(screen.getByRole('radio', { name: 'Source' }));
     expect(screen.queryByTitle('Page report.html')).toBeNull();
     expect(await screen.findByLabelText('Content of report.html', undefined, LAZY)).toBeTruthy();

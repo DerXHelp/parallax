@@ -175,6 +175,7 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
       lastSeenAt: null,
       worktree: null,
       baseSha: null,
+      workDir: null,
     } satisfies Entry);
   });
 
@@ -826,7 +827,9 @@ describe('Phase 3 contracts (WP-50 §4.5)', () => {
     expect(isDefaultProgramAllowed('D:\\work\\run.exe')).toBe(false);
     expect(isDefaultProgramAllowed('D:\\work\\run.bat')).toBe(false);
     expect(isDefaultProgramAllowed('D:\\work\\notes.txt.lnk')).toBe(false);
-    expect(isDefaultProgramAllowed('D:\\work\\page.html')).toBe(false);
+    expect(isDefaultProgramAllowed('D:\\work\\page.html')).toBe(true);
+    expect(isDefaultProgramAllowed('D:\\work\\page.hta')).toBe(false);
+    expect(isDefaultProgramAllowed('D:\\work\\page.xhtml')).toBe(false);
     expect(isDefaultProgramAllowed('D:\\work\\Makefile')).toBe(false);
     expect(isDefaultProgramAllowed('D:\\work\\.md')).toBe(false);
   });
@@ -960,7 +963,8 @@ describe('Phase 3 contracts (WP-50 §4.5)', () => {
     expect(sessionFileSchema.safeParse(sampleSessionFile({ ops: ['sent'] })).success).toBe(true);
     const tooMany = Array.from({ length: LIMITS.sessionFilesMax + 1 }, () => sampleSessionFile());
     expect(
-      sessionFilesFileSchema.safeParse({ schemaVersion: SESSION_FILES_SCHEMA_VERSION, files: tooMany }).success,
+      sessionFilesFileSchema.safeParse({ schemaVersion: SESSION_FILES_SCHEMA_VERSION, files: tooMany })
+        .success,
     ).toBe(false);
   });
 

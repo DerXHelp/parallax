@@ -60,6 +60,7 @@ export const de: typeof en = {
       done: 'Fertig',
       error: 'Fehler',
       rate_limit: 'Limit erreicht',
+      message: 'Nachricht von Claude',
     },
     toastFor: 'Windows-Benachrichtigung: {event}',
     soundFor: 'Ton: {event}',

@@ -111,15 +111,7 @@ export interface FakeSideQuestionOptions {
 }
 
 export type FakeSideQuestionMode =
-  | 'ok'
-  | 'unavailable'
-  | 'busy'
-  | 'failed'
-  | 'none'
-  | 'synthetic'
-  | 'fallback'
-  | 'retry'
-  | 'slow';
+  'ok' | 'unavailable' | 'busy' | 'failed' | 'none' | 'synthetic' | 'fallback' | 'retry' | 'slow';
 
 /** WP-65: levers of the fake overview methods (tests; default 'ok' each). */
 export interface FakeOverviewOptions {
@@ -239,6 +231,11 @@ export interface FakeScriptState {
    * until `/clear` or a compaction; null = the default growth per turn.
    */
   contextTokens: number | null;
+  /**
+   * WP-130 (`fake:worktree`): the working directory after `EnterWorktree` (`system/init.cwd` of the
+   * next turns); null = `req.cwd`. A new process starts in `req.cwd` again (the fake does not re-enter).
+   */
+  cwd: string | null;
   /** WP-70: the project's output style (read live: `system/init.output_style` of the next turn). */
   readonly outputStyle: string;
 }

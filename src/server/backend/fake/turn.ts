@@ -5,7 +5,17 @@
  */
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import { system as systemFrame } from '../../sessions/normalizer/synthetic/build';
-import { dslContext, events, frame, interruptEpilogue, streamedText, toEvents, turnClose, turnOpen, type DslContext } from './dsl';
+import {
+  dslContext,
+  events,
+  frame,
+  interruptEpilogue,
+  streamedText,
+  toEvents,
+  turnClose,
+  turnOpen,
+  type DslContext,
+} from './dsl';
 import type { FakeScriptContext } from './types';
 
 /** Per turn: what an interrupt epilogue needs. */
@@ -28,7 +38,7 @@ export function contextFor(ctx: FakeScriptContext, sessionId: string): DslContex
     ids: ctx.ids,
     model: ctx.state.model,
     permissionMode: ctx.state.permissionMode,
-    cwd: ctx.req.cwd,
+    cwd: ctx.state.cwd ?? ctx.req.cwd,
     timestamp: () => ctx.now().toISOString(),
     stepMs: ANSWER_STEP_MS,
     contextTokens: ctx.state.contextTokens,
@@ -69,8 +79,17 @@ export async function abortedByDecision(ctx: FakeScriptContext, c: DslContext, t
 }
 
 /** A turn that only answers with `text` (streamed). */
-export async function answerTurn(ctx: FakeScriptContext, c: DslContext, turn: Turn, text: string): Promise<void> {
+export async function answerTurn(
+  ctx: FakeScriptContext,
+  c: DslContext,
+  turn: Turn,
+  text: string,
+): Promise<void> {
   await ctx.play(
-    events(turnOpen(c, turn.prompt), streamedText(c, text), turnClose(c, turn.prompt, { result: { result: text } })),
+    events(
+      turnOpen(c, turn.prompt),
+      streamedText(c, text),
+      turnClose(c, turn.prompt, { result: { result: text } }),
+    ),
   );
 }

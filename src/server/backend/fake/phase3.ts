@@ -3,9 +3,11 @@
  * agent with progress summaries and a real output file, done after 30 s or stopped earlier by
  * stopTask), `fake:todo` (TodoWrite with status updates), `fake:files` (Read/Write/Edit on real
  * files plus an answer with file references), `fake:writes-lost` (system/session_writes_lost on
- * exit), `fake:context-high` (context stays at 75 %, V4-05) and the answers to prompts with PDFs,
+ * exit), `fake:context-high` (context stays at 75 %, V4-05), WP-129 `fake:send-file`, WP-130 `fake:push`
+ * and `fake:worktree`/`fake:worktree-exit`, and the answers to prompts with PDFs,
  * attached files and inline pastes. Real files only under the fake files root (`ctx.files`).
  */
+import path from 'node:path';
 import type { FixtureEvent } from '../fixture';
 import type { OutgoingPrompt } from '../types';
 import {
@@ -378,6 +380,110 @@ export async function sendFile(ctx: FakeScriptContext, c: DslContext, turn: Turn
     events(
       streamedText(c, FAKE_SEND_FILE_ANSWER),
       turnClose(c, turn.prompt, { result: { result: FAKE_SEND_FILE_ANSWER } }),
+    ),
+  );
+}
+
+// ---- fake:push (WP-130) ----
+
+export const FAKE_PUSH_MESSAGE = 'Fake build is green – 3 checks passed';
+export const FAKE_PUSH_FILE_CAPTION = 'Fake summary of the night run';
+export const FAKE_PUSH_ANSWER = 'I let you know.';
+const PUSH_SUMMARY = ['# Night run', '', '- 3 checks passed', ''].join('\n');
+
+/**
+ * `fake:push`: Claude addresses the user unasked – a `PushNotification`, then a `SendUserFile` with
+ * `status: 'proactive'` (a summary under the fake root). Both are messages (notification kind
+ * `message`, ADR-274); the result texts have the CLI's shape.
+ */
+export async function push(ctx: FakeScriptContext, c: DslContext, turn: Turn): Promise<void> {
+  const summaryPath = await ctx.files.write(`${FAKE_FILES_DIR}\\night-run.md`, PUSH_SUMMARY);
+  const pushId = ctx.ids.toolUseId();
+  const sendId = ctx.ids.toolUseId();
+  const sent = `1 file delivered to user.\n  ${summaryPath} → file_uuid: 00000000-0000-4000-8000-000000000130`;
+  await ctx.play(
+    events(
+      turnOpen(c, turn.prompt),
+      toolUseBlock(
+        c,
+        'PushNotification',
+        { message: FAKE_PUSH_MESSAGE, status: 'proactive' },
+        { toolUseId: pushId },
+      ),
+      toolResultMessage(c, pushId, 'Notification sent.'),
+      toolUseBlock(
+        c,
+        'SendUserFile',
+        { files: [summaryPath], caption: FAKE_PUSH_FILE_CAPTION, status: 'proactive' },
+        { toolUseId: sendId },
+      ),
+      toolResultMessage(c, sendId, sent),
+    ),
+  );
+  await ctx.play(
+    events(
+      streamedText(c, FAKE_PUSH_ANSWER),
+      turnClose(c, turn.prompt, { result: { result: FAKE_PUSH_ANSWER } }),
+    ),
+  );
+}
+
+// ---- fake:worktree, fake:worktree-exit (WP-130) ----
+
+export const FAKE_WORKTREE_NAME = 'fake-wt';
+export const FAKE_WORKTREE_BRANCH = 'worktree-fake-wt';
+export const FAKE_WORKTREE_ANSWER = 'I work in the worktree now.';
+export const FAKE_WORKTREE_EXIT_ANSWER = 'I am back in the project folder.';
+
+/**
+ * `fake:worktree`: `EnterWorktree` like the CLI – a folder `worktrees\fake-wt` under the fake root
+ * (with a README), the live result names `worktreePath`; the next turns report it as `init.cwd`.
+ */
+export async function enterWorktree(ctx: FakeScriptContext, c: DslContext, turn: Turn): Promise<void> {
+  const readme = await ctx.files.write(
+    `${FAKE_FILES_DIR}\\worktrees\\${FAKE_WORKTREE_NAME}\\README.md`,
+    '# Fake worktree\n',
+  );
+  const worktreePath = path.dirname(readme);
+  const id = ctx.ids.toolUseId();
+  const message = `Created worktree at ${worktreePath} on branch ${FAKE_WORKTREE_BRANCH}. The session is now working in the worktree.`;
+  await ctx.play(
+    events(
+      turnOpen(c, turn.prompt),
+      toolUseBlock(c, 'EnterWorktree', { name: FAKE_WORKTREE_NAME }, { toolUseId: id }),
+      toolResultMessage(c, id, message, {
+        toolUseResult: { worktreePath, worktreeBranch: FAKE_WORKTREE_BRANCH, message },
+      }),
+    ),
+  );
+  ctx.state.cwd = worktreePath;
+  await ctx.play(
+    events(
+      streamedText(c, FAKE_WORKTREE_ANSWER),
+      turnClose(c, turn.prompt, { result: { result: FAKE_WORKTREE_ANSWER } }),
+    ),
+  );
+}
+
+/** `fake:worktree-exit`: `ExitWorktree` with `keep` – back in the start folder (`init.cwd` too). */
+export async function exitWorktree(ctx: FakeScriptContext, c: DslContext, turn: Turn): Promise<void> {
+  const worktreePath = ctx.state.cwd ?? ctx.req.cwd;
+  const id = ctx.ids.toolUseId();
+  const message = `Exited worktree. Your work is preserved at ${worktreePath}. Session is now back in ${ctx.req.cwd}.`;
+  await ctx.play(
+    events(
+      turnOpen(c, turn.prompt),
+      toolUseBlock(c, 'ExitWorktree', { action: 'keep' }, { toolUseId: id }),
+      toolResultMessage(c, id, message, {
+        toolUseResult: { action: 'keep', originalCwd: ctx.req.cwd, worktreePath, message },
+      }),
+    ),
+  );
+  ctx.state.cwd = null;
+  await ctx.play(
+    events(
+      streamedText(c, FAKE_WORKTREE_EXIT_ANSWER),
+      turnClose(c, turn.prompt, { result: { result: FAKE_WORKTREE_EXIT_ANSWER } }),
     ),
   );
 }

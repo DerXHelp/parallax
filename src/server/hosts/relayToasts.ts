@@ -49,6 +49,23 @@ export const RELAY_TOAST_BODY: Readonly<Record<Language, string>> = {
   de: 'Auf {host}. Öffne Parallax, um die Session zu sehen.',
 };
 
+/** WP-130 (ADR-274): second line of a watcher toast with a message from Claude (`{body}` its text). */
+export const RELAY_TOAST_MESSAGE: Readonly<Record<Language, string>> = {
+  en: 'On {host}: {body}',
+  de: 'Auf {host}: {body}',
+};
+
+/**
+ * The second line of a watcher toast: the other computer, with Claude's message when it brings one
+ * (WP-130; the protocol caps it at `LIMITS.notificationBodyChars`, lib/toast.ts again). `{host}`
+ * and `{body}` are replaced in one pass – a `{body}` in the computer's name stays literal.
+ */
+export function relayToastBody(language: Language, host: string, body: string | null): string {
+  if (body === null) return RELAY_TOAST_BODY[language].replace('{host}', () => host);
+  const values: Record<string, string> = { host, body };
+  return RELAY_TOAST_MESSAGE[language].replace(/\{(host|body)\}/g, (_, key: string) => values[key] ?? '');
+}
+
 /**
  * Toast tag of one session of another computer: `rl_` + 32 hex of SHA-256(`<hostId>:<entryId>`) –
  * unique per computer and session, ≤ 64 characters (`hostId:entryId` may be longer) and never equal
@@ -224,7 +241,7 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
     shown.set(tag, hostId);
     const request: ToastRequest = {
       title: toastText(language, kind, title),
-      body: RELAY_TOAST_BODY[language].replace('{host}', () => host.name),
+      body: relayToastBody(language, host.name, notification.body),
       tag,
       launchUri,
       silent,

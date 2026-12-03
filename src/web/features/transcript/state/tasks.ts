@@ -1,5 +1,5 @@
 import { parseSessionKey } from '@shared/common';
-import type { SessionSummary } from '@shared/model';
+import { effectiveCwd, type SessionSummary } from '@shared/model';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand, useSummarySelector } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
@@ -10,7 +10,8 @@ import { showErrorNotice } from '@web/state/notices';
  * WP-65 §1.5: moving a running Bash call or subagent to the background (`session.backgroundTasks`).
  */
 
-const selectCwd = (summary: SessionSummary): string | null => summary.cwd;
+/** WP-130 (ADR-275): the CLI's worktree while it works there, else the session's cwd. */
+const selectCwd = (summary: SessionSummary): string | null => effectiveCwd(summary);
 
 /** The session's working directory, null while its summary is unknown. */
 export function useSessionCwd(sessionKey: string | null): string | null {

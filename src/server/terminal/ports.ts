@@ -60,6 +60,11 @@ export interface PtyFactory {
 export interface TerminalEntryInfo {
   /** Exactly as stored. */
   cwd: string;
+  /**
+   * WP-130 (ADR-275): the worktree the CLI switched to – a new shell starts there (Claude and the
+   * worktree scripts stay in `cwd`); null/absent = `cwd`.
+   */
+  workDir?: string | null;
   /** Archived entries get no new terminal (SESSION_ARCHIVED). */
   archived: boolean;
 }

@@ -8,6 +8,7 @@ import {
   TOAST_SCRIPT,
   createLinuxNotifier,
   encodePowerShell,
+  escapeNotificationMarkup,
   gvariantString,
   hasNotificationSession,
   notifySendArgs,
@@ -297,6 +298,10 @@ describe('Linux toasts over the notification server (WP-106, WP-100 §5.7)', () 
     expect(hasNotificationSession({ XDG_RUNTIME_DIR: '/run/user/1000' })).toBe(false);
     expect(hasNotificationSession({ DISPLAY: ':0' })).toBe(false);
     expect(gvariantString("it's a\\b\nc")).toBe(String.raw`'it\'s a\\b\nc'`);
+    // WP-130: text from Claude stays text in the markup-capable body.
+    expect(escapeNotificationMarkup('a < b & <a href="x">c</a>')).toBe(
+      'a &lt; b &amp; &lt;a href="x"&gt;c&lt;/a&gt;',
+    );
     expect(parseNotificationId('17\n')).toBe(17);
     expect(parseNotificationId('(uint32 23,)\n')).toBe(23);
     expect(parseNotificationId('default')).toBeNull();

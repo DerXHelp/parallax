@@ -660,7 +660,9 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
     const refused = admission(entryId, plan.origin, plan.allowArchived);
     if (refused !== null) return { kind: 'failed', error: refused };
     // admission() saw the entry; a null here would be a race with removal (checked again below).
-    const cwd = options.entry(entryId)?.cwd ?? '';
+    // WP-130 (ADR-275): a shell follows the CLI into its worktree; Claude and scripts stay in `cwd`.
+    const info = options.entry(entryId);
+    const cwd = (plan.command === 'shell' ? (info?.workDir ?? info?.cwd) : info?.cwd) ?? '';
     const epoch = epochs.get(entryId)?.epoch ?? 0;
     reserve(entryId, plan.origin, 1);
     try {

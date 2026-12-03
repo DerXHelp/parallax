@@ -112,8 +112,10 @@ import {
   observeFocus,
   presenceSummary,
   routeChannel,
+  routeMessageNotification,
   routeNotification,
   type FocusHistory,
+  type NotificationRoute,
 } from './notifier';
 import type { ReduceStatus } from './ports';
 import { withPlanIndex } from './planIndex';
@@ -522,6 +524,68 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
 
   /** WP-81: who had the focus last (also closed windows) – decides the watcher's toast. */
   let focusHistory: FocusHistory = EMPTY_FOCUS_HISTORY;
+  /** WP-130 (ADR-274): entries whose current turn notified with a message from Claude (no "done"). */
+  const messagedTurns = new Set<EntryId>();
+
+  /**
+   * Delivers one routed notification: the window's `notify`, the watcher's (WP-81) and the native
+   * toast. `body` (WP-130): the second line of a message from Claude; null = the kind's line alone.
+   */
+  const deliverNotification = (
+    s: EntryState,
+    route: NotificationRoute,
+    clients: readonly ClientPresence[],
+    settings: Settings,
+    body: string | null,
+  ): void => {
+    // WP41-04: one line per notification – target, channel and why (never the title: prompt text).
+    log.debug(
+      {
+        entryId: s.id,
+        kind: route.kind,
+        channel: routeChannel(route.planned),
+        clientId: route.planned?.clientId ?? null,
+        reason: route.reason,
+        tieBreak: route.tieBreak,
+        filter: route.filter,
+        relay: route.relay ?? null,
+        presence: presenceSummary(clients, s.id),
+      },
+      'notification route',
+    );
+    const planned = route.planned;
+    if (planned === null) return;
+    const pub = publisherOrThrow();
+    const title = s.entry.title !== '' ? s.entry.title : cwdLabel(s.entry.cwd);
+    if (planned.clientId !== null || planned.relayClientId !== undefined) {
+      const notification: Notification = {
+        id: core.ids.newUuid(),
+        kind: planned.kind,
+        entryId: s.id,
+        title,
+        body,
+        delivery: planned.delivery,
+        at: now().toISOString(),
+      };
+      if (planned.clientId !== null) pub.notify(planned.clientId, notification);
+      // WP-81 (ADR-211): the controlling computer shows the toast (its own filters and texts).
+      if (planned.relayClientId !== undefined) {
+        pub.notify(planned.relayClientId, { ...notification, delivery: 'system' });
+      }
+    }
+    // ADR-109: click → the session (opt-in protocol handler), silent when the event's sound is
+    // off – ADR-122: or when a window got the notify above (it plays the sound itself).
+    if (planned.native) {
+      const options = toastShowOptions(
+        s.id,
+        planned.kind,
+        settings,
+        deps.systemIntegration,
+        planned.clientId !== null,
+      );
+      toasts.show(s.id, planned.kind, title, body === null ? options : { ...options, body });
+    }
+  };
 
   /** WP-65: plan limits of the usage query, merged into the profile's account limits (ADR-114). */
   const usagePoller = createUsagePoller({
@@ -782,54 +846,35 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         // WP-112: a muted project gets no toast and no sound (status and counters stay).
         isProjectMuted(s.entry, settings.notifications.mutedProjects),
       );
-      // WP41-04: one line per notification – target, channel and why (never the title: prompt text).
+      // WP-130: a new turn forgets the message of the last one.
+      if (next.runState === 'working' && prev.runState !== 'working') messagedTurns.delete(s.id);
       if (route !== null) {
-        log.debug(
-          {
-            entryId: s.id,
-            kind: route.kind,
-            channel: routeChannel(route.planned),
-            clientId: route.planned?.clientId ?? null,
-            reason: route.reason,
-            tieBreak: route.tieBreak,
-            filter: route.filter,
-            relay: route.relay ?? null,
-            presence: presenceSummary(clients, s.id),
-          },
-          'notification route',
-        );
-      }
-      const planned = route?.planned ?? null;
-      if (planned !== null) {
-        const title = s.entry.title !== '' ? s.entry.title : cwdLabel(s.entry.cwd);
-        if (planned.clientId !== null || planned.relayClientId !== undefined) {
-          const notification: Notification = {
-            id: core.ids.newUuid(),
-            kind: planned.kind,
-            entryId: s.id,
-            title,
-            delivery: planned.delivery,
-            at: now().toISOString(),
-          };
-          if (planned.clientId !== null) pub.notify(planned.clientId, notification);
-          // WP-81 (ADR-211): the controlling computer shows the toast (its own filters and texts).
-          if (planned.relayClientId !== undefined) {
-            pub.notify(planned.relayClientId, { ...notification, delivery: 'system' });
-          }
-        }
-        // ADR-109: click → the session (opt-in protocol handler), silent when the event's sound is
-        // off – ADR-122: or when a window got the notify above (it plays the sound itself).
-        if (planned.native) {
-          toasts.show(
-            s.id,
-            planned.kind,
-            title,
-            toastShowOptions(s.id, planned.kind, settings, deps.systemIntegration, planned.clientId !== null),
-          );
+        // WP-130 (ADR-274): Claude's message already said it (same tag – "done" would replace it).
+        if (route.kind === 'done' && messagedTurns.delete(s.id)) {
+          log.debug({ entryId: s.id }, 'notification "done" skipped – the turn sent a message');
+        } else {
+          deliverNotification(s, route, clients, settings, null);
         }
       }
       if (decisionsCleared(prev, next)) clearNotifications(s.id);
       planSleep(s, pub.presence());
+    },
+    claudeMessage: (s, body) => {
+      if (shuttingDown) return;
+      const settings = stores.settings.get();
+      const clients = publisherOrThrow().presence();
+      focusHistory = observeFocus(focusHistory, clients);
+      const route = routeMessageNotification(
+        clients,
+        s.id,
+        toasts.available(),
+        settings.notifications,
+        focusHistory,
+        isProjectMuted(s.entry, settings.notifications.mutedProjects),
+      );
+      deliverNotification(s, route, clients, settings, body);
+      // Delivered like a status notification (no filter): it stands in for the turn's "done".
+      if (route.planned !== null && route.filter === null) messagedTurns.add(s.id);
     },
     processSpawned: () => {
       scheduleProcessSnapshot(options.processSnapshotFirstMs);
@@ -869,6 +914,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       s.removed = true;
       s.cancelTimers();
       states.delete(s.id);
+      messagedTurns.delete(s.id);
       try {
         stores.registry.remove(s.id);
       } catch (error) {
