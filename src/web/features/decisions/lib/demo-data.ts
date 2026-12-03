@@ -6,6 +6,7 @@ import {
   type ModelOption,
   type PlanAnnotation,
   type PlanDecision,
+  type PlanReview,
   type PlanVersionInfo,
   type QueuedPrompt,
   type SessionDetail,
@@ -23,6 +24,8 @@ import {
   sampleModelOption,
   samplePlanAnnotation,
   samplePlanFileRef,
+  samplePlanFinding,
+  samplePlanReview,
   samplePlanVersionInfo,
   sampleProfileSummary,
   sampleQueuedPrompt,
@@ -66,6 +69,8 @@ export const DEMO_ENTRIES = {
   approvedHints: sampleId('en', 0xb2),
   // WP-140 §3: a plan with checkpoints (decisions, open questions, risks) and an outline.
   checkpoints: sampleId('en', 0xb3),
+  // WP-141: the demo plan with a finished plan review (findings of every severity, one dismissed).
+  reviewed: sampleId('en', 0xb4),
 } as const satisfies Record<string, EntryId>;
 
 export type DemoEntry = keyof typeof DEMO_ENTRIES;
@@ -418,6 +423,50 @@ export const DEMO_CHECKPOINT_ANSWERS: PlanAnnotation[] = [
     comment: 'Answer: Linked – keep the file small.',
   }),
 ];
+
+/**
+ * WP-141: a finished review of `DEMO_PLAN` (the `reviewed` demo, screenshots): one finding per
+ * severity – quotes verbatim from the plan's Markdown, one about the plan as a whole – and one
+ * dismissed.
+ */
+export const DEMO_REVIEW: PlanReview = samplePlanReview({
+  id: 'rv_demo_1',
+  model: 'claude-sonnet-5-5',
+  startedAt: sampleTime(260),
+  finishedAt: sampleTime(410),
+  verdict:
+    'Ready after two fixes: the export tool still needs the SQLite file, and the atomic write already exists.',
+  findings: [
+    samplePlanFinding({
+      id: 'rf1',
+      severity: 'high',
+      quote: 'Remove the SQLite dependency and its build step',
+      comment:
+        'tools/export/main.ts (line 12) still opens sessions.sqlite – keep the dependency until the export reads the JSON files, or move the export in the same step.',
+    }),
+    samplePlanFinding({
+      id: 'rf2',
+      severity: 'medium',
+      quote: 'Add `JsonStore<T>` (temp file + rename, retry on `EPERM`)',
+      comment:
+        'store/fs.ts already has writeFileAtomic with retries on EPERM and EBUSY (line 41) – build JsonStore on it instead of a second implementation.',
+    }),
+    samplePlanFinding({
+      id: 'rf3',
+      severity: 'low',
+      quote: '',
+      comment: 'No step covers a downgrade: keep a copy of sessions.sqlite until the next release.',
+    }),
+    samplePlanFinding({
+      id: 'rf4',
+      severity: 'low',
+      quote: 'Old files without `schemaVersion` → load with defaults',
+      comment: 'Name the defaults, so the test can check them.',
+      state: 'dismissed',
+    }),
+  ],
+  costUsd: 0.12,
+});
 
 function checkpointPlans(): DemoPlanVersion[] {
   const path = DEMO_CHECKPOINT_PLAN_PATH;
@@ -828,6 +877,16 @@ const SPECS: Readonly<Record<DemoEntry, DemoSessionSpec>> = {
     plans: checkpointPlans,
     detail: { latestPlanVersion: 2 },
   },
+  reviewed: {
+    title: 'Plan with a finished review',
+    cwd: 'D:\\work\\parallax',
+    prompt: 'Plan how to move the registry to JSON files.',
+    status: { runState: 'working' },
+    decisions: (entryId) => [planDecision(entryId, 0xb42, { review: DEMO_REVIEW })],
+    summary: { permissionMode: 'plan' },
+    plans: () => openPlanVersions(0xb42),
+    detail: { latestPlanVersion: 2 },
+  },
   elicitUnsupported: {
     title: 'Label a ticket through MCP',
     cwd: 'D:\\work\\parallax',
@@ -867,6 +926,7 @@ export const DEMO_ENTRY_NAMES: readonly DemoEntry[] = [
   'elicitUnsupported',
   'approvedHints',
   'checkpoints',
+  'reviewed',
 ];
 
 export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): DemoData {

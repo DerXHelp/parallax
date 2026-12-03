@@ -15,6 +15,7 @@ import { DecisionAction, DecisionCardShell } from './card-shell';
 import { AnnotationCount, OpenPlanAnnotations } from './plan-annotations';
 import { PlanChangeStats } from './plan-changes';
 import { CheckpointSummary } from './plan-checkpoints';
+import { CardReviewButton, openPlanReview, PlanReviewCardStatus, useRememberPlanReview } from './plan-review';
 import {
   ApproveSplit,
   FreshContextAlert,
@@ -35,6 +36,8 @@ import {
  * WP-140 §2: "+N −M to v(n−1)" (lines) in the header when the decision carries v(n−1).
  * WP-140 §3: a plan with checkpoints shows "1 decision · 2 open questions · 1 risk" instead of its
  * first paragraph.
+ * WP-141 (ADR-294): the state of the plan review in the summary row (a click opens the plan tab) and a
+ * small "Review plan" next to "Open plan"; open findings are suggestions, never "unsent".
  */
 export function PlanCard({
   sessionKey,
@@ -60,8 +63,15 @@ export function PlanCard({
   // WP-140 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
   const guard = useApproveGuard(sessionKey, decision, choice);
   const stats = usePlanLineStats(decision.previousVersionPlan, decision.plan);
+  useRememberPlanReview(sessionKey, decision);
 
   const revise = () => revisePlan(sessionKey, decision, t);
+  const summaryRow =
+    checkpoints !== null && hasCheckpoints ? (
+      <CheckpointSummary checkpoints={checkpoints} annotations={annotations} />
+    ) : summary === null ? null : (
+      <p className="text-muted-foreground line-clamp-2 text-xs">{summary}</p>
+    );
 
   return (
     <DecisionCardShell
@@ -137,13 +147,24 @@ export function PlanCard({
               setInlineOpen((open) => !open);
             }}
           />
+          <CardReviewButton sessionKey={sessionKey} decision={decision} />
         </>
       }
     >
-      {checkpoints !== null && hasCheckpoints ? (
-        <CheckpointSummary checkpoints={checkpoints} annotations={annotations} />
-      ) : summary === null ? null : (
-        <p className="text-muted-foreground line-clamp-2 text-xs">{summary}</p>
+      {decision.review === null ? (
+        summaryRow
+      ) : (
+        <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-0.5">
+          <div className="min-w-0 flex-1">{summaryRow}</div>
+          <PlanReviewCardStatus
+            decision={decision}
+            onOpen={() => {
+              openPlanReview(sessionKey, decision, () => {
+                setInlineOpen(true);
+              });
+            }}
+          />
+        </div>
       )}
       {feedback.tooLong ? (
         <p role="alert" data-slot="plan-feedback-too-long" className="text-destructive text-2xs">

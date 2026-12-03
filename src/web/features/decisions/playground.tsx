@@ -6,6 +6,7 @@ import { sampleId } from '@shared/samples';
 import type { PlaygroundDemo } from '@web/playground/types';
 import { requestShell } from '@web/shell/requests';
 import type { FeatureSlots } from '@web/shell/slots';
+import type { FakePlanReviewResult } from '@web/state/fake-host';
 import { DecisionBar } from './DecisionBar';
 import { DecisionCard } from './DecisionCard';
 import { DEMO_ENTRIES, DEMO_PLAN, DEMO_PLAN_V1, DEMO_PLANNING_PATH, type DemoEntry } from './lib/demo-data';
@@ -145,6 +146,53 @@ function FreshErrorsDemo() {
             label="Next answer: the new conversation fails to start"
             onClick={() => {
               failure.current = 'startup';
+            }}
+          />
+        </>
+      )}
+    />
+  );
+}
+
+/**
+ * WP-141: the plan review against the FakeHost – "Review plan ▾" in the tab or the card; the buttons
+ * choose how the next review ends (findings, none, failure, runs until cancelled).
+ */
+function PlanReviewDemo() {
+  const setResult = (host: RefObject<DemoHost | null>, result: FakePlanReviewResult) => {
+    const running = host.current;
+    if (running === null) return;
+    running.host.planReviewResult = result;
+  };
+  return (
+    <DemoSession
+      entries={['plan']}
+      show="plan"
+      controls={(host) => (
+        <>
+          <OpenPlanTab entry="plan" />
+          <DemoButton
+            label="Next review: findings"
+            onClick={() => {
+              setResult(host, 'ok');
+            }}
+          />
+          <DemoButton
+            label="Next review: no findings"
+            onClick={() => {
+              setResult(host, 'empty');
+            }}
+          />
+          <DemoButton
+            label="Next review: fails (cost limit)"
+            onClick={() => {
+              setResult(host, 'fail');
+            }}
+          />
+          <DemoButton
+            label="Next review: runs until cancelled"
+            onClick={() => {
+              setResult(host, 'hang');
             }}
           />
         </>
@@ -444,6 +492,22 @@ export const demos: PlaygroundDemo[] = [
     description:
       'Pick "With fresh context" in the ▾ menu, choose the next failure, then implement: busy / mode errors show in the card, a start failure as a notice.',
     render: () => <FreshErrorsDemo />,
+  },
+  {
+    id: 'plan-review',
+    title: 'Plan – review by a fresh claude (WP-141)',
+    description:
+      '"Review plan" in the tab or the card starts a review (▾ chooses the model for this run); the row shows the time and "Cancel". Done: the block above the checkpoints with verdict, model and cost, findings by severity ("Adopt" makes a comment at the quoted place, "Dismiss", "Adopt all"), dashed marks in the plan. The buttons choose how the next review ends.',
+    render: () => <PlanReviewDemo />,
+  },
+  {
+    id: 'plan-reviewed',
+    title: 'Plan – a finished review (WP-141)',
+    description:
+      'The card says "Review: 3 findings" (a click opens the plan tab). In the tab: one high, one medium finding with a quote, one about the whole plan (adopted at the title), one dismissed (folded). Implement answers at once – findings are suggestions.',
+    render: () => (
+      <DemoSession entries={['reviewed']} show="reviewed" controls={() => <OpenPlanTab entry="reviewed" />} />
+    ),
   },
   {
     id: 'elicitation-form',

@@ -35,6 +35,7 @@ import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
 import type { PlanLabel } from '../lib/plan-labels';
 import { usePlanNavigation } from '../lib/plan-navigation';
+import type { FindingMark } from '../lib/plan-review';
 import { PLAN_KEYS, PlanShortcutScope } from '../lib/plan-shortcuts';
 import { useHighlightChanges } from '../state/bar-store';
 import { BlockMenu, SelectionToolbar } from './annotation-menus';
@@ -48,6 +49,7 @@ import {
 import { ChangeMark, HighlightChangesToggle, RemovedPassages, RemovedWords } from './plan-changes';
 import { PlanCheckpointsBlock } from './plan-checkpoints';
 import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline';
+import { FindingMarker } from './plan-review';
 
 /**
  * WP-93 (ADR-234): a plan version with annotations. The plan is rendered block by block
@@ -66,6 +68,9 @@ import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline
  * WP-140 §4 (ADR-293): the selection also offers "Replace…" (marked `plan-replace`, "→ replacement"
  * in the note) and labels (a prefilled comment); the + opens a menu (comment, strike – a heading's
  * whole section –, label); in the plan tab J / K jump between the annotations.
+ * WP-141 (ADR-294): with `review` the block of the plan review stands above the checkpoints, and the
+ * open findings are marked in the text (Custom Highlight API `plan-finding`, dashed) with a marker at
+ * their passage.
  */
 
 interface Selected extends TextQuote {
@@ -92,6 +97,15 @@ interface ScrollRequest {
 }
 
 const NOTHING_FOLDED: ReadonlySet<number> = new Set();
+const NO_MARKS: readonly FindingMark[] = [];
+
+/** WP-141: the plan review of a plan view (components/plan-review.tsx builds it). */
+export interface PlanAnnotatorReview {
+  /** The block above the checkpoints; `jump` shows a passage of the plan. */
+  render: (jump: (block: number) => void) => ReactNode;
+  /** Open findings with a place in this plan (marks in the text, a marker at their passage). */
+  marks: readonly FindingMark[];
+}
 
 function blockRoot(container: HTMLElement, block: number): HTMLElement | null {
   return container.querySelector<HTMLElement>(`[data-plan-text="${String(block)}"]`);
@@ -161,6 +175,8 @@ export interface PlanAnnotatorProps {
   reveal?: PlanReveal | null;
   /** WP-140 §3: the plan tab – checkpoints above the plan, an outline, sections fold at their heading. */
   navigation?: boolean;
+  /** WP-141: the plan review (block above the checkpoints, marks of the open findings); null = none. */
+  review?: PlanAnnotatorReview | null;
 }
 
 export function PlanAnnotator({
@@ -175,6 +191,7 @@ export function PlanAnnotator({
   header,
   reveal = null,
   navigation = false,
+  review = null,
 }: PlanAnnotatorProps) {
   const t = useT();
   const { Markdown } = useFeatureSlots();
@@ -229,6 +246,17 @@ export function PlanAnnotator({
     [annotations, blocks, structure],
   );
   const [scroll, setScroll] = useState<ScrollRequest | null>(null);
+  // WP-141: the open findings of the plan review per block (the marker at the passage).
+  const marks = review?.marks ?? NO_MARKS;
+  const marksByBlock = useMemo(() => {
+    const byBlock = new Map<number, FindingMark[]>();
+    for (const mark of marks) {
+      const list = byBlock.get(mark.block) ?? [];
+      list.push(mark);
+      byBlock.set(mark.block, list);
+    }
+    return byBlock;
+  }, [marks]);
 
   const requestScroll = (selector: string, position: ScrollLogicalPosition, mark: boolean) => {
     setScroll((current) => ({ selector, position, mark, token: (current?.token ?? 0) + 1 }));
@@ -284,6 +312,7 @@ export function PlanAnnotator({
         'plan-annotation-active': [],
         'plan-inserted': [],
         'plan-replace': [],
+        'plan-finding': [],
       };
       for (const annotation of annotations) {
         const range = rangeOf(container, annotation);
@@ -295,6 +324,11 @@ export function PlanAnnotator({
       }
       const pending = anchor === null ? null : rangeOf(container, anchor);
       if (pending !== null) ranges['plan-annotation-active'].push(pending);
+      // WP-141: the quotes of open findings of the plan review (a mark without quote: only the marker).
+      for (const mark of marks) {
+        const range = rangeOf(container, mark);
+        if (range !== null) ranges['plan-finding'].push(range);
+      }
       // WP-140 §2: the new words of changed blocks, found again in the rendered text.
       if (highlightChanges) {
         for (const [index, words] of changes.words) {
@@ -329,6 +363,7 @@ export function PlanAnnotator({
     draftQuote,
     draftSuffix,
     highlightChanges,
+    marks,
     owner,
   ]);
 
@@ -744,6 +779,9 @@ export function PlanAnnotator({
           ) : null}
         </div>
       ) : null}
+      {review?.render((block) => {
+        showBlock(block, 'center');
+      })}
       {checkpoints === null || checkpoints.entries.length === 0 ? null : (
         <PlanCheckpointsBlock
           checkpoints={checkpoints}
@@ -775,6 +813,7 @@ export function PlanAnnotator({
           const change = changes?.comparison.changes[index] ?? 'same';
           const removedWords = highlightChanges ? changes.words.get(index)?.removed : undefined;
           const at: Anchor = { block: index, quote: '', prefix: '', suffix: '' };
+          const findings = marksByBlock.get(index);
           return (
             <Fragment key={index}>
               {removedAt(index)}
@@ -783,6 +822,7 @@ export function PlanAnnotator({
                 data-change={change === 'same' ? undefined : change}
                 data-folded={isFolded ? 'true' : undefined}
                 data-struck={struck ? 'true' : undefined}
+                data-findings={findings === undefined ? undefined : findings.length}
                 // A target of "Show in vN" (WP-140 §2), a checkpoint or the outline (§3) takes the focus.
                 tabIndex={changes === null && !navigation ? undefined : -1}
                 className={cn(
@@ -790,8 +830,11 @@ export function PlanAnnotator({
                   blockSpacing(blocks, index),
                   // Below the sticky bar when the outline jumps to a heading.
                   heading !== undefined && navigation && 'scroll-mt-24',
+                  // WP-141: room for the marker of the plan review's findings.
+                  findings !== undefined && 'pr-6',
                 )}
               >
+                {findings === undefined ? null : <FindingMarker marks={findings} />}
                 {foldable ? (
                   <SectionFoldButton
                     title={heading.text}

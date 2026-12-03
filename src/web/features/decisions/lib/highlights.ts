@@ -14,6 +14,8 @@ export const HIGHLIGHT_KINDS = [
   'plan-inserted',
   // WP-140 §4: a passage to replace (the replacement stands in the note below it).
   'plan-replace',
+  // WP-141: the quote of an open finding of the plan review (dashed, a suggestion – no annotation).
+  'plan-finding',
 ] as const;
 export type HighlightKind = (typeof HIGHLIGHT_KINDS)[number];
 export type HighlightRanges = Readonly<Record<HighlightKind, readonly Range[]>>;
