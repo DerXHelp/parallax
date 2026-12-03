@@ -22,6 +22,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Claude“ mit dem Text in der Benachrichtigung; in den Einstellungen eigens schaltbar (WP-130).
 - Wechselt Claude selbst in einen Worktree, folgen Dateien, Änderungen, Branch und neue Shells diesem Ordner; die
   Kopfzeile zeigt ihn neben dem Startordner (WP-130).
+- Die Befunde eines Code-Reviews stehen als Karte im Transkript: Schwere, Kurzfassung, Datei mit Zeile zum Anklicken und
+  der Fehlerfall, nach Korrekturen auch, was behoben wurde (WP-131).
 
 ### Behoben
 - Ein Projektkopf in der Seitenleiste leuchtet beim Überfahren als ganze Zeile auf; der Pfad-Tooltip steht daneben und

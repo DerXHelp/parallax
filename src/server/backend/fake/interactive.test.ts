@@ -50,6 +50,8 @@ import {
   FAKE_BACKGROUND_STARTED,
   FAKE_BACKGROUND_SUMMARY,
   FAKE_CONTEXT_HIGH_TEXT,
+  FAKE_FINDINGS,
+  FAKE_FINDINGS_ANSWER,
   FAKE_PUSH_ANSWER,
   FAKE_PUSH_FILE_CAPTION,
   FAKE_PUSH_MESSAGE,
@@ -895,6 +897,20 @@ describe('interactive scenario – Phase 3 (WP-52)', () => {
     });
     expect(readFileSync(summary, 'utf8')).toContain('3 checks passed');
     expect(texts(h.items()).at(-1)).toBe(FAKE_PUSH_ANSWER);
+    expect(h.handle.diagnostics).toEqual([]);
+    await h.close();
+  });
+
+  it('fake:findings (WP-131) – one ReportFindings call with the findings, then the answer', async () => {
+    const h = harness();
+    h.send('fake:findings');
+    await h.turnDone(1);
+    const calls = h.items().flatMap((i) => (i.kind === 'tool_call' ? [i] : []));
+    expect(calls.map((call) => [call.toolName, call.status, call.result?.isError])).toEqual([
+      ['ReportFindings', 'done', false],
+    ]);
+    expect(calls[0]?.input).toEqual({ level: 'high', findings: FAKE_FINDINGS });
+    expect(texts(h.items()).at(-1)).toBe(FAKE_FINDINGS_ANSWER);
     expect(h.handle.diagnostics).toEqual([]);
     await h.close();
   });

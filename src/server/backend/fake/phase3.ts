@@ -428,6 +428,55 @@ export async function push(ctx: FakeScriptContext, c: DslContext, turn: Turn): P
   );
 }
 
+// ---- fake:findings (WP-131) ----
+
+export const FAKE_FINDINGS_TITLE = 'Concurrent sends drop a prompt';
+export const FAKE_FINDINGS_ANSWER = 'The review is done.';
+/** The findings of `fake:findings` (the CLI's ReportFindings input; most severe first). */
+export const FAKE_FINDINGS = [
+  {
+    file: 'src/queue.ts',
+    line: 42,
+    summary: 'The queue drops a prompt when two windows send at the same time.',
+    short_summary: FAKE_FINDINGS_TITLE,
+    failure_scenario: 'Two windows send within 5 ms → the second prompt is lost.',
+    category: 'correctness',
+    severity: 'important',
+    verdict: 'CONFIRMED',
+  },
+  {
+    file: 'README.md',
+    line: 3,
+    summary: 'The install section names an old command.',
+    failure_scenario: 'A new user copies the command and gets "unknown command".',
+    category: 'docs',
+    severity: 'nit',
+    verdict: 'PLAUSIBLE',
+  },
+];
+
+/**
+ * `fake:findings`: the end of a code review – one `ReportFindings` call with two findings (the CLI
+ * tells Claude not to repeat them as text), then a short answer. The result text has the live shape
+ * ("1 finding reported.", CLI 2.1.333; the structured result repeats the input with `count`).
+ */
+export async function findings(ctx: FakeScriptContext, c: DslContext, turn: Turn): Promise<void> {
+  const reportId = ctx.ids.toolUseId();
+  await ctx.play(
+    events(
+      turnOpen(c, turn.prompt),
+      toolUseBlock(c, 'ReportFindings', { level: 'high', findings: FAKE_FINDINGS }, { toolUseId: reportId }),
+      toolResultMessage(c, reportId, `${String(FAKE_FINDINGS.length)} findings reported.`),
+    ),
+  );
+  await ctx.play(
+    events(
+      streamedText(c, FAKE_FINDINGS_ANSWER),
+      turnClose(c, turn.prompt, { result: { result: FAKE_FINDINGS_ANSWER } }),
+    ),
+  );
+}
+
 // ---- fake:worktree, fake:worktree-exit (WP-130) ----
 
 export const FAKE_WORKTREE_NAME = 'fake-wt';

@@ -3472,6 +3472,21 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   eines Zuges entfernt, `git worktree remove` in Bash), fällt die nächste Branch-Abfrage auf `cwd` zurück, sobald
   `checkCwd` ihn eindeutig verwirft (fehlt, kein Ordner, unsicherer Pfad); andere Fehler lassen `workDir` stehen. Eine Shell,
   die der Nutzer im Worktree offen hat, kann das Löschen durch die CLI verhindern. Relative Pfade älterer Einträge
-  lösen sich nach dem Wechsel im Worktree auf. Ob `init.cwd` nach `EnterWorktree` wirklich den Worktree meldet, ist
-  nur mit dem FakeBackend geprüft (das SDK beschreibt `cwd` als Arbeitsverzeichnis, `original_cwd` getrennt); die
-  Live-Prüfung braucht eine Freigabe des Nutzers.
+  lösen sich nach dem Wechsel im Worktree auf. Live bestätigt (03.12.2026, CLI 2.1.333, WP-131): `init.cwd` meldet
+  nach `EnterWorktree` den Worktree, nach `ExitWorktree` den Startordner; `ExitWorktree remove` löscht den Ordner, während
+  Parallax ihn beobachtet.
+
+## ADR-276 – Befunde eines Reviews als Karte (`ReportFindings`)
+- **Datum/WP:** 03.12.2026, WP-131, Entscheidung des Nutzers (Folgefrage WP-129 §7.4).
+- **Entscheidung:** `ReportFindings` bekommt eine eigene Karte im Transkript, immer sichtbar (nie in einer
+  Schrittgruppe, auch in der kompakten Ansicht): Titel mit Anzahl („Review: 2 Befunde“, „keine Befunde“), Aufwand
+  (`level`) und bei einer Meldung nach Korrekturen die Ergebnisse („Behoben 2 · Übersprungen 1“); je Befund Schwere,
+  Ergebnis und Urteil als Badges, die Kurzfassung als Überschrift, die Datei als Chip an der Zeile (relativ zum
+  Arbeitsordner der Session, ADR-275), die volle Aussage und der Fehlerfall. Über sieben Befunde zeigt die Karte die
+  ersten fünf und einen Knopf für alle. Quelle ist die Eingabe (im Verlauf fehlt das strukturierte Ergebnis, A.3); jedes
+  Feld tolerant, unbekannte Werte erscheinen wörtlich. `Workflow` bleibt ein gewöhnlicher Schritt.
+- **Begründung:** Die Beschreibung des Werkzeugs verlangt von Claude, die Befunde nicht zusätzlich als Text zu schreiben
+  – ohne Karte stünden sie nur im eingeklappten Schritt. `Workflow` startet viele Subagenten und hat eigene Phasen;
+  eine Karte dafür lohnt erst, wenn Parallax Workflows auch steuert.
+- **Folgen:** Rein in der Web-UI (`features/transcript`), kein Contract. Die Live-Form (Ergebnis `1 finding reported.`,
+  aufgeschobenes Werkzeug) steht in `docs/sdk-findings.md`, Nachtrag 03.12.2026.

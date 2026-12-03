@@ -11,6 +11,7 @@ import {
   taskCreateRenderer,
   taskUpdateRenderer,
 } from './delivery';
+import { reportFindingsRenderer } from './findings';
 import { genericToolRenderer, isMcpTool, mcpToolRenderer } from './generic';
 import {
   notebookEditRenderer,
@@ -63,6 +64,8 @@ export const toolRenderers: Record<string, ToolRenderer> = {
   SubagentHandback: subagentHandbackRenderer,
   TaskCreate: taskCreateRenderer,
   TaskUpdate: taskUpdateRenderer,
+  // WP-131: the findings of a code review as a card.
+  ReportFindings: reportFindingsRenderer,
 };
 
 /** Renderer of a tool; never undefined (generic fallback, MCP tools with a plug icon). */

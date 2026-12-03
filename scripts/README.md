@@ -158,7 +158,7 @@ zu `pnpm check`/`build`/`e2e` (ADR-154). Dauer ≈ 1,5–3 min, Kosten ≈ 0,01 
    Ausgabestil-Rundlauf in einer zweiten Session mit `settingSources ['local']` im Probe-Projekt
    (`updateSettings('localSettings', {outputStyle})`, Datei und `getSettings` geprüft, Datei danach
    zurückgebaut; Profilfeld `outputStyleSetting`).
-3. Live-Smoke `e2e/live` mit dem Restbudget (`cli-check/smoke.ts`; JSON-Reporter, eigener
+3. Live-Smoke `e2e/live/live.spec.ts` mit dem Restbudget (`cli-check/smoke.ts`, `SMOKE_SPEC`; JSON-Reporter, eigener
    Playwright-Ausgabeordner `test-results/cli-check/<zeit>-smoke/` – Playwright leert ihn beim Start,
    frühere Berichte bleiben –, `live-run.json` mit Kosten und Temp-Wurzel).
 4. Vergleich mit `src/server/claude/cli-profile.json` (`cli-check/compare.ts`): Werkzeuge

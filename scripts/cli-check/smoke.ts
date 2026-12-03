@@ -1,5 +1,5 @@
 /**
- * Step 3 of `pnpm cli-check` (WP-62): the existing live smoke `e2e/live` (WP-22) in Playwright –
+ * Step 3 of `pnpm cli-check` (WP-62): the existing live smoke `e2e/live/live.spec.ts` (WP-22) in Playwright –
  * `PARALLAX_LIVE=1`, the remaining budget as `PARALLAX_LIVE_BUDGET_USD` (checked before every prompt,
  * e2e/live/support/live.ts) – and what it left behind: the JSON report (test results, the
  * annotations `unknown-counts`/`validation-drops`) and `test-results/live-run.json` (temp root and
@@ -102,7 +102,10 @@ export function parsePlaywrightReport(raw: unknown): SmokeReportView {
     const here = suite.title === '' ? titles : [...titles, suite.title];
     for (const spec of suite.specs) {
       for (const test of spec.tests) {
-        const annotations = [...test.annotations, ...test.results.flatMap((result) => result.annotations ?? [])];
+        const annotations = [
+          ...test.annotations,
+          ...test.results.flatMap((result) => result.annotations ?? []),
+        ];
         for (const annotation of annotations) {
           if (annotation.type === 'unknown-counts' && annotation.description !== undefined) {
             try {
@@ -170,7 +173,13 @@ export interface RunSmokeOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-/** Runs `playwright test e2e/live` (list + JSON reporter) and collects the result. */
+/**
+ * The smoke of the check: only `live.spec.ts` – the other live specs (WP-130/131 worktree and review
+ * findings) belong to an SDK upgrade (docs/sdk-upgrade.md) and stay outside the check's budget.
+ */
+export const SMOKE_SPEC = 'e2e/live/live.spec.ts';
+
+/** Runs `playwright test` on `SMOKE_SPEC` (list + JSON reporter) and collects the result. */
 export async function runSmoke(options: RunSmokeOptions): Promise<SmokeResult> {
   const cli = createRequire(path.join(options.repoRoot, 'package.json')).resolve('@playwright/test/cli');
   const env: NodeJS.ProcessEnv = {
@@ -179,17 +188,24 @@ export async function runSmoke(options: RunSmokeOptions): Promise<SmokeResult> {
     PARALLAX_LIVE_BUDGET_USD: options.budgetUsd.toFixed(4),
     PLAYWRIGHT_JSON_OUTPUT_FILE: options.reportFile,
   };
-  const child = spawnHidden(process.execPath, [cli, 'test', 'e2e/live', '--reporter=list,json', `--output=${options.outputDir}`], {
-    cwd: options.repoRoot,
-    env,
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
+  const child = spawnHidden(
+    process.execPath,
+    [cli, 'test', SMOKE_SPEC, '--reporter=list,json', `--output=${options.outputDir}`],
+    {
+      cwd: options.repoRoot,
+      env,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    },
+  );
   const run = { timedOut: false };
   const exitCode = await new Promise<number | null>((resolve) => {
-    const timer = setTimeout(() => {
-      run.timedOut = true;
-      if (child.pid !== undefined) killProcessTree(child.pid).catch(() => undefined);
-    }, options.timeoutMs ?? 20 * 60_000);
+    const timer = setTimeout(
+      () => {
+        run.timedOut = true;
+        if (child.pid !== undefined) killProcessTree(child.pid).catch(() => undefined);
+      },
+      options.timeoutMs ?? 20 * 60_000,
+    );
     child.once('error', () => {
       clearTimeout(timer);
       resolve(null);
@@ -220,6 +236,9 @@ export async function runSmoke(options: RunSmokeOptions): Promise<SmokeResult> {
   try {
     return { ...base, ...parsePlaywrightReport(report) };
   } catch (error) {
-    return { ...base, note: `Playwright JSON report unreadable: ${error instanceof Error ? error.message : String(error)}` };
+    return {
+      ...base,
+      note: `Playwright JSON report unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    };
   }
 }

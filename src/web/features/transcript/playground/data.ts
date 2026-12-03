@@ -1343,6 +1343,35 @@ function filesSession(now: number): DemoSession {
       input: { message: 'The build report is ready.', status: 'proactive' },
       result: textResult('Notification sent.'),
     }),
+    // WP-131: the findings of a code review.
+    tool('msg_files5', 3, order(), {
+      toolName: 'ReportFindings',
+      input: {
+        level: 'high',
+        findings: [
+          {
+            file: 'src/queue.ts',
+            line: 42,
+            summary: 'The queue drops a prompt when two windows send at the same time.',
+            short_summary: 'Concurrent sends drop a prompt',
+            failure_scenario: 'Two windows send within 5 ms → the second prompt is lost.',
+            category: 'correctness',
+            severity: 'important',
+            verdict: 'CONFIRMED',
+          },
+          {
+            file: 'docs/guide.md',
+            line: 3,
+            summary: 'The guide names an old command.',
+            failure_scenario: 'A reader copies the command and gets "unknown command".',
+            category: 'docs',
+            severity: 'nit',
+            verdict: 'PLAUSIBLE',
+          },
+        ],
+      },
+      result: textResult('2 findings reported.'),
+    }),
   ];
   return { summary: summaryOf(entryId, 'File references'), snapshot: snapshotOf(entryId, items) };
 }

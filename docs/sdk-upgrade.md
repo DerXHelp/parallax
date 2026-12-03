@@ -34,7 +34,7 @@ Profil-/Neue-Session-Status einen dezenten Hinweis („neuer als die mit Paralla
   `supportedModels()`, `getContextUsage()`, danach Remote Control ein/aus ohne Modell-Turn, WP-64, und
   ein Sitzungstitel, die Nutzungsabfrage und `backgroundTasks` vorhanden, WP-65, eine Seitenfrage und
   `cancelAsyncMessage` vorhanden, WP-66, jede Lese-Methode der Session-Info einmal, Aktionen nur
-  vorhanden, WP-67) → Live-Smoke `e2e/live` (Schritt 7 unten) → Vergleich mit dem
+  vorhanden, WP-67) → Live-Smoke `e2e/live/live.spec.ts` (Schritt 7 unten) → Vergleich mit dem
   Profil → Bericht `test-results/cli-check/<zeit>.md` → Rückbau eigener Daten (Scratch, CLI-Transkripte,
   CLI-Task-Ordner; Plan-Dateien und `~/.claude.json` nur gemeldet). Exit 0 = grün, 1 = Abweichungen,
   2 = Abbruch (Auth-/Billing-Stopp nie wiederholen).
@@ -171,6 +171,12 @@ $env:PARALLAX_LIVE='1'; pnpm e2e e2e/live      # ≈ 1,5 min, ≈ 0,01 USD (Haik
   AskUserQuestion; Stop während eines laufenden Tools; Reload mit offener Karte; keine
   Validierungs-Drops im Server-Log; sauberes Ende (Exit, Lockfile weg, keine Kindprozesse, keine
   Fehlerzeile im Log).
+- `e2e/live/worktree-findings.spec.ts` (WP-130/131): in einem frischen Git-Repository `EnterWorktree` → Kopfzeile,
+  `Entry.workDir` und Branch im Worktree; der nächste Zug behält ihn (`init.cwd`); `ExitWorktree remove` → Hinweis weg,
+  Ordner gelöscht, obwohl Parallax ihn beobachtete; `ReportFindings` → Karte. Die Rohdaten dieser Werkzeuge stehen in
+  `live-frames.jsonl` im Ausgabeordner des Tests. 03.12.2026 (CLI 2.1.333): grün in 35 s, 0,0063 USD. `pnpm cli-check`
+  führt nur `live.spec.ts` aus (`SMOKE_SPEC`), diese Spec gehört zum SDK-Upgrade. Mit `PARALLAX_LIVE=1` laufen die
+  Live-Specs nacheinander (ein Worker), jede mit eigenem Budget.
 - Ohne `PARALLAX_LIVE=1` ignoriert `playwright.config.ts` den Ordner `e2e/live` (zusätzlich
   überspringt sich die Datei selbst) – `pnpm e2e` bleibt ohne Live-Aufruf.
 - Artefakte in `test-results/` (git-ignoriert): `server-live.log`, `live-cost.txt` und

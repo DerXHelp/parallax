@@ -9,6 +9,7 @@
  * (WP-52): `fake:background`, `fake:todo`, `fake:files`, WP-129 `fake:send-file` (SendUserFile with an
  * HTML page under the fake root), WP-130 `fake:push` (PushNotification and a proactive SendUserFile),
  * `fake:worktree`/`fake:worktree-exit` (EnterWorktree into a folder under the fake root and back),
+ * WP-131 `fake:findings` (ReportFindings with two findings),
  * `fake:writes-lost`, `fake:context-high`
  * (context stays at 75 % until /clear or a compaction, V4-05; phase3.ts) and the plan file of
  * `fake:plan` (plan.ts); WP-63 (feedback.ts): `fake:steps` (long run of Bash steps with one
@@ -69,6 +70,7 @@ import {
   enterWorktree,
   exitWorktree,
   files,
+  findings,
   push,
   receivedCounts,
   receivedText,
@@ -528,6 +530,9 @@ async function handle(
       break;
     case 'fake:push':
       await push(ctx, c, turn);
+      break;
+    case 'fake:findings':
+      await findings(ctx, c, turn);
       break;
     case 'fake:worktree':
       await enterWorktree(ctx, c, turn);
