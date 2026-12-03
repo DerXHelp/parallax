@@ -13,12 +13,12 @@ export function plainInline(text: string): string {
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(`+)([^`]+?)\1/g, (_match, _ticks: string, code: string) => {
       codes.push(code);
-      return `${String(codes.length - 1)}`;
+      return `\uE000${String(codes.length - 1)}\uE001`;
     })
     .replace(/(?<![\w*])(\*\*|\*)(?=\S)(.+?)(?<=\S)\1(?![\w*])/g, '$2')
     .replace(/(?<!\w)(__|_)(?=\S)(.+?)(?<=\S)\1(?!\w)/g, '$2')
     .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, '$1')
-    .replace(/(\d+)/g, (_match, index: string) => codes[Number(index)] ?? '')
+    .replace(/\uE000(\d+)\uE001/g, (_match, index: string) => codes[Number(index)] ?? '')
     .replace(/\s+/g, ' ')
     .trim();
 }

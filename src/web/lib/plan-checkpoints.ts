@@ -101,6 +101,21 @@ export function normalizeSectionName(heading: string): string {
     .trim();
 }
 
+/**
+ * WP-140 §1: the section in which Claude answers the annotations at the top of a revised plan
+ * ("## Zu deinen Anmerkungen", asked for by `common.planFeedback.rules`) – not the plan's title or
+ * summary.
+ */
+const ANNOTATION_STATUS_NAMES: ReadonlySet<string> = new Set([
+  'zu deinen anmerkungen',
+  'on your annotations',
+]);
+
+/** True for the heading text of Claude's answer to the annotations (any language of the UI). */
+export function isAnnotationStatusHeading(heading: string): boolean {
+  return ANNOTATION_STATUS_NAMES.has(normalizeSectionName(heading));
+}
+
 /** The group a heading's text names, else null. */
 export function checkpointGroupOf(heading: string): CheckpointGroup | null {
   return GROUP_OF_NAME.get(normalizeSectionName(heading)) ?? null;

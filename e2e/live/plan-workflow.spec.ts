@@ -522,7 +522,9 @@ test('plan workflow live: checkpoints, per-number reply, implement with notes', 
     await expect(preview).toBeVisible();
     ui.feedbackV1 = (await preview.textContent()) ?? '';
     expect(ui.feedbackV1).toContain(COMMENT_V1);
-    expect(ui.feedbackV1).toContain('Beginne den überarbeiteten Plan mit einem kurzen Abschnitt');
+    expect(ui.feedbackV1).toContain(
+      'Setz direkt unter den Titel des überarbeiteten Plans einen kurzen Abschnitt',
+    );
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
 
@@ -663,11 +665,16 @@ test('plan workflow live: checkpoints, per-number reply, implement with notes', 
         /\b1\b/.test(statusSection) && /\b2\b/.test(statusSection),
         statusSection.slice(0, 600),
       );
+      // Asked for directly below the title: at most the title heading comes before it.
+      const headingsBefore = v2Lines
+        .slice(0, Math.max(statusStart, 0))
+        .filter((line) => /^#{1,6}\s/.test(line));
       soft.record(
-        '§1 per-number reply before v2',
-        /\b1\b/.test(reply) && /\b2\b/.test(reply) && /umgesetzt|übernommen|erledigt/i.test(reply),
-        reply.slice(0, 600),
+        '§1 status section directly below the title',
+        statusStart >= 0 && headingsBefore.length <= 1,
       );
+      // Earlier runs looked for the reply in Claude's text between v1 and v2 – kept as a note only.
+      soft.note('text between v1 and v2', reply.slice(0, 600));
       const v2Result = v2Call === undefined ? '' : toolResultText(v2Call);
       soft.record(
         '§1 tool_result carries the notes',
