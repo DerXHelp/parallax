@@ -5,6 +5,7 @@ import { translate, type TranslationKey, type TranslationParams } from '@web/i18
 import { headingOf, splitPlanBlocks } from './plan-blocks';
 import { plainInline } from './plain-text';
 import {
+  annotationLines,
   buildPlanFeedback,
   FEEDBACK_QUOTE_CHARS,
   feedbackOverhead,
@@ -13,6 +14,7 @@ import {
   planHintsSection,
   planWithHints,
   sortAnnotations,
+  struckSectionEnd,
 } from './plan-feedback';
 import { findQuote, quoteAt, rangeOfSpan, spanOfRange } from './text-anchor';
 
@@ -236,9 +238,83 @@ describe('planHintsSection, planWithHints (WP-130 §1)', () => {
 
   it('German texts follow the language of the UI', () => {
     const de = (key: TranslationKey, params?: TranslationParams) => translate('de', key, params);
-    const text = planHintsSection(PLAN, [at(8, { kind: 'strike', quote: '', comment: '' })], 'Kurz halten.', de);
+    const text = planHintsSection(
+      PLAN,
+      [at(8, { kind: 'strike', quote: '', comment: '' })],
+      'Kurz halten.',
+      de,
+    );
     expect(text).toContain('## Hinweise zur Umsetzung');
     expect(text).toContain('Diese Stelle weglassen.');
     expect(text).toContain('Allgemein:\nKurz halten.');
+  });
+});
+
+describe('replace and section strikes (WP-130 §4)', () => {
+  const at = (block: number, p: Partial<PlanAnnotation>) =>
+    samplePlanAnnotation({ id: `pa_${String(block)}_${p.quote ?? ''}`, block, ...p });
+  const replace = at(1, { kind: 'replace', quote: 'bold text', comment: '', replacement: 'plain words' });
+  const replaceWhy = at(8, { kind: 'replace', quote: 'one', comment: 'Clearer.', replacement: 'first' });
+
+  it('a replacement reads "Replace with" (and its reason) in the feedback and in the notes', () => {
+    const entries = [
+      '1. Section "Plan: Zoom", line 3\n   > bold text\n   Replace with: "plain words"',
+      '2. Section "Plan: Zoom › Part B", line 21\n   > one\n   Replace with: "first" – Clearer.',
+    ];
+    expect(planFeedbackSection(PLAN, [replaceWhy, replace], t)).toBe(
+      ['Please revise the plan. My 2 annotations:', ...entries, RULES].join('\n\n'),
+    );
+    const notes = planHintsSection(PLAN, [replace, replaceWhy], '', t);
+    expect(notes.endsWith(entries.join('\n\n'))).toBe(true);
+    // A replacement over several lines stays indented below its entry.
+    const multi = at(1, { kind: 'replace', quote: 'bold text', comment: '', replacement: 'one\ntwo' });
+    expect(planFeedbackSection(PLAN, [multi], t)).toContain('   Replace with: "one\n   two"');
+  });
+
+  it('a strike of a whole heading removes its section and names all of its lines', () => {
+    const partA = at(2, { kind: 'strike', quote: '', comment: '' });
+    const partB = at(7, { kind: 'strike', quote: '', comment: 'Later.' });
+    expect(planFeedbackSection(PLAN, [partB, partA], t)).toBe(
+      [
+        'Please revise the plan. My 2 annotations:',
+        '1. Section "Plan: Zoom › Part A", lines 5–18\n   > Part A\n   Remove this whole section.',
+        '2. Section "Plan: Zoom › Part B", lines 20–22\n   > Part B\n   Remove this whole section: Later.',
+        RULES,
+      ].join('\n\n'),
+    );
+    expect(planHintsSection(PLAN, [partA], '', t)).toContain('Leave this whole section out.');
+    expect(planHintsSection(PLAN, [partB], '', t)).toContain('Leave this whole section out: Later.');
+  });
+
+  it('struckSectionEnd: only a strike of a whole heading with something below it', () => {
+    const blocks = splitPlanBlocks(PLAN);
+    const strike = (block: number, quote = '') => at(block, { kind: 'strike', quote, comment: '' });
+    // `## Part A` ends at `## Part B` (its `###` belongs to it), `### Part A.1` at `## Part B`.
+    expect(struckSectionEnd(blocks, strike(2))).toBe(7);
+    expect(struckSectionEnd(blocks, strike(5))).toBe(7);
+    expect(struckSectionEnd(blocks, strike(0))).toBe(10);
+    expect(annotationLines(blocks, strike(5))).toEqual({ from: 17, to: 18 });
+    // A marked part of a heading, a comment, an item: just the passage.
+    expect(struckSectionEnd(blocks, strike(2, 'Part'))).toBeNull();
+    expect(struckSectionEnd(blocks, at(2, { quote: '' }))).toBeNull();
+    expect(struckSectionEnd(blocks, strike(8))).toBeNull();
+    expect(annotationLines(blocks, strike(8))).toEqual({ from: 21, to: 21 });
+    // A heading with nothing below it.
+    expect(struckSectionEnd(splitPlanBlocks('# A\n\n# B\n'), strike(0))).toBeNull();
+  });
+
+  it('German texts', () => {
+    const de = (key: TranslationKey, params?: TranslationParams) => translate('de', key, params);
+    const feedback = planFeedbackSection(PLAN, [replaceWhy, at(7, { kind: 'strike', quote: '' })], de);
+    expect(feedback).toContain('Ersetze durch: „first“ – Clearer.');
+    expect(feedback).toContain('Diesen ganzen Abschnitt streichen: Name it greeting.txt instead.');
+    const notes = planHintsSection(
+      PLAN,
+      [replace, at(7, { kind: 'strike', quote: '', comment: '' })],
+      '',
+      de,
+    );
+    expect(notes).toContain('Ersetze durch: „plain words“');
+    expect(notes).toContain('Diesen ganzen Abschnitt weglassen.');
   });
 });

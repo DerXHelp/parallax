@@ -12,7 +12,7 @@ import { DecisionBar } from './DecisionBar';
 import { DEMO_CHECKPOINT_PLAN_V1 } from './lib/demo-data';
 import { resetPlanChanges } from './lib/plan-changes';
 import { resetPlanNavigation } from './lib/plan-navigation';
-import { renderWithHost, type Harness } from './lib/testing';
+import { openBlockComment, renderWithHost, type Harness } from './lib/testing';
 import { resetPlanAnnotations } from './state/annotations';
 import { resetDecisionBarState } from './state/bar-store';
 import { resetPlanData } from './state/plan-data';
@@ -279,7 +279,7 @@ describe('outline and folding (WP-130 §3)', () => {
     const h = start();
     const user = userEvent.setup();
     const tab = await findTab();
-    await user.click(within(block(tab, 9)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 9));
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'Which dialog?{Enter}');
     await waitFor(() => {
       expect(lastAnnotations(h)).toHaveLength(1);
@@ -330,7 +330,7 @@ describe('outline and folding (WP-130 §3)', () => {
     start();
     const user = userEvent.setup();
     const tab = await findTab();
-    await user.click(within(block(tab, 9)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 9));
     const editor = within(tab).getByRole('textbox', { name: 'Comment' });
     await user.type(editor, 'Draft');
     await user.click(within(block(tab, 7)).getByRole('button', { name: 'Fold the section “Steps”' }));

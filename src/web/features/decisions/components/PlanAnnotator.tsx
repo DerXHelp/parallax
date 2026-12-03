@@ -1,21 +1,13 @@
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  MessageSquareIcon,
-  MessageSquarePlusIcon,
-  PencilIcon,
-  StrikethroughIcon,
-  Trash2Icon,
-} from 'lucide-react';
+import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import {
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
 import { LIMITS } from '@shared/common';
@@ -25,19 +17,33 @@ import { cn } from '@web/lib/cn';
 import { newAnnotationId } from '@web/lib/ids';
 import { splitPlanBlocks, type PlanBlock } from '@web/lib/plan-blocks';
 import { mapSpans } from '@web/lib/plan-compare';
-import { sortAnnotations } from '@web/lib/plan-feedback';
-import { enclosingHeadings, hiddenBlocks, isFoldable, type PlanHeading } from '@web/lib/plan-outline';
+import { sortAnnotations, struckSectionEnd } from '@web/lib/plan-feedback';
+import {
+  enclosingHeadings,
+  hiddenBlocks,
+  isFoldable,
+  planOutline,
+  type PlanHeading,
+} from '@web/lib/plan-outline';
 import { findQuote, quoteAt, rangeOfSpan, spanOfRange, type TextQuote } from '@web/lib/text-anchor';
-import { isEditable } from '@web/shell/shortcuts';
+import { isEditable, useShortcut } from '@web/shell/shortcuts';
 import { useSidePanelWide } from '@web/shell/side-panel/state';
 import { useFeatureSlots } from '@web/shell/slots';
 import { Button } from '@web/ui/button';
-import { Kbd } from '@web/ui/kbd';
-import { Textarea } from '@web/ui/textarea';
 import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/highlights';
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
+import type { PlanLabel } from '../lib/plan-labels';
 import { usePlanNavigation } from '../lib/plan-navigation';
+import { PLAN_KEYS, PlanShortcutScope } from '../lib/plan-shortcuts';
 import { useHighlightChanges } from '../state/bar-store';
+import { BlockMenu, SelectionToolbar } from './annotation-menus';
+import {
+  AnnotationEditor,
+  AnnotationNote,
+  canSaveDraft,
+  isDraftDirty,
+  type AnnotationDraft,
+} from './annotation-parts';
 import { ChangeMark, HighlightChangesToggle, RemovedPassages, RemovedWords } from './plan-changes';
 import { PlanCheckpointsBlock } from './plan-checkpoints';
 import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline';
@@ -45,7 +51,7 @@ import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline
 /**
  * WP-93 (ADR-234): a plan version with annotations. The plan is rendered block by block
  * (`splitPlanBlocks`, list items on their own); selecting text in a block offers "Comment" (key C)
- * and "Strike", the + at a block's left edge comments on the whole block. Annotations stand right
+ * and "Strike", the + at a block's left edge annotates the whole block. Annotations stand right
  * below their block and are marked in the text (Custom Highlight API, lib/highlights.ts). A bar on
  * top counts them, jumps between them and carries `actions` (the plan tab's "Keep planning").
  * `onChange` null = read-only (an answered version: what was sent). WP-130 §2 (ADR-274): with the
@@ -56,15 +62,10 @@ import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline
  * shows the place, an open question takes an answer = a comment on its block), an outline of the
  * headings jumps (a row below the bar; with the panel "Wide" a narrow column on the left), and a
  * section folds at its heading (this view only; jumps unfold what they need).
+ * WP-130 §4 (ADR-276): the selection also offers "Replace…" (marked `plan-replace`, "→ replacement"
+ * in the note) and labels (a prefilled comment); the + opens a menu (comment, strike – a heading's
+ * whole section –, label); in the plan tab J / K jump between the annotations.
  */
-
-interface Draft extends TextQuote {
-  /** The annotation being edited; null = a new one. */
-  id: string | null;
-  kind: PlanAnnotationKind;
-  block: number;
-  text: string;
-}
 
 interface Selected extends TextQuote {
   block: number;
@@ -73,7 +74,9 @@ interface Selected extends TextQuote {
   left: number;
 }
 
-const TOOLBAR_WIDTH = 240;
+type Anchor = TextQuote & { block: number };
+
+const TOOLBAR_WIDTH = 380;
 /** How long a revealed place stays marked (ms). */
 const REVEAL_MS = 1_600;
 
@@ -89,19 +92,11 @@ interface ScrollRequest {
 
 const NOTHING_FOLDED: ReadonlySet<number> = new Set();
 
-/** The editor holds text the user would lose: a new comment with text, or a changed comment. */
-function isDirty(draft: Draft, annotations: readonly PlanAnnotation[]): boolean {
-  const text = draft.text.trim();
-  if (draft.id === null) return text !== '';
-  const saved = annotations.find((annotation) => annotation.id === draft.id)?.comment.trim() ?? '';
-  return text !== saved;
-}
-
 function blockRoot(container: HTMLElement, block: number): HTMLElement | null {
   return container.querySelector<HTMLElement>(`[data-plan-text="${String(block)}"]`);
 }
 
-function rangeOf(container: HTMLElement, anchor: TextQuote & { block: number }): Range | null {
+function rangeOf(container: HTMLElement, anchor: Anchor): Range | null {
   if (anchor.quote === '') return null;
   const root = blockRoot(container, anchor.block);
   if (root === null) return null;
@@ -141,138 +136,8 @@ function blockSpacing(blocks: readonly PlanBlock[], index: number): string {
   return 'mt-2';
 }
 
-function AnnotationEditor({
-  draft,
-  onText,
-  onSave,
-  onCancel,
-}: {
-  draft: Draft;
-  onText: (text: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}) {
-  const t = useT();
-  const canSave = draft.kind === 'strike' || draft.text.trim() !== '';
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onCancel();
-    } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      if (canSave) onSave();
-    }
-  };
-  return (
-    <div data-slot="plan-annotation-editor" className="bg-muted/40 mt-1.5 grid gap-1.5 rounded-md border p-2">
-      {draft.quote === '' ? null : (
-        <p className="text-muted-foreground line-clamp-2 border-l-2 pl-2 text-xs italic">{draft.quote}</p>
-      )}
-      <Textarea
-        autoFocus
-        value={draft.text}
-        maxLength={LIMITS.planAnnotationChars}
-        aria-label={t('decisions.annotations.editorLabel')}
-        placeholder={
-          draft.kind === 'strike'
-            ? t('decisions.annotations.reasonPlaceholder')
-            : t('decisions.annotations.placeholder')
-        }
-        className="max-h-48 min-h-10 bg-background"
-        onChange={(event) => {
-          onText(event.target.value);
-        }}
-        onKeyDown={onKeyDown}
-      />
-      <div className="flex justify-end gap-1.5">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          {t('decisions.annotations.cancel')}
-        </Button>
-        <Button size="sm" data-action="save-annotation" disabled={!canSave} onClick={onSave}>
-          {t('decisions.annotations.save')}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function AnnotationNote({
-  annotation,
-  active,
-  editable,
-  onActivate,
-  onEdit,
-  onRemove,
-}: {
-  annotation: PlanAnnotation;
-  active: boolean;
-  editable: boolean;
-  onActivate: () => void;
-  onEdit: () => void;
-  onRemove: () => void;
-}) {
-  const t = useT();
-  const strike = annotation.kind === 'strike';
-  const comment = annotation.comment.trim();
-  return (
-    <div
-      data-slot="plan-annotation"
-      data-annotation-id={annotation.id}
-      data-kind={annotation.kind}
-      data-active={active ? 'true' : undefined}
-      className={cn(
-        'group/note mt-1.5 flex gap-2 rounded-md border px-2 py-1.5 text-xs transition-colors',
-        strike ? 'border-destructive/30 bg-destructive/5' : 'border-warning/40 bg-warning/10',
-        active && 'ring-ring ring-2',
-      )}
-      onClick={onActivate}
-    >
-      {strike ? (
-        <StrikethroughIcon aria-hidden className="text-destructive mt-0.5 size-3.5 shrink-0" />
-      ) : (
-        <MessageSquareIcon aria-hidden className="text-warning mt-0.5 size-3.5 shrink-0" />
-      )}
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="text-muted-foreground line-clamp-1 italic">
-          {annotation.quote === '' ? t('decisions.annotations.wholeBlock') : annotation.quote}
-        </p>
-        {strike ? <p className="font-medium">{t('decisions.annotations.struck')}</p> : null}
-        {comment === '' ? null : <p className="break-words whitespace-pre-wrap">{comment}</p>}
-      </div>
-      {editable ? (
-        <div className="flex shrink-0 items-start gap-0.5 opacity-60 group-hover/note:opacity-100 focus-within:opacity-100">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6"
-            aria-label={t('decisions.annotations.edit')}
-            title={t('decisions.annotations.edit')}
-            onClick={(event) => {
-              event.stopPropagation();
-              onEdit();
-            }}
-          >
-            <PencilIcon aria-hidden className="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6"
-            data-action="remove-annotation"
-            aria-label={t('decisions.annotations.remove')}
-            title={t('decisions.annotations.remove')}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRemove();
-            }}
-          >
-            <Trash2Icon aria-hidden className="size-3.5" />
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
+function anchorOf(anchor: Anchor): Anchor {
+  return { block: anchor.block, quote: anchor.quote, prefix: anchor.prefix, suffix: anchor.suffix };
 }
 
 export interface PlanAnnotatorProps {
@@ -319,8 +184,10 @@ export function PlanAnnotator({
   const highlightChanges = useHighlightChanges() && changes !== null;
   const blocks = useMemo(() => changes?.newBlocks ?? splitPlanBlocks(text), [changes, text]);
   const sorted = useMemo(() => sortAnnotations(text, annotations, blocks), [annotations, blocks, text]);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<AnnotationDraft | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
+  // WP-130 §4: the passage the label menu of the toolbar was opened for (kept while it is open).
+  const [labelFor, setLabelFor] = useState<Selected | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const editable = onChange !== null;
   const full = annotations.length >= LIMITS.planAnnotations;
@@ -337,6 +204,25 @@ export function PlanAnnotator({
   const headingAt = useMemo(
     () => new Map<number, PlanHeading>(outline?.headings.map((heading) => [heading.block, heading]) ?? []),
     [outline],
+  );
+  // WP-130 §4: the sections of the plan (a strike of a whole heading strikes its section).
+  const structure = useMemo(() => outline ?? planOutline(blocks), [blocks, outline]);
+  const sectionHeadings = useMemo(
+    () =>
+      new Set(
+        structure.headings
+          .filter((heading) => heading.end > heading.block + 1)
+          .map((heading) => heading.block),
+      ),
+    [structure],
+  );
+  const struckSections = useMemo(
+    () =>
+      annotations.flatMap((annotation) => {
+        const end = struckSectionEnd(blocks, annotation, structure);
+        return end === null ? [] : [{ from: annotation.block, end }];
+      }),
+    [annotations, blocks, structure],
   );
   const [scroll, setScroll] = useState<ScrollRequest | null>(null);
 
@@ -393,11 +279,14 @@ export function PlanAnnotator({
         'plan-strike': [],
         'plan-annotation-active': [],
         'plan-inserted': [],
+        'plan-replace': [],
       };
       for (const annotation of annotations) {
         const range = rangeOf(container, annotation);
         if (range === null) continue;
-        ranges[annotation.kind === 'strike' ? 'plan-strike' : 'plan-annotation'].push(range);
+        if (annotation.kind === 'strike') ranges['plan-strike'].push(range);
+        else if (annotation.kind === 'replace') ranges['plan-replace'].push(range);
+        else ranges['plan-annotation'].push(range);
         if (annotation.id === active) ranges['plan-annotation-active'].push(range);
       }
       const pending = anchor === null ? null : rangeOf(container, anchor);
@@ -489,36 +378,48 @@ export function PlanAnnotator({
     };
   }, [editable]);
 
+  /** The open editor's first field (an open editor with unsaved text takes the focus back). */
+  const focusEditor = useCallback(() => {
+    containerRef.current
+      ?.querySelector<HTMLTextAreaElement>('[data-slot="plan-annotation-editor"] textarea')
+      ?.focus();
+  }, []);
+
   // An open editor with unsaved text is never replaced: the focus goes back to it instead.
   const openDraft = useCallback(
-    (next: Draft): boolean => {
-      if (draft !== null && isDirty(draft, annotations)) {
-        containerRef.current
-          ?.querySelector<HTMLTextAreaElement>('[data-slot="plan-annotation-editor"] textarea')
-          ?.focus();
+    (next: AnnotationDraft): boolean => {
+      if (draft !== null && isDraftDirty(draft)) {
+        focusEditor();
         return false;
       }
       setDraft(next);
       return true;
     },
-    [annotations, draft],
+    [draft, focusEditor],
   );
 
+  /**
+   * A new annotation on `anchor`: a strike right away, a comment (`text` = a label's text) or a
+   * replacement (WP-130 §4; it starts as the quote) in the editor.
+   */
   const create = useCallback(
-    (kind: PlanAnnotationKind, anchor: TextQuote & { block: number }) => {
+    (kind: PlanAnnotationKind, anchor: Anchor, text = '') => {
       if (onChange === null || full) return;
-      if (kind === 'comment' && !openDraft({ id: null, kind, ...anchor, text: '' })) return;
+      const at = anchorOf(anchor);
+      if (kind !== 'strike') {
+        const replacement = kind === 'replace' ? at.quote : '';
+        if (!openDraft({ id: null, kind, ...at, text, replacement, initial: { text, replacement } })) return;
+      }
       window.getSelection()?.removeAllRanges();
       setSelected(null);
+      setLabelFor(null);
       if (kind === 'strike') {
         const annotation: PlanAnnotation = {
           id: newAnnotationId(),
           kind,
-          block: anchor.block,
-          quote: anchor.quote,
-          prefix: anchor.prefix,
-          suffix: anchor.suffix,
+          ...at,
           comment: '',
+          replacement: '',
           createdAt: new Date().toISOString(),
         };
         onChange([...annotations, annotation]);
@@ -528,12 +429,16 @@ export function PlanAnnotator({
     [annotations, full, onChange, openDraft],
   );
 
+  const label = (chosen: PlanLabel, anchor: Anchor) => {
+    create('comment', anchor, t(`decisions.labels.${chosen}.comment`));
+  };
+
   // Key C comments on the selection (not while typing; Ctrl+C stays "copy").
   useEffect(() => {
     if (selected === null) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      if (event.key.toLowerCase() !== 'c') return;
+      if (event.key.toLowerCase() !== PLAN_KEYS.comment.toLowerCase()) return;
       if (isEditable(event.target instanceof Element ? event.target : null)) return;
       event.preventDefault();
       create('comment', selected);
@@ -544,10 +449,25 @@ export function PlanAnnotator({
     };
   }, [create, selected]);
 
+  /**
+   * Closes the editor; when the focus went with it (the field is gone), it lands on the passage of the
+   * plan tab (focusable there) – the plan's shortcuts keep working.
+   */
+  const closeDraft = (block: number) => {
+    setDraft(null);
+    requestAnimationFrame(() => {
+      const current = document.activeElement;
+      if (current !== null && current !== document.body && current.isConnected) return;
+      containerRef.current
+        ?.querySelector<HTMLElement>(`[data-plan-block="${String(block)}"][tabindex]`)
+        ?.focus({ preventScroll: true });
+    });
+  };
+
   const saveDraft = () => {
-    if (draft === null || onChange === null) return;
+    if (draft === null || onChange === null || !canSaveDraft(draft)) return;
     const comment = draft.text.trim();
-    if (draft.kind === 'comment' && comment === '') return;
+    const replacement = draft.kind === 'replace' ? draft.replacement.trim() : '';
     if (draft.id === null) {
       const annotation: PlanAnnotation = {
         id: newAnnotationId(),
@@ -557,6 +477,7 @@ export function PlanAnnotator({
         prefix: draft.prefix,
         suffix: draft.suffix,
         comment,
+        replacement,
         createdAt: new Date().toISOString(),
       };
       onChange([...annotations, annotation]);
@@ -564,10 +485,23 @@ export function PlanAnnotator({
     } else {
       const id = draft.id;
       onChange(
-        annotations.map((annotation) => (annotation.id === id ? { ...annotation, comment } : annotation)),
+        annotations.map((annotation) =>
+          annotation.id === id ? { ...annotation, comment, replacement } : annotation,
+        ),
       );
     }
-    setDraft(null);
+    closeDraft(draft.block);
+  };
+
+  const edit = (annotation: PlanAnnotation) => {
+    openDraft({
+      id: annotation.id,
+      kind: annotation.kind,
+      ...anchorOf(annotation),
+      text: annotation.comment,
+      replacement: annotation.replacement,
+      initial: { text: annotation.comment, replacement: annotation.replacement },
+    });
   };
 
   const remove = (id: string) => {
@@ -589,6 +523,38 @@ export function PlanAnnotator({
     requestScroll(`[data-annotation-id="${target.id}"]`, 'center', false);
   };
 
+  // WP-130 §4: J / K in the plan tab (focus inside it, not in a text field; shell/shortcuts.ts).
+  const shortcutScope = useContext(PlanShortcutScope);
+  const withShortcuts = navigation && shortcutScope !== null;
+  useShortcut(
+    {
+      id: 'decisions.plan.nextAnnotation',
+      keys: PLAN_KEYS.next,
+      description: 'decisions.shortcuts.nextAnnotation',
+      scopeRef: shortcutScope ?? undefined,
+      run: () => {
+        if (sorted.length === 0) return false;
+        jump(1);
+        return true;
+      },
+    },
+    withShortcuts,
+  );
+  useShortcut(
+    {
+      id: 'decisions.plan.previousAnnotation',
+      keys: PLAN_KEYS.previous,
+      description: 'decisions.shortcuts.previousAnnotation',
+      scopeRef: shortcutScope ?? undefined,
+      run: () => {
+        if (sorted.length === 0) return false;
+        jump(-1);
+        return true;
+      },
+    },
+    withShortcuts,
+  );
+
   // WP-130 §3: an answer to an open question is a comment on the question's whole block.
   const answer = (block: number, value: string) => {
     if (onChange === null || full) return;
@@ -600,6 +566,7 @@ export function PlanAnnotator({
       prefix: '',
       suffix: '',
       comment: t('decisions.checkpoints.answerComment', { answer: value }),
+      replacement: '',
       createdAt: new Date().toISOString(),
     };
     onChange([...annotations, annotation]);
@@ -610,10 +577,8 @@ export function PlanAnnotator({
   const toggleFold = (heading: PlanHeading) => {
     const folding = !folded.has(heading.block);
     if (folding && draft !== null && draft.block > heading.block && draft.block < heading.end) {
-      if (isDirty(draft, annotations)) {
-        containerRef.current
-          ?.querySelector<HTMLTextAreaElement>('[data-slot="plan-annotation-editor"] textarea')
-          ?.focus();
+      if (isDraftDirty(draft)) {
+        focusEditor();
         return;
       }
       setDraft(null);
@@ -661,6 +626,38 @@ export function PlanAnnotator({
       />
     );
   };
+  const note = (annotation: PlanAnnotation) => (
+    <AnnotationNote
+      key={annotation.id}
+      annotation={annotation}
+      section={struckSectionEnd(blocks, annotation, structure) !== null}
+      active={annotation.id === active}
+      editable={editable}
+      onActivate={() => {
+        setActive(annotation.id);
+      }}
+      onEdit={() => {
+        edit(annotation);
+      }}
+      onRemove={() => {
+        remove(annotation.id);
+      }}
+    />
+  );
+  const editor = (open: AnnotationDraft) => (
+    <AnnotationEditor
+      // A new draft is a new editor (it focuses its field when it opens).
+      key={`${open.id ?? 'new'}|${open.kind}|${open.quote}|${open.initial.text}`}
+      draft={open}
+      onChange={setDraft}
+      onSave={saveDraft}
+      onCancel={() => {
+        closeDraft(open.block);
+      }}
+    />
+  );
+  // The toolbar stays while its label menu is open (the click there may end the selection).
+  const toolbarFor = selected ?? labelFor;
 
   const main = (
     <div className="min-w-0">
@@ -688,7 +685,14 @@ export function PlanAnnotator({
                       size="icon"
                       className="size-6"
                       aria-label={t('decisions.annotations.previous')}
-                      title={t('decisions.annotations.previous')}
+                      title={
+                        withShortcuts
+                          ? t('decisions.annotations.withKey', {
+                              label: t('decisions.annotations.previous'),
+                              key: PLAN_KEYS.previous,
+                            })
+                          : t('decisions.annotations.previous')
+                      }
                       onClick={() => {
                         jump(-1);
                       }}
@@ -700,7 +704,14 @@ export function PlanAnnotator({
                       size="icon"
                       className="size-6"
                       aria-label={t('decisions.annotations.next')}
-                      title={t('decisions.annotations.next')}
+                      title={
+                        withShortcuts
+                          ? t('decisions.annotations.withKey', {
+                              label: t('decisions.annotations.next'),
+                              key: PLAN_KEYS.next,
+                            })
+                          : t('decisions.annotations.next')
+                      }
                       onClick={() => {
                         jump(1);
                       }}
@@ -752,10 +763,14 @@ export function PlanAnnotator({
           const heading = headingAt.get(index);
           const foldable = outline !== null && heading !== undefined && isFoldable(outline, heading);
           const isFolded = foldable && folded.has(index);
-          const struck = notes.some((note) => note.kind === 'strike' && note.quote === '');
-          const marked = notes.some((note) => note.quote === '');
+          const struckWhole = notes.some((item) => item.kind === 'strike' && item.quote === '');
+          // WP-130 §4: inside a struck section every passage reads struck.
+          const struck =
+            struckWhole || struckSections.some((section) => index > section.from && index < section.end);
+          const marked = notes.some((item) => item.quote === '');
           const change = changes?.comparison.changes[index] ?? 'same';
           const removedWords = highlightChanges ? changes.words.get(index)?.removed : undefined;
+          const at: Anchor = { block: index, quote: '', prefix: '', suffix: '' };
           return (
             <Fragment key={index}>
               {removedAt(index)}
@@ -763,6 +778,7 @@ export function PlanAnnotator({
                 data-plan-block={index}
                 data-change={change === 'same' ? undefined : change}
                 data-folded={isFolded ? 'true' : undefined}
+                data-struck={struck ? 'true' : undefined}
                 // A target of "Show in vN" (WP-130 §2), a checkpoint or the outline (§3) takes the focus.
                 tabIndex={changes === null && !navigation ? undefined : -1}
                 className={cn(
@@ -789,30 +805,26 @@ export function PlanAnnotator({
                   />
                 )}
                 {editable ? (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground absolute top-0 left-0 size-5 opacity-0 group-hover/block:opacity-100 focus-visible:opacity-100"
-                    data-action="annotate-block"
-                    aria-label={t('decisions.annotations.addBlock')}
-                    title={
-                      full
-                        ? t('decisions.annotations.full', { max: LIMITS.planAnnotations })
-                        : t('decisions.annotations.addBlock')
-                    }
-                    disabled={full}
-                    onClick={() => {
-                      create('comment', { block: index, quote: '', prefix: '', suffix: '' });
+                  <BlockMenu
+                    section={sectionHeadings.has(index)}
+                    struck={struckWhole}
+                    full={full}
+                    onComment={() => {
+                      create('comment', at);
                     }}
-                  >
-                    <MessageSquarePlusIcon aria-hidden className="size-3.5" />
-                  </Button>
+                    onStrike={() => {
+                      create('strike', at);
+                    }}
+                    onLabel={(chosen) => {
+                      label(chosen, at);
+                    }}
+                  />
                 ) : null}
                 <div
                   data-plan-text={index}
                   className={cn(
                     marked && '-ml-2 border-l-2 pl-1.5',
-                    marked && (struck ? 'border-destructive/60' : 'border-warning/70'),
+                    marked && (struckWhole ? 'border-destructive/60' : 'border-warning/70'),
                     struck && 'text-muted-foreground decoration-destructive line-through',
                     highlightChanges && change === 'same' && 'opacity-50',
                   )}
@@ -820,55 +832,14 @@ export function PlanAnnotator({
                   <Markdown text={block.text} sessionKey={sessionKey} />
                 </div>
                 {removedWords === undefined ? null : <RemovedWords removed={removedWords} />}
-                {notes.map((annotation) =>
-                  draft?.id === annotation.id ? (
-                    <AnnotationEditor
-                      key={annotation.id}
-                      draft={draft}
-                      onText={(value) => {
-                        setDraft({ ...draft, text: value });
-                      }}
-                      onSave={saveDraft}
-                      onCancel={() => {
-                        setDraft(null);
-                      }}
-                    />
-                  ) : (
-                    <AnnotationNote
-                      key={annotation.id}
-                      annotation={annotation}
-                      active={annotation.id === active}
-                      editable={editable}
-                      onActivate={() => {
-                        setActive(annotation.id);
-                      }}
-                      onEdit={() => {
-                        openDraft({ ...annotation, text: annotation.comment });
-                      }}
-                      onRemove={() => {
-                        remove(annotation.id);
-                      }}
-                    />
-                  ),
-                )}
-                {draft !== null && draft.id === null && draft.block === index ? (
-                  <AnnotationEditor
-                    draft={draft}
-                    onText={(value) => {
-                      setDraft({ ...draft, text: value });
-                    }}
-                    onSave={saveDraft}
-                    onCancel={() => {
-                      setDraft(null);
-                    }}
-                  />
-                ) : null}
+                {notes.map((annotation) => (draft?.id === annotation.id ? editor(draft) : note(annotation)))}
+                {draft !== null && draft.id === null && draft.block === index ? editor(draft) : null}
                 {isFolded ? (
                   <FoldedSection
                     title={heading.text}
                     hidden={heading.end - index - 1}
                     annotations={
-                      sorted.filter((note) => note.block > index && note.block < heading.end).length
+                      sorted.filter((item) => item.block > index && item.block < heading.end).length
                     }
                     onUnfold={() => {
                       toggleFold(heading);
@@ -880,62 +851,27 @@ export function PlanAnnotator({
           );
         })}
         {removedAt(blocks.length)}
-        {orphans.map((annotation) => (
-          <AnnotationNote
-            key={annotation.id}
-            annotation={annotation}
-            active={annotation.id === active}
-            editable={editable}
-            onActivate={() => {
-              setActive(annotation.id);
+        {orphans.map(note)}
+        {editable && toolbarFor !== null && draft === null ? (
+          <SelectionToolbar
+            position={{ top: toolbarFor.top, left: toolbarFor.left }}
+            full={full}
+            onComment={() => {
+              create('comment', toolbarFor);
             }}
-            onEdit={() => {
-              openDraft({ ...annotation, text: annotation.comment });
+            onStrike={() => {
+              create('strike', toolbarFor);
             }}
-            onRemove={() => {
-              remove(annotation.id);
+            onReplace={() => {
+              create('replace', toolbarFor);
+            }}
+            onLabel={(chosen) => {
+              label(chosen, toolbarFor);
+            }}
+            onLabelMenu={(open) => {
+              setLabelFor(open ? selected : null);
             }}
           />
-        ))}
-        {editable && selected !== null && draft === null ? (
-          <div
-            role="toolbar"
-            aria-label={t('decisions.annotations.comment')}
-            data-slot="plan-selection-toolbar"
-            className="bg-popover text-popover-foreground absolute z-20 flex items-center gap-0.5 rounded-md border p-0.5 shadow-md"
-            style={{ top: selected.top, left: selected.left }}
-            onPointerDown={(event) => {
-              // Keep the selection while clicking a button.
-              event.preventDefault();
-            }}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              data-action="comment-selection"
-              disabled={full}
-              title={full ? t('decisions.annotations.full', { max: LIMITS.planAnnotations }) : undefined}
-              onClick={() => {
-                create('comment', selected);
-              }}
-            >
-              <MessageSquarePlusIcon aria-hidden />
-              {t('decisions.annotations.comment')}
-              <Kbd>{t('decisions.annotations.commentKey')}</Kbd>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              data-action="strike-selection"
-              disabled={full}
-              onClick={() => {
-                create('strike', selected);
-              }}
-            >
-              <StrikethroughIcon aria-hidden />
-              {t('decisions.annotations.strike')}
-            </Button>
-          </div>
         ) : null}
       </div>
     </div>

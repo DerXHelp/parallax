@@ -13,7 +13,7 @@ import { resetClientStore } from '@web/state/store';
 import { resetDraftStore, setDraft } from '../composer/state/drafts';
 import { DecisionBar } from './DecisionBar';
 import { DEMO_PLAN_V1 } from './lib/demo-data';
-import { renderWithHost, type Harness } from './lib/testing';
+import { openBlockComment, renderWithHost, type Harness } from './lib/testing';
 import { resetPlanAnnotations } from './state/annotations';
 import { resetDecisionBarState } from './state/bar-store';
 import { resetPlanData } from './state/plan-data';
@@ -95,7 +95,7 @@ describe('plan annotations (WP-93)', () => {
     // Heading, intro, three list items, heading, two items, heading, code block.
     expect(tab.querySelectorAll('[data-plan-block]')).toHaveLength(10);
     expect(within(tab).getByText(/Select text to comment/)).toBeTruthy();
-    await user.click(within(block(tab, 1)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 1));
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'Explain why.{Enter}');
     await waitFor(() => {
       expect(lastAnnotations(h)).toEqual([
@@ -165,7 +165,7 @@ describe('plan annotations (WP-93)', () => {
     const h = start();
     const user = userEvent.setup();
     const tab = await findTab();
-    await user.click(within(block(tab, 2)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 2));
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'First{Enter}');
     await within(block(tab, 2)).findByText('First');
     await user.click(within(block(tab, 2)).getByRole('button', { name: 'Edit' }));
@@ -175,7 +175,7 @@ describe('plan annotations (WP-93)', () => {
     await waitFor(() => {
       expect(lastAnnotations(h)).toEqual([expect.objectContaining({ comment: 'Second' })]);
     });
-    await user.click(within(block(tab, 3)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 3));
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'gone{Escape}');
     expect(within(tab).queryByRole('textbox', { name: 'Comment' })).toBeNull();
     await user.click(within(block(tab, 2)).getByRole('button', { name: 'Delete' }));
@@ -189,15 +189,15 @@ describe('plan annotations (WP-93)', () => {
     start();
     const user = userEvent.setup();
     const tab = await findTab();
-    await user.click(within(block(tab, 1)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 1));
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'Half a thought');
-    await user.click(within(block(tab, 3)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 3));
     const field = within(block(tab, 1)).getByRole('textbox', { name: 'Comment' });
     expect((field as HTMLTextAreaElement).value).toBe('Half a thought');
     expect(document.activeElement).toBe(field);
     expect(within(block(tab, 3)).queryByRole('textbox')).toBeNull();
     await user.clear(field);
-    await user.click(within(block(tab, 3)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 3));
     expect(within(block(tab, 3)).getByRole('textbox', { name: 'Comment' })).toBeTruthy();
     expect(within(block(tab, 1)).queryByRole('textbox')).toBeNull();
   });
@@ -206,7 +206,7 @@ describe('plan annotations (WP-93)', () => {
     const h = start();
     const user = userEvent.setup();
     const tab = await findTab();
-    await user.click(within(block(tab, 1)).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block(tab, 1));
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'Too vague.{Enter}');
     await within(block(tab, 1)).findByText('Too vague.');
     act(() => {
@@ -272,6 +272,6 @@ describe('plan annotations (WP-93)', () => {
     await user.click(await screen.findByRole('menuitemradio', { name: /^v1/ }));
     expect(await within(tab).findByText('Atomic?')).toBeTruthy();
     expect(within(tab).queryByRole('button', { name: 'Delete' })).toBeNull();
-    expect(within(tab).queryByRole('button', { name: 'Comment on this passage' })).toBeNull();
+    expect(within(tab).queryByRole('button', { name: 'Annotate this passage' })).toBeNull();
   });
 });

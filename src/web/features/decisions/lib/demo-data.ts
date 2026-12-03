@@ -342,7 +342,7 @@ function approvedPlans(fresh: boolean): DemoPlanVersion[] {
   ];
 }
 
-/** WP-130 §1: the annotations "Implement with notes" sent along with v2 of the demo plan. */
+/** WP-130 §1: the annotations "Implement with notes" sent along with v2 of the demo plan (§4: one replaces). */
 export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
   samplePlanAnnotation({
     id: 'pa_demo_hint_1',
@@ -360,6 +360,17 @@ export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
     prefix: '',
     suffix: '',
     comment: 'Not needed – there are no old files.',
+  }),
+  // WP-130 §4: a replacement (read-only with the notes).
+  samplePlanAnnotation({
+    id: 'pa_demo_hint_3',
+    kind: 'replace',
+    block: 4,
+    quote: 'its build step',
+    prefix: 'Remove the SQLite dependency and ',
+    suffix: '',
+    comment: 'The export tool still builds with it.',
+    replacement: 'its runtime code',
   }),
 ];
 

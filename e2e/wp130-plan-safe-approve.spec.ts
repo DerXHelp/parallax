@@ -12,10 +12,11 @@ import { expect, test } from './support/fixtures';
 
 test.use({ ownServer: 'p130approve', viewport: { width: 1600, height: 900 } });
 
-/** Comments on a whole passage of the plan tab with + at its edge. */
+/** Comments on a whole passage of the plan tab with + at its edge (its menu: "Comment", WP-130 §4). */
 async function commentOn(panel: Locator, block: Locator, text: string): Promise<void> {
   await block.hover();
-  await block.getByRole('button', { name: 'Comment on this passage' }).click();
+  await block.getByRole('button', { name: 'Annotate this passage' }).click();
+  await block.page().getByRole('menuitem', { name: 'Comment' }).click();
   const editor = panel.getByRole('textbox', { name: 'Comment' });
   await editor.fill(text);
   await editor.press('Enter');

@@ -323,6 +323,12 @@
   ::highlight(plan-inserted) {
     background-color: color-mix(in oklch, var(--success) 26%, transparent);
   }
+  /* WP-130 §4: a passage to replace – struck, tinted like its replacement ("→ …" in the note). */
+  ::highlight(plan-replace) {
+    color: var(--muted-foreground);
+    text-decoration: line-through 2px var(--success);
+    background-color: color-mix(in oklch, var(--success) 12%, transparent);
+  }
 
   /* Thin, quiet scrollbars (VS Code look). */
   * {

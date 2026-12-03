@@ -172,13 +172,13 @@ export const de: typeof en = {
   },
   annotations: {
     count: { one: '{count} Anmerkung', other: '{count} Anmerkungen' },
-    hint: 'Text markieren, um ihn zu kommentieren (C) oder zu streichen – oder + links neben einer Stelle.',
+    hint: 'Text markieren, um ihn zu kommentieren (C), zu streichen oder zu ersetzen – oder + links neben einer Stelle.',
     previous: 'Vorige Anmerkung',
     next: 'Nächste Anmerkung',
     comment: 'Kommentieren',
     commentKey: 'C',
     strike: 'Streichen',
-    addBlock: 'Diese Stelle kommentieren',
+    addBlock: 'Diese Stelle anmerken',
     full: 'Höchstens {max} Anmerkungen je Plan.',
     placeholder: 'Dein Kommentar…',
     reasonPlaceholder: 'Grund (optional)…',
@@ -194,6 +194,19 @@ export const de: typeof en = {
     tooLong: 'Das Feedback ist zu lang ({length} von {max} Zeichen).',
     previousTitle: { one: 'Deine Anmerkung zu v{version}', other: 'Deine {count} Anmerkungen zu v{version}' },
     oldLine: 'Zeile {line} in v{version}',
+    toolbar: 'Markierten Text anmerken',
+    replace: 'Ersetzen …',
+    replaceHint: 'Einen Ersatz für den markierten Text vorschlagen',
+    strikeBlock: 'Stelle streichen',
+    strikeSection: 'Abschnitt streichen',
+    struckSection: 'Ganzen Abschnitt streichen',
+    wholeSection: 'Ganzer Abschnitt',
+    replacementLabel: 'Ersetzen durch',
+    replacementPlaceholder: 'Neuer Text …',
+    replacementHint: 'Gib einen Ersatz ein, der sich vom markierten Text unterscheidet.',
+    replacementArrow: '→',
+    reasonLabel: 'Grund',
+    withKey: '{label} ({key})',
   },
   versions: {
     status: {
@@ -211,6 +224,10 @@ export const de: typeof en = {
   },
   shortcuts: {
     respond: 'Entscheidungsleiste: mit der fokussierten Schaltfläche bzw. der Hauptaktion antworten',
+    nextAnnotation: 'Plan-Tab: nächste Anmerkung',
+    previousAnnotation: 'Plan-Tab: vorige Anmerkung',
+    toggleChanges: 'Plan-Tab: zwischen Plan und Änderungen wechseln',
+    overview: 'Plan-Tab: Übersicht seiner Tastenkürzel',
   },
   notices: {
     elsewhere: {
@@ -403,5 +420,33 @@ export const de: typeof en = {
     fold: 'Abschnitt „{title}“ einklappen',
     unfold: 'Abschnitt „{title}“ aufklappen',
     hidden: { one: '{count} Stelle ausgeblendet', other: '{count} Stellen ausgeblendet' },
+  },
+  /** WP-130 §4: Etiketten – ein Klick öffnet den Kommentar-Editor mit `comment` (bearbeitbar). */
+  labels: {
+    menu: 'Etikett',
+    title: 'Mit Etikett kommentieren',
+    tests: { name: 'Tests fehlen', comment: 'Tests fehlen: Ergänze Tests, die das abdecken.' },
+    scope: { name: 'Nicht im Umfang', comment: 'Nicht im Umfang: Lass das aus dem Plan heraus.' },
+    assumption: {
+      name: 'Annahme prüfen',
+      comment: 'Annahme prüfen: Prüfe das, bevor du dich darauf verlässt, und nenne das Ergebnis.',
+    },
+    example: { name: 'Beispiel nennen', comment: 'Beispiel nennen: Zeig ein konkretes Beispiel dafür.' },
+    simpler: { name: 'Einfacher machen', comment: 'Einfacher machen: Finde einen einfacheren Weg dafür.' },
+  },
+  /** WP-130 §4: Übersicht der Tastenkürzel im Plan-Tab (`?` oder die Tastatur-Schaltfläche). */
+  planShortcuts: {
+    open: 'Tastenkürzel',
+    openHint: 'Tastenkürzel im Plan ({key})',
+    title: 'Tastenkürzel im Plan',
+    next: 'Nächste Anmerkung',
+    previous: 'Vorige Anmerkung',
+    comment: 'Markierten Text kommentieren',
+    changes: 'Zwischen Plan und Änderungen wechseln (ab v2)',
+    help: 'Diese Übersicht',
+    escape: 'Editor ohne Speichern schließen',
+    scope:
+      'Sie wirken, solange der Fokus im Plan-Tab liegt (ein Klick in den Plan genügt), nicht beim Tippen.',
+    all: 'Alle Tastenkürzel',
   },
 };

@@ -16,7 +16,7 @@ import { getDraft, resetDraftStore, setDraft } from '../composer/state/drafts';
 import { DecisionBar } from './DecisionBar';
 import { needsApproveConfirm } from './lib/approve';
 import { DEMO_ENTRIES, DEMO_PLAN, type DemoEntry } from './lib/demo-data';
-import { renderWithHost, type Harness } from './lib/testing';
+import { openBlockComment, renderWithHost, type Harness } from './lib/testing';
 import { resetPlanAnnotations } from './state/annotations';
 import { resetDecisionBarState } from './state/bar-store';
 import { resetPlanData } from './state/plan-data';
@@ -121,7 +121,7 @@ describe('"Implement" asks first (WP-130 §1)', () => {
       if (found === null) throw new Error('block missing');
       return found;
     });
-    await user.click(within(block).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block);
     await user.type(within(tab).getByRole('textbox', { name: 'Comment' }), 'Explain why.{Enter}');
     await waitFor(() => {
       expect(h.commands('decision.annotatePlan')).toHaveLength(1);
@@ -167,7 +167,9 @@ describe('"Implement" asks first (WP-130 §1)', () => {
     const editedPlan = planWithHints(DEMO_PLAN, [NOTE], 'Keep it small.', t);
     expect(editedPlan.startsWith(`${DEMO_PLAN}\n\n---\n\n## Notes for implementation\n`)).toBe(true);
     expect(editedPlan).toContain('Which library?');
-    expect(approvals(h)).toEqual([{ kind: 'plan', response: { behavior: 'approve', mode: 'auto', editedPlan } }]);
+    expect(approvals(h)).toEqual([
+      { kind: 'plan', response: { behavior: 'approve', mode: 'auto', editedPlan } },
+    ]);
     await waitFor(() => {
       expect(getDraft(h.key('plan'))).toBe('');
     });
@@ -214,7 +216,9 @@ describe('"Implement" asks first (WP-130 §1)', () => {
     expect(within(dialog).getByRole('button', { name: 'Implement without the text' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Keep planning with your text' }));
     await waitFor(() => {
-      expect(approvals(h)).toEqual([{ kind: 'plan', response: { behavior: 'revise', feedback: 'Add tests first' } }]);
+      expect(approvals(h)).toEqual([
+        { kind: 'plan', response: { behavior: 'revise', feedback: 'Add tests first' } },
+      ]);
     });
     await waitFor(() => {
       expect(getDraft(h.key('plan'))).toBe('');
@@ -231,7 +235,10 @@ describe('"Implement" asks first (WP-130 §1)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Keep planning with 1 annotation' }));
     await waitFor(() => {
       expect(approvals(h)).toEqual([
-        { kind: 'plan', response: { behavior: 'revise', feedback: buildPlanFeedback(DEMO_PLAN, [NOTE], '', t) } },
+        {
+          kind: 'plan',
+          response: { behavior: 'revise', feedback: buildPlanFeedback(DEMO_PLAN, [NOTE], '', t) },
+        },
       ]);
     });
   });
@@ -277,7 +284,7 @@ describe('"Implement" asks first (WP-130 §1)', () => {
     if (inline === null) throw new Error('inline plan missing');
     const block = inline.querySelector<HTMLElement>('[data-plan-block="1"]');
     if (block === null) throw new Error('block missing');
-    await user.click(within(block).getByRole('button', { name: 'Comment on this passage' }));
+    await openBlockComment(user, block);
     await user.type(within(inline).getByRole('textbox', { name: 'Comment' }), 'Shorter.{Enter}');
     await waitFor(() => {
       expect(h.commands('decision.annotatePlan')).toHaveLength(1);
@@ -401,9 +408,15 @@ describe('plan tab: view feedback, copy plan, approved with notes (WP-130 §1)',
       );
     });
     await waitFor(() => {
-      expect(tab.querySelectorAll('[data-slot="plan-annotation"]')).toHaveLength(2);
+      expect(tab.querySelectorAll('[data-slot="plan-annotation"]')).toHaveLength(3);
     });
     expect(tab.textContent).toContain('At most three retries.');
+    // WP-130 §4: the replacement read-only – struck quote, "→ replacement", reason.
+    const replace = tab.querySelector('[data-slot="plan-annotation"][data-kind="replace"]');
+    expect(replace?.querySelector('[data-slot="plan-annotation-replacement"]')?.textContent).toBe(
+      '→Replace withits runtime code',
+    );
+    expect(replace?.textContent).toContain('The export tool still builds with it.');
     expect(within(tab).queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(within(tab).queryByRole('button', { name: 'View feedback' })).toBeNull();
   });

@@ -430,6 +430,15 @@ export const demos: PlaygroundDemo[] = [
     ),
   },
   {
+    id: 'plan-quick-comments',
+    title: 'Plan – comment faster (WP-130 §4)',
+    description:
+      'Open the plan: mark text → "Replace…" (replacement and reason; struck with "→ …") or "Label" (a prefilled comment); + at a passage opens a menu (comment, strike – at a heading the whole section –, label). Click into the plan: J / K jump between annotations, D switches plan / changes, ? shows the overview. "View feedback" shows how Claude reads it. The approved-with-notes demo shows a replacement read-only.',
+    render: () => (
+      <DemoSession entries={['plan']} show="plan" controls={() => <OpenPlanTab entry="plan" />} />
+    ),
+  },
+  {
     id: 'plan-fresh-errors',
     title: 'Plan – errors of a fresh start',
     description:

@@ -214,6 +214,36 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     expect(plan([{ ...samplePlanAnnotation(), kind: 'highlight' }]).success).toBe(false);
   });
 
+  it('WP-130 §4: "replace" carries the replacement; older annotations get "" (round trip, limit)', () => {
+    const replace = samplePlanAnnotation({
+      kind: 'replace',
+      comment: 'Matches the README.',
+      replacement: 'greeting.txt',
+    });
+    const decision = { ...sampleDecisions.plan(), annotations: [replace] };
+    // Round trip over the wire (decision.upsert) and in decisions.json.
+    expect(planDecisionSchema.parse(JSON.parse(JSON.stringify(decision)))).toEqual(decision);
+    const record = { ...sampleDecisionRecord(), decision, annotations: [replace] };
+    expect(decisionRecordSchema.parse(JSON.parse(JSON.stringify(record)))).toEqual(record);
+    // Written before WP-130 §4: no `replacement` field.
+    const { replacement: _dropped, ...older } = samplePlanAnnotation();
+    expect(planDecisionSchema.parse({ ...sampleDecisions.plan(), annotations: [older] }).annotations).toEqual(
+      [samplePlanAnnotation()],
+    );
+    expect(
+      planDecisionSchema.safeParse({
+        ...sampleDecisions.plan(),
+        annotations: [{ ...replace, replacement: 'x'.repeat(LIMITS.planAnnotationChars + 1) }],
+      }).success,
+    ).toBe(false);
+    expect(
+      planDecisionSchema.safeParse({
+        ...sampleDecisions.plan(),
+        annotations: [{ ...replace, replacement: 'x'.repeat(LIMITS.planAnnotationChars) }],
+      }).success,
+    ).toBe(true);
+  });
+
   it('a minimal profile gets every default', () => {
     const profile = profileSchema.parse({
       id: 'standard',

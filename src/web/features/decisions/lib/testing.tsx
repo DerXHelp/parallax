@@ -1,4 +1,5 @@
-import { render, type RenderResult } from '@testing-library/react';
+import { render, screen, within, type RenderResult } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { Command } from '@shared/protocol';
 import { installShortcutListener } from '@web/shell/shortcuts';
@@ -70,4 +71,10 @@ export function renderWithHost(
       running.stop();
     },
   };
+}
+
+/** WP-130 §4: + at a passage's edge → "Comment" in its menu – the editor opens. */
+export async function openBlockComment(user: UserEvent, block: HTMLElement): Promise<void> {
+  await user.click(within(block).getByRole('button', { name: 'Annotate this passage' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Comment' }));
 }

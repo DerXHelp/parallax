@@ -39,6 +39,10 @@ export const de: typeof en = {
       lines: 'Zeilen {from}–{to}',
       strike: 'Diese Stelle streichen.',
       strikeReason: 'Diese Stelle streichen: {reason}',
+      strikeSection: 'Diesen ganzen Abschnitt streichen.',
+      strikeSectionReason: 'Diesen ganzen Abschnitt streichen: {reason}',
+      replace: 'Ersetze durch: „{replacement}“',
+      replaceReason: 'Ersetze durch: „{replacement}“ – {reason}',
       general: 'Allgemein:',
       rules:
         'Ändere nur die Stellen, die diese Anmerkungen betreffen – außer eine verlangt einen größeren Umbau. Melde vor dem neuen Plan kurz zu jeder Nummer, ob du sie umgesetzt hast, und wenn nicht, warum.',
@@ -49,6 +53,8 @@ export const de: typeof en = {
         'Der Plan wurde mit diesen Hinweisen freigegeben. Beachte sie bei der Umsetzung; widersprechen sie dem Plan, gehen die Hinweise vor.',
       strike: 'Diese Stelle weglassen.',
       strikeReason: 'Diese Stelle weglassen: {reason}',
+      strikeSection: 'Diesen ganzen Abschnitt weglassen.',
+      strikeSectionReason: 'Diesen ganzen Abschnitt weglassen: {reason}',
     },
   },
   shell: {
@@ -79,7 +85,8 @@ export const de: typeof en = {
       context: 'Kontext',
       contextTokens: '{used} von {max} Tokens · {source}',
       contextSource: { sdk: 'gemessen', estimate: 'geschätzt' },
-      contextUntilCompact: '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
+      contextUntilCompact:
+        '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
       contextOfWindow: '{used} von {max} ({percent})',
       contextCompactSoon: 'Autocompact in ca. {left}',
       effort: 'Aufwand',

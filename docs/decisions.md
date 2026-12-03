@@ -3478,3 +3478,31 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Eine beantwortete Version mit Prüfpunkten oder Gliederung rendert blockweise. Das FakeBackend hat dafür
   `fake:plan-checkpoints`; ob Claude mit der Vorlage die Abschnitte zuverlässig schreibt, klärt die Live-Prüfung des
   Koordinators.
+
+## ADR-276 – Schneller kommentieren: „Ersetzen“ als Anmerkungsart, Etiketten als vorbelegter Kommentar, Kürzel im Plan-Tab
+- **Datum/WP:** 03.12.2026, WP-130 §4 (`feature/plan-workflow`), Contract vom Koordinator freigegeben. Ergänzt
+  ADR-234 (Anmerkungen), ADR-273 (Hinweise) und ADR-275 (Gliederung).
+- **Entscheidung:**
+  - **Ersetzen** ist eine dritte Anmerkungsart (`PLAN_ANNOTATION_KINDS` + `replace`) mit eigenem Feld
+    `planAnnotationSchema.replacement` (Default `''`, additiv, `PROTOCOL_VERSION` bleibt 9); `comment` ist bei `replace`
+    der optionale Grund. Nur an einer Markierung, nie an einer ganzen Stelle. Der Ersatz ist Pflicht und muss sich vom
+    Zitat unterscheiden; Feedback und Hinweise schreiben „Ersetze durch: „…““ (mit Grund dahinter).
+  - **Etiketten** („Tests fehlen“, „Nicht im Umfang“, „Annahme prüfen“, „Beispiel nennen“, „Einfacher machen“) sind
+    kein Contract: Sie öffnen den Kommentar-Editor mit vorbelegtem, bearbeitbarem Text (en/de).
+  - **Ganzen Abschnitt streichen** ist keine neue Art: Das Streichen einer ganzen Überschrift mit Inhalt gilt als
+    Streichen ihres Abschnitts (Ende aus der Gliederung, `struckSectionEnd`); das „+“ am Rand ist dafür ein Menü
+    („Kommentieren“, „Stelle/Abschnitt streichen“, „Etikett ▸“).
+  - **Kürzel** des Plan-Tabs (`J`/`K`, `C`, `D`, `?`) laufen über die Registry `shell/shortcuts` mit dem Element des
+    Tabs als `scopeRef`: nur mit dem Fokus im Tab und nie in Eingabefeldern; das `?` des Tabs zeigt dessen Übersicht und
+    verlinkt die Hilfe des Fensters.
+- **Begründung:**
+  - Ein eigenes Feld statt „Ersatz im Kommentar“: Der Ersatz bleibt für Anzeige („→ …“), Feedback und Übernahme in die
+    nächste Version eindeutig, und ein Grund ist trotzdem möglich. Additiv mit Default, weil ältere Fenster neu laden,
+    gekoppelte Rechner gleiche Versionen verlangen und ein Downgrade über den Schema-Hash der Stores abgesichert ist.
+  - Etiketten als Text: Claude liest sie wie jeden Kommentar, der Nutzer kann sie ergänzen, und es braucht keinen
+    Contract.
+  - Abschnitt über die Überschrift: Gespeichert bleibt eine einzige Anmerkung; die Bedeutung ergibt sich aus dem
+    unveränderlichen Plantext der Version, Feedback und Anzeige berechnen das Ende gleich.
+  - Ein Bereich statt globaler Tasten: `J`, `K`, `D` kollidieren so mit keinem globalen Kürzel und nie mit Tippen.
+- **Folgen:** Ein älterer Stand liest Datensätze mit `replace` nicht (Downgrade nur mit dem Backup von vor dem Update).
+  Neue Etiketten sind reine Texte in `lib/plan-labels.ts` und den Wörterbüchern.
