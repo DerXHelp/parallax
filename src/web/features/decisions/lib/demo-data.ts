@@ -107,9 +107,15 @@ export const DEMO_PLAN_V1 = [
   '- A virus scanner may hold the file during the rename',
 ].join('\n');
 
-/** v3 (the `fresh` demo): v2 plus a rollout section. */
+/**
+ * v3 (the `fresh` demo): v2 with one risk reworded and one dropped, plus a rollout section (WP-130
+ * §2: changed, removed and new blocks).
+ */
 export const DEMO_PLAN_V3 = [
-  DEMO_PLAN,
+  DEMO_PLAN.replace('→ retry with backoff', '→ retry three times with backoff, then show a notice').replace(
+    '\n- Old files without `schemaVersion` → load with defaults',
+    '',
+  ),
   '',
   '## Rollout',
   '',
@@ -294,6 +300,38 @@ export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
     prefix: '',
     suffix: '',
     comment: 'Not needed – there are no old files.',
+  }),
+];
+
+/**
+ * WP-130 §2: what the user annotated on v2 of the `fresh` demo – one passage v3 left unchanged
+ * (probably skipped), one it changed, one it removed.
+ */
+export const DEMO_V2_ANNOTATIONS: PlanAnnotation[] = [
+  samplePlanAnnotation({
+    id: 'pa_demo_v2_1',
+    block: 4,
+    quote: 'its build step',
+    prefix: 'Remove the SQLite dependency and ',
+    suffix: '',
+    comment: 'Keep the build step for the export tool.',
+  }),
+  samplePlanAnnotation({
+    id: 'pa_demo_v2_2',
+    block: 6,
+    quote: 'with backoff',
+    prefix: 'the file during the rename → retry ',
+    suffix: '',
+    comment: 'How often?',
+  }),
+  samplePlanAnnotation({
+    id: 'pa_demo_v2_3',
+    kind: 'strike',
+    block: 7,
+    quote: '',
+    prefix: '',
+    suffix: '',
+    comment: 'There are no old files.',
   }),
 ];
 
@@ -653,7 +691,10 @@ const SPECS: Readonly<Record<DemoEntry, DemoSessionSpec>> = {
     },
     plans: () => [
       storedPlan(1, 0xae1, DEMO_PLAN_V1, { type: 'plan_revised' }, 1, DEMO_FRESH_PLAN_PATH),
-      storedPlan(2, 0xae2, DEMO_PLAN, { type: 'plan_revised' }, 4, DEMO_FRESH_PLAN_PATH),
+      {
+        ...storedPlan(2, 0xae2, DEMO_PLAN, { type: 'plan_revised' }, 4, DEMO_FRESH_PLAN_PATH),
+        annotations: DEMO_V2_ANNOTATIONS,
+      },
       storedPlan(3, 0xae3, DEMO_PLAN_V3, null, 8, DEMO_FRESH_PLAN_PATH),
     ],
     detail: {

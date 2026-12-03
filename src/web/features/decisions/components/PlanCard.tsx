@@ -6,11 +6,19 @@ import { useI18n, useT } from '@web/i18n';
 import { Button } from '@web/ui/button';
 import { requestComposerFocus } from '../../composer/state/focus';
 import { planSummary, planTitle } from '../lib/plan';
+import { usePlanLineStats } from '../lib/plan-changes';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
 import { useApproveGuard } from './ApproveConfirm';
 import { DecisionAction, DecisionCardShell } from './card-shell';
 import { AnnotationCount, OpenPlanAnnotations } from './plan-annotations';
-import { ApproveSplit, FreshContextAlert, OpenPlanButton, PlanContextGauge, useApproveChoice } from './plan-parts';
+import { PlanChangeStats } from './plan-changes';
+import {
+  ApproveSplit,
+  FreshContextAlert,
+  OpenPlanButton,
+  PlanContextGauge,
+  useApproveChoice,
+} from './plan-parts';
 
 /**
  * Plan card in the bar (Plan "Plan-Modus & Plan-Freigabe"):
@@ -21,6 +29,7 @@ import { ApproveSplit, FreshContextAlert, OpenPlanButton, PlanContextGauge, useA
  * the buttons to its right do not move while the user types); "…with feedback" is the composer's.
  * WP-93: the plan's annotations go along (lib/revise.ts) and their number stands on the button.
  * WP-130 §1: with unsent annotations or composer text "Implement" asks first (ApproveConfirm).
+ * WP-130 §2: "+N −M to v(n−1)" (lines) in the header when the decision carries v(n−1).
  */
 export function PlanCard({
   sessionKey,
@@ -41,6 +50,7 @@ export function PlanCard({
   const feedback = usePlanFeedback(sessionKey, decision);
   // WP-130 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
   const guard = useApproveGuard(sessionKey, decision, choice);
+  const stats = usePlanLineStats(decision.previousVersionPlan, decision.plan);
 
   const revise = () => revisePlan(sessionKey, decision, t);
 
@@ -58,6 +68,9 @@ export function PlanCard({
       }
       headerExtra={
         <>
+          {stats === null || decision.version <= 1 ? null : (
+            <PlanChangeStats stats={stats} version={decision.version - 1} />
+          )}
           <PlanContextGauge sessionKey={sessionKey} />
           {headerExtra}
         </>

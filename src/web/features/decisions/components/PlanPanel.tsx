@@ -3,20 +3,13 @@ import {
   ChevronDownIcon,
   ClipboardListIcon,
   FileTextIcon,
+  GitCompareArrowsIcon,
 } from 'lucide-react';
-import {
-  lazy,
-  memo,
-  Suspense,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { lazy, memo, Suspense, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { PlanDecision } from '@shared/model';
 import { useI18n, useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
+import { countPlanLines } from '@web/lib/plan-compare';
 import { focusDecision } from '@web/shell/decision-focus';
 import { useFeatureSlots } from '@web/shell/slots';
 import {
@@ -42,6 +35,7 @@ import { Skeleton } from '@web/ui/skeleton';
 import { Spinner } from '@web/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@web/ui/toggle-group';
 import { NO_OUTCOMES, selectDecisionOutcomes } from '../lib/outcomes';
+import { usePlanLineStats, type PlanReveal } from '../lib/plan-changes';
 import { liveWriteContent } from '../lib/plan-file';
 import {
   isPendingStatus,
@@ -61,7 +55,13 @@ import {
   usePlanVersions,
   type TextState,
 } from '../state/plan-data';
-import { OpenPlanAnnotations, PreviousAnnotations, VersionAnnotations } from './plan-annotations';
+import { PlanChangeStats } from './plan-changes';
+import {
+  OpenPlanAnnotations,
+  PreviousAnnotations,
+  VersionAnnotations,
+  type VersionText,
+} from './plan-annotations';
 
 /** The line diff is a chunk of its own (loaded when the user switches to "Changes"). */
 const PlanDiff = lazy(() => import('./PlanDiff'));
@@ -90,6 +90,22 @@ function parseViewKey(key: string): PlanPanelView | null {
 
 function isPlanDecision(decision: { kind: string }): decision is PlanDecision {
   return decision.kind === 'plan';
+}
+
+/** A place to show ("Show in vN", WP-130 §2) – for the view it was asked in. */
+type RevealTarget = Omit<PlanReveal, 'token'>;
+
+/**
+ * The text of `other` the client already has: v(n−1) from the open decision of `version`
+ * (`previousVersionPlan`), else its own known text.
+ */
+function knownTextOf(
+  entry: PlanVersionEntry | null,
+  other: PlanVersionEntry | null,
+  version: number,
+): string | null {
+  if (other === null) return null;
+  return (other.version === version - 1 ? entry?.knownPreviousText : null) ?? other.knownText;
 }
 
 function parseTime(iso: string | null | undefined): number | null {
@@ -137,6 +153,9 @@ function PlanBody({
   previous,
   renderPlan,
   onShown,
+  shownVersion = null,
+  openDecision = null,
+  onReveal,
 }: {
   sessionKey: string;
   text: TextState;
@@ -147,6 +166,12 @@ function PlanBody({
   renderPlan?: (text: string) => ReactNode;
   /** WP-130 §1: the text of the shown version for "Copy plan" in the header (null while loading). */
   onShown?: (text: string | null) => void;
+  /** WP-130 §2: the shown version (status of the compared version's annotations); null = the file. */
+  shownVersion?: number | null;
+  /** WP-130 §2: its open decision ("Take over"). */
+  openDecision?: PlanDecision | null;
+  /** WP-130 §2: "Show in vN" of an old annotation. */
+  onReveal?: (target: RevealTarget) => void;
 }) {
   const { t, tError } = useI18n();
   const { Markdown } = useFeatureSlots();
@@ -179,7 +204,14 @@ function PlanBody({
     return (
       <>
         {/* WP-93: what the user annotated on the version before, next to what changed since. */}
-        <PreviousAnnotations sessionKey={sessionKey} version={previous.version} text={previous.text.text} />
+        <PreviousAnnotations
+          sessionKey={sessionKey}
+          version={previous.version}
+          text={previous.text.text}
+          next={shownVersion === null ? null : { version: shownVersion, text: text.text }}
+          openDecision={openDecision}
+          onReveal={onReveal}
+        />
         <Suspense fallback={<LoadingRows label={t('decisions.panel.diffLoading')} />}>
           <PlanDiff oldText={previous.text.text} newText={text.text} previousVersion={previous.version} />
         </Suspense>
@@ -190,55 +222,92 @@ function PlanBody({
   return <Markdown text={text.text} sessionKey={sessionKey} />;
 }
 
-/** A stored version (`plan.read`, or the text the client already knows). */
+/**
+ * A stored version (`plan.read`, or the text the client already knows). WP-130 §2: the plan view
+ * compares it with v(n−1) (`prior`), "Changes" with the chosen base (default v(n−1)).
+ */
 function VersionContent({
   sessionKey,
   version,
   entry,
-  previous,
+  prior,
+  base,
   mode,
   decision,
   onShown,
+  reveal,
+  onReveal,
 }: {
   sessionKey: string;
   version: number;
   entry: PlanVersionEntry | null;
-  previous: PlanVersionEntry | null;
+  /** The version before (usually v(n−1)). */
+  prior: PlanVersionEntry | null;
+  /** The base of "Changes" (default `prior`). */
+  base: PlanVersionEntry | null;
   mode: PanelMode;
   /** The open or expired decision of this version (WP-93: its annotations), else null. */
   decision: PlanDecision | null;
   onShown: (text: string | null) => void;
+  reveal: PlanReveal | null;
+  onReveal: (target: RevealTarget) => void;
 }) {
   const text = usePlanText(sessionKey, version, entry?.knownText ?? null);
-  const previousKnown =
-    previous === null
-      ? null
-      : ((previous.version === version - 1 ? entry?.knownPreviousText : null) ?? previous.knownText);
-  const previousText = usePlanText(
+  const priorText = usePlanText(sessionKey, prior?.version ?? null, knownTextOf(entry, prior, version));
+  const compared = base ?? prior;
+  const baseText = usePlanText(
     sessionKey,
-    mode === 'changes' && previous !== null ? previous.version : null,
-    previousKnown,
+    mode === 'changes' && compared !== null ? compared.version : null,
+    knownTextOf(entry, compared, version),
   );
+  const previous: VersionText | null =
+    prior === null || priorText.text === null ? null : { version: prior.version, text: priorText.text };
+  const openDecision = decision?.state === 'open' ? decision : null;
   // WP-93: the open version takes annotations; an answered or expired one shows what it carries.
-  const renderPlan = (plan: string) =>
-    decision?.state === 'open' ? (
-      <OpenPlanAnnotations sessionKey={sessionKey} decision={decision} />
+  // WP-130 §2: above the plan what became of the annotations on v(n−1).
+  const renderPlan = (plan: string) => {
+    const header =
+      previous === null ? null : (
+        <PreviousAnnotations
+          sessionKey={sessionKey}
+          version={previous.version}
+          text={previous.text}
+          next={{ version, text: plan }}
+          openDecision={openDecision}
+          onReveal={onReveal}
+        />
+      );
+    return openDecision !== null ? (
+      <OpenPlanAnnotations
+        sessionKey={sessionKey}
+        decision={openDecision}
+        previous={previous}
+        header={header}
+        reveal={reveal}
+      />
     ) : (
       <VersionAnnotations
         sessionKey={sessionKey}
         version={version}
         text={plan}
         known={decision === null ? null : decision.annotations}
+        previous={previous}
+        header={header}
+        reveal={reveal}
       />
     );
+  };
   return (
     <PlanBody
       sessionKey={sessionKey}
       text={text}
       mode={mode}
-      previous={previous === null ? null : { version: previous.version, text: previousText }}
+      previous={compared === null ? null : { version: compared.version, text: baseText }}
       renderPlan={renderPlan}
       onShown={onShown}
+      shownVersion={version}
+      openDecision={openDecision}
+      onReveal={onReveal}
     />
   );
 }
@@ -411,13 +480,77 @@ function VersionMenu({
   );
 }
 
+/** WP-130 §2: the base of "Changes" – v(n−1) or any older stored version. */
+function CompareBaseMenu({
+  base,
+  previous,
+  options,
+  onChoose,
+}: {
+  base: PlanVersionEntry;
+  /** The default base (v(n−1)). */
+  previous: PlanVersionEntry;
+  /** Older versions, newest first. */
+  options: readonly PlanVersionEntry[];
+  onChoose: (version: number) => void;
+}) {
+  const t = useT();
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          data-slot="plan-compare-base"
+          aria-label={t('decisions.changes.baseValue', { version: base.version })}
+        >
+          <GitCompareArrowsIcon aria-hidden />
+          {t('decisions.changes.baseButton')}
+          <ChevronDownIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        <DropdownMenuLabel>{t('decisions.changes.base')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={String(base.version)}
+          onValueChange={(value) => {
+            const version = Number(value);
+            if (Number.isInteger(version)) onChoose(version);
+          }}
+        >
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.version}
+              value={String(option.version)}
+              className="items-start"
+            >
+              <span className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="font-medium">
+                  {t('decisions.changes.baseItem', { version: option.version })}
+                </span>
+                <span className="text-muted-foreground text-2xs">
+                  {option.version === previous.version
+                    ? t('decisions.changes.basePrevious')
+                    : planStatusLabel(option.status, t)}
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * Content of the side panel tab "Plan" (slot `PlanPanel`, ADR-148/150; lazy chunk of
  * PlanSidePanel): the plan file live while Claude writes it, every stored version (`plan.list`,
  * newest first, with its status) as Markdown or as the line diff to the version before, the plan
  * file as a `FileLink`, and "Go to decision" while a plan decision waits. It stays usable after the
  * approval (header "Plan", WP-58) and never answers anything. Which version shows: the user's
- * pick, else the automatic rule (lib/plan-versions.ts).
+ * pick, else the automatic rule (lib/plan-versions.ts). WP-130 §2 (ADR-274): "+N −M to v(n−1)" and
+ * the plan's length in the header, changes in the readable plan, a base for "Changes" (v(n−1) or
+ * any older stored version) and "Show in vN" of the previous annotations (switches to the plan).
  */
 const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }) {
   const { t, tError } = useI18n();
@@ -429,6 +562,9 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   const planMode = useSummarySelector(sessionKey, (summary) => summary.permissionMode === 'plan', false);
   const outcomes = useSessionSelector(sessionKey, selectDecisionOutcomes, NO_OUTCOMES);
   const [mode, setMode] = useState<PanelMode>('plan');
+  // WP-130 §2: "Show in vN" and the base of "Changes", each for the view it was chosen in.
+  const [reveal, setReveal] = useState<(PlanReveal & { view: string }) | null>(null);
+  const [baseChoice, setBaseChoice] = useState<{ view: string; version: number } | null>(null);
 
   const planDecisions = decisions.filter(isPlanDecision);
   const newestDecision = planDecisions.at(-1) ?? null;
@@ -458,6 +594,20 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   const entry =
     typeof view === 'number' ? (entries.find((candidate) => candidate.version === view) ?? null) : null;
   const previous = typeof view === 'number' ? previousPlanVersion(entries, view) : (entries[0] ?? null);
+  const shownKey = view === null ? null : viewKey(view);
+  const baseOptions =
+    view === null
+      ? []
+      : entries.filter(
+          (candidate) =>
+            (view === 'current' || candidate.version < view) &&
+            (candidate.stored || candidate.knownText !== null),
+        );
+  const chosenBase =
+    baseChoice?.view === shownKey
+      ? baseOptions.find((candidate) => candidate.version === baseChoice.version)
+      : undefined;
+  const base = chosenBase ?? previous;
   const canDiff = previous !== null && !live;
   const effectiveMode: PanelMode = mode === 'changes' && canDiff ? 'changes' : 'plan';
   const pending = entries.find((candidate) => isPendingStatus(candidate.status)) ?? null;
@@ -468,7 +618,6 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   const stamp = `${detail?.planFile?.updatedAt ?? ''}|${String(activity.writtenAt ?? '')}`;
   // WP-130 §1: "Copy plan" copies the Markdown of what the content shows (reported by PlanBody,
   // tagged with its view; nothing while Claude writes the file).
-  const shownKey = view === null ? null : viewKey(view);
   const [shown, setShown] = useState<{ view: string; text: string } | null>(null);
   const reportShown = (text: string | null) => {
     setShown((previousShown) => {
@@ -479,8 +628,24 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
     });
   };
   const copyText = !live && shown !== null && shown.view === shownKey ? shown.text : null;
+  // WP-130 §2: "+N −M to v(n−1)" of a version (always to the version before it) and its length.
+  const priorText = usePlanText(
+    sessionKey,
+    typeof view === 'number' && previous !== null ? previous.version : null,
+    typeof view === 'number' ? knownTextOf(entry, previous, view) : null,
+  );
+  const stats = usePlanLineStats(typeof view === 'number' ? priorText.text : null, copyText);
+  const lineCount = copyText === null ? null : countPlanLines(copyText);
+
+  const revealAt = (target: RevealTarget) => {
+    if (shownKey === null) return;
+    setMode('plan');
+    setReveal((current) => ({ ...target, token: (current?.token ?? 0) + 1, view: shownKey }));
+  };
+  const shownReveal = reveal !== null && reveal.view === shownKey ? reveal : null;
 
   const choose = (next: PlanPanelView) => {
+    setReveal(null);
     choosePlanView(sessionKey, {
       view: next,
       decisionId: null,
@@ -559,7 +724,9 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
                 value={effectiveMode}
                 aria-label={t('decisions.panel.view')}
                 onValueChange={(next) => {
-                  if (next === 'plan' || next === 'changes') setMode(next);
+                  if (next !== 'plan' && next !== 'changes') return;
+                  setReveal(null);
+                  setMode(next);
                 }}
               >
                 <ToggleGroupItem value="plan" className="flex-none px-2">
@@ -567,9 +734,31 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
                 </ToggleGroupItem>
                 {/* No diff while the file is being written (it changes with every delta). */}
                 <ToggleGroupItem value="changes" className="flex-none px-2" disabled={!canDiff}>
-                  {t('decisions.panel.viewChanges', { version: previous.version })}
+                  {t('decisions.panel.viewChanges', { version: (base ?? previous).version })}
                 </ToggleGroupItem>
               </ToggleGroup>
+            )}
+            {effectiveMode === 'changes' && previous !== null && base !== null && baseOptions.length > 1 ? (
+              <CompareBaseMenu
+                base={base}
+                previous={previous}
+                options={baseOptions}
+                onChoose={(version) => {
+                  if (shownKey !== null) setBaseChoice({ view: shownKey, version });
+                }}
+              />
+            ) : null}
+            {stats === null && lineCount === null ? null : (
+              <span className="ml-auto flex items-baseline gap-2">
+                {stats === null || previous === null ? null : (
+                  <PlanChangeStats stats={stats} version={previous.version} />
+                )}
+                {lineCount === null ? null : (
+                  <span data-slot="plan-size" className="text-muted-foreground text-2xs tabular-nums">
+                    {t('decisions.changes.lines', { count: lineCount })}
+                  </span>
+                )}
+              </span>
             )}
           </div>
         )}
@@ -609,7 +798,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               liveItemId={activity.liveItemId}
               stamp={stamp}
               fallback={fallback}
-              latest={previous}
+              latest={base}
               mode={effectiveMode}
               onShown={reportShown}
             />
@@ -619,10 +808,13 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               sessionKey={sessionKey}
               version={view}
               entry={entry}
-              previous={previous}
+              prior={previous}
+              base={base}
               mode={effectiveMode}
               decision={viewDecision}
               onShown={reportShown}
+              reveal={shownReveal}
+              onReveal={revealAt}
             />
           )}
         </div>

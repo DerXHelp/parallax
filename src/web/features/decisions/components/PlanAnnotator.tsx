@@ -8,6 +8,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -23,6 +24,7 @@ import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { newAnnotationId } from '@web/lib/ids';
 import { splitPlanBlocks, type PlanBlock } from '@web/lib/plan-blocks';
+import { mapSpans } from '@web/lib/plan-compare';
 import { sortAnnotations } from '@web/lib/plan-feedback';
 import { findQuote, quoteAt, rangeOfSpan, spanOfRange, type TextQuote } from '@web/lib/text-anchor';
 import { isEditable } from '@web/shell/shortcuts';
@@ -31,6 +33,9 @@ import { Button } from '@web/ui/button';
 import { Kbd } from '@web/ui/kbd';
 import { Textarea } from '@web/ui/textarea';
 import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/highlights';
+import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
+import { useHighlightChanges } from '../state/bar-store';
+import { ChangeMark, HighlightChangesToggle, RemovedPassages, RemovedWords } from './plan-changes';
 
 /**
  * WP-93 (ADR-234): a plan version with annotations. The plan is rendered block by block
@@ -38,7 +43,10 @@ import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/
  * and "Strike", the + at a block's left edge comments on the whole block. Annotations stand right
  * below their block and are marked in the text (Custom Highlight API, lib/highlights.ts). A bar on
  * top counts them, jumps between them and carries `actions` (the plan tab's "Keep planning").
- * `onChange` null = read-only (an answered version: what was sent).
+ * `onChange` null = read-only (an answered version: what was sent). WP-130 §2 (ADR-274): with the
+ * previous version, bars mark changed/new/moved blocks, removed passages stand folded where they
+ * were, and "Highlight changes" marks new words (Custom Highlight API `plan-inserted`), lists
+ * removed ones and dims unchanged blocks; `reveal` scrolls to a place and marks it briefly.
  */
 
 interface Draft extends TextQuote {
@@ -57,6 +65,8 @@ interface Selected extends TextQuote {
 }
 
 const TOOLBAR_WIDTH = 240;
+/** How long a revealed place stays marked (ms). */
+const REVEAL_MS = 1_600;
 
 /** The editor holds text the user would lose: a new comment with text, or a changed comment. */
 function isDirty(draft: Draft, annotations: readonly PlanAnnotation[]): boolean {
@@ -256,6 +266,12 @@ export interface PlanAnnotatorProps {
   emptyHint?: ReactNode;
   /** The bar sticks to the top of the scrolling panel. */
   stickyBar?: boolean;
+  /** WP-130 §2: the previous version (bars, removed passages, "Highlight changes"); null = none. */
+  previous?: { version: number; text: string } | null;
+  /** WP-130 §2: between the bar and the plan (the previous version's annotations with their status). */
+  header?: ReactNode;
+  /** WP-130 §2: scroll to a place of the plan and mark it briefly. */
+  reveal?: PlanReveal | null;
 }
 
 export function PlanAnnotator({
@@ -266,12 +282,18 @@ export function PlanAnnotator({
   actions,
   emptyHint,
   stickyBar = false,
+  previous = null,
+  header,
+  reveal = null,
 }: PlanAnnotatorProps) {
   const t = useT();
   const { Markdown } = useFeatureSlots();
   const owner = useId();
   const containerRef = useRef<HTMLDivElement>(null);
-  const blocks = useMemo(() => splitPlanBlocks(text), [text]);
+  // WP-130 §2: the comparison is cached per pair of texts; its new blocks are this text's blocks.
+  const changes = usePlanChanges(previous?.text ?? null, text);
+  const highlightChanges = useHighlightChanges() && changes !== null;
+  const blocks = useMemo(() => changes?.newBlocks ?? splitPlanBlocks(text), [changes, text]);
   const sorted = useMemo(() => sortAnnotations(text, annotations, blocks), [annotations, blocks, text]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -298,6 +320,7 @@ export function PlanAnnotator({
         'plan-annotation': [],
         'plan-strike': [],
         'plan-annotation-active': [],
+        'plan-inserted': [],
       };
       for (const annotation of annotations) {
         const range = rangeOf(container, annotation);
@@ -307,6 +330,18 @@ export function PlanAnnotator({
       }
       const pending = anchor === null ? null : rangeOf(container, anchor);
       if (pending !== null) ranges['plan-annotation-active'].push(pending);
+      // WP-130 §2: the new words of changed blocks, found again in the rendered text.
+      if (highlightChanges) {
+        for (const [index, words] of changes.words) {
+          if (words.inserted.length === 0) continue;
+          const root = blockRoot(container, index);
+          if (root === null) continue;
+          for (const span of mapSpans(words.plain, words.inserted, root.textContent)) {
+            const range = rangeOfSpan(root, span);
+            if (range !== null) ranges['plan-inserted'].push(range);
+          }
+        }
+      }
       setHighlights(owner, ranges);
     };
     draw();
@@ -320,7 +355,41 @@ export function PlanAnnotator({
       if (frame !== 0) cancelAnimationFrame(frame);
       setHighlights(owner, null);
     };
-  }, [active, annotations, draftBlock, draftPrefix, draftQuote, draftSuffix, owner]);
+  }, [
+    active,
+    annotations,
+    changes,
+    draftBlock,
+    draftPrefix,
+    draftQuote,
+    draftSuffix,
+    highlightChanges,
+    owner,
+  ]);
+
+  // WP-130 §2: "Show in vN" – scroll to the place and mark it briefly (a DOM mark React does not own).
+  const revealToken = reveal?.token ?? null;
+  const revealBlock = reveal?.block ?? 0;
+  const revealRemoved = reveal?.removed ?? false;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (revealToken === null || container === null) return undefined;
+    const selector = revealRemoved
+      ? `[data-plan-removed="${String(revealBlock)}"]`
+      : `[data-plan-block="${String(revealBlock)}"]`;
+    const target = container.querySelector<HTMLElement>(selector);
+    if (target === null) return undefined;
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target.focus({ preventScroll: true });
+    target.dataset.revealed = 'true';
+    const timer = setTimeout(() => {
+      delete target.dataset.revealed;
+    }, REVEAL_MS);
+    return () => {
+      clearTimeout(timer);
+      delete target.dataset.revealed;
+    };
+  }, [revealBlock, revealRemoved, revealToken]);
 
   // The selection toolbar follows the user's selection inside the plan.
   useEffect(() => {
@@ -462,7 +531,23 @@ export function PlanAnnotator({
   // Annotations whose block no longer exists (never expected: a version's text is fixed).
   const orphans = sorted.filter((annotation) => annotation.block >= blocks.length);
   const count = annotations.length;
-  const showBar = count > 0 || emptyHint !== undefined || actions !== undefined;
+  const showBar = count > 0 || emptyHint !== undefined || actions !== undefined || changes !== null;
+  const removedAt = (before: number) => {
+    const removed = changes?.comparison.removedBefore.get(before);
+    if (changes === null || previous === null || removed === undefined) return null;
+    const removedBlocks = removed.flatMap((index) => {
+      const block = changes.oldBlocks[index];
+      return block === undefined ? [] : [block];
+    });
+    return (
+      <RemovedPassages
+        sessionKey={sessionKey}
+        blocks={removedBlocks}
+        before={before}
+        version={previous.version}
+      />
+    );
+  };
 
   return (
     <div data-slot="plan-annotator" data-annotations={count} className="relative">
@@ -507,57 +592,111 @@ export function PlanAnnotator({
               </span>
             </>
           ) : (
-            <span className="text-muted-foreground min-w-0 flex-1 text-xs">{emptyHint}</span>
+            // Wraps the buttons to the next line rather than squeezing into a narrow column.
+            <span className="text-muted-foreground min-w-48 flex-1 text-xs">{emptyHint}</span>
           )}
-          {count > 0 ? <span className="flex-1" /> : null}
+          {count > 0 || emptyHint === undefined ? <span className="flex-1" /> : null}
+          {changes === null ? null : <HighlightChangesToggle />}
           {actions}
         </div>
       ) : null}
-      <div ref={containerRef} className="relative">
+      {header}
+      <div
+        ref={containerRef}
+        className="relative"
+        data-highlight-changes={highlightChanges ? 'true' : undefined}
+      >
         {blocks.map((block, index) => {
           const notes = byBlock.get(index) ?? [];
           const struck = notes.some((note) => note.kind === 'strike' && note.quote === '');
           const marked = notes.some((note) => note.quote === '');
+          const change = changes?.comparison.changes[index] ?? 'same';
+          const removedWords = highlightChanges ? changes.words.get(index)?.removed : undefined;
           return (
-            <div
-              key={index}
-              data-plan-block={index}
-              className={cn('group/block relative pl-6', blockSpacing(blocks, index))}
-            >
-              {editable ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-muted-foreground absolute top-0 left-0 size-5 opacity-0 group-hover/block:opacity-100 focus-visible:opacity-100"
-                  data-action="annotate-block"
-                  aria-label={t('decisions.annotations.addBlock')}
-                  title={
-                    full
-                      ? t('decisions.annotations.full', { max: LIMITS.planAnnotations })
-                      : t('decisions.annotations.addBlock')
-                  }
-                  disabled={full}
-                  onClick={() => {
-                    create('comment', { block: index, quote: '', prefix: '', suffix: '' });
-                  }}
-                >
-                  <MessageSquarePlusIcon aria-hidden className="size-3.5" />
-                </Button>
-              ) : null}
+            <Fragment key={index}>
+              {removedAt(index)}
               <div
-                data-plan-text={index}
+                data-plan-block={index}
+                data-change={change === 'same' ? undefined : change}
+                // A target of "Show in vN" (WP-130 §2) takes the focus.
+                tabIndex={changes === null ? undefined : -1}
                 className={cn(
-                  marked && '-ml-2 border-l-2 pl-1.5',
-                  marked && (struck ? 'border-destructive/60' : 'border-warning/70'),
-                  struck && 'text-muted-foreground decoration-destructive line-through',
+                  'group/block data-[revealed=true]:ring-ring relative pl-6 outline-none data-[revealed=true]:rounded-sm data-[revealed=true]:ring-2',
+                  blockSpacing(blocks, index),
                 )}
               >
-                <Markdown text={block.text} sessionKey={sessionKey} />
-              </div>
-              {notes.map((annotation) =>
-                draft?.id === annotation.id ? (
+                {change === 'same' || previous === null ? null : (
+                  <ChangeMark
+                    change={change}
+                    version={previous.version}
+                    labelled={changes?.comparison.changes[index - 1] !== change}
+                  />
+                )}
+                {editable ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-muted-foreground absolute top-0 left-0 size-5 opacity-0 group-hover/block:opacity-100 focus-visible:opacity-100"
+                    data-action="annotate-block"
+                    aria-label={t('decisions.annotations.addBlock')}
+                    title={
+                      full
+                        ? t('decisions.annotations.full', { max: LIMITS.planAnnotations })
+                        : t('decisions.annotations.addBlock')
+                    }
+                    disabled={full}
+                    onClick={() => {
+                      create('comment', { block: index, quote: '', prefix: '', suffix: '' });
+                    }}
+                  >
+                    <MessageSquarePlusIcon aria-hidden className="size-3.5" />
+                  </Button>
+                ) : null}
+                <div
+                  data-plan-text={index}
+                  className={cn(
+                    marked && '-ml-2 border-l-2 pl-1.5',
+                    marked && (struck ? 'border-destructive/60' : 'border-warning/70'),
+                    struck && 'text-muted-foreground decoration-destructive line-through',
+                    highlightChanges && change === 'same' && 'opacity-50',
+                  )}
+                >
+                  <Markdown text={block.text} sessionKey={sessionKey} />
+                </div>
+                {removedWords === undefined ? null : <RemovedWords removed={removedWords} />}
+                {notes.map((annotation) =>
+                  draft?.id === annotation.id ? (
+                    <AnnotationEditor
+                      key={annotation.id}
+                      draft={draft}
+                      onText={(value) => {
+                        setDraft({ ...draft, text: value });
+                      }}
+                      onSave={saveDraft}
+                      onCancel={() => {
+                        setDraft(null);
+                      }}
+                    />
+                  ) : (
+                    <AnnotationNote
+                      key={annotation.id}
+                      annotation={annotation}
+                      active={annotation.id === active}
+                      editable={editable}
+                      onActivate={() => {
+                        setActive(annotation.id);
+                      }}
+                      onEdit={() => {
+                        openDraft({ ...annotation, text: annotation.comment });
+                      }}
+                      onRemove={() => {
+                        remove(annotation.id);
+                      }}
+                    />
+                  ),
+                )}
+                {draft !== null && draft.id === null && draft.block === index ? (
                   <AnnotationEditor
-                    key={annotation.id}
                     draft={draft}
                     onText={(value) => {
                       setDraft({ ...draft, text: value });
@@ -567,39 +706,12 @@ export function PlanAnnotator({
                       setDraft(null);
                     }}
                   />
-                ) : (
-                  <AnnotationNote
-                    key={annotation.id}
-                    annotation={annotation}
-                    active={annotation.id === active}
-                    editable={editable}
-                    onActivate={() => {
-                      setActive(annotation.id);
-                    }}
-                    onEdit={() => {
-                      openDraft({ ...annotation, text: annotation.comment });
-                    }}
-                    onRemove={() => {
-                      remove(annotation.id);
-                    }}
-                  />
-                ),
-              )}
-              {draft !== null && draft.id === null && draft.block === index ? (
-                <AnnotationEditor
-                  draft={draft}
-                  onText={(value) => {
-                    setDraft({ ...draft, text: value });
-                  }}
-                  onSave={saveDraft}
-                  onCancel={() => {
-                    setDraft(null);
-                  }}
-                />
-              ) : null}
-            </div>
+                ) : null}
+              </div>
+            </Fragment>
           );
         })}
+        {removedAt(blocks.length)}
         {orphans.map((annotation) => (
           <AnnotationNote
             key={annotation.id}

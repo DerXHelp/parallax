@@ -319,6 +319,10 @@
   ::highlight(plan-annotation-active) {
     background-color: color-mix(in oklch, var(--warning) 55%, transparent);
   }
+  /* WP-130 §2: new words of a changed plan passage ("Highlight changes"). */
+  ::highlight(plan-inserted) {
+    background-color: color-mix(in oklch, var(--success) 26%, transparent);
+  }
 
   /* Thin, quiet scrollbars (VS Code look). */
   * {

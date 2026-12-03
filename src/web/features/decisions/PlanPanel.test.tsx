@@ -117,11 +117,12 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     expect(panel.querySelector('[data-slot="plan-file"]')).not.toBeNull();
     expect(within(tab).getByRole('button', { name: 'Go to decision' })).toBeTruthy();
     expect(planText(tab)).toContain('## Tests');
-    // The open decision brings its own text: no plan.read for v2.
+    // The open decision brings its own text and v1's: no plan.read for either text (WP-130 §2: v1 is
+    // read once for the annotations kept with it).
     await waitFor(() => {
       expect(h.commands('plan.list').length).toBeGreaterThan(0);
     });
-    expect(h.commands('plan.read')).toEqual([]);
+    expect(h.commands('plan.read').map((cmd) => cmd.version)).not.toContain(2);
   });
 
   it('lists the versions newest first and reads an older one (plan.read)', async () => {
@@ -171,8 +172,9 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     expect(planPanel(tab).querySelector('[data-slot="plan-status"]')?.textContent).toBe(
       'Implemented in a new conversation (Auto)',
     );
+    // WP-130 §2: block by block with its changes to v1.
     await waitFor(() => {
-      expect(within(tab).getByTestId('markdown').textContent).toContain('## Tests');
+      expect(planText(tab)).toContain('## Tests');
     });
     // Nothing to decide any more.
     expect(within(tab).queryByRole('button', { name: 'Go to decision' })).toBeNull();
