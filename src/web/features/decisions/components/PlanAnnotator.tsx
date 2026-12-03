@@ -26,16 +26,21 @@ import { newAnnotationId } from '@web/lib/ids';
 import { splitPlanBlocks, type PlanBlock } from '@web/lib/plan-blocks';
 import { mapSpans } from '@web/lib/plan-compare';
 import { sortAnnotations } from '@web/lib/plan-feedback';
+import { enclosingHeadings, hiddenBlocks, isFoldable, type PlanHeading } from '@web/lib/plan-outline';
 import { findQuote, quoteAt, rangeOfSpan, spanOfRange, type TextQuote } from '@web/lib/text-anchor';
 import { isEditable } from '@web/shell/shortcuts';
+import { useSidePanelWide } from '@web/shell/side-panel/state';
 import { useFeatureSlots } from '@web/shell/slots';
 import { Button } from '@web/ui/button';
 import { Kbd } from '@web/ui/kbd';
 import { Textarea } from '@web/ui/textarea';
 import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/highlights';
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
+import { usePlanNavigation } from '../lib/plan-navigation';
 import { useHighlightChanges } from '../state/bar-store';
 import { ChangeMark, HighlightChangesToggle, RemovedPassages, RemovedWords } from './plan-changes';
+import { PlanCheckpointsBlock } from './plan-checkpoints';
+import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline';
 
 /**
  * WP-93 (ADR-234): a plan version with annotations. The plan is rendered block by block
@@ -47,6 +52,10 @@ import { ChangeMark, HighlightChangesToggle, RemovedPassages, RemovedWords } fro
  * previous version, bars mark changed/new/moved blocks, removed passages stand folded where they
  * were, and "Highlight changes" marks new words (Custom Highlight API `plan-inserted`), lists
  * removed ones and dims unchanged blocks; `reveal` scrolls to a place and marks it briefly.
+ * WP-130 §3 (ADR-275): with `navigation` (the plan tab) the checkpoints stand above the plan (a click
+ * shows the place, an open question takes an answer = a comment on its block), an outline of the
+ * headings jumps (a row below the bar; with the panel "Wide" a narrow column on the left), and a
+ * section folds at its heading (this view only; jumps unfold what they need).
  */
 
 interface Draft extends TextQuote {
@@ -67,6 +76,18 @@ interface Selected extends TextQuote {
 const TOOLBAR_WIDTH = 240;
 /** How long a revealed place stays marked (ms). */
 const REVEAL_MS = 1_600;
+
+/** A request to scroll to a place of the plan (from the tab's `reveal` or from inside). */
+interface ScrollRequest {
+  selector: string;
+  /** New for every request (the same place twice scrolls twice). */
+  token: number;
+  position: ScrollLogicalPosition;
+  /** Focus the place and mark it briefly. */
+  mark: boolean;
+}
+
+const NOTHING_FOLDED: ReadonlySet<number> = new Set();
 
 /** The editor holds text the user would lose: a new comment with text, or a changed comment. */
 function isDirty(draft: Draft, annotations: readonly PlanAnnotation[]): boolean {
@@ -272,6 +293,8 @@ export interface PlanAnnotatorProps {
   header?: ReactNode;
   /** WP-130 §2: scroll to a place of the plan and mark it briefly. */
   reveal?: PlanReveal | null;
+  /** WP-130 §3: the plan tab – checkpoints above the plan, an outline, sections fold at their heading. */
+  navigation?: boolean;
 }
 
 export function PlanAnnotator({
@@ -285,6 +308,7 @@ export function PlanAnnotator({
   previous = null,
   header,
   reveal = null,
+  navigation = false,
 }: PlanAnnotatorProps) {
   const t = useT();
   const { Markdown } = useFeatureSlots();
@@ -300,6 +324,54 @@ export function PlanAnnotator({
   const [active, setActive] = useState<string | null>(null);
   const editable = onChange !== null;
   const full = annotations.length >= LIMITS.planAnnotations;
+  // WP-130 §3: checkpoints and outline (cached per text; same blocks as `splitPlanBlocks`).
+  const planNavigation = usePlanNavigation(navigation ? text : null);
+  const outline = planNavigation?.outline ?? null;
+  const checkpoints = planNavigation?.checkpoints ?? null;
+  const wide = useSidePanelWide(sessionKey);
+  const [folded, setFolded] = useState<ReadonlySet<number>>(NOTHING_FOLDED);
+  const hidden = useMemo(
+    () => (outline === null ? null : hiddenBlocks(outline, folded, blocks.length)),
+    [blocks.length, folded, outline],
+  );
+  const headingAt = useMemo(
+    () => new Map<number, PlanHeading>(outline?.headings.map((heading) => [heading.block, heading]) ?? []),
+    [outline],
+  );
+  const [scroll, setScroll] = useState<ScrollRequest | null>(null);
+
+  const requestScroll = (selector: string, position: ScrollLogicalPosition, mark: boolean) => {
+    setScroll((current) => ({ selector, position, mark, token: (current?.token ?? 0) + 1 }));
+  };
+  /** Unfolds the sections around `block` (a jump there must find it). */
+  const unfoldTo = (block: number) => {
+    if (outline === null) return;
+    const around = new Set(enclosingHeadings(outline, block).map((heading) => heading.block));
+    setFolded((current) =>
+      [...current].some((heading) => around.has(heading))
+        ? new Set([...current].filter((heading) => !around.has(heading)))
+        : current,
+    );
+  };
+  const showBlock = (block: number, position: ScrollLogicalPosition) => {
+    unfoldTo(block);
+    requestScroll(`[data-plan-block="${String(block)}"]`, position, true);
+  };
+
+  // WP-130 §2: "Show in vN" of the plan tab – unfolds the place (while rendering, so the scroll below
+  // finds it) and scrolls there once per request.
+  const [seenReveal, setSeenReveal] = useState<number | null>(null);
+  if (reveal !== null && reveal.token !== seenReveal) {
+    setSeenReveal(reveal.token);
+    unfoldTo(Math.min(reveal.block, blocks.length - 1));
+    requestScroll(
+      reveal.removed
+        ? `[data-plan-removed="${String(reveal.block)}"]`
+        : `[data-plan-block="${String(reveal.block)}"]`,
+      'center',
+      true,
+    );
+  }
 
   // Marks in the text: every annotation, the active one and the passage of an open draft.
   const draftBlock = draft?.block ?? null;
@@ -367,19 +439,15 @@ export function PlanAnnotator({
     owner,
   ]);
 
-  // WP-130 §2: "Show in vN" – scroll to the place and mark it briefly (a DOM mark React does not own).
-  const revealToken = reveal?.token ?? null;
-  const revealBlock = reveal?.block ?? 0;
-  const revealRemoved = reveal?.removed ?? false;
+  // Scroll to a requested place; "Show in vN", a checkpoint or an outline entry also focus it and mark
+  // it briefly (a DOM mark React does not own).
   useEffect(() => {
     const container = containerRef.current;
-    if (revealToken === null || container === null) return undefined;
-    const selector = revealRemoved
-      ? `[data-plan-removed="${String(revealBlock)}"]`
-      : `[data-plan-block="${String(revealBlock)}"]`;
-    const target = container.querySelector<HTMLElement>(selector);
+    if (scroll === null || container === null) return undefined;
+    const target = container.querySelector<HTMLElement>(scroll.selector);
     if (target === null) return undefined;
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target.scrollIntoView({ block: scroll.position, behavior: 'smooth' });
+    if (!scroll.mark) return undefined;
     target.focus({ preventScroll: true });
     target.dataset.revealed = 'true';
     const timer = setTimeout(() => {
@@ -389,7 +457,7 @@ export function PlanAnnotator({
       clearTimeout(timer);
       delete target.dataset.revealed;
     };
-  }, [revealBlock, revealRemoved, revealToken]);
+  }, [scroll]);
 
   // The selection toolbar follows the user's selection inside the plan.
   useEffect(() => {
@@ -517,9 +585,46 @@ export function PlanAnnotator({
     const target = sorted[next];
     if (target === undefined) return;
     setActive(target.id);
-    containerRef.current
-      ?.querySelector(`[data-annotation-id="${target.id}"]`)
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    unfoldTo(target.block);
+    requestScroll(`[data-annotation-id="${target.id}"]`, 'center', false);
+  };
+
+  // WP-130 §3: an answer to an open question is a comment on the question's whole block.
+  const answer = (block: number, value: string) => {
+    if (onChange === null || full) return;
+    const annotation: PlanAnnotation = {
+      id: newAnnotationId(),
+      kind: 'comment',
+      block,
+      quote: '',
+      prefix: '',
+      suffix: '',
+      comment: t('decisions.checkpoints.answerComment', { answer: value }),
+      createdAt: new Date().toISOString(),
+    };
+    onChange([...annotations, annotation]);
+    setActive(annotation.id);
+  };
+
+  /** Folds or unfolds the section of `heading`; an editor with unsaved text in it keeps it open. */
+  const toggleFold = (heading: PlanHeading) => {
+    const folding = !folded.has(heading.block);
+    if (folding && draft !== null && draft.block > heading.block && draft.block < heading.end) {
+      if (isDirty(draft, annotations)) {
+        containerRef.current
+          ?.querySelector<HTMLTextAreaElement>('[data-slot="plan-annotation-editor"] textarea')
+          ?.focus();
+        return;
+      }
+      setDraft(null);
+    }
+    if (folding) setSelected(null);
+    setFolded((current) => {
+      const next = new Set(current);
+      if (folding) next.add(heading.block);
+      else next.delete(heading.block);
+      return next;
+    });
   };
 
   const byBlock = new Map<number, PlanAnnotation[]>();
@@ -532,9 +637,17 @@ export function PlanAnnotator({
   const orphans = sorted.filter((annotation) => annotation.block >= blocks.length);
   const count = annotations.length;
   const showBar = count > 0 || emptyHint !== undefined || actions !== undefined || changes !== null;
+  // WP-130 §3: the outline (a row below the bar; "Wide": a column on the left when there is room).
+  const hasOutline = outline !== null && outline.entries.length > 0;
+  const sidebar = hasOutline && wide;
+  const jumpToHeading = (block: number) => {
+    showBlock(block, 'start');
+  };
   const removedAt = (before: number) => {
     const removed = changes?.comparison.removedBefore.get(before);
     if (changes === null || previous === null || removed === undefined) return null;
+    // Removed passages belong to the section they stood in.
+    if (hidden?.[Math.min(before, blocks.length - 1)] === true) return null;
     const removedBlocks = removed.flatMap((index) => {
       const block = changes.oldBlocks[index];
       return block === undefined ? [] : [block];
@@ -549,57 +662,84 @@ export function PlanAnnotator({
     );
   };
 
-  return (
-    <div data-slot="plan-annotator" data-annotations={count} className="relative">
-      {showBar ? (
+  const main = (
+    <div className="min-w-0">
+      {showBar || hasOutline ? (
         <div
-          data-slot="plan-annotation-bar"
+          data-slot="plan-annotator-top"
           className={cn(
-            'mb-3 flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2',
+            'mb-3 grid gap-1.5 border-b pb-2',
             stickyBar && 'bg-background/95 sticky top-0 z-10 -mx-4 -mt-3 px-4 pt-2 backdrop-blur',
           )}
         >
-          {count > 0 ? (
-            <>
-              <span className="text-xs font-medium" data-slot="plan-annotation-count">
-                {t('decisions.annotations.count', { count })}
-              </span>
-              <span className="inline-flex">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-6"
-                  aria-label={t('decisions.annotations.previous')}
-                  title={t('decisions.annotations.previous')}
-                  onClick={() => {
-                    jump(-1);
-                  }}
-                >
-                  <ChevronUpIcon aria-hidden />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-6"
-                  aria-label={t('decisions.annotations.next')}
-                  title={t('decisions.annotations.next')}
-                  onClick={() => {
-                    jump(1);
-                  }}
-                >
-                  <ChevronDownIcon aria-hidden />
-                </Button>
-              </span>
-            </>
-          ) : (
-            // Wraps the buttons to the next line rather than squeezing into a narrow column.
-            <span className="text-muted-foreground min-w-48 flex-1 text-xs">{emptyHint}</span>
-          )}
-          {count > 0 || emptyHint === undefined ? <span className="flex-1" /> : null}
-          {changes === null ? null : <HighlightChangesToggle />}
-          {actions}
+          {showBar ? (
+            <div
+              data-slot="plan-annotation-bar"
+              className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1"
+            >
+              {count > 0 ? (
+                <>
+                  <span className="text-xs font-medium" data-slot="plan-annotation-count">
+                    {t('decisions.annotations.count', { count })}
+                  </span>
+                  <span className="inline-flex">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-6"
+                      aria-label={t('decisions.annotations.previous')}
+                      title={t('decisions.annotations.previous')}
+                      onClick={() => {
+                        jump(-1);
+                      }}
+                    >
+                      <ChevronUpIcon aria-hidden />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-6"
+                      aria-label={t('decisions.annotations.next')}
+                      title={t('decisions.annotations.next')}
+                      onClick={() => {
+                        jump(1);
+                      }}
+                    >
+                      <ChevronDownIcon aria-hidden />
+                    </Button>
+                  </span>
+                </>
+              ) : (
+                // Wraps the buttons to the next line rather than squeezing into a narrow column.
+                <span className="text-muted-foreground min-w-48 flex-1 text-xs">{emptyHint}</span>
+              )}
+              {count > 0 || emptyHint === undefined ? <span className="flex-1" /> : null}
+              {changes === null ? null : <HighlightChangesToggle />}
+              {actions}
+            </div>
+          ) : null}
+          {outline !== null && hasOutline ? (
+            <PlanOutlineNav
+              outline={outline}
+              folded={folded}
+              variant="row"
+              className={sidebar ? '@2xl/plan:hidden' : undefined}
+              onJump={jumpToHeading}
+            />
+          ) : null}
         </div>
       ) : null}
+      {checkpoints === null || checkpoints.entries.length === 0 ? null : (
+        <PlanCheckpointsBlock
+          checkpoints={checkpoints}
+          annotations={annotations}
+          full={full}
+          onJump={(block) => {
+            showBlock(block, 'center');
+          }}
+          onAnswer={editable ? answer : null}
+        />
+      )}
       {header}
       <div
         ref={containerRef}
@@ -607,7 +747,11 @@ export function PlanAnnotator({
         data-highlight-changes={highlightChanges ? 'true' : undefined}
       >
         {blocks.map((block, index) => {
+          if (hidden?.[index] === true) return null;
           const notes = byBlock.get(index) ?? [];
+          const heading = headingAt.get(index);
+          const foldable = outline !== null && heading !== undefined && isFoldable(outline, heading);
+          const isFolded = foldable && folded.has(index);
           const struck = notes.some((note) => note.kind === 'strike' && note.quote === '');
           const marked = notes.some((note) => note.quote === '');
           const change = changes?.comparison.changes[index] ?? 'same';
@@ -618,13 +762,25 @@ export function PlanAnnotator({
               <div
                 data-plan-block={index}
                 data-change={change === 'same' ? undefined : change}
-                // A target of "Show in vN" (WP-130 §2) takes the focus.
-                tabIndex={changes === null ? undefined : -1}
+                data-folded={isFolded ? 'true' : undefined}
+                // A target of "Show in vN" (WP-130 §2), a checkpoint or the outline (§3) takes the focus.
+                tabIndex={changes === null && !navigation ? undefined : -1}
                 className={cn(
                   'group/block data-[revealed=true]:ring-ring relative pl-6 outline-none data-[revealed=true]:rounded-sm data-[revealed=true]:ring-2',
                   blockSpacing(blocks, index),
+                  // Below the sticky bar when the outline jumps to a heading.
+                  heading !== undefined && navigation && 'scroll-mt-24',
                 )}
               >
+                {foldable ? (
+                  <SectionFoldButton
+                    title={heading.text}
+                    folded={isFolded}
+                    onToggle={() => {
+                      toggleFold(heading);
+                    }}
+                  />
+                ) : null}
                 {change === 'same' || previous === null ? null : (
                   <ChangeMark
                     change={change}
@@ -707,6 +863,18 @@ export function PlanAnnotator({
                     }}
                   />
                 ) : null}
+                {isFolded ? (
+                  <FoldedSection
+                    title={heading.text}
+                    hidden={heading.end - index - 1}
+                    annotations={
+                      sorted.filter((note) => note.block > index && note.block < heading.end).length
+                    }
+                    onUnfold={() => {
+                      toggleFold(heading);
+                    }}
+                  />
+                ) : null}
               </div>
             </Fragment>
           );
@@ -770,6 +938,29 @@ export function PlanAnnotator({
           </div>
         ) : null}
       </div>
+    </div>
+  );
+
+  return (
+    <div
+      data-slot="plan-annotator"
+      data-annotations={count}
+      className={cn('relative', sidebar && '@container/plan')}
+    >
+      {outline !== null && sidebar ? (
+        <div className="grid gap-x-4 @2xl/plan:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
+          <PlanOutlineNav
+            outline={outline}
+            folded={folded}
+            variant="sidebar"
+            className="sticky top-0 hidden max-h-[calc(100vh-8rem)] self-start overflow-y-auto pb-2 @2xl/plan:block"
+            onJump={jumpToHeading}
+          />
+          {main}
+        </div>
+      ) : (
+        main
+      )}
     </div>
   );
 }

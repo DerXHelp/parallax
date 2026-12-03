@@ -12,8 +12,8 @@ import type { PlanViewChoice } from '../lib/plan-versions';
  * panel tab "Plan" (open/closed and focus belong to the host, shell/side-panel) and which of its
  * versions the user picked, the decisions this window answered itself (to tell them apart from
  * answers in other windows), failed "fresh context" answers and the remembered "Implement" choice;
- * WP-130 §2: "Highlight changes" of the plan views (one switch per window, not persisted). Never
- * part of the client store (WP-14).
+ * WP-130 §2: "Highlight changes" of the plan views (one switch per window, not persisted); WP-130 §3:
+ * whether the plan tab's checkpoints are unfolded (likewise). Never part of the client store (WP-14).
  */
 
 /** Plan shown in the side panel; a copy keeps it readable after the decision closed. */
@@ -40,9 +40,18 @@ interface BarState {
   freshErrors: Readonly<Record<string, FreshContextError>>;
   /** WP-130 §2: "Highlight changes" in the plan views (this window, not persisted). */
   highlightChanges: boolean;
+  /** WP-130 §3: the checkpoints above the plan are unfolded (this window, not persisted). */
+  checkpointsOpen: boolean;
 }
 
-const INITIAL: BarState = { selected: {}, panels: {}, views: {}, freshErrors: {}, highlightChanges: false };
+const INITIAL: BarState = {
+  selected: {},
+  panels: {},
+  views: {},
+  freshErrors: {},
+  highlightChanges: false,
+  checkpointsOpen: true,
+};
 
 const store = createStore<BarState>(() => INITIAL);
 
@@ -145,6 +154,16 @@ export function useHighlightChanges(): boolean {
 
 export function setHighlightChanges(on: boolean): void {
   store.setState({ highlightChanges: on });
+}
+
+// ---- checkpoints of the plan tab (WP-130 §3) ----
+
+export function useCheckpointsOpen(): boolean {
+  return useStore(store, (state) => state.checkpointsOpen);
+}
+
+export function setCheckpointsOpen(open: boolean): void {
+  store.setState({ checkpointsOpen: open });
 }
 
 // ---- answered by this window ----

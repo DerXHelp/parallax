@@ -7,11 +7,14 @@ import { Button } from '@web/ui/button';
 import { requestComposerFocus } from '../../composer/state/focus';
 import { planSummary, planTitle } from '../lib/plan';
 import { usePlanLineStats } from '../lib/plan-changes';
+import { usePlanNavigation } from '../lib/plan-navigation';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
+import { usePlanAnnotations } from '../state/annotations';
 import { useApproveGuard } from './ApproveConfirm';
 import { DecisionAction, DecisionCardShell } from './card-shell';
 import { AnnotationCount, OpenPlanAnnotations } from './plan-annotations';
 import { PlanChangeStats } from './plan-changes';
+import { CheckpointSummary } from './plan-checkpoints';
 import {
   ApproveSplit,
   FreshContextAlert,
@@ -30,6 +33,8 @@ import {
  * WP-93: the plan's annotations go along (lib/revise.ts) and their number stands on the button.
  * WP-130 §1: with unsent annotations or composer text "Implement" asks first (ApproveConfirm).
  * WP-130 §2: "+N −M to v(n−1)" (lines) in the header when the decision carries v(n−1).
+ * WP-130 §3: a plan with checkpoints shows "1 decision · 2 open questions · 1 risk" instead of its
+ * first paragraph.
  */
 export function PlanCard({
   sessionKey,
@@ -46,7 +51,11 @@ export function PlanCard({
   const [inlineOpen, setInlineOpen] = useState(false);
   const title = planTitle(decision.plan);
   const titleSuffix = title === null ? null : ` · ${title}`;
-  const summary = planSummary(decision.plan);
+  // WP-130 §3: the checkpoints (answered questions count) instead of the first paragraph.
+  const checkpoints = usePlanNavigation(decision.plan)?.checkpoints ?? null;
+  const hasCheckpoints = checkpoints !== null && checkpoints.entries.length > 0;
+  const annotations = usePlanAnnotations(decision);
+  const summary = hasCheckpoints ? null : planSummary(decision.plan);
   const feedback = usePlanFeedback(sessionKey, decision);
   // WP-130 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
   const guard = useApproveGuard(sessionKey, decision, choice);
@@ -131,7 +140,11 @@ export function PlanCard({
         </>
       }
     >
-      {summary === null ? null : <p className="text-muted-foreground line-clamp-2 text-xs">{summary}</p>}
+      {checkpoints !== null && hasCheckpoints ? (
+        <CheckpointSummary checkpoints={checkpoints} annotations={annotations} />
+      ) : summary === null ? null : (
+        <p className="text-muted-foreground line-clamp-2 text-xs">{summary}</p>
+      )}
       {feedback.tooLong ? (
         <p role="alert" data-slot="plan-feedback-too-long" className="text-destructive text-2xs">
           {t('decisions.annotations.tooLong', {

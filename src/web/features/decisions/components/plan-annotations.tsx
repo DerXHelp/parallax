@@ -26,6 +26,7 @@ import { useFeatureSlots } from '@web/shell/slots';
 import { Badge, type BadgeProps } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
+import { hasPlanNavigation, usePlanNavigation } from '../lib/plan-navigation';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
 import { getPlanAnnotations, savePlanAnnotations, usePlanAnnotations } from '../state/annotations';
 import { usePlanVersionAnnotations } from '../state/plan-data';
@@ -38,6 +39,7 @@ import { PlanAnnotator } from './PlanAnnotator';
  * feedback or as notes – read-only) and the previous version's annotations above the diff of the
  * next one. WP-130 §2 (ADR-274): every view of a version after v1 shows its changes, and the
  * previous version's annotations say what became of them (status, "Show in vN", "Take over").
+ * WP-130 §3 (ADR-275): in the plan tab both views show the checkpoints and the outline.
  */
 
 /** "(3)" next to "Keep planning" when the plan has annotations. */
@@ -147,13 +149,14 @@ export function OpenPlanAnnotations({
       previous={previous === undefined ? previousOf(decision) : previous}
       header={header}
       reveal={reveal}
+      navigation={!inline}
     />
   );
 }
 
 /**
  * An answered (or expired) version: its annotations read-only (WP-130 §2: also its changes to the
- * previous version), else just the Markdown.
+ * previous version; §3: its checkpoints with their answers and its outline), else just the Markdown.
  */
 export function VersionAnnotations({
   sessionKey,
@@ -176,7 +179,10 @@ export function VersionAnnotations({
   const { Markdown } = useFeatureSlots();
   const loaded = usePlanVersionAnnotations(sessionKey, known === null ? version : null);
   const annotations = known ?? loaded ?? NO_ANNOTATIONS;
-  if (annotations.length === 0 && previous === null) return <Markdown text={text} sessionKey={sessionKey} />;
+  const navigation = hasPlanNavigation(usePlanNavigation(text));
+  if (annotations.length === 0 && previous === null && !navigation) {
+    return <Markdown text={text} sessionKey={sessionKey} />;
+  }
   return (
     <PlanAnnotator
       sessionKey={sessionKey}
@@ -187,6 +193,7 @@ export function VersionAnnotations({
       previous={previous}
       header={header}
       reveal={reveal}
+      navigation
     />
   );
 }

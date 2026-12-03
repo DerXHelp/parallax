@@ -21,6 +21,7 @@ import {
   type DslContext,
 } from './dsl';
 import { patchHunks } from './files';
+import { initialPlanText } from './planCheckpoints';
 import { CANCEL_DENY, abortedByDecision, answerTurn, ask, firstWords, type Turn } from './turn';
 import type { FakeScriptContext } from './types';
 
@@ -79,8 +80,13 @@ async function writePlanFile(ctx: FakeScriptContext, c: DslContext, text: string
   return planFilePath;
 }
 
-export async function plan(ctx: FakeScriptContext, c: DslContext, turn: Turn): Promise<void> {
-  let text = PLAN_V1;
+export async function plan(
+  ctx: FakeScriptContext,
+  c: DslContext,
+  turn: Turn,
+  keyword = 'fake:plan',
+): Promise<void> {
+  let text = initialPlanText(keyword) ?? PLAN_V1;
   await ctx.play(turnOpen(c, turn.prompt));
   if (ctx.state.permissionMode !== 'plan') {
     // Like EnterPlanMode: the CLI reports the new mode in the turn (F.2).

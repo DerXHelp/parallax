@@ -3445,3 +3445,36 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
 - **Folgen:** Eine beantwortete Version mit Vorgänger zeigt ihren Plan jetzt immer blockweise (auch ohne
   Anmerkungen), dafür liest der Tab v(n−1) einmal mit (`plan.read`, Cache). Ein Block, der zugleich verschoben und
   geändert wurde, erscheint als neu und entfernt.
+
+## ADR-275 – Das Wichtige zuerst: Prüfpunkte nur aus Überschriften, Antwort als Anmerkung, Gliederung mit Einklappen
+- **Datum/WP:** 03.12.2026, WP-130 §3 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
+  ADR-234 (Anmerkungen) und ADR-274 (Änderungen einer Planversion).
+- **Entscheidung:**
+  - **Prüfpunkte** („Zu entscheiden“, „Offene Fragen“, „Risiken“) erkennt der Client rein aus dem Plantext
+    (`web/lib/plan-checkpoints.ts`): nur an **Überschriften** jeder Ebene, deren normalisierter Name (ohne Nummer,
+    Emoji, Doppelpunkt, Klammerzusatz, case-insensitiv) **genau** in einer festen Namensliste (DE/EN) steht. Einträge
+    sind die Listenpunkte der obersten Ebene (sonst die Absätze) bis zur nächsten Überschrift gleicher oder höherer
+    Ebene; „Keine.“ zählt nicht.
+  - Der Plan-Tab zeigt oben den Block „Prüfpunkte“ (zuklappbar je Fenster), die Karte statt der Zusammenfassung
+    „1 Entscheidung · 2 offene Fragen · 1 Risiko“. Eine **Antwort** auf eine offene Frage ist eine gewöhnliche
+    Kommentar-Anmerkung „Antwort: …“ am Block der Frage (`decision.annotatePlan`); jede Kommentar-Anmerkung dort gilt
+    als Antwort. Die Freigabe bleibt frei.
+  - **Gliederung** (`web/lib/plan-outline.ts`): ab drei Überschriften Sprungmarken in der klebenden Anmerkungszeile,
+    bei „Breit“ mit genug Platz als Seitenleiste; zwei Ebenen ab der obersten, eine einzelne oberste Überschrift ist
+    der Titel. Abschnitte klappen an ihrer Überschrift ein (Zustand der Komponente, nicht gespeichert) und zeigen dann,
+    wie viele Stellen und Anmerkungen sie verbergen.
+  - Die **Plan-Vorlage** (`docs/plan-vorlage.md`) ist reine Doku: ein Baustein für `~/.claude/CLAUDE.md` mit den vier
+    festen Ergebnis-Abschnitten. Parallax schreibt ihn nie selbst in Claudes Einstellungen.
+- **Begründung:**
+  - Nur Überschriften und nur genaue Namen: Ein Wort wie „Risiken“ im Fließtext oder „Risikoanalyse“ als Titel darf
+    nie einen Prüfpunkt erzeugen. Die Toleranz liegt in der Normalisierung (Nummern, Emoji, Satzzeichen, „und“/„&“),
+    nicht in einer unscharfen Suche. Was nicht erkannt wird, bleibt normaler Plan – nichts geht verloren.
+  - Antwort als Anmerkung statt eigenem Feld: kein Contract, und die Antwort geht auf den vorhandenen Wegen an Claude
+    (Feedback von „Weiter planen“, „Umsetzen mit Hinweisen“), samt Zitat und Abschnitt der Frage.
+  - Die Vorlage macht die Erkennung verlässlich, ohne Claudes Ablauf vorzugeben; Claudes Einstellungen bleiben beim
+    Nutzer.
+  - Prüfpunkte und Gliederung laufen einmal je Plantext (Cache), auch bei langen Plänen.
+- **Folgen:** Pläne ohne passende Überschriften zeigen weder Block noch Zählung (die Karte behält die Zusammenfassung).
+  Eine beantwortete Version mit Prüfpunkten oder Gliederung rendert blockweise. Das FakeBackend hat dafür
+  `fake:plan-checkpoints`; ob Claude mit der Vorlage die Abschnitte zuverlässig schreibt, klärt die Live-Prüfung des
+  Koordinators.

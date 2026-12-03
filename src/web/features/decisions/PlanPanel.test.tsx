@@ -139,9 +139,11 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     ]);
     await user.click(screen.getByRole('menuitemradio', { name: /^v1/ }));
     expect(await within(tab).findByRole('heading', { name: 'Plan v1' })).toBeTruthy();
+    // WP-130 §3: v1 has a section "Risks" – block by block, with its checkpoints above.
     await waitFor(() => {
-      expect(within(tab).getByTestId('markdown').textContent).toBe(DEMO_PLAN_V1);
+      expect(planText(tab)).toBe(DEMO_PLAN_V1.replace(/\n\n/g, '\n'));
     });
+    expect(tab.querySelector('[data-slot="plan-checkpoints"]')).not.toBeNull();
     expect(h.commands('plan.read').map((cmd) => cmd.version)).toEqual([1]);
     expect(planPanel(tab).querySelector('[data-slot="plan-status"]')?.textContent).toBe(
       'Rejected with feedback',
