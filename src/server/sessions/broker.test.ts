@@ -16,11 +16,13 @@ import {
   sampleId,
   sampleItems,
   samplePlanAnnotation,
+  samplePlanFinding,
+  samplePlanReview,
 } from '@shared/samples';
 import type { DecisionCounts } from '@shared/status';
 import type { ElicitationRequestInfo, PermissionRequest } from '../backend/types';
 import { CommandError } from '../sync/ports';
-import { createBroker, type Broker } from './broker';
+import { createBroker, type Broker, type BrokerDeps } from './broker';
 import { BROKER_MESSAGES } from './brokerRules';
 import { createMemoryPublisher } from './testing/memoryPublisher';
 import { createMemoryStores } from './testing/memoryStores';
@@ -38,6 +40,8 @@ interface SetupOptions {
   seed?: DecisionRecord[];
   /** WP-64: BrokerDeps.answeredElsewhere. */
   answeredElsewhere?: () => boolean;
+  /** WP-141: BrokerDeps.onDecisionClosed. */
+  onDecisionClosed?: BrokerDeps['onDecisionClosed'];
 }
 
 function setup(o: SetupOptions = {}) {
@@ -76,6 +80,7 @@ function setup(o: SetupOptions = {}) {
     },
     ...(o.recordsKeep === undefined ? {} : { recordsKeep: o.recordsKeep }),
     ...(o.answeredElsewhere === undefined ? {} : { answeredElsewhere: o.answeredElsewhere }),
+    ...(o.onDecisionClosed === undefined ? {} : { onDecisionClosed: o.onDecisionClosed }),
   });
   return { broker, stores, publisher, attached, countsLog, capInput, state, toolCalls };
 }
@@ -1127,5 +1132,176 @@ describe('broker – elicitation (WP-112)', () => {
         t.broker.check(sampleId('dc', 2), elicitResponse('decline'));
       }),
     ).toBe('DECISION_OPTION_UNAVAILABLE');
+  });
+});
+
+describe('broker – plan review (WP-141, ADR-294)', () => {
+  const running = samplePlanReview({
+    id: 'rv_1',
+    state: 'running',
+    finishedAt: null,
+    verdict: '',
+    findings: [],
+    costUsd: null,
+  });
+  const done = samplePlanReview({
+    id: 'rv_1',
+    findings: [samplePlanFinding(), samplePlanFinding({ id: 'rf2', severity: 'low', quote: '' })],
+  });
+
+  function planSetup(o: SetupOptions = {}) {
+    const t = setup(o);
+    void t.broker.handler(planRequest('p1', 'v1 text'), new AbortController().signal);
+    return { ...t, id: sampleId('dc', 1) };
+  }
+
+  it('check and begin: the running review on the open plan – decision.upsert, record, no counts change', () => {
+    const t = planSetup();
+    expect(t.broker.checkPlanReview(t.id)).toMatchObject({
+      id: t.id,
+      kind: 'plan',
+      version: 1,
+      review: null,
+    });
+    const before = t.countsLog.length;
+    const decision = t.broker.beginPlanReview(t.id, running);
+    expect(decision).toMatchObject({ id: t.id, review: running });
+    expect(t.publisher.opsOf(ENTRY).at(-1)).toEqual({ op: 'decision.upsert', decision });
+    expect(t.broker.open()[0]).toMatchObject({ review: running });
+    expect(t.stores.decisions.records(ENTRY)[0]?.decision).toMatchObject({ review: running });
+    expect(t.countsLog).toHaveLength(before);
+    expect(decisionSchema.parse(decision)).toEqual(decision);
+  });
+
+  it('busy while one runs; a finished review is replaced by a new one', () => {
+    const t = planSetup();
+    t.broker.beginPlanReview(t.id, running);
+    expect(errorCode(() => t.broker.checkPlanReview(t.id))).toBe('PLAN_REVIEW_BUSY');
+    expect(errorCode(() => t.broker.beginPlanReview(t.id, { ...running, id: 'rv_2' }))).toBe(
+      'PLAN_REVIEW_BUSY',
+    );
+    expect(t.broker.finishPlanReview(t.id, 'rv_1', done)).toBe(true);
+    t.broker.beginPlanReview(t.id, { ...running, id: 'rv_2' });
+    expect(t.broker.open()[0]).toMatchObject({ review: { id: 'rv_2', state: 'running', findings: [] } });
+  });
+
+  it('finish: only the current running run of an open decision (an old run never overwrites a newer one)', () => {
+    const t = planSetup();
+    t.broker.beginPlanReview(t.id, running);
+    expect(t.broker.finishPlanReview(t.id, 'rv_0', { ...done, id: 'rv_0' })).toBe(false);
+    expect(t.broker.finishPlanReview(t.id, 'rv_1', done)).toBe(true);
+    expect(t.publisher.opsOf(ENTRY).at(-1)).toMatchObject({
+      op: 'decision.upsert',
+      decision: { review: done },
+    });
+    // Ended already: a late outcome of the same run changes nothing.
+    expect(t.broker.finishPlanReview(t.id, 'rv_1', { ...done, state: 'cancelled' })).toBe(false);
+    expect(t.broker.open()[0]).toMatchObject({ review: { state: 'done' } });
+    t.broker.respond(t.id, { kind: 'plan', response: { behavior: 'revise', feedback: 'x' } }, null);
+    expect(t.broker.finishPlanReview(t.id, 'rv_1', done)).toBe(false);
+    expect(t.broker.finishPlanReview(sampleId('dc', 99), 'rv_1', done)).toBe(false);
+  });
+
+  it('resolve a finding: adopted / dismissed, as decision.upsert; same state is a no-op', () => {
+    const t = planSetup();
+    t.broker.beginPlanReview(t.id, running);
+    t.broker.finishPlanReview(t.id, 'rv_1', done);
+    t.broker.resolvePlanFinding(t.id, 'rv_1', 'rf2', 'dismissed');
+    expect(t.broker.open()[0]).toMatchObject({
+      review: {
+        findings: [
+          { id: 'rf1', state: 'open' },
+          { id: 'rf2', state: 'dismissed' },
+        ],
+      },
+    });
+    t.broker.resolvePlanFinding(t.id, 'rv_1', 'rf1', 'adopted');
+    const ops = t.publisher.opsOf(ENTRY).length;
+    t.broker.resolvePlanFinding(t.id, 'rv_1', 'rf1', 'adopted');
+    expect(t.publisher.opsOf(ENTRY)).toHaveLength(ops);
+    expect(t.stores.decisions.records(ENTRY)[0]?.decision).toMatchObject({
+      review: {
+        findings: [
+          { id: 'rf1', state: 'adopted' },
+          { id: 'rf2', state: 'dismissed' },
+        ],
+      },
+    });
+  });
+
+  it('errors: unknown, not a plan, no or another review, unknown finding, resolved, expired', () => {
+    const t = setup();
+    expect(errorCode(() => t.broker.checkPlanReview(sampleId('dc', 99)))).toBe('DECISION_NOT_FOUND');
+    void t.broker.handler(request(), new AbortController().signal);
+    const permission = sampleId('dc', 1);
+    expect(errorCode(() => t.broker.checkPlanReview(permission))).toBe('DECISION_OPTION_UNAVAILABLE');
+    expect(errorCode(() => t.broker.beginPlanReview(permission, running))).toBe(
+      'DECISION_OPTION_UNAVAILABLE',
+    );
+    void t.broker.handler(planRequest('p1', 'v1 text'), new AbortController().signal);
+    const plan = sampleId('dc', 2);
+    const resolve = (reviewId: string, findingId: string) => () => {
+      t.broker.resolvePlanFinding(plan, reviewId, findingId, 'adopted');
+    };
+    expect(errorCode(resolve('rv_1', 'rf1'))).toBe('DECISION_OPTION_UNAVAILABLE');
+    t.broker.beginPlanReview(plan, running);
+    t.broker.finishPlanReview(plan, 'rv_1', done);
+    expect(errorCode(resolve('rv_0', 'rf1'))).toBe('DECISION_OPTION_UNAVAILABLE');
+    expect(errorCode(resolve('rv_1', 'rf9'))).toBe('VALIDATION_FAILED');
+    t.broker.respond(plan, { kind: 'plan', response: { behavior: 'revise', feedback: 'x' } }, null);
+    expect(errorCode(() => t.broker.checkPlanReview(plan))).toBe('DECISION_ALREADY_RESOLVED');
+    expect(errorCode(resolve('rv_1', 'rf1'))).toBe('DECISION_ALREADY_RESOLVED');
+
+    const restored = setup();
+    const expired = sampleDecisions.plan({ id: sampleId('dc', 10), review: done });
+    restored.broker.restore([sampleDecisionRecord({ id: expired.id, decision: expired })]);
+    expect(errorCode(() => restored.broker.checkPlanReview(expired.id))).toBe('DECISION_EXPIRED');
+    expect(
+      errorCode(() => {
+        restored.broker.resolvePlanFinding(expired.id, 'rv_1', 'rf1', 'dismissed');
+      }),
+    ).toBe('DECISION_EXPIRED');
+  });
+
+  it('onDecisionClosed: every end of a decision – answered, cancelled, expired card closed – before decision.resolved', () => {
+    const closed: string[] = [];
+    const t = setup({
+      onDecisionClosed: (decisionId) => {
+        closed.push(
+          `${decisionId}:${String(t.publisher.opsOf(ENTRY).some((op) => op.op === 'decision.resolved' && op.decisionId === decisionId))}`,
+        );
+      },
+    });
+    void t.broker.handler(planRequest('p1', 'v1 text'), new AbortController().signal);
+    void t.broker.handler(request({ toolUseId: 'toolu_2' }), new AbortController().signal);
+    t.broker.respond(
+      sampleId('dc', 1),
+      { kind: 'plan', response: { behavior: 'revise', feedback: 'x' } },
+      null,
+    );
+    t.broker.cancel('all', 'process_exit', 'deny');
+    expect(closed).toEqual([`${sampleId('dc', 1)}:false`, `${sampleId('dc', 2)}:false`]);
+    // Shutdown: frozen – nothing is cancelled, nothing reported.
+    void t.broker.handler(planRequest('p3', 'v2 text'), new AbortController().signal);
+    t.broker.freeze();
+    t.broker.cancel('all', 'process_exit', 'deny');
+    expect(closed).toHaveLength(2);
+  });
+
+  it('restore: a review still running in a record is cancelled (persisted), finished ones stay', () => {
+    const t = setup();
+    const open = sampleDecisions.plan({ id: sampleId('dc', 10), review: running });
+    const other = sampleDecisions.plan({ id: sampleId('dc', 11), version: 2, review: done });
+    t.broker.restore([
+      sampleDecisionRecord({ id: open.id, decision: open, planVersion: 1 }),
+      sampleDecisionRecord({ id: other.id, decision: other, planVersion: 2 }),
+    ]);
+    const first = t.broker.expired().find((d) => d.id === open.id);
+    expect(first).toMatchObject({ state: 'expired', review: { id: 'rv_1', state: 'cancelled' } });
+    expect(first?.kind === 'plan' ? first.review?.finishedAt : null).toEqual(expect.any(String));
+    expect(t.broker.expired().find((d) => d.id === other.id)).toMatchObject({ review: done });
+    expect(t.stores.decisions.records(ENTRY).find((r) => r.id === open.id)?.decision).toMatchObject({
+      review: { state: 'cancelled' },
+    });
   });
 });

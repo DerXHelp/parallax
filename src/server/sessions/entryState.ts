@@ -8,7 +8,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import type { Logger } from 'pino';
-import type { ClientId, ConversationId, EntryId, JsonValue, ProfileId } from '@shared/common';
+import type { ClientId, ConversationId, DecisionId, EntryId, JsonValue, ProfileId } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   currentConversation,
@@ -85,6 +85,7 @@ import { REMOTE_OFF, type RemoteState } from './remoteControl';
 import { ActivityTracker, fallbackSummary } from './overview';
 import { INITIAL_RETRY_STATE, type AutoRetryPolicy, type RetryState } from './retry';
 import type { SessionRuntime } from './runtime';
+import type { RunningPlanReview } from './planReview/run';
 import type { PendingSideQuestion } from './sideQuestions';
 import { acceptsAiTitle, aiTitleFrom, summaryOf, withCurrentConversation } from './summary';
 
@@ -440,6 +441,8 @@ export class EntryState {
   remoteGeneration = 0;
   /** WP-66: open side questions of the running process by item id (sideQuestions.ts). */
   readonly sideQuestions = new Map<string, PendingSideQuestion>();
+  /** WP-141 (ADR-294): running plan reviews by decision id (planReview/run.ts; runtime only). */
+  readonly planReviews = new Map<DecisionId, RunningPlanReview>();
   /**
    * WP-77 (ADR-210): the synchronized composer draft (`detail.draft`, `summary.hasDraft`); loaded at
    * the server start (`restoreDraft`), changed only through `setDraft`.
@@ -517,6 +520,10 @@ export class EntryState {
       },
       // WP-64: the CLI cancels a request answered in the Claude app (Remote Control).
       answeredElsewhere: () => this.remote.state === 'connected' || this.remote.state === 'reconnecting',
+      // WP-141: answered, withdrawn or the process ended – a review of the plan stops with it.
+      onDecisionClosed: (decisionId) => {
+        this.planReviews.get(decisionId)?.stop('closed');
+      },
     });
   }
 

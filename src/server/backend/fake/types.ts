@@ -11,6 +11,7 @@ import type {
   ElicitationAnswer,
   ElicitationRequestInfo,
   OutgoingPrompt,
+  PlanReviewRequest,
   RemoteControlInfo,
   StartSessionRequest,
 } from '../types';
@@ -19,6 +20,7 @@ import type { FakeFiles } from './files';
 import type { FakeHistoryStore } from './history';
 import type { FakeLoginHandle, FakeLoginOptions } from './login';
 import type { FakeOutputStyles } from './outputStyle';
+import type { FakePlanReviewOptions } from './planReview';
 import type { FakeSessionInfo } from './sessionInfo';
 
 export type FakeScenario =
@@ -79,6 +81,8 @@ export interface FakeBackendOptions {
   outputStyleError?: boolean;
   /** WP-73: Claude's own `model` / `modelPicker` (default: neither); changeable later (`claudeSettings`). */
   claudeSettings?: FakeClaudeSettingsOptions;
+  /** WP-141: plan reviews (default: 400 ms, two findings); changeable later (`planReviewOptions`). */
+  planReview?: FakePlanReviewOptions;
 }
 
 /**
@@ -153,6 +157,10 @@ export interface FakeBackend extends AgentBackend {
   readonly outputStyles: FakeOutputStyles;
   /** WP-73: Claude's own `model` / `modelPicker` (shared by the fake sessions; tests change them). */
   readonly claudeSettings: FakeClaudeSettings;
+  /** WP-141: options of the next plan reviews (tests switch them between steps). */
+  planReviewOptions: FakePlanReviewOptions;
+  /** WP-141: plan review requests (newest last, trimmed like `starts`) – model, language, prompt, caps. */
+  readonly planReviews: readonly PlanReviewRequest[];
 }
 
 export type FakeSessionState =
