@@ -19,7 +19,8 @@ export type PlanVersionStatus =
   | { kind: 'open' }
   | { kind: 'waiting' }
   | { kind: 'revised' }
-  | { kind: 'approved'; mode: PermissionMode; fresh: boolean }
+  /** `edited`: approved with an edited plan – "Implement with notes" (WP-130 §1). */
+  | { kind: 'approved'; mode: PermissionMode; fresh: boolean; edited: boolean }
   | { kind: 'cancelled' }
   | { kind: 'expired' }
   | { kind: 'closed' };
@@ -56,7 +57,7 @@ export interface PlanCopy {
 export function planStatusOf(outcome: DecisionOutcome | null): PlanVersionStatus {
   switch (outcome?.type) {
     case 'plan_approved':
-      return { kind: 'approved', mode: outcome.mode, fresh: outcome.freshContext };
+      return { kind: 'approved', mode: outcome.mode, fresh: outcome.freshContext, edited: outcome.edited };
     case 'plan_revised':
       return { kind: 'revised' };
     case 'cancelled':
@@ -72,12 +73,18 @@ type Translate = (key: TranslationKey, params?: TranslationParams) => string;
 
 /**
  * Text of a version status; an approval names the mode with the shell's label (one label per mode
- * everywhere, R2W-03) and a fresh context as "Implemented in a new conversation (mode)".
+ * everywhere, R2W-03) and a fresh context as "Implemented in a new conversation (mode)"; WP-130 §1:
+ * an approval with notes says so ("Approved with notes · mode").
  */
 export function planStatusLabel(status: PlanVersionStatus, t: Translate): string {
   switch (status.kind) {
     case 'approved': {
       const mode = t(`shell.permissionMode.${status.mode}`);
+      if (status.edited) {
+        return status.fresh
+          ? t('decisions.versions.status.approvedFreshHints', { mode })
+          : t('decisions.versions.status.approvedHints', { mode });
+      }
       return status.fresh
         ? t('decisions.versions.status.approvedFresh', { mode })
         : t('decisions.versions.status.approved', { mode });

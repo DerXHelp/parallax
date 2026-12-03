@@ -10,6 +10,8 @@ import {
   feedbackOverhead,
   joinPlanFeedback,
   planFeedbackSection,
+  planHintsSection,
+  planWithHints,
   sortAnnotations,
 } from './plan-feedback';
 import { findQuote, quoteAt, rangeOfSpan, spanOfRange } from './text-anchor';
@@ -125,6 +127,10 @@ describe('text anchors (WP-93)', () => {
   });
 });
 
+/** WP-130 §1: the request after the numbered annotations. */
+const RULES =
+  'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the new plan, briefly report for each number whether you addressed it – and if not, why not.';
+
 describe('buildPlanFeedback (WP-93)', () => {
   const at = (block: number, p: Partial<PlanAnnotation>) =>
     samplePlanAnnotation({ id: `pa_${String(block)}_${p.quote ?? ''}`, block, ...p });
@@ -150,6 +156,7 @@ describe('buildPlanFeedback (WP-93)', () => {
         '3. Section "Plan: Zoom › Part A", line 8\n   > nested detail\n   Too vague.\n   Name the file.',
         '4. Section "Plan: Zoom › Part A", line 12\n   > const a = 1;\n   Remove this passage: not needed',
         '5. Section "Plan: Zoom › Part B", line 21\n   > one\n   Remove this passage.',
+        RULES,
         'General:\nAlso add tests.',
       ].join('\n\n'),
     );
@@ -185,5 +192,53 @@ describe('planFeedbackSection, joinPlanFeedback, feedbackOverhead (WP-93)', () =
     expect(joinPlanFeedback(section, '  ', t)).toBe(section);
     expect(feedbackOverhead('', t)).toBe(0);
     expect(planFeedbackSection(PLAN, [], t)).toBe('');
+  });
+});
+
+describe('planHintsSection, planWithHints (WP-130 §1)', () => {
+  const at = (block: number, p: Partial<PlanAnnotation>) =>
+    samplePlanAnnotation({ id: `pa_${String(block)}_${p.quote ?? ''}`, block, ...p });
+  const HEAD =
+    '---\n\n## Notes for implementation\nThe plan was approved with these notes. Follow them while implementing; where they contradict the plan, the notes take precedence.';
+
+  it('the entries read like the feedback; a strike is "Leave this passage out"; general last', () => {
+    const annotations = [
+      at(8, { kind: 'strike', quote: '', comment: '' }),
+      at(1, { quote: 'bold text', comment: 'Why bold?' }),
+      at(4, { kind: 'strike', quote: 'const a = 1;', comment: 'not needed' }),
+    ];
+    expect(planHintsSection(PLAN, annotations, '  Also add tests. ', t)).toBe(
+      [
+        HEAD,
+        '1. Section "Plan: Zoom", line 3\n   > bold text\n   Why bold?',
+        '2. Section "Plan: Zoom › Part A", line 12\n   > const a = 1;\n   Leave this passage out: not needed',
+        '3. Section "Plan: Zoom › Part B", line 21\n   > one\n   Leave this passage out.',
+        'General:\nAlso add tests.',
+      ].join('\n\n'),
+    );
+  });
+
+  it('only the composer text: no "General:" label; nothing at all: empty', () => {
+    expect(planHintsSection(PLAN, [], 'Keep it small.', t)).toBe(`${HEAD}\n\nKeep it small.`);
+    expect(planHintsSection(PLAN, [], '   ', t)).toBe('');
+  });
+
+  it('planWithHints keeps the plan unchanged in front (line numbers stay) and appends the section', () => {
+    const annotations = [at(1, { quote: 'bold text', comment: 'Why bold?' })];
+    const section = planHintsSection(PLAN, annotations, '', t);
+    const withHints = planWithHints(PLAN, annotations, '', t);
+    expect(withHints.startsWith(PLAN)).toBe(true);
+    expect(withHints).toBe(`${PLAN.endsWith('\n') ? PLAN : `${PLAN}\n`}\n${section}\n`);
+    expect(planWithHints('# A', [], 'x', t)).toBe(`# A\n\n${planHintsSection('# A', [], 'x', t)}\n`);
+    expect(planWithHints('# A\n', [], 'x', t).startsWith('# A\n\n---\n')).toBe(true);
+    expect(planWithHints(PLAN, [], '', t)).toBe(PLAN);
+  });
+
+  it('German texts follow the language of the UI', () => {
+    const de = (key: TranslationKey, params?: TranslationParams) => translate('de', key, params);
+    const text = planHintsSection(PLAN, [at(8, { kind: 'strike', quote: '', comment: '' })], 'Kurz halten.', de);
+    expect(text).toContain('## Hinweise zur Umsetzung');
+    expect(text).toContain('Diese Stelle weglassen.');
+    expect(text).toContain('Allgemein:\nKurz halten.');
   });
 });

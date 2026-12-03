@@ -9,7 +9,9 @@ import { splitPlanBlocks, type PlanBlock } from './plan-blocks';
  * the plan file again, so every entry says where it belongs (headings, lines) and quotes the marked
  * text. Entries in plan order. Texts come from `common.planFeedback` (the user's language). Pure.
  * The annotation part (`planFeedbackSection`) is built once per annotation list; the composer text
- * is joined per keystroke (`joinPlanFeedback`).
+ * is joined per keystroke (`joinPlanFeedback`). WP-130 §1 (ADR-273): with annotations the feedback
+ * asks to change only those passages and to report per number; "Implement with notes" appends the
+ * same entries to the approved plan as a section of its own (`planHintsSection`, `planWithHints`).
  */
 
 type Translate = (key: TranslationKey, params?: TranslationParams) => string;
@@ -90,13 +92,27 @@ function location(blocks: readonly PlanBlock[], annotation: PlanAnnotation, t: T
   return parts.join(', ');
 }
 
+/** How a strike reads: "Remove this passage" (feedback) or "Leave this passage out" (notes). */
+interface StrikeTexts {
+  strike: TranslationKey;
+  strikeReason: TranslationKey;
+}
+
+const FEEDBACK_STRIKE: StrikeTexts = {
+  strike: 'common.planFeedback.strike',
+  strikeReason: 'common.planFeedback.strikeReason',
+};
+
+const HINTS_STRIKE: StrikeTexts = {
+  strike: 'common.planHints.strike',
+  strikeReason: 'common.planHints.strikeReason',
+};
+
 /** The comment lines of one annotation (a strike says so, with its reason). */
-function commentOf(annotation: PlanAnnotation, t: Translate): string {
+function commentOf(annotation: PlanAnnotation, t: Translate, texts: StrikeTexts): string {
   const comment = annotation.comment.trim();
   if (annotation.kind === 'strike') {
-    return comment === ''
-      ? t('common.planFeedback.strike')
-      : t('common.planFeedback.strikeReason', { reason: comment });
+    return comment === '' ? t(texts.strike) : t(texts.strikeReason, { reason: comment });
   }
   return comment;
 }
@@ -108,20 +124,36 @@ function indent(text: string, prefix: string): string {
     .join('\n');
 }
 
-/** The annotation part of the feedback: an intro and the numbered entries; '' without annotations. */
-export function planFeedbackSection(plan: string, annotations: readonly PlanAnnotation[], t: Translate): string {
-  if (annotations.length === 0) return '';
+/** The numbered entries (location, quote, comment) in plan order. */
+function annotationEntries(
+  plan: string,
+  annotations: readonly PlanAnnotation[],
+  t: Translate,
+  texts: StrikeTexts,
+): string[] {
   const blocks = splitPlanBlocks(plan);
-  const entries = sortAnnotations(plan, annotations, blocks).map((annotation, index) => {
+  return sortAnnotations(plan, annotations, blocks).map((annotation, index) => {
     const block = blocks[annotation.block];
     const head = `${String(index + 1)}. ${location(blocks, annotation, t) ?? ''}`.trimEnd();
     const quoted = annotation.quote === '' ? (block === undefined ? '' : blockLead(block)) : annotation.quote;
     const lines = [head];
     if (quoted.trim() !== '') lines.push(`   > ${clipText(oneLine(quoted), FEEDBACK_QUOTE_CHARS)}`);
-    lines.push(indent(commentOf(annotation, t), '   '));
+    lines.push(indent(commentOf(annotation, t, texts), '   '));
     return lines.join('\n');
   });
-  return [t('common.planFeedback.intro', { count: annotations.length }), ...entries].join('\n\n');
+}
+
+/**
+ * The annotation part of the feedback: an intro, the numbered entries and the request to change
+ * only those passages and to report per number (WP-130 §1); '' without annotations.
+ */
+export function planFeedbackSection(plan: string, annotations: readonly PlanAnnotation[], t: Translate): string {
+  if (annotations.length === 0) return '';
+  return [
+    t('common.planFeedback.intro', { count: annotations.length }),
+    ...annotationEntries(plan, annotations, t, FEEDBACK_STRIKE),
+    t('common.planFeedback.rules'),
+  ].join('\n\n');
 }
 
 /**
@@ -150,4 +182,42 @@ export function buildPlanFeedback(
   t: Translate,
 ): string {
   return joinPlanFeedback(planFeedbackSection(plan, annotations, t), general, t);
+}
+
+/**
+ * WP-130 §1 (ADR-273): the section "Implement with notes" appends to the approved plan – a rule,
+ * the heading, an intro (the notes win over the plan), the numbered entries like the feedback
+ * (same locations, order and quotes; a strike is "Leave this passage out") and the composer text
+ * ("General:" after entries, alone without a label). '' when both are empty.
+ */
+export function planHintsSection(
+  plan: string,
+  annotations: readonly PlanAnnotation[],
+  general: string,
+  t: Translate,
+): string {
+  const rest = general.trim();
+  if (annotations.length === 0 && rest === '') return '';
+  const parts = [
+    '---',
+    `## ${t('common.planHints.heading')}\n${t('common.planHints.intro')}`,
+    ...annotationEntries(plan, annotations, t, HINTS_STRIKE),
+  ];
+  if (rest !== '') parts.push(annotations.length === 0 ? rest : `${t('common.planFeedback.general')}\n${rest}`);
+  return parts.join('\n\n');
+}
+
+/**
+ * The plan "Implement with notes" sends as `editedPlan`: the plan unchanged (its lines keep their
+ * numbers), a blank line and `planHintsSection`; the plan itself when there are no notes.
+ */
+export function planWithHints(
+  plan: string,
+  annotations: readonly PlanAnnotation[],
+  general: string,
+  t: Translate,
+): string {
+  const section = planHintsSection(plan, annotations, general, t);
+  if (section === '') return plan;
+  return `${plan.endsWith('\n') ? plan : `${plan}\n`}\n${section}\n`;
 }

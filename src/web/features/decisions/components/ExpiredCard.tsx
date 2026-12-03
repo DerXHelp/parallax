@@ -5,11 +5,12 @@ import type { Decision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { useFeatureSlots } from '@web/shell/slots';
 import { useDecisions } from '@web/state/hooks';
+import { approvePlan } from '../lib/approve';
 import { planTitle } from '../lib/plan';
 import { resumeSession } from '../lib/respond';
 import { summarizeToolInput } from '../lib/tool-input';
 import { DecisionAction, DecisionCardShell } from './card-shell';
-import { ApproveSplit, FreshContextAlert, OpenPlanButton, approvePlan, useApproveChoice } from './plan-parts';
+import { ApproveSplit, FreshContextAlert, OpenPlanButton, useApproveChoice } from './plan-parts';
 import { ElicitationServerLabel } from './RequesterLabel';
 
 const NO_MODES: readonly PermissionMode[] = [];

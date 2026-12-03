@@ -1,17 +1,18 @@
 import { useMemo } from 'react';
 import { LIMITS } from '@shared/common';
+import { makeError } from '@shared/errors';
 import type { PlanDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { joinPlanFeedback, planFeedbackSection } from '@web/lib/plan-feedback';
 import { clearDraft, getDraft, useDraft } from '../../composer/state/drafts';
 import { requestComposerFocus } from '../../composer/state/focus';
 import { getPlanAnnotations, usePlanAnnotations } from '../state/annotations';
-import { respondToDecision } from './respond';
+import { respondReporting, respondToDecision, type RespondResult } from './respond';
 
 /**
  * "Keep planning" (WP-93, ADR-234): the feedback is built from the plan's annotations plus the
- * composer text ("General"); one entry point for the card and the plan tab. Without either the
- * focus moves into the composer (R2W-01), as before.
+ * composer text ("General"); one entry point for the card, the plan tab and the confirmation at
+ * "Implement" (WP-130 §1). Without either the focus moves into the composer (R2W-01), as before.
  */
 
 type Translate = ReturnType<typeof useT>;
@@ -47,11 +48,20 @@ export function usePlanFeedback(sessionKey: string, decision: PlanDecision): Pla
   return { count: usePlanAnnotations(decision).length, length, ready: length > 0 && !tooLong, tooLong };
 }
 
+/** The feedback "Keep planning" sends now (this window's annotations and draft; non-reactive). */
+function currentFeedback(sessionKey: string, decision: PlanDecision, t: Translate): string {
+  const section = planFeedbackSection(decision.plan, getPlanAnnotations(decision), t);
+  return joinPlanFeedback(section, getDraft(sessionKey), t);
+}
+
+function sendable(feedback: string): boolean {
+  return feedback !== '' && feedback.length <= LIMITS.planFeedbackChars;
+}
+
 /** Sends `revise` with the feedback; clears the composer on success. False when nothing was sent. */
 export async function revisePlan(sessionKey: string, decision: PlanDecision, t: Translate): Promise<boolean> {
-  const section = planFeedbackSection(decision.plan, getPlanAnnotations(decision), t);
-  const feedback = joinPlanFeedback(section, getDraft(sessionKey), t);
-  if (feedback === '' || feedback.length > LIMITS.planFeedbackChars) {
+  const feedback = currentFeedback(sessionKey, decision, t);
+  if (!sendable(feedback)) {
     requestComposerFocus(sessionKey, decision.id);
     return false;
   }
@@ -61,4 +71,25 @@ export async function revisePlan(sessionKey: string, decision: PlanDecision, t: 
   });
   if (ok) clearDraft(sessionKey);
   return ok;
+}
+
+/**
+ * "Keep planning with N annotations" of the confirmation at "Implement" (WP-130 §1): the same
+ * answer as revisePlan, but a failure is returned for the confirmation to show (ADR-126).
+ */
+export async function revisePlanReporting(
+  sessionKey: string,
+  decision: PlanDecision,
+  t: Translate,
+): Promise<RespondResult> {
+  const feedback = currentFeedback(sessionKey, decision, t);
+  if (!sendable(feedback)) {
+    return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'feedback' }) };
+  }
+  const result = await respondReporting(sessionKey, decision, {
+    kind: 'plan',
+    response: { behavior: 'revise', feedback },
+  });
+  if (result.ok) clearDraft(sessionKey);
+  return result;
 }

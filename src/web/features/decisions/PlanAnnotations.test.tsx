@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlanAnnotation } from '@shared/model';
 import type { Command } from '@shared/protocol';
 import { samplePlanAnnotation } from '@shared/samples';
+import { translate } from '@web/i18n';
 import { rangeOfSpan } from '@web/lib/text-anchor';
 import { SidePanelHost } from '@web/shell/side-panel/SidePanelHost';
 import { openSidePanel, resetSidePanelState } from '@web/shell/side-panel/state';
@@ -226,6 +227,8 @@ describe('plan annotations (WP-93)', () => {
       [
         'Please revise the plan. My annotation:',
         '1. Section "Move the session registry to JSON files", line 3\n   > Replace the SQLite registry with atomic JSON files and schema versions, so a crash never leaves a half-written file.\n   Too vague.',
+        // WP-130 §1: change only these passages, report per number.
+        translate('en', 'common.planFeedback.rules'),
         'General:\nAlso add tests.',
       ].join('\n\n'),
     );

@@ -2745,8 +2745,10 @@ export const decisionRecordSchema = z.object({
   decision: decisionSchema.nullable().default(null),
   /**
    * WP-93 (ADR-234): annotations of a plan decision while it is open; after the answer kept only
-   * when it was "Keep planning" (`plan_revised`, the snapshot above is dropped then), so `plan.read`
-   * still knows what was sent with it; any other answer empties the list.
+   * when they were sent with it – "Keep planning" (`plan_revised`) or, WP-130 (ADR-273), an approval
+   * with an edited plan (`plan_approved` with `edited: true`: "Implement with notes" appended them);
+   * the snapshot above is dropped then, so `plan.read` still knows what was sent with it. Any other
+   * answer empties the list.
    */
   annotations: planAnnotationsSchema.default([]),
 });

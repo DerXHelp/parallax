@@ -297,7 +297,8 @@ export const demos: PlaygroundDemo[] = [
   {
     id: 'plan',
     title: 'Decisions – plan v2 (implement ▾, keep planning, side panel)',
-    description: 'Type feedback in the composer: "Keep planning with feedback". Context 78 %.',
+    description:
+      'Type feedback in the composer: "Keep planning with feedback". Context 78 %. WP-130: with annotations (plan tab) or text in the composer, "Implement" asks first (keep planning, implement with notes, discard); the plan tab has "View feedback" and "Copy plan".',
     render: () => <DemoSession entries={['plan']} show="plan" />,
   },
   {
@@ -382,6 +383,19 @@ export const demos: PlaygroundDemo[] = [
         entries={['approvedFresh']}
         show="approvedFresh"
         controls={() => <OpenPlanTab entry="approvedFresh" />}
+      />
+    ),
+  },
+  {
+    id: 'plan-approved-hints',
+    title: 'Plan tab – approved with notes (WP-130)',
+    description:
+      'Status "Approved with notes"; the annotations sent as notes show read-only on the version.',
+    render: () => (
+      <DemoSession
+        entries={['approvedHints']}
+        show="approvedHints"
+        controls={() => <OpenPlanTab entry="approvedHints" />}
       />
     ),
   },

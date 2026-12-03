@@ -268,6 +268,15 @@ function refOf(record: DecisionRecord, outcome: DecisionOutcome | null): ToolDec
   return { decisionId: record.id, kind: record.kind, planVersion: record.planVersion, outcome };
 }
 
+/**
+ * The answer sent the plan's annotations, so the record keeps them (`plan.read` shows them):
+ * "Keep planning" (WP-93, the feedback) and an approval with an edited plan (WP-130 §1, ADR-273:
+ * "Implement with notes" appends them to the plan). Any other answer drops them – never sent.
+ */
+function sentAnnotations(outcome: DecisionOutcome): boolean {
+  return outcome.type === 'plan_revised' || (outcome.type === 'plan_approved' && outcome.edited);
+}
+
 export function createBroker(deps: BrokerDeps): Broker {
   const keep = deps.recordsKeep ?? DEFAULT_RECORDS_KEEP;
   /** Decisions in creation order: open, expired, claimed and the kept resolved ones. */
@@ -371,8 +380,7 @@ export function createBroker(deps: BrokerDeps): Broker {
       outcome,
       resolvedAt: at,
       decision: null,
-      // WP-93: only "Keep planning" sent the annotations (plan.read shows them with the next version).
-      annotations: outcome.type === 'plan_revised' ? slot.record.annotations : [],
+      annotations: sentAnnotations(outcome) ? slot.record.annotations : [],
     };
     markResolved(slot.record.id);
   };
