@@ -24,8 +24,24 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Kopfzeile zeigt ihn neben dem Startordner (WP-130).
 - Die Befunde eines Code-Reviews stehen als Karte im Transkript: Schwere, Kurzfassung, Datei mit Zeile zum Anklicken und
   der Fehlerfall, nach Korrekturen auch, was behoben wurde (WP-131).
+- „Umsetzen“ fragt nach, wenn am Plan noch Anmerkungen oder im Nachrichtenfeld noch Text liegen: weiter planen,
+  „Umsetzen mit Hinweisen“ (die Anmerkungen gehen als Abschnitt „Hinweise zur Umsetzung“ mit dem Plan an Claude) oder
+  verwerfen (WP-140).
+- „Weiter planen“ bittet Claude, nur die angemerkten Stellen zu ändern und im neuen Plan unter „Zu deinen Anmerkungen“
+  je Nummer zu melden, was umgesetzt ist; „Rückmeldung ansehen“ zeigt den Text vorher (WP-140).
+- Eine neue Planversion zeigt ihren Umfang („+N −M“), Balken am Rand für Neues, Geändertes und Verschobenes, auf Wunsch
+  neue Wörter farbig und zu jeder Anmerkung der Vorversion, ob die Stelle geändert wurde; verglichen wird mit jeder
+  älteren Version (WP-140).
+- Entscheidungen, offene Fragen und Risiken eines Plans stehen gesammelt auf der Karte und im Plan-Tab, offene Fragen
+  lassen sich dort direkt beantworten; eine Gliederung springt zu den Abschnitten, und `docs/plan-vorlage.md` liefert
+  einen Baustein für die eigene `CLAUDE.md` (WP-140).
+- Schneller anmerken: Stellen ersetzen statt nur kommentieren, Etiketten wie „Tests fehlen“, das „+“ am Rand für ganze
+  Abschnitte und Tastenkürzel im Plan-Tab (`?` zeigt alle); der Plan-Tab kopiert die angezeigte Version als Markdown
+  (WP-140).
 
 ### Behoben
+- Code in Plan-Titeln, Zusammenfassungen und im Feedback an Claude bleibt unverändert, etwa `__init__.py` statt
+  „init.py“ (WP-140).
 - Ein Projektkopf in der Seitenleiste leuchtet beim Überfahren als ganze Zeile auf; der Pfad-Tooltip steht daneben und
   verdeckt Anzahl und „+“ nicht mehr (fix/gruppenkopf-hover).
 - Tooltips mit Pfaden sind nicht mehr breiter als der umbrochene Pfad (fix/gruppenkopf-hover).

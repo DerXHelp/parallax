@@ -1654,6 +1654,11 @@ export const hostFeaturesSchema = z.object({
   favorites: z.boolean().default(false),
   /** `favorite.image` and `settings.folderIcons` (WP-128): an older host would drop both. */
   folderIcons: z.boolean().default(false),
+  /**
+   * Plan annotations of kind `replace` (WP-140 §4, ADR-293): an older host would refuse them
+   * (unknown enum value), so the web offers "Replace…" and takes them over only with this flag.
+   */
+  planReplace: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1662,6 +1667,7 @@ export const NO_HOST_FEATURES = {
   overview: false,
   favorites: false,
   folderIcons: false,
+  planReplace: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({
@@ -2505,8 +2511,12 @@ export const questionDecisionSchema = z.object({
 });
 export type QuestionDecision = z.infer<typeof questionDecisionSchema>;
 
-/** WP-93 (ADR-234): a comment on a passage, or "strike" (the passage should go; the comment is the reason). */
-export const PLAN_ANNOTATION_KINDS = ['comment', 'strike'] as const;
+/**
+ * WP-93 (ADR-234): a comment on a passage, or "strike" (the passage should go; the comment is the
+ * reason). WP-140 §4 (ADR-293): "replace" – a marked passage should read `replacement` instead (the
+ * comment is the optional reason; never the whole block).
+ */
+export const PLAN_ANNOTATION_KINDS = ['comment', 'strike', 'replace'] as const;
 export const planAnnotationKindSchema = z.enum(PLAN_ANNOTATION_KINDS);
 export type PlanAnnotationKind = z.infer<typeof planAnnotationKindSchema>;
 
@@ -2528,8 +2538,13 @@ export const planAnnotationSchema = z.object({
   /** Up to 32 characters of the block's text right before / after the quote. */
   prefix: z.string().max(LIMITS.planAnnotationContextChars).default(''),
   suffix: z.string().max(LIMITS.planAnnotationContextChars).default(''),
-  /** The comment; for `strike` the optional reason (''). */
+  /** The comment; for `strike` and `replace` the optional reason (''). */
   comment: z.string().max(LIMITS.planAnnotationChars),
+  /**
+   * WP-140 §4 (ADR-293): for `replace` the text the quoted passage should become (the window requires
+   * it); '' for every other kind and in records written before.
+   */
+  replacement: z.string().max(LIMITS.planAnnotationChars).default(''),
   createdAt: isoDateTimeSchema,
 });
 export type PlanAnnotation = z.infer<typeof planAnnotationSchema>;
@@ -2765,8 +2780,10 @@ export const decisionRecordSchema = z.object({
   decision: decisionSchema.nullable().default(null),
   /**
    * WP-93 (ADR-234): annotations of a plan decision while it is open; after the answer kept only
-   * when it was "Keep planning" (`plan_revised`, the snapshot above is dropped then), so `plan.read`
-   * still knows what was sent with it; any other answer empties the list.
+   * when they were sent with it – "Keep planning" (`plan_revised`) or, WP-140 (ADR-290), an approval
+   * with an edited plan (`plan_approved` with `edited: true`: "Implement with notes" appended them);
+   * the snapshot above is dropped then, so `plan.read` still knows what was sent with it. Any other
+   * answer empties the list.
    */
   annotations: planAnnotationsSchema.default([]),
 });

@@ -66,3 +66,8 @@ $env:PARALLAX_LIVE='1'; pnpm e2e e2e/live      # ≈ 1,5 min, ≈ 0,01 USD (Haik
   dort liegt der Ausgabeordner unter `test-results/cli-check/<zeit>-smoke/`). Nur mit Nutzer-Freigabe
   ausführen (Abo-Login, Kosten; Dauerfreigabe nur über `pnpm cli-check`) – Ablauf und Einordnung:
   `docs/sdk-upgrade.md` Schritt 7 und „Stufe 1“.
+- `plan-workflow.spec.ts` (WP-140): Plan-Workflow im Plan-Modus mit deutscher UI und der Plan-Vorlage als Projekt-`CLAUDE.md`
+  (Prüfpunkte, Anmerkungen → v2, „Umsetzen mit Hinweisen“). Läuft nur zusätzlich mit `PARALLAX_LIVE_PLAN=1`, weil der
+  Plan-Modus auf Sonnet plant (≈ 0,22 USD); `pnpm e2e e2e/live` überspringt sie. Trockenlauf der UI-Schritte ohne Kosten
+  gegen das FakeBackend: `PARALLAX_LIVE=1` und `PARALLAX_PLAN_DRY=1`. Modellabhängiges steht nur in
+  `plan-workflow-soft.json`, Claudes Texte und die Plan-Versionen in `plan-workflow-live.md` (Ausgabeordner des Tests).

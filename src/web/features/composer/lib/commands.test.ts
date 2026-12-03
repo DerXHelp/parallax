@@ -24,6 +24,8 @@ describe('answerFromText', () => {
         feedback: [
           'Please revise the plan. My annotation:',
           '1. Section "Plan", line 3\n   > hello.txt\n   Name it greeting.txt instead.',
+          // WP-140 §1: with annotations the feedback asks to change only those passages, per number.
+          translate('en', 'common.planFeedback.rules'),
           'General:\nMore detail',
         ].join('\n\n'),
       },

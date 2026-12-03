@@ -48,6 +48,13 @@ export const DecisionArmDelayContext = createContext<number>(ARM_DELAY_MS);
 const KEY_ACTIVATION_MS = 1000;
 
 export const RESPOND_KEYS = 'Mod+Enter';
+
+/**
+ * An answer: resolves true once the server accepted it. A plain `false` (not a promise) means
+ * nothing was sent and the card does not enter its sending state – WP-140 §1: "Implement" opened
+ * its confirmation instead.
+ */
+export type CardAnswer = () => Promise<boolean> | false;
 const RESPOND_COMBO = parseShortcut(RESPOND_KEYS);
 
 /**
@@ -66,7 +73,7 @@ interface CardActions {
   /** True when a click on an answer button may answer (armed, not a key activation, enabled). */
   accept(event: ReactMouseEvent): boolean;
   /** Runs an answer: disables the card until the server answered (or the answer failed). */
-  respond(action: () => Promise<boolean>): void;
+  respond(action: CardAnswer): void;
 }
 
 const CardActionsContext = createContext<CardActions | null>(null);
@@ -117,7 +124,7 @@ export interface DecisionCardShellProps {
   /** Answer buttons and menus. */
   actions: ReactNode;
   /** Answer of `Mod+Enter` when no answer button has the focus (null = none, e.g. incomplete). */
-  primary: (() => Promise<boolean>) | null;
+  primary: CardAnswer | null;
   className?: string;
 }
 
@@ -166,9 +173,11 @@ export function DecisionCardShell({
     [armed, disabled],
   );
 
-  const respond = useCallback((action: () => Promise<boolean>) => {
+  const respond = useCallback((action: CardAnswer) => {
+    const answer = action();
+    if (answer === false) return;
     setSending(true);
-    void action().then((ok) => {
+    void answer.then((ok) => {
       if (!ok) setSending(false);
     });
   }, []);
@@ -308,7 +317,7 @@ const NEEDS_KIND = {
 
 export interface DecisionActionProps extends Omit<ButtonProps, 'onClick'> {
   /** The answer (returns true once the server accepted it). */
-  onAnswer: () => Promise<boolean>;
+  onAnswer: CardAnswer;
 }
 
 /** An answer button: pointer click or Mod+Enter only (see DecisionCardShell). */
@@ -331,7 +340,7 @@ export function DecisionAction({ onAnswer, disabled, ...props }: DecisionActionP
 }
 
 /** Runs an answer outside of an answer button (menu items, Mod+Enter inside a form). */
-export function useCardRespond(): (answer: () => Promise<boolean>) => void {
+export function useCardRespond(): (answer: CardAnswer) => void {
   const actions = useCardActions();
   return (answer) => {
     if (actions.disabled || !actions.armed) return;

@@ -197,7 +197,14 @@ describe('sample factories satisfy their schemas', () => {
       hostStateSchema,
       () =>
         samples.sampleHostState({
-          features: { git: true, search: true, overview: true, favorites: true, folderIcons: true },
+          features: {
+            git: true,
+            search: true,
+            overview: true,
+            favorites: true,
+            folderIcons: true,
+            planReplace: true,
+          },
         }),
     ],
     ['worktreeRef', worktreeRefSchema, () => samples.sampleWorktreeRef()],

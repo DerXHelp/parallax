@@ -1,15 +1,16 @@
 import type { EntryId } from '@shared/common';
-import type {
-  Decision,
-  DecisionOutcome,
-  ModelOption,
-  PlanAnnotation,
-  PlanDecision,
-  PlanVersionInfo,
-  QueuedPrompt,
-  SessionDetail,
-  SessionSummary,
-  TranscriptItem,
+import {
+  NO_HOST_FEATURES,
+  type Decision,
+  type DecisionOutcome,
+  type ModelOption,
+  type PlanAnnotation,
+  type PlanDecision,
+  type PlanVersionInfo,
+  type QueuedPrompt,
+  type SessionDetail,
+  type SessionSummary,
+  type TranscriptItem,
 } from '@shared/model';
 import type { SessionSnapshot } from '@shared/protocol';
 import {
@@ -20,6 +21,7 @@ import {
   sampleId,
   sampleItems,
   sampleModelOption,
+  samplePlanAnnotation,
   samplePlanFileRef,
   samplePlanVersionInfo,
   sampleProfileSummary,
@@ -60,6 +62,10 @@ export const DEMO_ENTRIES = {
   elicitForm: sampleId('en', 0xaf),
   elicitUrl: sampleId('en', 0xb0),
   elicitUnsupported: sampleId('en', 0xb1),
+  // WP-140 §1: approved with notes (edited plan, the annotations kept with the version).
+  approvedHints: sampleId('en', 0xb2),
+  // WP-140 §3: a plan with checkpoints (decisions, open questions, risks) and an outline.
+  checkpoints: sampleId('en', 0xb3),
 } as const satisfies Record<string, EntryId>;
 
 export type DemoEntry = keyof typeof DEMO_ENTRIES;
@@ -104,14 +110,74 @@ export const DEMO_PLAN_V1 = [
   '- A virus scanner may hold the file during the rename',
 ].join('\n');
 
-/** v3 (the `fresh` demo): v2 plus a rollout section. */
+/**
+ * v3 (the `fresh` demo): v2 with one risk reworded and one dropped, plus a rollout section (WP-140
+ * §2: changed, removed and new blocks).
+ */
 export const DEMO_PLAN_V3 = [
-  DEMO_PLAN,
+  DEMO_PLAN.replace('→ retry with backoff', '→ retry three times with backoff, then show a notice').replace(
+    '\n- Old files without `schemaVersion` → load with defaults',
+    '',
+  ),
   '',
   '## Rollout',
   '',
   '1. Ship behind the `jsonRegistry` flag',
   '2. Keep the SQLite file one release as a backup',
+].join('\n');
+
+/**
+ * WP-140 §3: a plan with the sections of the plan template (docs/plan-vorlage.md) – one decision, two
+ * open questions, two risks – and enough headings for an outline (the `checkpoints` demo, v2).
+ */
+export const DEMO_CHECKPOINT_PLAN = [
+  '# Export sessions as Markdown',
+  '',
+  'Add an export action to the session menu that writes the transcript as one Markdown file.',
+  '',
+  '## Decisions',
+  '',
+  '- File name: the session title or the date?',
+  '  - Title: readable, may collide',
+  '  - Date: unique, says less',
+  '',
+  '## Open questions',
+  '',
+  '1. I assume tool results stay folded in the export – is that right?',
+  '2. Should images be embedded or linked?',
+  '',
+  '## Steps',
+  '',
+  '1. Add `exportMarkdown(items)` in `lib/export.ts`',
+  '2. Add the menu entry and the save dialog',
+  '3. Write the file atomically',
+  '',
+  '### Formatting',
+  '',
+  '- One heading per turn; code blocks keep their language',
+  '',
+  '## Risks',
+  '',
+  '- Large transcripts (over 10 MB) may block the UI → stream the file',
+  '- Paths in the transcript may reveal private folders',
+  '',
+  '## Verification',
+  '',
+  '- `pnpm check`',
+  '- Export a session with images and open it in an editor',
+].join('\n');
+
+/** v1 of the checkpoints demo (sent back with an answer to its open question). */
+export const DEMO_CHECKPOINT_PLAN_V1 = [
+  '# Export sessions as Markdown',
+  '',
+  '## Open questions',
+  '',
+  '- Should images be embedded or linked?',
+  '',
+  '## Risks',
+  '',
+  '- Large transcripts may block the UI',
 ].join('\n');
 
 /** The plan file of the demo sessions (the FakeHost serves its text, lib/demo-host.ts). */
@@ -121,10 +187,14 @@ export const DEMO_FRESH_PLAN_PATH = 'C:\\Users\\user\\.claude\\plans\\json-regis
 /** Plan file the `planning` demo writes (missing until the write finished, lib/demo-plan.ts). */
 export const DEMO_PLANNING_PATH = 'C:\\Users\\user\\.claude\\plans\\json-registry-draft.md';
 
+/** Plan file of the `checkpoints` demo (WP-140 §3). */
+export const DEMO_CHECKPOINT_PLAN_PATH = 'C:\\Users\\user\\.claude\\plans\\markdown-export.md';
+
 /** Texts of the plan files that exist from the start. */
 export const DEMO_PLAN_FILES: Readonly<Record<string, string>> = {
   [DEMO_PLAN_PATH]: DEMO_PLAN,
   [DEMO_FRESH_PLAN_PATH]: DEMO_PLAN_V3,
+  [DEMO_CHECKPOINT_PLAN_PATH]: DEMO_CHECKPOINT_PLAN,
 };
 
 /** One stored plan version of a demo session (`plan.list` entry + `plan.read` text). */
@@ -271,6 +341,100 @@ function approvedPlans(fresh: boolean): DemoPlanVersion[] {
       6,
     ),
   ];
+}
+
+/** WP-140 §1: the annotations "Implement with notes" sent along with v2 of the demo plan (§4: one replaces). */
+export const DEMO_HINT_ANNOTATIONS: PlanAnnotation[] = [
+  samplePlanAnnotation({
+    id: 'pa_demo_hint_1',
+    block: 2,
+    quote: 'retry on EPERM',
+    prefix: 'Add JsonStore<T> (temp file + rename, ',
+    suffix: ')',
+    comment: 'At most three retries.',
+  }),
+  samplePlanAnnotation({
+    id: 'pa_demo_hint_2',
+    kind: 'strike',
+    block: 7,
+    quote: '',
+    prefix: '',
+    suffix: '',
+    comment: 'Not needed – there are no old files.',
+  }),
+  // WP-140 §4: a replacement (read-only with the notes).
+  samplePlanAnnotation({
+    id: 'pa_demo_hint_3',
+    kind: 'replace',
+    block: 4,
+    quote: 'its build step',
+    prefix: 'Remove the SQLite dependency and ',
+    suffix: '',
+    comment: 'The export tool still builds with it.',
+    replacement: 'its runtime code',
+  }),
+];
+
+/**
+ * WP-140 §2: what the user annotated on v2 of the `fresh` demo – one passage v3 left unchanged
+ * (probably skipped), one it changed, one it removed.
+ */
+export const DEMO_V2_ANNOTATIONS: PlanAnnotation[] = [
+  samplePlanAnnotation({
+    id: 'pa_demo_v2_1',
+    block: 4,
+    quote: 'its build step',
+    prefix: 'Remove the SQLite dependency and ',
+    suffix: '',
+    comment: 'Keep the build step for the export tool.',
+  }),
+  samplePlanAnnotation({
+    id: 'pa_demo_v2_2',
+    block: 6,
+    quote: 'with backoff',
+    prefix: 'the file during the rename → retry ',
+    suffix: '',
+    comment: 'How often?',
+  }),
+  samplePlanAnnotation({
+    id: 'pa_demo_v2_3',
+    kind: 'strike',
+    block: 7,
+    quote: '',
+    prefix: '',
+    suffix: '',
+    comment: 'There are no old files.',
+  }),
+];
+
+/** WP-140 §3: the answer the user gave to the open question of v1 (a comment on its block). */
+export const DEMO_CHECKPOINT_ANSWERS: PlanAnnotation[] = [
+  samplePlanAnnotation({
+    id: 'pa_demo_answer_1',
+    block: 2,
+    quote: '',
+    prefix: '',
+    suffix: '',
+    comment: 'Answer: Linked – keep the file small.',
+  }),
+];
+
+function checkpointPlans(): DemoPlanVersion[] {
+  const path = DEMO_CHECKPOINT_PLAN_PATH;
+  return [
+    {
+      ...storedPlan(1, 0xb31, DEMO_CHECKPOINT_PLAN_V1, { type: 'plan_revised' }, 1, path),
+      annotations: DEMO_CHECKPOINT_ANSWERS,
+    },
+    storedPlan(2, 0xb32, DEMO_CHECKPOINT_PLAN, null, 3, path),
+  ];
+}
+
+function hintPlans(): DemoPlanVersion[] {
+  const [v1, v2] = approvedPlans(false);
+  if (v1 === undefined || v2 === undefined) return [];
+  const outcome = { type: 'plan_approved', mode: 'acceptEdits', edited: true, freshContext: false } as const;
+  return [v1, { ...v2, info: { ...v2.info, outcome }, annotations: DEMO_HINT_ANNOTATIONS }];
 }
 
 function permissionDecisions(entryId: EntryId): Decision[] {
@@ -584,6 +748,16 @@ const SPECS: Readonly<Record<DemoEntry, DemoSessionSpec>> = {
       planFile: samplePlanFileRef({ path: DEMO_PLAN_PATH, updatedAt: sampleTime(300) }),
     },
   },
+  approvedHints: {
+    title: 'Plan approved with notes',
+    cwd: 'D:\\work\\parallax',
+    prompt: 'Plan how to move the registry to JSON files.',
+    status: { runState: 'working' },
+    summary: { permissionMode: 'acceptEdits' },
+    plans: hintPlans,
+    extraItems: hintPlans().map((stored, index) => resolvedPlanCall(stored, 10 + index)),
+    detail: { latestPlanVersion: 2 },
+  },
   approvedFresh: {
     title: 'Plan implemented with a fresh context',
     cwd: 'D:\\work\\parallax',
@@ -612,7 +786,10 @@ const SPECS: Readonly<Record<DemoEntry, DemoSessionSpec>> = {
     },
     plans: () => [
       storedPlan(1, 0xae1, DEMO_PLAN_V1, { type: 'plan_revised' }, 1, DEMO_FRESH_PLAN_PATH),
-      storedPlan(2, 0xae2, DEMO_PLAN, { type: 'plan_revised' }, 4, DEMO_FRESH_PLAN_PATH),
+      {
+        ...storedPlan(2, 0xae2, DEMO_PLAN, { type: 'plan_revised' }, 4, DEMO_FRESH_PLAN_PATH),
+        annotations: DEMO_V2_ANNOTATIONS,
+      },
       storedPlan(3, 0xae3, DEMO_PLAN_V3, null, 8, DEMO_FRESH_PLAN_PATH),
     ],
     detail: {
@@ -633,6 +810,23 @@ const SPECS: Readonly<Record<DemoEntry, DemoSessionSpec>> = {
     prompt: 'Sync the open tickets.',
     status: { runState: 'working' },
     decisions: (entryId) => elicitationDecisions(entryId, 'url'),
+  },
+  checkpoints: {
+    title: 'Plan with checkpoints',
+    cwd: 'D:\\work\\parallax',
+    prompt: 'Plan a Markdown export of sessions.',
+    status: { runState: 'working' },
+    decisions: (entryId) => [
+      planDecision(entryId, 0xb32, {
+        plan: DEMO_CHECKPOINT_PLAN,
+        planFilePath: DEMO_CHECKPOINT_PLAN_PATH,
+        version: 2,
+        previousVersionPlan: DEMO_CHECKPOINT_PLAN_V1,
+      }),
+    ],
+    summary: { permissionMode: 'plan' },
+    plans: checkpointPlans,
+    detail: { latestPlanVersion: 2 },
   },
   elicitUnsupported: {
     title: 'Label a ticket through MCP',
@@ -671,6 +865,8 @@ export const DEMO_ENTRY_NAMES: readonly DemoEntry[] = [
   'elicitForm',
   'elicitUrl',
   'elicitUnsupported',
+  'approvedHints',
+  'checkpoints',
 ];
 
 export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): DemoData {
@@ -729,9 +925,13 @@ export function demoData(entries: readonly DemoEntry[] = DEMO_ENTRY_NAMES): Demo
   return { summaries, sessions, planVersions, planFiles: DEMO_PLAN_FILES };
 }
 
-/** Host with the standard profile plus a profile that allows bypass. */
+/**
+ * Host with the standard profile plus a profile that allows bypass; it knows plan annotations of
+ * kind `replace` (WP-140 review, `features.planReplace`).
+ */
 export function demoHostState() {
   return sampleHostState({
+    features: { ...NO_HOST_FEATURES, planReplace: true },
     profiles: [
       sampleProfileSummary(),
       sampleProfileSummary({

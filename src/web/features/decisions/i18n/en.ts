@@ -140,6 +140,11 @@ export const en = {
     description: 'Parallax restarted while this was open, so Claude stopped. Continue the session.',
     resume: 'Continue',
     resumeApprove: 'Continue & implement · {mode}',
+    /** WP-140 §2: "Continue & implement" takes no annotations along. */
+    notSent: {
+      one: '{count} annotation will not be sent along',
+      other: '{count} annotations will not be sent along',
+    },
   },
   transcript: {
     goTo: 'Go to decision',
@@ -176,17 +181,20 @@ export const en = {
     oldLine: 'Line {line} in v{version}',
     newLine: 'Line {line}',
     moreLines: { one: 'Show {count} more line', other: 'Show {count} more lines' },
+    /** WP-140 §1: copies the Markdown of the shown version. */
+    copyPlan: 'Copy plan (Markdown)',
   },
   /** WP-93: annotations of a plan in the plan tab (and in the card without a side panel). */
   annotations: {
     count: { one: '{count} annotation', other: '{count} annotations' },
-    hint: 'Select text to comment (C) or strike it, or use + at the left of a passage.',
+    hint: 'Select text to comment (C), strike or replace it, or use + at the left of a passage.',
     previous: 'Previous annotation',
     next: 'Next annotation',
     comment: 'Comment',
     commentKey: 'C',
     strike: 'Strike',
-    addBlock: 'Comment on this passage',
+    /** WP-140 §4: the + at a passage's edge opens a menu (comment, strike, label). */
+    addBlock: 'Annotate this passage',
     full: 'At most {max} annotations per plan.',
     placeholder: 'Your comment…',
     reasonPlaceholder: 'Reason (optional)…',
@@ -202,6 +210,20 @@ export const en = {
     tooLong: 'The feedback is too long ({length} of {max} characters).',
     previousTitle: { one: 'Your annotation on v{version}', other: 'Your {count} annotations on v{version}' },
     oldLine: 'line {line} in v{version}',
+    /** WP-140 §4 (ADR-293): selection toolbar, + menu, "replace", a struck section. */
+    toolbar: 'Annotate the marked text',
+    replace: 'Replace…',
+    replaceHint: 'Suggest a replacement for the marked text',
+    strikeBlock: 'Strike passage',
+    strikeSection: 'Strike section',
+    struckSection: 'Strike whole section',
+    wholeSection: 'Whole section',
+    replacementLabel: 'Replace with',
+    replacementPlaceholder: 'New text…',
+    replacementHint: 'Type a replacement that differs from the marked text.',
+    replacementArrow: '→',
+    reasonLabel: 'Reason',
+    withKey: '{label} ({key})',
   },
   /** Status of a plan version (plan tab, WP-56). */
   versions: {
@@ -211,6 +233,9 @@ export const en = {
       revised: 'Rejected with feedback',
       approved: 'Approved · {mode}',
       approvedFresh: 'Implemented in a new conversation ({mode})',
+      /** WP-140 §1: approved with "Implement with notes" (`plan_approved.edited`). */
+      approvedHints: 'Approved with notes · {mode}',
+      approvedFreshHints: 'Implemented with notes in a new conversation ({mode})',
       cancelled: 'Withdrawn',
       expired: 'Expired',
       closed: 'No longer open',
@@ -218,6 +243,11 @@ export const en = {
   },
   shortcuts: {
     respond: 'Decision bar: answer with the focused button or the main action',
+    /** WP-140 §4: the plan tab's shortcuts in the window's `?` help. */
+    nextAnnotation: 'Plan tab: next annotation',
+    previousAnnotation: 'Plan tab: previous annotation',
+    toggleChanges: 'Plan tab: switch between plan and changes',
+    overview: 'Plan tab: overview of its shortcuts',
   },
   notices: {
     elsewhere: {
@@ -293,5 +323,158 @@ export const en = {
     urlOpened: 'Opened in your browser – click “Done” once you have finished there.',
     unsupportedTitle: 'Parallax cannot show this form',
     invalidUrl: 'The request has no valid http(s) link.',
+  },
+  /** WP-140 §1 (ADR-290): "Implement" with unsent annotations or composer text asks first. */
+  confirm: {
+    title: 'Not sent yet',
+    annotations: {
+      one: '{count} annotation has not been sent yet',
+      other: '{count} annotations have not been sent yet',
+    },
+    draft: 'Your text in the message field has not been sent yet',
+    keepPlanning: {
+      one: 'Keep planning with {count} annotation',
+      other: 'Keep planning with {count} annotations',
+    },
+    keepPlanningText: 'Keep planning with your text',
+    approveHints: 'Implement with notes · {mode}',
+    approveHintsFresh: 'Implement with notes · {mode} · fresh context',
+    approveHintsHint: 'Claude implements the plan with your feedback appended to it as notes.',
+    hintsTooLong: 'The plan with notes is too long ({length} of {max} characters).',
+    discard: 'Discard and implement',
+    discardHint:
+      'Implements the plan as it is; the annotations are dropped, your text stays in the message field.',
+    discardText: 'Implement without the text',
+    discardTextHint: 'Implements the plan as it is; your text stays in the message field.',
+    failed: 'The answer could not be sent',
+  },
+  /** WP-140 §1: "View feedback" in the plan tab – what Claude would get. */
+  preview: {
+    open: 'View feedback',
+    title: 'What Claude would get',
+    view: 'Preview',
+    asFeedback: 'As feedback',
+    asHints: 'As notes',
+    feedbackHint: 'Sent with "Keep planning", including the text of the message field.',
+    hintsHint: 'Appended to the plan with "Implement with notes".',
+    empty: 'Nothing to send yet – add annotations or type in the message field.',
+    copy: 'Copy text',
+  },
+  /** WP-140 §2 (ADR-291): what changed since the previous version (card, plan tab). */
+  changes: {
+    added: '+{count}',
+    removed: '−{count}',
+    to: 'to v{version}',
+    statsLabel: '{added} added and {removed} removed lines compared to v{version}',
+    lines: { one: '{count} line', other: '{count} lines' },
+    status: {
+      changed: 'Changed',
+      added: 'New',
+      moved: 'Moved',
+    },
+    statusHint: {
+      changed: 'Changed since v{version}',
+      added: 'New since v{version}',
+      moved: 'Moved since v{version}',
+    },
+    removedPassages: { one: 'Passage removed', other: '{count} passages removed' },
+    removedHint: 'Removed since v{version} – shows the old text',
+    removedWords: 'Removed:',
+    highlight: 'Highlight changes',
+    highlightHint:
+      'Marks new words in changed passages, lists the removed ones below them and dims what did not change.',
+    base: 'Compare with',
+    baseButton: 'Compare with…',
+    baseValue: 'Compare with v{version}',
+    baseItem: 'v{version}',
+    basePrevious: 'previous version',
+    carry: {
+      status: {
+        unchanged: 'unchanged',
+        changed: 'changed',
+        removed: 'removed',
+      },
+      statusHint: {
+        unchanged: 'The passage is unchanged in v{version} – the annotation was probably skipped.',
+        changed: 'The passage was changed in v{version}.',
+        removed: 'The passage is gone in v{version}.',
+      },
+      unchangedCount: { one: '{count} unchanged', other: '{count} unchanged' },
+      goTo: 'Show in v{version}',
+      takeOver: 'Take over',
+      takeOverHint: 'Adds the same annotation to this passage in v{version}.',
+      takenOver: 'Taken over',
+      collapse: 'Hide the list',
+      expand: 'Show the list',
+    },
+  },
+  /** WP-140 §3 (ADR-292): the checkpoints of a plan – above the plan in the tab, counted in the card. */
+  checkpoints: {
+    title: 'Checkpoints',
+    expand: 'Show the checkpoints',
+    collapse: 'Hide the checkpoints',
+    groups: {
+      decisions: 'To decide',
+      questions: 'Open questions',
+      risks: 'Risks',
+    },
+    count: {
+      decisions: { one: '{count} decision', other: '{count} decisions' },
+      questions: { one: '{count} open question', other: '{count} open questions' },
+      questionsAnswered: {
+        one: '{answered} of {count} question answered',
+        other: '{answered} of {count} questions answered',
+      },
+      risks: { one: '{count} risk', other: '{count} risks' },
+    },
+    jump: 'Show in the plan',
+    answerLabel: 'Answer to: {question}',
+    answerPlaceholder: 'Your answer…',
+    answerHint:
+      'Enter adds your answer as a comment on this question – it goes to Claude with your other annotations.',
+    /** The comment an answer becomes (it goes to Claude with the feedback or the notes). */
+    answerComment: 'Answer: {answer}',
+    answered: 'Answered',
+    unanswered: 'Not answered',
+  },
+  /** WP-140 §3: the outline of a plan (jump marks; sections fold at their heading). */
+  outline: {
+    label: 'Outline',
+    jump: 'Go to “{title}”',
+    foldedEntry: '{title} (folded)',
+    fold: 'Fold the section “{title}”',
+    unfold: 'Unfold the section “{title}”',
+    hidden: { one: '{count} passage hidden', other: '{count} passages hidden' },
+  },
+  /**
+   * WP-140 §4 (ADR-293): labels – a click opens the comment editor with `comment` (editable); Claude
+   * gets it like any other comment.
+   */
+  labels: {
+    menu: 'Label',
+    title: 'Comment with a label',
+    tests: { name: 'Missing tests', comment: 'Missing tests: add tests that cover this.' },
+    scope: { name: 'Out of scope', comment: 'Out of scope: leave this out of the plan.' },
+    assumption: {
+      name: 'Check assumption',
+      comment: 'Check assumption: verify this before you rely on it, and say what you found.',
+    },
+    example: { name: 'Give an example', comment: 'Give an example: show a concrete example of this.' },
+    simpler: { name: 'Make it simpler', comment: 'Make it simpler: find a simpler way to do this.' },
+  },
+  /** WP-140 §4: the overview of the plan tab's shortcuts (`?` or the keyboard button). */
+  planShortcuts: {
+    open: 'Keyboard shortcuts',
+    openHint: 'Keyboard shortcuts of the plan ({key})',
+    title: 'Shortcuts in the plan',
+    next: 'Next annotation',
+    previous: 'Previous annotation',
+    comment: 'Comment on the marked text',
+    changes: 'Switch between plan and changes (from v2)',
+    help: 'This overview',
+    escape: 'Close the editor without saving',
+    scope:
+      'They work while the focus is in the plan tab (a click into the plan is enough), not while typing.',
+    all: 'All shortcuts',
   },
 };

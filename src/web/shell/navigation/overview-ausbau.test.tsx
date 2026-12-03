@@ -77,6 +77,7 @@ async function start(features: { overview?: boolean; search?: boolean } = {}): P
         overview: features.overview ?? true,
         favorites: false,
         folderIcons: false,
+        planReplace: false,
       },
     });
   });
@@ -279,7 +280,14 @@ describe('unread, mute, worktrees (WP-115)', () => {
     act(() => {
       scenario.host.setHostState({
         ...scenario.host.hostState,
-        features: { git: false, search: false, overview: false, favorites: false, folderIcons: false },
+        features: {
+          git: false,
+          search: false,
+          overview: false,
+          favorites: false,
+          folderIcons: false,
+          planReplace: false,
+        },
       });
     });
     await waitFor(() => {

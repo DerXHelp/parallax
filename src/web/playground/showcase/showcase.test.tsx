@@ -250,7 +250,9 @@ describe('showcase demos', () => {
   it('plan: the plan side panel of the rate-limit session', async () => {
     await open('showcase-plan');
     const panel = await sidePanel();
-    expect(await within(panel).findByText('Nicht Teil des Plans', {}, { timeout: 15_000 })).toBeTruthy();
+    expect(
+      await within(panel).findByRole('heading', { name: 'Nicht Teil des Plans' }, { timeout: 15_000 }),
+    ).toBeTruthy();
     act(() => {
       unregisterConnection();
     });

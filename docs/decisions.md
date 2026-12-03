@@ -3490,3 +3490,156 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   eine Karte dafür lohnt erst, wenn Parallax Workflows auch steuert.
 - **Folgen:** Rein in der Web-UI (`features/transcript`), kein Contract. Die Live-Form (Ergebnis `1 finding reported.`,
   aufgeschobenes Werkzeug) steht in `docs/sdk-findings.md`, Nachtrag 03.12.2026.
+
+## ADR-290 – Plan sicher freigeben: Nachfrage bei Ungesendetem, „Umsetzen mit Hinweisen“ als `editedPlan`
+- **Datum/WP:** 03.12.2026, WP-140 §1 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Hebt die
+  Ausnahme „keine Freigabe mit Anmerkungen“ aus WP-93 auf und ergänzt ADR-234.
+- **Entscheidung:**
+  - „Umsetzen“ der Live-Karte (Hauptknopf, `Mod+Enter`, Modus aus dem Menü, frischer Kontext) fragt nach, wenn beim
+    Klick Anmerkungen der offenen Version oder Text im Nachrichtenfeld dieses Fensters vorliegen: ein **nicht modales
+    Popover am Knopf** mit „Weiter planen mit N Anmerkungen“ (Fokus), „Umsetzen mit Hinweisen“ und „Verwerfen und
+    umsetzen“. Ohne Ungesendetes antwortet der Knopf wie bisher sofort. Die abgelaufene Karte fragt nicht.
+  - **„Umsetzen mit Hinweisen“** schickt `editedPlan` = Plan unverändert + `---` + Abschnitt „Hinweise zur Umsetzung“
+    (Einleitung: bei Widerspruch gehen die Hinweise vor; Einträge wie im Feedback, Streichen als „Diese Stelle
+    weglassen“; „Allgemein“ mit dem Nachrichtenfeld). Grenze `LIMITS.planChars`; Texte in `common.planHints`.
+  - Der Server behält die Anmerkungen im Record bei `plan_revised` **und** bei `plan_approved` mit `edited: true`;
+    der Versionsstatus heißt dann „Freigegeben mit Hinweisen“ und zeigt sie lesend. Keine Schemaänderung.
+  - Das Feedback von „Weiter planen“ bittet mit Anmerkungen, nur die betroffenen Stellen zu ändern und vor dem neuen
+    Plan je Nummer zu melden. Der Plan-Tab zeigt den genauen Text vorab („Rückmeldung ansehen“, auch „Als Hinweise“)
+    und kopiert den Markdown der angezeigten Version.
+- **Begründung:**
+  - Ein Klick auf „Umsetzen“ verwarf bisher still, was der Nutzer angemerkt oder getippt hatte. Eine Nachfrage nur in
+    diesem Fall hält den schnellen Weg ohne Anmerkungen unverändert und macht den Verlust zur bewussten Wahl.
+  - `editedPlan` ist der vorhandene Weg, auf dem die CLI einen geänderten Plan übernimmt (`updatedInput.plan`; beim
+    frischen Kontext der erste Prompt) – kein neuer Befehl, kein neues Feld. Der Plan bleibt als Präfix unverändert, die
+    Hinweise stehen sichtbar dahinter, und die Einleitung löst Widersprüche eindeutig auf.
+  - Popover statt Dialog: Die Leiste bleibt bedienbar (nicht modale Entscheidungen), Escape und ein Klick daneben
+    schließen ohne Antwort. Das Popover öffnet nur nach einem bewussten Klick bzw. `Mod+Enter` auf der scharfen Karte,
+    darum lösen darin auch Enter und Leertaste aus (Tastatur); gesperrt ist es wie die Karte beim Senden und offline.
+  - Die Anmerkungen im Record bei `edited` zeigen später, mit welchen Hinweisen umgesetzt wurde; ohne Änderung des Plans
+    wurde nichts mitgeschickt, sie fallen weg wie bisher.
+- **Folgen:** Der Plan-Tab hat weiter keinen eigenen Knopf „Umsetzen“; die Anmerkungen aus Tab, inline und Karte
+  liegen in einer Liste je Entscheidung, darum fragt die Karte für alle Orte. „Fortsetzen und umsetzen“ der abgelaufenen
+  Karte übernimmt weiterhin kein `editedPlan`. Ob Claude die Rückmeldung je Nummer und die Hinweise befolgt, klärt die
+  Live-Prüfung des Koordinators.
+- **Nachtrag (Review, 03.12.2026):**
+  - „Weiter planen“ und „Umsetzen mit Hinweisen“ warten, bis keine Änderung der Anmerkungen dieses Fensters mehr
+    unterwegs ist (`whenPlanAnnotationsSaved`, höchstens 10 s, sonst `COMMAND_TIMEOUT` im Popover bzw. als Notice). Der
+    Client baut Feedback und Hinweise aus seiner Überlagerung, der Server speichert seine Liste im Record – so stimmen
+    beide überein; eine abgelehnte Änderung fällt vor dem Senden weg.
+  - Scheitert der Start des frischen Kontexts erst nach dem Auflösen (ein Startfehler, keine der Prüfungen davor, kein
+    Verbindungsfehler), sind die Hinweise mitgegangen: Das Nachrichtenfeld wird auch dann geleert.
+  - **Importe aus `features/composer` sind eine bewusste Ausnahme** von „Features importieren einander nie“:
+    `lib/{approve,revise}.ts` und `components/{ApproveConfirm,FeedbackPreview,PlanCard}.tsx` lesen bzw. leeren den
+    Entwurf (`composer/state/drafts`) und fokussieren das Nachrichtenfeld (`composer/state/focus`). `decisions` und
+    `composer` sind seit WP-16 ein Paar (gemeinsamer Besitzer, Leiste über dem Composer, Feedback mit dem
+    Nachrichtentext); `eslint.config.js` erlaubt genau diese Richtung und sperrt jede andere Feature-Grenze (ADR-034).
+    Ein Umzug des Entwurfsspeichers nach `src/web/state` hätte Paste-Chips (`composer/lib/pastes`), den Abgleich mit dem
+    Server (WP-77, `draft-sync.ts`) und alle Composer-Tests mitgenommen – viel Risiko ohne Gewinn für Nutzer.
+- **Nachtrag (Live-Prüfung, 03.12.2026):** Die Rückmeldung je Nummer ist **ein Abschnitt des überarbeiteten Plans**
+  („## Zu deinen Anmerkungen“ bzw. „## On your annotations“, direkt unter dem Titel), keine Textantwort vor dem Plan.
+  Zwei Läufe mit „vor dem neuen Plan melden“ bzw. „sichtbar antworten, nicht nur in Gedanken“ brachten im Plan-Modus
+  keinen Text zwischen Feedback und neuem Plan; der Abschnitt im Plan wurde befolgt und steht dort, wo der Nutzer v2
+  ohnehin liest (Karte, Plan-Tab, Änderungen). Titel und Zusammenfassung der Karte überspringen den Abschnitt
+  (`isAnnotationStatusHeading`), auch wenn Claude ihn vor den Titel setzt.
+
+## ADR-291 – Änderungen einer Planversion: Blockabgleich im lesbaren Plan, Status alter Anmerkungen
+- **Datum/WP:** 03.12.2026, WP-140 §2 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
+  ADR-148 (Plan-Tab, Zeilen-Diff) und ADR-234 (Anmerkungen).
+- **Entscheidung:**
+  - **Umfang:** „+N −M zu v(n−1)“ (Zeilen, jsdiff wie der Zeilen-Diff, derselbe Cache) an der Karte in der Leiste und
+    im Kopf des Plan-Tabs, dort dazu „N Zeilen“. Immer zu v(n−1), auch wenn „Änderungen“ eine andere Basis zeigt.
+  - **Lesbarer Plan:** Jede Version ab v2 wird blockweise mit v(n−1) abgeglichen (`web/lib/plan-compare.ts`, rein):
+    LCS über normalisierte Blocktexte = „gleich“ (Nummern einer Liste zählen nicht), danach in jeder Lücke die Paare
+    mit der besten Summe der Wort-Ähnlichkeit (Dice ≥ 0,5; Überschriften auch, wenn ein Titel den anderen enthält) in
+    Reihenfolge = „geändert“, gleicher Text an anderer Stelle = „verschoben“, Rest neu bzw. entfernt. Randbalken mit
+    Text (geändert gelb, neu grün, verschoben blau), entfernte Blöcke zugeklappt an ihrer Stelle.
+  - **„Änderungen hervorheben“** (je Fenster, nicht gespeichert): neue Wörter geänderter Blöcke als Custom Highlight
+    `plan-inserted`, entfallene als Zeile „Entfernt: …“ unter dem Block, Unverändertes abgeblendet. Der Wortdiff
+    läuft über den Klartext der Blöcke (`blockPlainText`); die Spannen werden Wort für Wort auf den Text des DOM
+    übertragen (`mapSpans`), damit Zusätze des Renderers (Sprachlabel eines Codeblocks) nie markiert werden.
+  - **Alte Anmerkungen:** Über dem Plan (und wie bisher über dem Zeilen-Diff) stehen die Anmerkungen zu v(n−1) mit
+    Status „unverändert“ (Warnfarbe, vermutlich übergangen), „geändert“ oder „entfernt“, „In vN zeigen“ und – solange
+    die Version offen ist – „Übernehmen“: eine neue Anmerkung über `decision.annotatePlan` an der Gegenstelle, mit dem
+    Zitat, solange der neue Block es enthält, sonst für die ganze Stelle.
+  - **Vergleichsbasis:** „Änderungen“ vergleicht mit v(n−1) oder jeder älteren gespeicherten Version (`plan.read`).
+- **Begründung:**
+  - Blöcke statt Zeilen: Der Plan-Tab rendert und kommentiert Blöcke; ein Block ist auch die Einheit, an der eine
+    Anmerkung hängt. So lassen sich der Status einer alten Anmerkung und „Übernehmen“ ohne neue Anker bestimmen.
+  - Ähnliche Paare nur innerhalb der Lücken zwischen gleichen Blöcken und in Reihenfolge: keine Fehlpaarungen über
+    den ganzen Plan, und die Kosten bleiben klein. Für sehr lange Pläne sind die Tabellen begrenzt (danach gierig); der
+    Abgleich läuft einmal je Textpaar (Cache).
+  - Kein Contract: alles entsteht im Client aus den Texten, die `plan.read`/die Entscheidung schon liefern.
+- **Folgen:** Eine beantwortete Version mit Vorgänger zeigt ihren Plan jetzt immer blockweise (auch ohne
+  Anmerkungen), dafür liest der Tab v(n−1) einmal mit (`plan.read`, Cache). Ein Block, der zugleich verschoben und
+  geändert wurde, erscheint als neu und entfernt.
+
+## ADR-292 – Das Wichtige zuerst: Prüfpunkte nur aus Überschriften, Antwort als Anmerkung, Gliederung mit Einklappen
+- **Datum/WP:** 03.12.2026, WP-140 §3 (`feature/plan-workflow`), abgestimmt mit dem Nutzer am 03.12.2026. Ergänzt
+  ADR-234 (Anmerkungen) und ADR-291 (Änderungen einer Planversion).
+- **Entscheidung:**
+  - **Prüfpunkte** („Zu entscheiden“, „Offene Fragen“, „Risiken“) erkennt der Client rein aus dem Plantext
+    (`web/lib/plan-checkpoints.ts`): nur an **Überschriften** jeder Ebene, deren normalisierter Name (ohne Nummer,
+    Emoji, Doppelpunkt, Klammerzusatz, case-insensitiv) **genau** in einer festen Namensliste (DE/EN) steht. Einträge
+    sind die Listenpunkte der obersten Ebene (sonst die Absätze) bis zur nächsten Überschrift gleicher oder höherer
+    Ebene; „Keine.“ zählt nicht.
+  - Der Plan-Tab zeigt oben den Block „Prüfpunkte“ (zuklappbar je Fenster), die Karte statt der Zusammenfassung
+    „1 Entscheidung · 2 offene Fragen · 1 Risiko“. Eine **Antwort** auf eine offene Frage ist eine gewöhnliche
+    Kommentar-Anmerkung „Antwort: …“ am Block der Frage (`decision.annotatePlan`); jede Kommentar-Anmerkung dort gilt
+    als Antwort. Die Freigabe bleibt frei.
+  - **Gliederung** (`web/lib/plan-outline.ts`): ab drei Überschriften Sprungmarken in der klebenden Anmerkungszeile,
+    bei „Breit“ mit genug Platz als Seitenleiste; zwei Ebenen ab der obersten, eine einzelne oberste Überschrift ist
+    der Titel. Abschnitte klappen an ihrer Überschrift ein (Zustand der Komponente, nicht gespeichert) und zeigen dann,
+    wie viele Stellen und Anmerkungen sie verbergen.
+  - Die **Plan-Vorlage** (`docs/plan-vorlage.md`) ist reine Doku: ein Baustein für `~/.claude/CLAUDE.md` mit den vier
+    festen Ergebnis-Abschnitten. Parallax schreibt ihn nie selbst in Claudes Einstellungen.
+- **Begründung:**
+  - Nur Überschriften und nur genaue Namen: Ein Wort wie „Risiken“ im Fließtext oder „Risikoanalyse“ als Titel darf
+    nie einen Prüfpunkt erzeugen. Die Toleranz liegt in der Normalisierung (Nummern, Emoji, Satzzeichen, „und“/„&“),
+    nicht in einer unscharfen Suche. Was nicht erkannt wird, bleibt normaler Plan – nichts geht verloren.
+  - Antwort als Anmerkung statt eigenem Feld: kein Contract, und die Antwort geht auf den vorhandenen Wegen an Claude
+    (Feedback von „Weiter planen“, „Umsetzen mit Hinweisen“), samt Zitat und Abschnitt der Frage.
+  - Die Vorlage macht die Erkennung verlässlich, ohne Claudes Ablauf vorzugeben; Claudes Einstellungen bleiben beim
+    Nutzer.
+  - Prüfpunkte und Gliederung laufen einmal je Plantext (Cache), auch bei langen Plänen.
+- **Folgen:** Pläne ohne passende Überschriften zeigen weder Block noch Zählung (die Karte behält die Zusammenfassung).
+  Eine beantwortete Version mit Prüfpunkten oder Gliederung rendert blockweise. Das FakeBackend hat dafür
+  `fake:plan-checkpoints`; ob Claude mit der Vorlage die Abschnitte zuverlässig schreibt, klärt die Live-Prüfung des
+  Koordinators.
+
+## ADR-293 – Schneller kommentieren: „Ersetzen“ als Anmerkungsart, Etiketten als vorbelegter Kommentar, Kürzel im Plan-Tab
+- **Datum/WP:** 03.12.2026, WP-140 §4 (`feature/plan-workflow`), Contract vom Koordinator freigegeben. Ergänzt
+  ADR-234 (Anmerkungen), ADR-290 (Hinweise) und ADR-292 (Gliederung).
+- **Entscheidung:**
+  - **Ersetzen** ist eine dritte Anmerkungsart (`PLAN_ANNOTATION_KINDS` + `replace`) mit eigenem Feld
+    `planAnnotationSchema.replacement` (Default `''`, additiv, `PROTOCOL_VERSION` bleibt 9); `comment` ist bei `replace`
+    der optionale Grund. Nur an einer Markierung, nie an einer ganzen Stelle. Der Ersatz ist Pflicht und muss sich vom
+    Zitat unterscheiden; Feedback und Hinweise schreiben „Ersetze durch: „…““ (mit Grund dahinter).
+  - **Etiketten** („Tests fehlen“, „Nicht im Umfang“, „Annahme prüfen“, „Beispiel nennen“, „Einfacher machen“) sind
+    kein Contract: Sie öffnen den Kommentar-Editor mit vorbelegtem, bearbeitbarem Text (en/de).
+  - **Ganzen Abschnitt streichen** ist keine neue Art: Das Streichen einer ganzen Überschrift mit Inhalt gilt als
+    Streichen ihres Abschnitts (Ende aus der Gliederung, `struckSectionEnd`); das „+“ am Rand ist dafür ein Menü
+    („Kommentieren“, „Stelle/Abschnitt streichen“, „Etikett ▸“).
+  - **Kürzel** des Plan-Tabs (`J`/`K`, `C`, `D`, `?`) laufen über die Registry `shell/shortcuts` mit dem Element des
+    Tabs als `scopeRef`: nur mit dem Fokus im Tab und nie in Eingabefeldern; das `?` des Tabs zeigt dessen Übersicht und
+    verlinkt die Hilfe des Fensters.
+- **Begründung:**
+  - Ein eigenes Feld statt „Ersatz im Kommentar“: Der Ersatz bleibt für Anzeige („→ …“), Feedback und Übernahme in die
+    nächste Version eindeutig, und ein Grund ist trotzdem möglich. Additiv mit Default, weil ältere Fenster neu laden,
+    gekoppelte Rechner gleiche Versionen verlangen und ein Downgrade über den Schema-Hash der Stores abgesichert ist.
+  - Etiketten als Text: Claude liest sie wie jeden Kommentar, der Nutzer kann sie ergänzen, und es braucht keinen
+    Contract.
+  - Abschnitt über die Überschrift: Gespeichert bleibt eine einzige Anmerkung; die Bedeutung ergibt sich aus dem
+    unveränderlichen Plantext der Version, Feedback und Anzeige berechnen das Ende gleich.
+  - Ein Bereich statt globaler Tasten: `J`, `K`, `D` kollidieren so mit keinem globalen Kürzel und nie mit Tippen.
+- **Folgen:** Ein älterer Stand liest Datensätze mit `replace` nicht (Downgrade nur mit dem Backup von vor dem Update).
+  Neue Etiketten sind reine Texte in `lib/plan-labels.ts` und den Wörterbüchern.
+- **Nachtrag (Review, 03.12.2026):**
+  - Neues Host-Flag `HostState.features.planReplace` (Default `false`, additiv, `PROTOCOL_VERSION` bleibt 9): Der
+    Server meldet es; die Web-UI bietet „Ersetzen …“ und das Übernehmen einer Ersetzen-Anmerkung nur an, wenn der
+    Rechner der Session es meldet – ein älterer Rechner würde `replace` als unbekannten Wert ablehnen. Vorhandene
+    Ersetzen-Anmerkungen werden weiter angezeigt.
+  - „Übernehmen“ weitet nie aus: Streichen und Ersetzen nur, wenn ihr Zitat im neuen Block wiedergefunden wird; nur ein
+    Kommentar fällt auf die ganze Stelle zurück; ein Ersetzen wird nie zum Ersetzen einer ganzen Stelle.
+  - Der Titel des Plans (einzige oberste Überschrift, wie die Gliederung sie bestimmt) ist kein Abschnitt: Streichen am
+    Titel betrifft nur die Titelzeile, nie den ganzen Plan.

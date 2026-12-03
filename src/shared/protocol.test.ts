@@ -117,7 +117,12 @@ const commands: Command[] = [
     name: 'decision.annotatePlan',
     entryId,
     decisionId: sampleId('dc', 3),
-    annotations: [samplePlanAnnotation(), samplePlanAnnotation({ id: 'pa_2', kind: 'strike', comment: '' })],
+    annotations: [
+      samplePlanAnnotation(),
+      samplePlanAnnotation({ id: 'pa_2', kind: 'strike', comment: '' }),
+      // WP-140 §4
+      samplePlanAnnotation({ id: 'pa_3', kind: 'replace', comment: '', replacement: 'greeting.txt' }),
+    ],
   },
   { name: 'file.stat', entryId, path: 'D:\\work\\sample\\src\\main.ts' },
   { name: 'file.statMany', entryId, paths: ['D:\\work\\sample\\a.md', 'D:\\work\\sample\\b.md'] },
@@ -570,6 +575,30 @@ describe('client messages', () => {
 describe('server messages', () => {
   it.each(serverMessages.map((m) => [m.type, m] as const))('%s', (_name, message) => {
     expect(parseServerMessage(JSON.stringify(message))).toEqual({ ok: true, message });
+  });
+
+  it('WP-140 §4: decision.upsert carries a "replace" annotation; one without `replacement` gets ""', () => {
+    const upsert = (annotations: unknown[]) => ({
+      type: 'session.ops',
+      entryId,
+      ops: [
+        {
+          seq: 3,
+          at: sampleTime(3),
+          op: { op: 'decision.upsert', decision: { ...sampleDecisions.plan(), annotations } },
+        },
+      ],
+    });
+    const replace = samplePlanAnnotation({ kind: 'replace', comment: '', replacement: 'greeting.txt' });
+    expect(parseServerMessage(JSON.stringify(upsert([replace])))).toEqual({
+      ok: true,
+      message: upsert([replace]),
+    });
+    const { replacement: _dropped, ...older } = samplePlanAnnotation();
+    expect(parseServerMessage(JSON.stringify(upsert([older])))).toEqual({
+      ok: true,
+      message: upsert([samplePlanAnnotation()]),
+    });
   });
 
   it('SERVER_MESSAGE_TYPES lists exactly the union members', () => {

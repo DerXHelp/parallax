@@ -16,26 +16,18 @@ import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { Gauge } from '@web/ui/gauge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
+import { approvePlan, type ApproveChoice } from '../lib/approve';
 import { defaultApproveMode, isFreshContextRecommended, orderedApproveModes } from '../lib/plan';
-import { respondInCard, respondToDecision } from '../lib/respond';
 import {
   clearFreshContextError,
   readApproveFresh,
-  setFreshContextError,
   setPanelPlan,
   useFreshContextError,
   usePlanPanel,
-  writeApproveFresh,
 } from '../state/bar-store';
+import { ApproveConfirmPopover, type ApproveGuard } from './ApproveConfirm';
 import { ChoiceMenu, type Choice } from './ChoiceMenu';
 import { DecisionAction } from './card-shell';
-
-/** What "Implement" does (Plan "Umsetzen ▾", C.4, ADR-147): a mode, optionally in a fresh conversation. */
-export interface ApproveChoice {
-  mode: PermissionMode;
-  /** "With fresh context": a new conversation that gets only the plan (approve_fresh_context). */
-  fresh: boolean;
-}
 
 /** The split button's choice: the default mode (auto first, ADR-204) and the remembered fresh flag. */
 export function useApproveChoice(
@@ -46,47 +38,6 @@ export function useApproveChoice(
     return mode === null ? null : { mode, fresh: readApproveFresh() };
   });
   return [choice, setChoice];
-}
-
-/**
- * Remembers the "fresh context" flag for the next plan; the mode is not remembered (WP-74, ADR-204:
- * every plan starts with auto mode). A bypass choice leaves the flag alone (the next plan starts from
- * the last safe one).
- */
-function rememberChoice(choice: ApproveChoice): void {
-  if (choice.mode === 'bypassPermissions') return;
-  writeApproveFresh(choice.fresh);
-}
-
-/**
- * The answer for `choice`. A fresh context sends `approve_fresh_context` (the server denies and
- * interrupts the open request, starts a new conversation in `mode` with the plan, ADR-147); its
- * failures (SESSION_BUSY, MODE_NOT_ALLOWED, start errors) land in the card (FreshContextAlert).
- */
-export function approvePlan(sessionKey: string, decision: PlanDecision, choice: ApproveChoice) {
-  return async () => {
-    if (!choice.fresh) {
-      const ok = await respondToDecision(sessionKey, decision, {
-        kind: 'plan',
-        response: { behavior: 'approve', mode: choice.mode, editedPlan: null },
-      });
-      if (ok) rememberChoice(choice);
-      return ok;
-    }
-    clearFreshContextError(sessionKey);
-    const result = await respondInCard(sessionKey, decision, {
-      kind: 'plan',
-      response: { behavior: 'approve_fresh_context', mode: choice.mode, editedPlan: null },
-    });
-    if (result.ok) {
-      rememberChoice(choice);
-      return true;
-    }
-    if (result.error.code !== 'DECISION_ALREADY_RESOLVED') {
-      setFreshContextError(sessionKey, decision.id, result.error);
-    }
-    return false;
-  };
 }
 
 /** Context fill of the session in % (the plan bar's gauge), null without a value. */
@@ -117,6 +68,7 @@ export function ApproveSplit({
   choice,
   onChoiceChange,
   label,
+  guard,
 }: {
   sessionKey: string;
   decision: PlanDecision;
@@ -124,6 +76,11 @@ export function ApproveSplit({
   onChoiceChange: (choice: ApproveChoice) => void;
   /** Main button text (live: "Implement · …", expired: "Continue & implement · …"). */
   label: (modeLabel: string, fresh: boolean) => string;
+  /**
+   * WP-140 §1: the main button (and the card's Mod+Enter) asks first when something would stay
+   * unsent (useApproveGuard); without it the button answers at once (expired card).
+   */
+  guard?: ApproveGuard;
 }) {
   const t = useT();
   const percent = useContextPercent(sessionKey);
@@ -137,14 +94,17 @@ export function ApproveSplit({
     clearFreshContextError(sessionKey);
     onChoiceChange(next);
   };
-  return (
+  const split = (
     <span className="inline-flex items-center gap-px">
       <DecisionAction
         variant={choice.mode === 'bypassPermissions' ? 'destructive' : 'default'}
         data-action="approve"
         data-mode={choice.mode}
         data-fresh={choice.fresh ? 'true' : 'false'}
-        onAnswer={approvePlan(sessionKey, decision, choice)}
+        // WP-140 §1: with something unsent the button opens the confirmation (a non-modal dialog).
+        aria-haspopup={guard?.pending === true ? 'dialog' : undefined}
+        aria-expanded={guard?.pending === true ? guard.open : undefined}
+        onAnswer={guard?.request ?? approvePlan(sessionKey, decision, choice)}
       >
         {/* One label per mode everywhere ("Manual" for default, R2W-03). */}
         {label(t(`shell.permissionMode.${choice.mode}`), choice.fresh)}
@@ -172,6 +132,12 @@ export function ApproveSplit({
         ]}
       />
     </span>
+  );
+  if (guard === undefined) return split;
+  return (
+    <ApproveConfirmPopover sessionKey={sessionKey} decision={decision} choice={choice} guard={guard}>
+      {split}
+    </ApproveConfirmPopover>
   );
 }
 

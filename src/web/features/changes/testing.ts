@@ -58,7 +58,7 @@ export interface ChangesHost {
 }
 
 export function changesHostState(p: Partial<HostState> = {}): HostState {
-  return sampleHostState({ features: { git: true, search: false, overview: false, favorites: false, folderIcons: false }, ...p });
+  return sampleHostState({ features: { git: true, search: false, overview: false, favorites: false, folderIcons: false, planReplace: false }, ...p });
 }
 
 function reviewCommand(cmd: Command, host: FakeHost, nextId: () => ReviewComment['id']): FakeAck | undefined {

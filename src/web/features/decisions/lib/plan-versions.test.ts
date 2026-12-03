@@ -61,6 +61,14 @@ describe('plan version status', () => {
     expect(planStatusLabel({ kind: 'revised' }, t)).toBe('Rejected with feedback');
     expect(planStatusLabel({ kind: 'open' }, t)).toBe('Open');
   });
+
+  it('WP-140: an approval with an edited plan is "with notes" (also in a fresh conversation)', () => {
+    const hints = planStatusOf({ type: 'plan_approved', mode: 'auto', edited: true, freshContext: false });
+    expect(hints).toEqual({ kind: 'approved', mode: 'auto', fresh: false, edited: true });
+    expect(planStatusLabel(hints, t)).toBe('Approved with notes · Auto');
+    const fresh = planStatusOf({ type: 'plan_approved', mode: 'default', edited: true, freshContext: true });
+    expect(planStatusLabel(fresh, t)).toBe('Implemented with notes in a new conversation (Manual)');
+  });
 });
 
 describe('mergePlanVersions', () => {
@@ -70,7 +78,7 @@ describe('mergePlanVersions', () => {
     ]);
     const merged = mergePlanVersions([v1, v2], [], outcomes, null);
     expect(merged.map((item) => [item.version, item.status])).toEqual([
-      [2, { kind: 'approved', mode: 'auto', fresh: true }],
+      [2, { kind: 'approved', mode: 'auto', fresh: true, edited: false }],
       [1, { kind: 'revised' }],
     ]);
     expect(merged[0]?.knownText).toBeNull();

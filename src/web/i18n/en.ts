@@ -47,7 +47,30 @@ export const en = {
       lines: 'lines {from}–{to}',
       strike: 'Remove this passage.',
       strikeReason: 'Remove this passage: {reason}',
+      /** WP-140 §4 (ADR-293): a strike of a whole heading removes its section. */
+      strikeSection: 'Remove this whole section.',
+      strikeSectionReason: 'Remove this whole section: {reason}',
+      /** WP-140 §4: "replace" – also used by the notes of "Implement with notes". */
+      replace: 'Replace with: "{replacement}"',
+      replaceReason: 'Replace with: "{replacement}" – {reason}',
       general: 'General:',
+      /** WP-140 §1 (ADR-290): after the numbered annotations – change only those passages, report per number at the top of the revised plan (live check: a reply before the plan does not come). */
+      rules:
+        'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Right below the title of the revised plan, add a short section "## On your annotations": one line per number, e.g. "1: done" or "2: not done, because …".',
+    },
+    /**
+     * WP-140 §1 (ADR-290): the section "Implement with notes" appends to the approved plan
+     * (lib/plan-feedback.ts `planHintsSection`); location and "General:" come from `planFeedback`.
+     */
+    planHints: {
+      heading: 'Notes for implementation',
+      intro:
+        'The plan was approved with these notes. Follow them while implementing; where they contradict the plan, the notes take precedence.',
+      strike: 'Leave this passage out.',
+      strikeReason: 'Leave this passage out: {reason}',
+      /** WP-140 §4: a strike of a whole heading leaves its section out. */
+      strikeSection: 'Leave this whole section out.',
+      strikeSectionReason: 'Leave this whole section out: {reason}',
     },
   },
   shell: {

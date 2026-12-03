@@ -1,4 +1,5 @@
 import type { PermissionMode } from '@shared/common';
+import { isAnnotationStatusHeading } from '@web/lib/plan-checkpoints';
 import { clipText as clip, plainInline } from '@web/lib/plain-text';
 
 /**
@@ -18,10 +19,27 @@ const HEADING = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
 const FENCE = /^\s{0,3}(```|~~~)/;
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
 
+/**
+ * The plan's lines without Claude's answer to the annotations (WP-140 §1: the section "Zu deinen
+ * Anmerkungen" up to the next heading) – it is neither the title nor the summary of a revision.
+ */
+function planLines(plan: string): string[] {
+  const out: string[] = [];
+  let inFence = false;
+  let skipping = false;
+  for (const line of lines(plan)) {
+    if (FENCE.test(line)) inFence = !inFence;
+    const heading = inFence ? null : HEADING.exec(line);
+    if (heading !== null) skipping = isAnnotationStatusHeading(plainInline(heading[1] ?? ''));
+    if (!skipping) out.push(line);
+  }
+  return out;
+}
+
 /** First heading of the plan, else its first non-empty line; null for an empty plan. */
 export function planTitle(plan: string): string | null {
   let inFence = false;
-  for (const line of lines(plan)) {
+  for (const line of planLines(plan)) {
     if (FENCE.test(line)) {
       inFence = !inFence;
       continue;
@@ -39,7 +57,7 @@ export function planTitle(plan: string): string | null {
  * Headings and code fences are skipped.
  */
 export function planSummary(plan: string): string | null {
-  const all = lines(plan);
+  const all = planLines(plan);
   const title = planTitle(plan);
   const parts: string[] = [];
   let seenTitle = title === null;

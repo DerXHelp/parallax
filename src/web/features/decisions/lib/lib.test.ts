@@ -37,6 +37,15 @@ describe('plan helpers', () => {
     expect(planSummary('# Only a title')).toBeNull();
   });
 
+  it("skips Claude's answer to the annotations for title and summary (WP-140 live check)", () => {
+    const first = '## Zu deinen Anmerkungen\n- 1: umgesetzt\n\n# Plan: hello.txt\n\nEine Datei anlegen.';
+    expect(planTitle(first)).toBe('Plan: hello.txt');
+    expect(planSummary(first)).toBe('Eine Datei anlegen.');
+    const below = '# Plan: hello.txt\n\n## On your annotations:\n- 1: done\n\n## Goal\nCreate one file.';
+    expect(planTitle(below)).toBe('Plan: hello.txt');
+    expect(planSummary(below)).toBe('Create one file.');
+  });
+
   it('orders the offered modes and picks the main button mode (never bypass by default)', () => {
     expect(orderedApproveModes(['default', 'bypassPermissions', 'acceptEdits', 'auto'])).toEqual([
       'auto',

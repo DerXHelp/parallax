@@ -77,7 +77,11 @@ import { DecisionArmDelayContext } from '../decisions/components/card-shell';
 import { requesterText } from '../decisions/components/RequesterLabel';
 import { respondToDecision } from '../decisions/lib/respond';
 import { usePlanFeedbackSection } from '../decisions/lib/revise';
-import { getPlanAnnotations } from '../decisions/state/annotations';
+import {
+  getPlanAnnotations,
+  planAnnotationsSaving,
+  whenPlanAnnotationsSaved,
+} from '../decisions/state/annotations';
 import {
   markLocalResolution,
   pickDisplayedDecision,
@@ -868,25 +872,38 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       const answerText = expandPastes(message, previousPastes).text;
       if (answerText === '') return;
       const decision = answer;
-      const response = answerFromText(
-        decision,
-        answerText,
-        t,
-        decision.kind === 'plan' ? getPlanAnnotations(decision) : undefined,
-      );
-      const tooLongNow =
-        response.kind === 'plan' && response.response.behavior === 'revise'
-          ? response.response.feedback.length > LIMITS.planFeedbackChars
-          : answerText.length > textLimit(decision);
-      if (tooLongNow) return;
-      clearDraft(sessionKey);
-      setLockedId(null);
-      followTranscript(sessionKey);
-      setSending((count) => count + 1);
-      void respondToDecision(sessionKey, decision, response).then((ok) => {
-        setSending((count) => count - 1);
-        if (!ok) restoreDraft(message, decision.id, previousPastes);
-      });
+      const send = () => {
+        const response = answerFromText(
+          decision,
+          answerText,
+          t,
+          decision.kind === 'plan' ? getPlanAnnotations(decision) : undefined,
+        );
+        const tooLongNow =
+          response.kind === 'plan' && response.response.behavior === 'revise'
+            ? response.response.feedback.length > LIMITS.planFeedbackChars
+            : answerText.length > textLimit(decision);
+        if (tooLongNow) return;
+        clearDraft(sessionKey);
+        setLockedId(null);
+        followTranscript(sessionKey);
+        setSending((count) => count + 1);
+        void respondToDecision(sessionKey, decision, response).then((ok) => {
+          setSending((count) => count - 1);
+          if (!ok) restoreDraft(message, decision.id, previousPastes);
+        });
+      };
+      // WP-140 review: an annotation still on its way to the server is awaited first, so the
+      // feedback and the record name the same annotations (after the timeout it is sent as shown).
+      if (decision.kind === 'plan' && planAnnotationsSaving(decision)) {
+        setSending((count) => count + 1);
+        void whenPlanAnnotationsSaved(decision).then(() => {
+          setSending((count) => count - 1);
+          send();
+        });
+        return;
+      }
+      send();
       return;
     }
     const priority: PromptPriority = via === 'now' ? 'now' : 'next';

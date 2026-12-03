@@ -6,15 +6,20 @@ import { useI18n, useT } from '@web/i18n';
 import { Button } from '@web/ui/button';
 import { requestComposerFocus } from '../../composer/state/focus';
 import { planSummary, planTitle } from '../lib/plan';
+import { usePlanLineStats } from '../lib/plan-changes';
+import { usePlanNavigation } from '../lib/plan-navigation';
 import { revisePlan, usePlanFeedback } from '../lib/revise';
+import { usePlanAnnotations } from '../state/annotations';
+import { useApproveGuard } from './ApproveConfirm';
 import { DecisionAction, DecisionCardShell } from './card-shell';
 import { AnnotationCount, OpenPlanAnnotations } from './plan-annotations';
+import { PlanChangeStats } from './plan-changes';
+import { CheckpointSummary } from './plan-checkpoints';
 import {
   ApproveSplit,
   FreshContextAlert,
   OpenPlanButton,
   PlanContextGauge,
-  approvePlan,
   useApproveChoice,
 } from './plan-parts';
 
@@ -26,6 +31,10 @@ import {
  * this plan the composer's Enter target (R2W-01). Its label never changes with the draft (R2W-16:
  * the buttons to its right do not move while the user types); "…with feedback" is the composer's.
  * WP-93: the plan's annotations go along (lib/revise.ts) and their number stands on the button.
+ * WP-140 §1: with unsent annotations or composer text "Implement" asks first (ApproveConfirm).
+ * WP-140 §2: "+N −M to v(n−1)" (lines) in the header when the decision carries v(n−1).
+ * WP-140 §3: a plan with checkpoints shows "1 decision · 2 open questions · 1 risk" instead of its
+ * first paragraph.
  */
 export function PlanCard({
   sessionKey,
@@ -42,8 +51,15 @@ export function PlanCard({
   const [inlineOpen, setInlineOpen] = useState(false);
   const title = planTitle(decision.plan);
   const titleSuffix = title === null ? null : ` · ${title}`;
-  const summary = planSummary(decision.plan);
+  // WP-140 §3: the checkpoints (answered questions count) instead of the first paragraph.
+  const checkpoints = usePlanNavigation(decision.plan)?.checkpoints ?? null;
+  const hasCheckpoints = checkpoints !== null && checkpoints.entries.length > 0;
+  const annotations = usePlanAnnotations(decision);
+  const summary = hasCheckpoints ? null : planSummary(decision.plan);
   const feedback = usePlanFeedback(sessionKey, decision);
+  // WP-140 §1: "Implement" (button and Mod+Enter) asks first when something would stay unsent.
+  const guard = useApproveGuard(sessionKey, decision, choice);
+  const stats = usePlanLineStats(decision.previousVersionPlan, decision.plan);
 
   const revise = () => revisePlan(sessionKey, decision, t);
 
@@ -61,11 +77,14 @@ export function PlanCard({
       }
       headerExtra={
         <>
+          {stats === null || decision.version <= 1 ? null : (
+            <PlanChangeStats stats={stats} version={decision.version - 1} />
+          )}
           <PlanContextGauge sessionKey={sessionKey} />
           {headerExtra}
         </>
       }
-      primary={choice === null ? null : approvePlan(sessionKey, decision, choice)}
+      primary={choice === null ? null : guard.request}
       actions={
         <>
           {choice === null ? null : (
@@ -77,6 +96,7 @@ export function PlanCard({
               label={(modeLabel, fresh) =>
                 t(fresh ? 'decisions.plan.approveFresh' : 'decisions.plan.approve', { mode: modeLabel })
               }
+              guard={guard}
             />
           )}
           {feedback.ready ? (
@@ -120,7 +140,11 @@ export function PlanCard({
         </>
       }
     >
-      {summary === null ? null : <p className="text-muted-foreground line-clamp-2 text-xs">{summary}</p>}
+      {checkpoints !== null && hasCheckpoints ? (
+        <CheckpointSummary checkpoints={checkpoints} annotations={annotations} />
+      ) : summary === null ? null : (
+        <p className="text-muted-foreground line-clamp-2 text-xs">{summary}</p>
+      )}
       {feedback.tooLong ? (
         <p role="alert" data-slot="plan-feedback-too-long" className="text-destructive text-2xs">
           {t('decisions.annotations.tooLong', {

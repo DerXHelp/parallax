@@ -609,6 +609,26 @@ describe('broker – plan annotations (WP-93)', () => {
     expect(t.broker.planRecords()[0]?.annotations).toEqual([]);
   });
 
+  it.each([
+    ['approve', 'v1 text\n\n---\n\n## Notes\n1. …', true],
+    ['approve_fresh_context', 'v1 text\n\n---\n\n## Notes\n1. …', true],
+    // The same text is no edit: nothing was sent with it.
+    ['approve', 'v1 text', false],
+  ] as const)(
+    'WP-140: %s with editedPlan keeps the annotations (sent as notes) – edited %s',
+    (behavior, editedPlan, edited) => {
+      const t = setup();
+      void t.broker.handler(planRequest('p1', 'v1 text'), new AbortController().signal);
+      const id = sampleId('dc', 1);
+      t.broker.annotatePlan(id, [comment]);
+      t.broker.respond(id, { kind: 'plan', response: { behavior, mode: 'default', editedPlan } }, null);
+      const [record] = t.stores.decisions.records(ENTRY);
+      expect(record?.outcome).toMatchObject({ type: 'plan_approved', edited });
+      expect(record).toMatchObject({ decision: null, annotations: edited ? [comment] : [] });
+      expect(t.broker.planRecords()[0]?.annotations).toEqual(edited ? [comment] : []);
+    },
+  );
+
   it('errors: unknown, resolved, expired, not a plan, duplicate ids', () => {
     const t = setup();
     expect(

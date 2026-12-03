@@ -754,6 +754,33 @@ describe('plan versions (ADR-148)', () => {
     });
   });
 
+  it('WP-140: "Implement with notes" (editedPlan) – Claude gets the edited plan, plan.read keeps the annotations', async () => {
+    const h = await setup();
+    const results = captureResults(h);
+    const { entryId, decision } = await planEntry(h);
+    const note = samplePlanAnnotation();
+    await h.cmd({ name: 'decision.annotatePlan', entryId, decisionId: decision.id, annotations: [note] });
+    const editedPlan = `${decision.plan}\n---\n\n## Notes for implementation\n1. Name it greeting.txt.\n`;
+    const { outcome } = await respondPlan(h, entryId, decision.id, {
+      behavior: 'approve',
+      mode: 'default',
+      editedPlan,
+    });
+    expect(outcome).toEqual({ type: 'plan_approved', mode: 'default', edited: true, freshContext: false });
+    expect(results).toEqual([
+      expect.objectContaining({
+        behavior: 'allow',
+        updatedInput: expect.objectContaining({ plan: editedPlan }) as unknown,
+      }),
+    ]);
+    await untilIdle(h, entryId);
+    expect(await h.cmd({ name: 'plan.read', entryId, version: 1 })).toEqual({
+      version: 1,
+      text: decision.plan,
+      annotations: [note],
+    });
+  });
+
   it('after a restart: dormant plan.list, latestPlanVersion in the view, previousVersionPlan read from plans/v1.md', async () => {
     const h = await setup();
     const { entryId, decision: v1 } = await planEntry(h);

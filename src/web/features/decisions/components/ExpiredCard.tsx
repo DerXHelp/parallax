@@ -1,15 +1,17 @@
-import { CirclePlayIcon } from 'lucide-react';
+import { CirclePlayIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { PermissionMode } from '@shared/common';
-import type { Decision } from '@shared/model';
+import type { Decision, PlanDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { useFeatureSlots } from '@web/shell/slots';
 import { useDecisions } from '@web/state/hooks';
+import { approvePlan } from '../lib/approve';
 import { planTitle } from '../lib/plan';
 import { resumeSession } from '../lib/respond';
 import { summarizeToolInput } from '../lib/tool-input';
+import { usePlanAnnotations } from '../state/annotations';
 import { DecisionAction, DecisionCardShell } from './card-shell';
-import { ApproveSplit, FreshContextAlert, OpenPlanButton, approvePlan, useApproveChoice } from './plan-parts';
+import { ApproveSplit, FreshContextAlert, OpenPlanButton, useApproveChoice } from './plan-parts';
 import { ElicitationServerLabel } from './RequesterLabel';
 
 const NO_MODES: readonly PermissionMode[] = [];
@@ -38,6 +40,19 @@ function ExpiredSummary({ decision }: { decision: Decision }) {
     case 'elicitation':
       return <p className="text-muted-foreground text-xs break-words">{decision.message}</p>;
   }
+}
+
+/** WP-140 §2: "Continue & implement" takes no annotations along – say so when there are some. */
+function UnsentAnnotations({ decision }: { decision: PlanDecision }) {
+  const t = useT();
+  const count = usePlanAnnotations(decision).length;
+  if (count === 0) return null;
+  return (
+    <p data-slot="expired-annotations" className="text-warning mt-1 flex items-center gap-1.5 text-2xs">
+      <TriangleAlertIcon aria-hidden className="size-3 shrink-0" />
+      {t('decisions.expired.notSent', { count })}
+    </p>
+  );
 }
 
 /**
@@ -116,6 +131,7 @@ export function ExpiredCard({
     >
       <p className="text-xs">{t('decisions.expired.description')}</p>
       <ExpiredSummary decision={decision} />
+      {plan === null ? null : <UnsentAnnotations decision={plan} />}
       {plan === null ? null : <FreshContextAlert sessionKey={sessionKey} decision={plan} />}
       {plan !== null && inlineOpen ? (
         <div

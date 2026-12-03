@@ -39,7 +39,22 @@ export const de: typeof en = {
       lines: 'Zeilen {from}–{to}',
       strike: 'Diese Stelle streichen.',
       strikeReason: 'Diese Stelle streichen: {reason}',
+      strikeSection: 'Diesen ganzen Abschnitt streichen.',
+      strikeSectionReason: 'Diesen ganzen Abschnitt streichen: {reason}',
+      replace: 'Ersetze durch: „{replacement}“',
+      replaceReason: 'Ersetze durch: „{replacement}“ – {reason}',
       general: 'Allgemein:',
+      rules:
+        'Ändere nur die Stellen, die diese Anmerkungen betreffen – außer eine verlangt einen größeren Umbau. Setz direkt unter den Titel des überarbeiteten Plans einen kurzen Abschnitt „## Zu deinen Anmerkungen“: je Nummer eine Zeile, etwa „1: umgesetzt“ oder „2: nicht umgesetzt, weil …“.',
+    },
+    planHints: {
+      heading: 'Hinweise zur Umsetzung',
+      intro:
+        'Der Plan wurde mit diesen Hinweisen freigegeben. Beachte sie bei der Umsetzung; widersprechen sie dem Plan, gehen die Hinweise vor.',
+      strike: 'Diese Stelle weglassen.',
+      strikeReason: 'Diese Stelle weglassen: {reason}',
+      strikeSection: 'Diesen ganzen Abschnitt weglassen.',
+      strikeSectionReason: 'Diesen ganzen Abschnitt weglassen: {reason}',
     },
   },
   shell: {

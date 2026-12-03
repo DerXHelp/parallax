@@ -6,7 +6,15 @@
  * below the passages still show every annotation.
  */
 
-export const HIGHLIGHT_KINDS = ['plan-annotation', 'plan-strike', 'plan-annotation-active'] as const;
+export const HIGHLIGHT_KINDS = [
+  'plan-annotation',
+  'plan-strike',
+  'plan-annotation-active',
+  // WP-140 §2: new words of a changed block ("Highlight changes").
+  'plan-inserted',
+  // WP-140 §4: a passage to replace (the replacement stands in the note below it).
+  'plan-replace',
+] as const;
 export type HighlightKind = (typeof HIGHLIGHT_KINDS)[number];
 export type HighlightRanges = Readonly<Record<HighlightKind, readonly Range[]>>;
 

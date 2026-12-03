@@ -11,8 +11,9 @@ import type { PlanViewChoice } from '../lib/plan-versions';
  * `features/<f>/state`): which decision the bar shows per session, the plan shown in the side
  * panel tab "Plan" (open/closed and focus belong to the host, shell/side-panel) and which of its
  * versions the user picked, the decisions this window answered itself (to tell them apart from
- * answers in other windows), failed "fresh context" answers and the remembered "Implement" choice.
- * Never part of the client store (WP-14).
+ * answers in other windows), failed "fresh context" answers and the remembered "Implement" choice;
+ * WP-140 §2: "Highlight changes" of the plan views (one switch per window, not persisted); WP-140 §3:
+ * whether the plan tab's checkpoints are unfolded (likewise). Never part of the client store (WP-14).
  */
 
 /** Plan shown in the side panel; a copy keeps it readable after the decision closed. */
@@ -37,9 +38,22 @@ interface BarState {
   views: Readonly<Record<string, PlanViewChoice>>;
   /** Last failed fresh-context answer per session. */
   freshErrors: Readonly<Record<string, FreshContextError>>;
+  /** WP-140 §2: "Highlight changes" in the plan views (this window, not persisted). */
+  highlightChanges: boolean;
+  /** WP-140 §3: the checkpoints above the plan are unfolded (this window, not persisted). */
+  checkpointsOpen: boolean;
 }
 
-const store = createStore<BarState>(() => ({ selected: {}, panels: {}, views: {}, freshErrors: {} }));
+const INITIAL: BarState = {
+  selected: {},
+  panels: {},
+  views: {},
+  freshErrors: {},
+  highlightChanges: false,
+  checkpointsOpen: true,
+};
+
+const store = createStore<BarState>(() => INITIAL);
 
 /** Decisions answered or cancelled by THIS window (insertion order, capped). */
 const local = new Set<DecisionId>();
@@ -132,6 +146,26 @@ export function clearFreshContextError(sessionKey: string): void {
   });
 }
 
+// ---- "Highlight changes" (WP-140 §2) ----
+
+export function useHighlightChanges(): boolean {
+  return useStore(store, (state) => state.highlightChanges);
+}
+
+export function setHighlightChanges(on: boolean): void {
+  store.setState({ highlightChanges: on });
+}
+
+// ---- checkpoints of the plan tab (WP-140 §3) ----
+
+export function useCheckpointsOpen(): boolean {
+  return useStore(store, (state) => state.checkpointsOpen);
+}
+
+export function setCheckpointsOpen(open: boolean): void {
+  store.setState({ checkpointsOpen: open });
+}
+
 // ---- answered by this window ----
 
 /** Marks decisions as answered/cancelled by this window (no "answered elsewhere" notice). */
@@ -181,7 +215,7 @@ export function writeApproveFresh(fresh: boolean): void {
 
 /** Tests: forget everything (the module state is global). */
 export function resetDecisionBarState(): void {
-  store.setState({ selected: {}, panels: {}, views: {}, freshErrors: {} });
+  store.setState(INITIAL);
   local.clear();
   legacyDropped = false;
 }

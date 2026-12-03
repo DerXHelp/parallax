@@ -215,6 +215,45 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
     expect(plan([{ ...samplePlanAnnotation(), kind: 'highlight' }]).success).toBe(false);
   });
 
+  it('WP-140 §4: "replace" carries the replacement; older annotations get "" (round trip, limit)', () => {
+    const replace = samplePlanAnnotation({
+      kind: 'replace',
+      comment: 'Matches the README.',
+      replacement: 'greeting.txt',
+    });
+    const decision = { ...sampleDecisions.plan(), annotations: [replace] };
+    // Round trip over the wire (decision.upsert) and in decisions.json.
+    expect(planDecisionSchema.parse(JSON.parse(JSON.stringify(decision)))).toEqual(decision);
+    const record = { ...sampleDecisionRecord(), decision, annotations: [replace] };
+    expect(decisionRecordSchema.parse(JSON.parse(JSON.stringify(record)))).toEqual(record);
+    // Written before WP-140 §4: no `replacement` field.
+    const { replacement: _dropped, ...older } = samplePlanAnnotation();
+    expect(planDecisionSchema.parse({ ...sampleDecisions.plan(), annotations: [older] }).annotations).toEqual(
+      [samplePlanAnnotation()],
+    );
+    expect(
+      planDecisionSchema.safeParse({
+        ...sampleDecisions.plan(),
+        annotations: [{ ...replace, replacement: 'x'.repeat(LIMITS.planAnnotationChars + 1) }],
+      }).success,
+    ).toBe(false);
+    expect(
+      planDecisionSchema.safeParse({
+        ...sampleDecisions.plan(),
+        annotations: [{ ...replace, replacement: 'x'.repeat(LIMITS.planAnnotationChars) }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('WP-140 review: a host names "replace" with features.planReplace; an older host has none', () => {
+    const host = sampleHostState();
+    expect(host.features.planReplace).toBe(false);
+    const { planReplace: _p, ...older } = host.features;
+    expect(hostStateSchema.parse({ ...host, features: older }).features.planReplace).toBe(false);
+    const named = { ...host, features: { ...host.features, planReplace: true } };
+    expect(hostStateSchema.parse(JSON.parse(JSON.stringify(named))).features.planReplace).toBe(true);
+  });
+
   it('a minimal profile gets every default', () => {
     const profile = profileSchema.parse({
       id: 'standard',

@@ -112,6 +112,23 @@ export async function respondInCard(
 }
 
 /**
+ * WP-140 §1: an answer whose failure the caller shows itself (the confirmation at "Implement",
+ * ADR-126); only "answered elsewhere first" stays a notice. Every other failure leaves the decision
+ * open on the client (the mark is dropped), like respondToDecision.
+ */
+export async function respondReporting(
+  sessionKey: string,
+  decision: Decision,
+  response: DecisionResponse,
+): Promise<RespondResult> {
+  const result = await send(sessionKey, decision, response, (code) => code !== 'DECISION_ALREADY_RESOLVED');
+  if (!result.ok && result.error.code === 'DECISION_ALREADY_RESOLVED') {
+    showErrorNotice(result.error, { sessionKey, id: noticeId(decision), tone: 'info' });
+  }
+  return result;
+}
+
+/**
  * "Continue" (A.10, ADR-016): resumes the session; the server closes the expired cards
  * (`decision.resolved` with outcome `expired`).
  */

@@ -1,17 +1,24 @@
 import { useMemo } from 'react';
 import { LIMITS } from '@shared/common';
+import { makeError } from '@shared/errors';
 import type { PlanDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { joinPlanFeedback, planFeedbackSection } from '@web/lib/plan-feedback';
+import { showErrorNotice } from '@web/state/notices';
 import { clearDraft, getDraft, useDraft } from '../../composer/state/drafts';
 import { requestComposerFocus } from '../../composer/state/focus';
-import { getPlanAnnotations, usePlanAnnotations } from '../state/annotations';
-import { respondToDecision } from './respond';
+import {
+  getPlanAnnotations,
+  planAnnotationsSaving,
+  usePlanAnnotations,
+  whenPlanAnnotationsSaved,
+} from '../state/annotations';
+import { respondReporting, respondToDecision, type RespondResult } from './respond';
 
 /**
  * "Keep planning" (WP-93, ADR-234): the feedback is built from the plan's annotations plus the
- * composer text ("General"); one entry point for the card and the plan tab. Without either the
- * focus moves into the composer (R2W-01), as before.
+ * composer text ("General"); one entry point for the card, the plan tab and the confirmation at
+ * "Implement" (WP-140 §1). Without either the focus moves into the composer (R2W-01), as before.
  */
 
 type Translate = ReturnType<typeof useT>;
@@ -47,11 +54,34 @@ export function usePlanFeedback(sessionKey: string, decision: PlanDecision): Pla
   return { count: usePlanAnnotations(decision).length, length, ready: length > 0 && !tooLong, tooLong };
 }
 
-/** Sends `revise` with the feedback; clears the composer on success. False when nothing was sent. */
-export async function revisePlan(sessionKey: string, decision: PlanDecision, t: Translate): Promise<boolean> {
+/** The feedback "Keep planning" sends now (this window's annotations and draft; non-reactive). */
+function currentFeedback(sessionKey: string, decision: PlanDecision, t: Translate): string {
   const section = planFeedbackSection(decision.plan, getPlanAnnotations(decision), t);
-  const feedback = joinPlanFeedback(section, getDraft(sessionKey), t);
-  if (feedback === '' || feedback.length > LIMITS.planFeedbackChars) {
+  return joinPlanFeedback(section, getDraft(sessionKey), t);
+}
+
+function sendable(feedback: string): boolean {
+  return feedback !== '' && feedback.length <= LIMITS.planFeedbackChars;
+}
+
+/**
+ * WP-140 review: the server keeps its list of the annotations with the record (they stay with
+ * `plan_revised`) – a change still on its way is awaited before the feedback is built from them.
+ */
+const SAVE_TIMEOUT = makeError('COMMAND_TIMEOUT', { name: 'decision.annotatePlan' });
+
+/**
+ * Sends `revise` with the feedback; clears the composer on success. False when nothing was sent
+ * (a change of the annotations that does not reach the server in time: a notice).
+ */
+export async function revisePlan(sessionKey: string, decision: PlanDecision, t: Translate): Promise<boolean> {
+  // Only then an await: without a change on its way, the focus moves at once (as before).
+  if (planAnnotationsSaving(decision) && !(await whenPlanAnnotationsSaved(decision))) {
+    showErrorNotice(SAVE_TIMEOUT, { sessionKey, id: `decisions.respond.${decision.id}` });
+    return false;
+  }
+  const feedback = currentFeedback(sessionKey, decision, t);
+  if (!sendable(feedback)) {
     requestComposerFocus(sessionKey, decision.id);
     return false;
   }
@@ -61,4 +91,26 @@ export async function revisePlan(sessionKey: string, decision: PlanDecision, t: 
   });
   if (ok) clearDraft(sessionKey);
   return ok;
+}
+
+/**
+ * "Keep planning with N annotations" of the confirmation at "Implement" (WP-140 §1): the same
+ * answer as revisePlan, but a failure is returned for the confirmation to show (ADR-126).
+ */
+export async function revisePlanReporting(
+  sessionKey: string,
+  decision: PlanDecision,
+  t: Translate,
+): Promise<RespondResult> {
+  if (!(await whenPlanAnnotationsSaved(decision))) return { ok: false, error: SAVE_TIMEOUT };
+  const feedback = currentFeedback(sessionKey, decision, t);
+  if (!sendable(feedback)) {
+    return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'feedback' }) };
+  }
+  const result = await respondReporting(sessionKey, decision, {
+    kind: 'plan',
+    response: { behavior: 'revise', feedback },
+  });
+  if (result.ok) clearDraft(sessionKey);
+  return result;
 }
