@@ -10,6 +10,7 @@ import {
   XIcon,
 } from 'lucide-react';
 import {
+  Fragment,
   useEffect,
   useId,
   useMemo,
@@ -61,6 +62,7 @@ import {
   reviewModelChoices,
   reviewModelLabel,
   reviewModelName,
+  reviewTextParts,
   sessionReviewModel,
   sortFindings,
   type FindingMark,
@@ -314,6 +316,19 @@ function RunningRow({
   );
 }
 
+/** The reviewer's text with its code spans as code (`reviewTextParts`). */
+function ReviewText({ text }: { text: string }) {
+  return reviewTextParts(text).map((part, index) =>
+    part.code ? (
+      <code key={index} className="bg-muted/60 rounded-sm px-1 font-mono text-[0.95em]">
+        {part.text}
+      </code>
+    ) : (
+      <Fragment key={index}>{part.text}</Fragment>
+    ),
+  );
+}
+
 function SeverityBadge({ severity }: { severity: PlanReviewSeverity }) {
   const t = useT();
   const label = t(`decisions.review.severity.${severity}`);
@@ -409,7 +424,7 @@ function FindingItem({
             !open && 'text-muted-foreground',
           )}
         >
-          {finding.comment.trim()}
+          <ReviewText text={finding.comment.trim()} />
         </p>
         {open ? null : (
           <span
@@ -721,7 +736,7 @@ export function PlanReviewBlock({
         <>
           {review.verdict.trim() === '' ? null : (
             <p data-slot="plan-review-verdict" className="text-xs break-words whitespace-pre-wrap">
-              {review.verdict.trim()}
+              <ReviewText text={review.verdict.trim()} />
             </p>
           )}
           <FindingList

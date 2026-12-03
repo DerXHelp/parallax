@@ -138,7 +138,7 @@ Integrations-Branch `feature/phase-3`. Kritischer Pfad: 50 (Teil 2) → 54 → 5
 | WP-130 | Folgen aus WP-129: HTML „Mit Standardprogramm öffnen“, Benachrichtigung „Nachricht von Claude“ für `PushNotification` und unaufgefordert gesendete Dateien, Parallax folgt dem Worktree der CLI (`EnterWorktree`/`ExitWorktree`) bei Dateien, Git, Branch und Shells (Koordinator, ADR-273…275, `docs/wp/WP-130.md`) | fertig | `feature/gesendete-dateien` | `NOTIFICATION_KINDS` `message`, `notify.body`, `LIMITS.notificationBodyChars`, `Entry.workDir`/`SessionSummary.workDir`, `effectiveCwd`, Port `TerminalEntryInfo.workDir?` | – (Live-Prüfung in WP-131 grün) |
 | WP-131 | Karte für die Befunde eines Reviews (`ReportFindings`), Live-Prüfung von WP-130 (`EnterWorktree`/`ExitWorktree`) und der Karte (Koordinator, ADR-276, `docs/wp/WP-131.md`) | fertig | `feature/gesendete-dateien` | keine | `Workflow`-Karte zurückgestellt |
 | WP-140 | Plan-Workflow: Nachfrage beim Umsetzen mit offenen Anmerkungen, „Umsetzen mit Hinweisen“, Rückmeldung je Nummer, Vorschau; „+N −M“, Änderungsbalken, Status alter Anmerkungen, Vergleichsbasis; Prüfpunkte, Gliederung, Plan-Vorlage; „Ersetzen durch …“, Etiketten, Menü am „+“, Kürzel (Koordinator, ADR-290…293, `docs/wp/WP-140.md`) | fertig | `feature/plan-workflow` | `PLAN_ANNOTATION_KINDS` + `replace`, `planAnnotation.replacement`, `hostFeatures.planReplace` (additiv) | – |
-| WP-141 | Gegenprüfung eines Plans: frischer, nur lesender `claude` auf Knopfdruck, Befunde als Vorschläge zum Übernehmen oder Verwerfen, Modell wählbar (Koordinator, ADR-294, `docs/wp/WP-141.md`) | in Arbeit | `feature/plan-gegenpruefung` | `PlanDecision.review`, `hostFeatures.planReview`, `decision.{reviewPlan,cancelPlanReview,resolvePlanFinding}`, `PLAN_REVIEW_BUSY`/`PLAN_REVIEW_FAILED`, `AgentBackend.reviewPlan` (additiv) | Live-Prüfung (freigegeben) |
+| WP-141 | Gegenprüfung eines Plans: frischer, nur lesender `claude` auf Knopfdruck, Befunde als Vorschläge zum Übernehmen oder Verwerfen, Modell wählbar (Koordinator, ADR-294, `docs/wp/WP-141.md`) | fertig | `feature/plan-gegenpruefung` | `PlanDecision.review`, `hostFeatures.planReview`, `decision.{reviewPlan,cancelPlanReview,resolvePlanFinding}`, `PLAN_REVIEW_BUSY`/`PLAN_REVIEW_FAILED`, `AgentBackend.reviewPlan` (additiv) | – |
 
 ### Sammelliste Welle 2 (Stand 18.10.2026, nach Merge `d86bf19`: 199 Dateien, 3509 Tests)
 - **WP-40 (Naht, beauftragt):** Slots `SettingsPage`/`PREFERENCES_SLOTS` (WP-38) und `ProfilesSettings` (WP-36)
@@ -492,5 +492,5 @@ Integrations-Branch `feature/phase-3`. Kritischer Pfad: 50 (Teil 2) → 54 → 5
    Live-Prüfung (drei Läufe, 0,47 USD): Prüfpunkte, Änderungen und Hinweise ok; die Rückmeldung je Nummer steht jetzt
    als Abschnitt im überarbeiteten Plan. Fertig, nach `main` gemergt.
 20. **Gegenprüfung eines Plans (03.12.2026, `feature/plan-gegenpruefung`, `docs/wp/WP-141.md`, ADR-294):** Nutzerwunsch
-   (nur auf Knopfdruck, Modell wie die Session, Live-Test freigegeben). Contract steht; Server (141a) und Web (141b)
-   in Arbeit.
+   (nur auf Knopfdruck, Modell wie die Session, Live-Test freigegeben). Umgesetzt, Review behoben, live geprüft (der
+   Prüfer fand alle Fehler eines absichtlich falschen Plans und blieb beim korrigierten ruhig). Fertig.

@@ -122,6 +122,9 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   den Anmerkungen, `?` zeigt alle Tasten. „Weiter planen“ schickt alles mit Stelle und Zitat an Claude, „Rückmeldung
   ansehen“ zeigt den Text vorher. Im neuen Plan steht unter dem Titel „Zu deinen Anmerkungen“: je Nummer, ob Claude
   sie umgesetzt hat.
+- **Gegenprüfen:** Ein frischer Claude ohne den Verlauf der Session prüft den Plan gegen den Code – er darf nur lesen,
+  hat ein Kostenlimit, das Modell ist wählbar (Standard: das der Session). Seine Befunde stehen mit Schwere und
+  Begründung am Plan und sind dort markiert; „Übernehmen“ macht eine Anmerkung daraus, „Verwerfen“ blendet sie aus.
 - **Umsetzen:** Liegen noch Anmerkungen oder Text im Nachrichtenfeld, fragt Parallax nach: weiter planen, „Umsetzen mit
   Hinweisen“ (die Anmerkungen gehen als Abschnitt „Hinweise zur Umsetzung“ mit dem Plan an Claude) oder verwerfen.
   „Umsetzen“ geht auch „Mit frischem Kontext“.

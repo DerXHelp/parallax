@@ -7,6 +7,7 @@ import {
   findingAnnotation,
   findingMarks,
   findingQuoteText,
+  reviewTextParts,
   reviewCardStatus,
   reviewModelChoices,
   reviewModelLabel,
@@ -115,6 +116,24 @@ describe('findingQuoteText (WP-141 review): the quote as the list shows it', () 
     );
     expect(findingQuoteText('## Steps')).toBe('Steps');
     expect(findingQuoteText('  ')).toBe('');
+  });
+});
+
+describe('reviewTextParts (WP-141 live check): code spans of the verdict and comments', () => {
+  it('splits at code spans; unpaired ticks and other Markdown stay text', () => {
+    expect(reviewTextParts('`greet.py:1-2` has only `greet(name)`.')).toEqual([
+      { code: true, text: 'greet.py:1-2' },
+      { code: false, text: ' has only ' },
+      { code: true, text: 'greet(name)' },
+      { code: false, text: '.' },
+    ]);
+    expect(reviewTextParts('A ``tick ` inside`` and **bold**')).toEqual([
+      { code: false, text: 'A ' },
+      { code: true, text: 'tick ` inside' },
+      { code: false, text: ' and **bold**' },
+    ]);
+    expect(reviewTextParts('one ` tick')).toEqual([{ code: false, text: 'one ` tick' }]);
+    expect(reviewTextParts('')).toEqual([]);
   });
 });
 

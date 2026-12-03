@@ -141,6 +141,30 @@ export function findingQuoteText(quote: string): string {
     .join(' ');
 }
 
+/** A piece of the reviewer's text: plain text or the content of a code span (`` `greet.py:2` ``). */
+export interface ReviewTextPart {
+  code: boolean;
+  text: string;
+}
+
+/**
+ * The reviewer's verdict or comment split at its code spans – shown as code, everything else as
+ * text (no other Markdown; the window never renders HTML from it). Unpaired ticks stay text.
+ */
+export function reviewTextParts(text: string): ReviewTextPart[] {
+  const parts: ReviewTextPart[] = [];
+  // A run of ticks, content (may hold shorter runs), the same run again – as in CommonMark.
+  const span = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
+  let at = 0;
+  for (let match = span.exec(text); match !== null; match = span.exec(text)) {
+    if (match.index > at) parts.push({ code: false, text: text.slice(at, match.index) });
+    parts.push({ code: true, text: match[2] ?? '' });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push({ code: false, text: text.slice(at) });
+  return parts;
+}
+
 /** "Adopt": a comment with the finding's text at its place (a new id, created now). */
 export function findingAnnotation(
   blocks: readonly PlanBlock[],
