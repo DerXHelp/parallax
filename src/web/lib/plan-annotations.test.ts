@@ -95,6 +95,10 @@ describe('splitPlanBlocks (WP-93)', () => {
       'Update config_file and run_tests, 2 * 3 = 6',
     );
     expect(plainInline('**bold** *it* __b__ ~~gone~~ `code`')).toBe('bold it b gone code');
+    // WP-140 live check: code spans keep their text – no emphasis inside them.
+    expect(plainInline('Prints `__file__` and `*args`, then **`_x_`**')).toBe(
+      'Prints __file__ and *args, then _x_',
+    );
   });
 });
 
@@ -131,7 +135,7 @@ describe('text anchors (WP-93)', () => {
 
 /** WP-140 §1: the request after the numbered annotations. */
 const RULES =
-  'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the new plan, briefly report for each number whether you addressed it – and if not, why not.';
+  'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Before you present the revised plan, write the user a short visible reply (not only in your thinking): one line per number, e.g. "1: done" or "2: not done, because …".';
 
 describe('buildPlanFeedback (WP-93)', () => {
   const at = (block: number, p: Partial<PlanAnnotation>) =>

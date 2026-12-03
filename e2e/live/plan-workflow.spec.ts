@@ -522,7 +522,7 @@ test('plan workflow live: checkpoints, per-number reply, implement with notes', 
     await expect(preview).toBeVisible();
     ui.feedbackV1 = (await preview.textContent()) ?? '';
     expect(ui.feedbackV1).toContain(COMMENT_V1);
-    expect(ui.feedbackV1).toContain('Melde vor dem neuen Plan kurz zu jeder Nummer');
+    expect(ui.feedbackV1).toContain('schreib dem Nutzer eine kurze sichtbare Antwort');
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
 

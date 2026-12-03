@@ -6,12 +6,19 @@
 
 /** Inline Markdown reduced to its text: links and images to their text, code ticks, emphasis. */
 export function plainInline(text: string): string {
+  // Code spans keep their text verbatim (`__file__` stays `__file__`): masked while emphasis is
+  // removed, restored afterwards (WP-140 live check).
+  const codes: string[] = [];
   return text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(`+)([^`]+?)\1/g, '$2')
+    .replace(/(`+)([^`]+?)\1/g, (_match, _ticks: string, code: string) => {
+      codes.push(code);
+      return `${String(codes.length - 1)}`;
+    })
     .replace(/(?<![\w*])(\*\*|\*)(?=\S)(.+?)(?<=\S)\1(?![\w*])/g, '$2')
     .replace(/(?<!\w)(__|_)(?=\S)(.+?)(?<=\S)\1(?!\w)/g, '$2')
     .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, '$1')
+    .replace(/(\d+)/g, (_match, index: string) => codes[Number(index)] ?? '')
     .replace(/\s+/g, ' ')
     .trim();
 }
