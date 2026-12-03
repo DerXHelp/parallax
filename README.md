@@ -120,7 +120,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 - **Anmerken:** Text markieren und kommentieren (Taste C), streichen oder ersetzen; Etiketten wie „Tests fehlen“ fügen
   einen fertigen Kommentar ein, das „+“ am Rand kommentiert oder streicht einen ganzen Abschnitt. J/K springt zwischen
   den Anmerkungen, `?` zeigt alle Tasten. „Weiter planen“ schickt alles mit Stelle und Zitat an Claude, „Rückmeldung
-  ansehen“ zeigt den Text vorher; Claude meldet zu jeder Nummer, ob es sie umgesetzt hat.
+  ansehen“ zeigt den Text vorher. Im neuen Plan steht unter dem Titel „Zu deinen Anmerkungen“: je Nummer, ob Claude
+  sie umgesetzt hat.
 - **Umsetzen:** Liegen noch Anmerkungen oder Text im Nachrichtenfeld, fragt Parallax nach: weiter planen, „Umsetzen mit
   Hinweisen“ (die Anmerkungen gehen als Abschnitt „Hinweise zur Umsetzung“ mit dem Plan an Claude) oder verwerfen.
   „Umsetzen“ geht auch „Mit frischem Kontext“.
