@@ -132,7 +132,9 @@ describe('NewSessionForm (inline, empty state)', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Create session' }));
     await waitFor(() => {
-      expect(running.commands('session.create')).toEqual([{ name: 'session.create', cwd: 'D:\\work', profileId: WORK }]);
+      expect(running.commands('session.create')).toEqual([
+        { name: 'session.create', cwd: 'D:\\work', profileId: WORK },
+      ]);
     });
   });
 });
@@ -153,7 +155,15 @@ describe('NewSessionForm: own worktree (WP-114, ADR-250)', () => {
       hostState: sampleHostState({
         profiles: PROFILES,
         defaultProfileId: WORK,
-        features: { git: options.git ?? true, search: false, overview: false, favorites: false, folderIcons: false, planReplace: false },
+        features: {
+          git: options.git ?? true,
+          search: false,
+          overview: false,
+          favorites: false,
+          folderIcons: false,
+          planReplace: false,
+          planReview: false,
+        },
         settings: sampleSettings({ projects: options.projects ?? {} }),
       }),
       onCommand: (cmd) => {
@@ -164,7 +174,10 @@ describe('NewSessionForm: own worktree (WP-114, ADR-250)', () => {
           ok: true,
           result: {
             repoRoot: REPO,
-            worktrees: [sampleGitWorktree(), sampleGitWorktree({ path: LINKED, branch: 'feature/a', main: false })],
+            worktrees: [
+              sampleGitWorktree(),
+              sampleGitWorktree({ path: LINKED, branch: 'feature/a', main: false }),
+            ],
           },
         };
       },
@@ -206,7 +219,9 @@ describe('NewSessionForm: own worktree (WP-114, ADR-250)', () => {
     renderForm();
     const toggle = await screen.findByRole('switch', { name: 'In its own worktree' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(running.commands('worktree.list')).toEqual([{ name: 'worktree.list', cwd: 'D:\\work\\sample\\src' }]);
+    expect(running.commands('worktree.list')).toEqual([
+      { name: 'worktree.list', cwd: 'D:\\work\\sample\\src' },
+    ]);
     await user.click(toggle);
     const branch = screen.getByRole<HTMLInputElement>('textbox', { name: 'Branch name' });
     expect(branch.value).toMatch(/^parallax\/[a-z0-9]{6}$/);

@@ -26,7 +26,8 @@
  * `.worktreeinclude` and the setup, state `worktreeSetup`, the start prompt waits for the setup); start
  * commands answer SESSION_BUSY while it runs, "Start anyway" (`session.resume`/`sendPrompt` after a
  * failed setup) releases the held prompt. WP-123: every command remembers the stop epoch of its arrival;
- * after an emergency stop (stopWork.ts) it starts nothing and sends nothing any more.
+ * after an emergency stop (stopWork.ts) it starts nothing and sends nothing any more. WP-141 (ADR-294):
+ * `decision.reviewPlan`/`cancelPlanReview` (planReview/run.ts) and `decision.resolvePlanFinding` (broker).
  */
 import { rm, rmdir } from 'node:fs/promises';
 import { LIMITS, type ClientId, type ProfileId } from '@shared/common';
@@ -73,6 +74,7 @@ import { consoleCommand, openExternal, openInTerminal, returnFromExternal } from
 import { approveFreshContext } from './freshContext';
 import { catalogOrFallback, toModelCatalog } from './models';
 import { endRemoteBeforeClose, setRemoteControl } from './remoteControl';
+import { cancelPlanReview, startPlanReview } from './planReview/run';
 import { closeRuntime, deliverPrompt, startRuntime } from './runtime';
 import { setOutputStyle } from './outputStyle';
 import { mcpAction, readSessionInfo, reloadSession } from './sessionInfo';
@@ -492,6 +494,16 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     case 'decision.annotatePlan':
       s.broker.annotatePlan(cmd.decisionId, cmd.annotations);
       return {} satisfies CommandResult<'decision.annotatePlan'>;
+    // WP-141 (ADR-294): a read-only second opinion on an open plan (planReview/run.ts).
+    case 'decision.reviewPlan':
+      await startPlanReview(core, s, cmd, since);
+      return {} satisfies CommandResult<'decision.reviewPlan'>;
+    case 'decision.cancelPlanReview':
+      cancelPlanReview(s, cmd.decisionId);
+      return {} satisfies CommandResult<'decision.cancelPlanReview'>;
+    case 'decision.resolvePlanFinding':
+      s.broker.resolvePlanFinding(cmd.decisionId, cmd.reviewId, cmd.findingId, cmd.state);
+      return {} satisfies CommandResult<'decision.resolvePlanFinding'>;
     case 'transcript.loadEarlier': {
       if (!s.entry.conversations.some((c) => c.id === cmd.conversationId)) {
         throw commandError('CONVERSATION_NOT_FOUND', { conversationId: cmd.conversationId });

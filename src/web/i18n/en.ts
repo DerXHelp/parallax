@@ -56,7 +56,7 @@ export const en = {
       general: 'General:',
       /** WP-140 §1 (ADR-290): after the numbered annotations – change only those passages, report per number at the top of the revised plan (live check: a reply before the plan does not come). */
       rules:
-        'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Right below the title of the revised plan, add a short section "## On your annotations": one line per number, e.g. "1: done" or "2: not done, because …".',
+        'Change only the passages these annotations concern, unless one of them asks for a larger restructuring. Right below the title of the revised plan, add a short section "## On your annotations": one list item per number, e.g. "- 1: done" or "- 2: not done, because …".',
     },
     /**
      * WP-140 §1 (ADR-290): the section "Implement with notes" appends to the approved plan

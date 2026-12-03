@@ -212,6 +212,10 @@ export const LIMITS = {
   planAnnotationQuoteChars: 2_000,
   /** WP-93: `prefix`/`suffix` of an annotation (the text around the quote). */
   planAnnotationContextChars: 64,
+  /** WP-141: findings of one plan review (the reviewer is asked for at most 6; more are dropped). */
+  planReviewFindings: 12,
+  /** WP-141: the reviewer's overall verdict. */
+  planReviewVerdictChars: 2_000,
   /** `answers[].question` (key = question text, F.5). */
   questionChars: 2_000,
   /** Answers per question response. */

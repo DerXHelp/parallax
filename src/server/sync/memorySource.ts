@@ -234,6 +234,9 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
       case 'review.markSent':
       case 'search.query':
       case 'transcript.loadAround':
+      case 'decision.reviewPlan':
+      case 'decision.cancelPlanReview':
+      case 'decision.resolvePlanFinding':
         throw new CommandError(makeError('NOT_IMPLEMENTED', { command: cmd.name }));
     }
   }

@@ -37,7 +37,13 @@ import type {
 import { z } from 'zod';
 import { HOST_PATH_RULES } from '../lib/paths';
 import type { LaunchSpec } from '../claude/ports';
-import type { ElicitationAnswer, ElicitationRequestInfo, LoginRequest, StartSessionRequest } from './types';
+import type {
+  ElicitationAnswer,
+  ElicitationRequestInfo,
+  LoginRequest,
+  PlanReviewRequest,
+  StartSessionRequest,
+} from './types';
 
 export interface QueryOptionHooks {
   /** Wrapper around req.canUseTool (toPermissionRequest + error handling, sdkBackend.ts). */
@@ -252,6 +258,63 @@ export function buildLoginOptions(req: LoginRequest, hooks: QueryOptionHooks): O
     stderr: hooks.stderr,
     spawnClaudeCodeProcess: hooks.spawn,
   };
+}
+
+/** WP-141: the only tools of a plan reviewer (read-only; no Bash, no edits, no web). */
+export const PLAN_REVIEW_TOOLS = ['Read', 'Grep', 'Glob'] as const;
+
+/** WP-141: the answer to every permission request of a plan reviewer (nobody is asked). */
+export const PLAN_REVIEW_DENY_MESSAGE =
+  'This is a read-only plan review: only reading inside the working directory is allowed.';
+
+export interface PlanReviewOptionHooks {
+  /** spawnClaudeCodeProcess wrapper (spawn.ts). */
+  spawn: QueryOptionHooks['spawn'];
+  stderr: QueryOptionHooks['stderr'];
+  /** Follows `PlanReviewRequest.signal` (the backend links them): abort = the query stops. */
+  abortController: AbortController;
+  /** A permission request was denied (the tool name, for the log). */
+  onDenied?: (toolName: string) => void;
+}
+
+/**
+ * WP-141 (ADR-294): options of a plan review – a fresh, read-only `claude`: the profile's executable,
+ * env (copy) and config dir, the session's settings sources (login, proxy, rules) and the profile's
+ * settings, no resume, no transcript (`persistSession: false`), no MCP servers (`strictMcpConfig`
+ * without `mcpServers`), only Read/Grep/Glob (`tools`) and NO `allowedTools` – a path outside `cwd`
+ * asks, and `canUseTool` denies every request without asking. `permissionMode: 'default'` whatever
+ * the settings say; the answer per JSON schema (`outputFormat`); caps `maxBudgetUsd`, `maxTurns`.
+ * Profile args (allowed tools, MCP config, plugins, additional directories, extra args) stay out.
+ */
+export function buildPlanReviewOptions(req: PlanReviewRequest, hooks: PlanReviewOptionHooks): Options {
+  const canUseTool: CanUseTool = (toolName) => {
+    hooks.onDenied?.(toolName);
+    return Promise.resolve({ behavior: 'deny', message: PLAN_REVIEW_DENY_MESSAGE });
+  };
+  const options: Options = {
+    cwd: req.cwd,
+    pathToClaudeCodeExecutable: req.launch.executablePath,
+    // The SDK mutates the object it gets: pass a copy.
+    env: { ...req.launch.env },
+    settingSources: [...SETTING_SOURCES],
+    persistSession: false,
+    strictMcpConfig: true,
+    tools: [...PLAN_REVIEW_TOOLS],
+    permissionMode: 'default',
+    canUseTool,
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: req.instructions },
+    outputFormat: { type: 'json_schema', schema: req.outputSchema },
+    maxBudgetUsd: req.maxBudgetUsd,
+    maxTurns: req.maxTurns,
+    thinking: { type: 'adaptive' },
+    abortController: hooks.abortController,
+    stderr: hooks.stderr,
+    spawnClaudeCodeProcess: hooks.spawn,
+  };
+  if (req.model !== null) options.model = req.model;
+  const settings = req.launch.sdkOptions.settings;
+  if (settings !== undefined) options.settings = settings;
+  return options;
 }
 
 /**

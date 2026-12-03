@@ -151,6 +151,8 @@ export const errorsEn: Record<ErrorCode, string> = {
   WORKTREE_DIRTY: 'The worktree has changes that are not committed or not pushed yet.',
   SEARCH_FAILED: 'The search could not be completed.',
   ELICITATION_UNSUPPORTED: 'This input form is not supported.',
+  PLAN_REVIEW_BUSY: 'A review of this plan is already running.',
+  PLAN_REVIEW_FAILED: 'The review of the plan did not finish.',
 };
 
 /**
@@ -168,5 +170,12 @@ export const errorReasonsEn = {
   HOST_REVOKED: {
     misuse: 'The pairing was deleted because of misuse.',
     expired: 'The pairing has expired. Pair again.',
+  },
+  PLAN_REVIEW_FAILED: {
+    budget: 'The review reached its cost limit before it finished.',
+    turns: 'The review needed too many steps and was stopped.',
+    timeout: 'The review took too long and was stopped.',
+    output: 'The reviewer gave no usable answer. Try again.',
+    process: 'Claude could not be started for the review, or it ended early.',
   },
 };

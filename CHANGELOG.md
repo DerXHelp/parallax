@@ -38,6 +38,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Schneller anmerken: Stellen ersetzen statt nur kommentieren, Etiketten wie „Tests fehlen“, das „+“ am Rand für ganze
   Abschnitte und Tastenkürzel im Plan-Tab (`?` zeigt alle); der Plan-Tab kopiert die angezeigte Version als Markdown
   (WP-140).
+- „Gegenprüfen“ im Plan-Tab lässt einen frischen Claude ohne den Verlauf der Session den Plan gegen den Code prüfen:
+  nur lesend, mit Kostengrenze, auf dem Modell der Session oder einem anderen aus dem Menü (WP-141).
+- Die Befunde der Gegenprüfung stehen mit Schwere und Begründung im Plan-Tab und gestrichelt markiert im Plantext, die
+  Karte nennt ihre Anzahl; „Übernehmen“ macht einen Befund zur Anmerkung an seiner Stelle, „Verwerfen“ blendet ihn aus
+  (WP-141).
 
 ### Behoben
 - Code in Plan-Titeln, Zusammenfassungen und im Feedback an Claude bleibt unverändert, etwa `__init__.py` statt

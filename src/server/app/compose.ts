@@ -950,6 +950,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           favorites: true,
           folderIcons: true,
           planReplace: true,
+          planReview: true,
         },
         app: () => updateService.app(),
         update: () => updateService.state(),

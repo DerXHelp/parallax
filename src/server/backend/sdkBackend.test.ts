@@ -28,6 +28,7 @@ import type {
   BackendEvent,
   ElicitationHandler,
   PermissionHandler,
+  PlanReviewRequest,
   SideQuestionOptions,
   StartSessionRequest,
 } from './types';
@@ -2196,5 +2197,143 @@ describe('SdkBackend – MCP elicitation (WP-112, ADR-256)', () => {
       message: 'broker exploded',
       at: NOW,
     });
+  });
+});
+
+describe('SdkBackend – plan review (WP-141, ADR-294)', () => {
+  const SECRET_PLAN = 'Rotate the key in vault/prod-secrets.txt';
+  const OUTPUT = { verdict: 'Ready.', findings: [] };
+
+  function reviewRequest(p: Partial<PlanReviewRequest> = {}): PlanReviewRequest {
+    return {
+      launch: launch({ env: { PATH: 'C:\\Windows\\System32', PARALLAX: '1' } }),
+      cwd: 'c:\\Work\\Repo',
+      model: 'claude-sonnet-5-5',
+      instructions: 'You are reviewing a plan.',
+      prompt: `Review this plan (version 1).\n\n<plan>\n${SECRET_PLAN}\n</plan>`,
+      outputSchema: { type: 'object' },
+      maxBudgetUsd: 2,
+      maxTurns: 40,
+      signal: new AbortController().signal,
+      ...p,
+    };
+  }
+
+  function captureLog() {
+    const lines: string[] = [];
+    const logger = pino({ level: 'debug' }, { write: (line: string) => lines.push(line) });
+    return { logger, text: () => lines.join('\n') };
+  }
+
+  it('one prompt with the review options, closed after the result; the outcome; stderr by length only', async () => {
+    const log = captureLog();
+    const h = harness({ logger: log.logger });
+    const pending = h.backend.reviewPlan(reviewRequest());
+    await settle();
+    const q = h.fq();
+    expect(q.options).toMatchObject({
+      cwd: 'c:\\Work\\Repo',
+      pathToClaudeCodeExecutable: EXE,
+      persistSession: false,
+      strictMcpConfig: true,
+      tools: ['Read', 'Grep', 'Glob'],
+      permissionMode: 'default',
+      model: 'claude-sonnet-5-5',
+      maxBudgetUsd: 2,
+      maxTurns: 40,
+      outputFormat: { type: 'json_schema', schema: { type: 'object' } },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: 'You are reviewing a plan.' },
+    });
+    expect(q.options.allowedTools).toBeUndefined();
+    expect(q.options.abortController).toBeInstanceOf(AbortController);
+    expect(q.inputs).toHaveLength(1);
+    expect(q.inputs[0]?.message).toEqual({ role: 'user', content: reviewRequest().prompt });
+    h.child().stderr.write(`debug: ${SECRET_PLAN}`);
+    await settle();
+    q.push(
+      { type: 'system', subtype: 'init', model: 'claude-sonnet-5-5-20261101' },
+      {
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        total_cost_usd: 0.21,
+        structured_output: OUTPUT,
+      },
+    );
+    await expect(pending).resolves.toEqual({
+      ok: true,
+      output: OUTPUT,
+      model: 'claude-sonnet-5-5-20261101',
+      costUsd: 0.21,
+    });
+    expect(q.closeCalls).toBeGreaterThan(0);
+    expect(q.inputEnded).toBe(true);
+    expect(log.text()).not.toContain(SECRET_PLAN);
+    expect(log.text()).toContain('claude stderr (review, not logged)');
+  });
+
+  it('caps and failures map to PLAN_REVIEW_FAILED with the cost', async () => {
+    const h = harness();
+    const pending = h.backend.reviewPlan(reviewRequest());
+    await settle();
+    h.fq().push({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 2.03 });
+    await expect(pending).resolves.toEqual({
+      ok: false,
+      cancelled: false,
+      error: { code: 'PLAN_REVIEW_FAILED', params: { reason: 'budget' } },
+      costUsd: 2.03,
+    });
+  });
+
+  it('the signal ends it at once: the process tree is killed, outcome cancelled', async () => {
+    const h = harness({ timeouts: { killWaitMs: 10 } });
+    const controller = new AbortController();
+    const pending = h.backend.reviewPlan(reviewRequest({ signal: controller.signal }));
+    await settle();
+    const abort = h.fq().options.abortController;
+    controller.abort();
+    await expect(pending).resolves.toEqual({
+      ok: false,
+      cancelled: true,
+      error: { code: 'PLAN_REVIEW_FAILED', params: { reason: 'failed' } },
+      costUsd: null,
+    });
+    expect(abort?.signal.aborted).toBe(true);
+    expect(h.killProcessTree).toHaveBeenCalledWith(PID, { graceMs: 0 });
+  });
+
+  it('a signal that already fired starts nothing; no start or a crash without result → process', async () => {
+    const h = harness();
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(h.backend.reviewPlan(reviewRequest({ signal: aborted.signal }))).resolves.toMatchObject({
+      cancelled: true,
+    });
+    expect(h.query).not.toHaveBeenCalled();
+
+    const failing = harness({ spawnThrows: new Error('spawn ENOENT') });
+    await expect(failing.backend.reviewPlan(reviewRequest())).resolves.toEqual({
+      ok: false,
+      cancelled: false,
+      error: { code: 'PLAN_REVIEW_FAILED', params: { reason: 'process' } },
+      costUsd: null,
+    });
+
+    const crashing = harness();
+    const pending = crashing.backend.reviewPlan(reviewRequest());
+    await settle();
+    crashing.fq().crash(3);
+    await expect(pending).resolves.toMatchObject({
+      cancelled: false,
+      error: { code: 'PLAN_REVIEW_FAILED', params: { reason: 'process' } },
+    });
+  });
+
+  it('dispose ends a running review (the backend closes it like any session)', async () => {
+    const h = harness();
+    const pending = h.backend.reviewPlan(reviewRequest());
+    await settle();
+    await h.backend.dispose();
+    await expect(pending).resolves.toMatchObject({ ok: false, cancelled: false });
   });
 });

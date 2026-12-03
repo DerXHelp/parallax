@@ -56,6 +56,8 @@ import type {
   PermissionDecision,
   PlanDecision,
   PlanAnnotation,
+  PlanReview,
+  PlanReviewFinding,
   PlanFileRef,
   PlanVersionInfo,
   Profile,
@@ -1112,6 +1114,33 @@ export function samplePlanAnnotation(p: Partial<PlanAnnotation> = {}): PlanAnnot
   };
 }
 
+/** WP-141: a finished review of `sampleDecisions.plan()` with one finding on `hello.txt`. */
+export function samplePlanReview(p: Partial<PlanReview> = {}): PlanReview {
+  return {
+    id: 'rv_sample_1',
+    state: 'done',
+    model: 'claude-sonnet-5-5',
+    startedAt: sampleTime(5),
+    finishedAt: sampleTime(6),
+    verdict: 'Sound overall; the file name is the only open point.',
+    findings: [samplePlanFinding()],
+    costUsd: 0.12,
+    error: null,
+    ...p,
+  };
+}
+
+export function samplePlanFinding(p: Partial<PlanReviewFinding> = {}): PlanReviewFinding {
+  return {
+    id: 'rf1',
+    severity: 'medium',
+    quote: 'Create hello.txt',
+    comment: 'The project already has greeting.txt – reuse it instead of a second file.',
+    state: 'open',
+    ...p,
+  };
+}
+
 export function samplePlanFileRef(p: Partial<PlanFileRef> = {}): PlanFileRef {
   return {
     path: 'C:\\Users\\user\\.claude\\plans\\sample.md',
@@ -1197,6 +1226,7 @@ export const sampleDecisions = {
     previousVersionPlan: null,
     approveModes: ['default', 'acceptEdits', 'auto'],
     annotations: [],
+    review: null,
     ...p,
   }),
   /** WP-110: a form elicitation of an MCP server (all four field types of the subset). */

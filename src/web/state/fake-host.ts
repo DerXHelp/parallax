@@ -1,4 +1,4 @@
-import { LIMITS, type EntryId } from '@shared/common';
+import { LIMITS, type EntryId, type Language } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   DEFAULT_REMOTE_CONTROL_SUMMARY,
@@ -15,6 +15,9 @@ import {
   type FileStatResult,
   type HostState,
   type PlanAnnotation,
+  type PlanDecision,
+  type PlanReview,
+  type PlanReviewFinding,
   type PlanVersionInfo,
   type ProfileLogin,
   type SessionFile,
@@ -473,6 +476,66 @@ function outcomeFor(response: DecisionResponse): DecisionOutcome {
   }
 }
 
+// ---- plan review (WP-141): deterministic findings like the server's fake backend ----
+
+/** How a fake plan review ends: two findings, none, PLAN_REVIEW_FAILED {reason: 'budget'}, never. */
+export type FakePlanReviewResult = 'ok' | 'empty' | 'fail' | 'hang';
+
+const LIST_ITEM_LINE = /^\s{0,3}(?:[-*+]|\d{1,9}[.)])\s+(.+?)\s*$/;
+
+/** The first list item of a plan (else its first paragraph line) – verbatim Markdown, one line. */
+export function fakeReviewQuote(plan: string): string {
+  const lines = plan.split('\n');
+  let fenced = false;
+  let paragraph: string | null = null;
+  for (const line of lines) {
+    if (/^\s{0,3}(?:```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
+    const item = LIST_ITEM_LINE.exec(line)?.[1];
+    if (item !== undefined) return item.slice(0, 200);
+    if (paragraph === null && line.trim() !== '' && !line.trimStart().startsWith('#'))
+      paragraph = line.trim();
+  }
+  return (paragraph ?? '').slice(0, 200);
+}
+
+const FAKE_REVIEW_TEXTS: Readonly<
+  Record<Language, { step: string; tests: string; verdict: string; clean: string }>
+> = {
+  en: {
+    step: 'Check this step against the code: the plan does not say which existing module it builds on.',
+    tests: 'The plan names no test for its risky part – add one before implementing.',
+    verdict: 'Mostly sound; two points need a closer look before implementing.',
+    clean: 'The plan matches the code and is ready to implement.',
+  },
+  de: {
+    step: 'Prüf diesen Schritt gegen den Code: Der Plan sagt nicht, auf welchem vorhandenen Modul er aufbaut.',
+    tests: 'Der Plan nennt keinen Test für seinen riskanten Teil – ergänze einen vor der Umsetzung.',
+    verdict: 'Im Großen und Ganzen tragfähig; zwei Punkte brauchen vor der Umsetzung einen genaueren Blick.',
+    clean: 'Der Plan passt zum Code und kann umgesetzt werden.',
+  },
+};
+
+/** The findings of a fake review: `medium` on the first list item (if any), a general `low`. */
+export function fakeReviewFindings(plan: string, language: Language): PlanReviewFinding[] {
+  const texts = FAKE_REVIEW_TEXTS[language];
+  const quote = fakeReviewQuote(plan);
+  const findings: PlanReviewFinding[] = [];
+  if (quote !== '')
+    findings.push({ id: 'rf1', severity: 'medium', quote, comment: texts.step, state: 'open' });
+  findings.push({
+    id: `rf${String(findings.length + 1)}`,
+    severity: 'low',
+    quote: '',
+    comment: texts.tests,
+    state: 'open',
+  });
+  return findings;
+}
+
 export class FakeHost {
   readonly transport: MemoryTransport;
   serverInstanceId: string;
@@ -512,6 +575,14 @@ export class FakeHost {
   fileOpenError: ErrorPayload | null = null;
   /** WP-65: every link.open (assertions); `linkOpenError` fails them (the web then opens the link itself). */
   readonly linkOpens: string[] = [];
+  /**
+   * WP-141: the plan review – how long a run takes (ms) and how the next ones end (`ok` = two
+   * findings from the plan, `empty`, `fail` = PLAN_REVIEW_FAILED {reason: 'budget'}, `hang` = until
+   * cancelled). Changeable while running (tests, playground).
+   */
+  planReviewDelayMs = 1_500;
+  planReviewResult: FakePlanReviewResult = 'ok';
+  private nextReview = 1;
   /** WP-87: `update.apply` / `update.rollback` as sent (the fake never restarts). */
   readonly updateSwitches: Extract<Command, { name: 'update.apply' | 'update.rollback' }>[] = [];
   linkOpenError: ErrorPayload | null = null;
@@ -1223,6 +1294,37 @@ export class FakeHost {
         ]);
         return this.ok({});
       }
+      // WP-141: like the server – one review per open plan decision, its states as decision.upsert.
+      case 'decision.reviewPlan':
+        return this.reviewPlan(cmd);
+      // Like the server: a no-op when no review of the decision runs (also answered, expired, another kind).
+      case 'decision.cancelPlanReview': {
+        const decision = this.view(cmd.entryId)?.decisions.find((d) => d.id === cmd.decisionId);
+        if (decision?.kind === 'plan' && decision.review?.state === 'running') {
+          this.upsertReview(cmd.entryId, decision, {
+            ...decision.review,
+            state: 'cancelled',
+            finishedAt: this.now(),
+          });
+        }
+        return this.ok({});
+      }
+      case 'decision.resolvePlanFinding': {
+        const target = this.reviewTarget(cmd.entryId, cmd.decisionId);
+        if (!target.ok) return target;
+        const { review } = target.decision;
+        if (review?.id !== cmd.reviewId) {
+          return { ok: false, error: makeError('DECISION_OPTION_UNAVAILABLE', { path: 'review' }) };
+        }
+        if (!review.findings.some((finding) => finding.id === cmd.findingId)) {
+          return { ok: false, error: makeError('VALIDATION_FAILED', { reason: 'unknown_finding' }) };
+        }
+        const findings = review.findings.map((finding) =>
+          finding.id === cmd.findingId ? { ...finding, state: cmd.state } : finding,
+        );
+        this.upsertReview(cmd.entryId, target.decision, { ...review, findings });
+        return this.ok({});
+      }
       case 'session.sendPrompt':
         return this.ok({ messageUuid: this.acceptPrompt(cmd.entryId, cmd.prompt.text, cmd.priority) });
       case 'session.create': {
@@ -1578,6 +1680,86 @@ export class FakeHost {
       case 'transcript.loadAround':
         return { ok: false, error: makeError('NOT_IMPLEMENTED', { name: cmd.name satisfies CommandName }) };
     }
+  }
+
+  /** WP-141: the open plan decision of a review command, or the error the server sends. */
+  private reviewTarget(
+    entryId: EntryId,
+    decisionId: string,
+  ): { ok: true; decision: PlanDecision } | { ok: false; error: ErrorPayload } {
+    const decision = this.view(entryId)?.decisions.find((d) => d.id === decisionId);
+    if (decision === undefined) return { ok: false, error: makeError('DECISION_ALREADY_RESOLVED') };
+    if (decision.kind !== 'plan') {
+      return { ok: false, error: makeError('DECISION_OPTION_UNAVAILABLE', { path: 'review' }) };
+    }
+    if (decision.state === 'expired') return { ok: false, error: makeError('DECISION_EXPIRED') };
+    return { ok: true, decision };
+  }
+
+  private upsertReview(entryId: EntryId, decision: PlanDecision, review: PlanReview): void {
+    this.pushOps(entryId, [{ op: 'decision.upsert', decision: { ...decision, review } }]);
+  }
+
+  /** WP-141: starts a fake review; it ends after `planReviewDelayMs` as `planReviewResult` says. */
+  private reviewPlan(cmd: CommandOf<'decision.reviewPlan'>): FakeAck {
+    const target = this.reviewTarget(cmd.entryId, cmd.decisionId);
+    if (!target.ok) return target;
+    if (target.decision.review?.state === 'running') {
+      return { ok: false, error: makeError('PLAN_REVIEW_BUSY') };
+    }
+    const review: PlanReview = {
+      id: `rv_fake_${String(this.nextReview++)}`,
+      state: 'running',
+      model: cmd.model,
+      startedAt: this.now(),
+      finishedAt: null,
+      verdict: '',
+      findings: [],
+      costUsd: null,
+      error: null,
+    };
+    this.upsertReview(cmd.entryId, target.decision, review);
+    const result = this.planReviewResult;
+    if (result !== 'hang') {
+      this.later(() => {
+        this.finishPlanReview(cmd, review.id, result);
+      }, this.planReviewDelayMs);
+    }
+    return this.ok({});
+  }
+
+  /** Ends the run `reviewId` – unless the decision went away or a newer run replaced it. */
+  private finishPlanReview(
+    cmd: CommandOf<'decision.reviewPlan'>,
+    reviewId: string,
+    result: Exclude<FakePlanReviewResult, 'hang'>,
+  ): void {
+    const view = this.view(cmd.entryId);
+    const decision = view?.decisions.find((d) => d.id === cmd.decisionId);
+    if (decision?.kind !== 'plan' || decision.state !== 'open') return;
+    const running = decision.review;
+    if (running?.id !== reviewId || running.state !== 'running') return;
+    const finishedAt = this.now();
+    if (result === 'fail') {
+      this.upsertReview(cmd.entryId, decision, {
+        ...running,
+        state: 'failed',
+        finishedAt,
+        costUsd: 0.31,
+        error: makeError('PLAN_REVIEW_FAILED', { reason: 'budget' }),
+      });
+      return;
+    }
+    const texts = FAKE_REVIEW_TEXTS[cmd.language];
+    this.upsertReview(cmd.entryId, decision, {
+      ...running,
+      state: 'done',
+      finishedAt,
+      model: running.model ?? view?.detail.init?.model ?? null,
+      verdict: result === 'ok' ? texts.verdict : texts.clean,
+      findings: result === 'ok' ? fakeReviewFindings(decision.plan, cmd.language) : [],
+      costUsd: 0.04,
+    });
   }
 
   /** WP-70: replaces the login state of one profile (host state broadcast). */

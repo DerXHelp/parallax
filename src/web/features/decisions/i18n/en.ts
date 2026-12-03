@@ -477,4 +477,62 @@ export const en = {
       'They work while the focus is in the plan tab (a click into the plan is enough), not while typing.',
     all: 'All shortcuts',
   },
+  /**
+   * WP-141 (ADR-294): the plan review – a fresh Claude without this conversation checks the plan
+   * against the code (read-only); its findings are suggestions.
+   */
+  review: {
+    title: 'Plan review',
+    button: 'Review plan',
+    again: 'Review again',
+    buttonHint:
+      'A fresh Claude without this conversation checks the plan against the code – read-only, with a cost cap.',
+    starting: 'Starting the review…',
+    menu: 'Choose the model for this review',
+    menuLabel: 'Review with',
+    sessionModel: 'Model of the session',
+    cliDefault: 'Default of the CLI',
+    modelsLoading: 'Loading the models…',
+    modelsUnknown: 'No other models known',
+    running: 'The reviewer is reading the plan and the code…',
+    cancel: 'Cancel',
+    cancelled: 'The review was cancelled.',
+    startFailed: 'The review could not start',
+    failed: 'The review failed',
+    meta: '{model} · {cost}',
+    noFindings: 'No findings',
+    findingsLabel: 'Findings of the review',
+    severity: { high: 'High', medium: 'Medium', low: 'Low' },
+    severityLabel: 'Severity: {severity}',
+    state: { open: 'Open', adopted: 'Adopted', dismissed: 'Dismissed' },
+    quote: '“{quote}”',
+    jump: 'Show in the plan',
+    wholePlan: 'About the plan as a whole',
+    notFound: 'This passage was not found in the plan.',
+    adopt: 'Adopt',
+    adoptHint:
+      'Adds the finding as a comment at its place in the plan – it goes to Claude with your other annotations.',
+    dismiss: 'Dismiss',
+    dismissHint: 'Hides the finding; nothing goes to Claude.',
+    adoptAll: 'Adopt all',
+    adoptAllHint: 'Adds every open finding as a comment in one step.',
+    handled: {
+      adopted: { one: '{count} adopted', other: '{count} adopted' },
+      dismissed: { one: '{count} dismissed', other: '{count} dismissed' },
+    },
+    showHandled: 'Show the handled findings',
+    hideHandled: 'Hide the handled findings',
+    marker: {
+      one: '{count} finding of the review on this passage',
+      other: '{count} findings of the review on this passage',
+    },
+    markerLine: '{severity}: {comment}',
+    card: {
+      running: 'Review running…',
+      findings: { one: 'Review: {count} finding', other: 'Review: {count} findings' },
+      clean: 'Review: no findings',
+      failed: 'Review failed',
+      open: 'Show the review in the plan tab',
+    },
+  },
 };

@@ -10,6 +10,11 @@
  * Accept/decline/cancel answer the SDK with an `ElicitationAnswer`; every engine cancel (Stop,
  * interrupt, process end, reset) and an aborted signal answer `cancel`; `completeElicitation`
  * (system/elicitation_complete) closes an open URL request as answered.
+ *
+ * WP-141 (ADR-294): the plan review lives on the open plan decision (`PlanDecision.review`) – begun,
+ * finished and its findings resolved here (record + `decision.upsert`, like the annotations); the
+ * process runs in `planReview/run.ts`. Every end of a decision tells `onDecisionClosed` (the run is
+ * aborted); a review still `running` in a restored record becomes `cancelled`.
  */
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import type {
@@ -31,6 +36,7 @@ import type {
   ElicitationResponse,
   PlanAnnotation,
   PlanDecision,
+  PlanReview,
   Requester,
   ToolCallItem,
   ToolDecisionRef,
@@ -96,6 +102,11 @@ export interface BrokerDeps {
    * answered in the Claude app (outcome `answered_elsewhere` instead of `cancelled`). Absent = never.
    */
   answeredElsewhere?(): boolean;
+  /**
+   * WP-141: a decision ended (answered, withdrawn, cancelled, expired card closed) – before its
+   * `decision.resolved` goes out. The engine aborts a plan review running on it. Absent = nothing.
+   */
+  onDecisionClosed?(decisionId: DecisionId): void;
   /** Resolved records kept (default 200). */
   recordsKeep?: number;
 }
@@ -145,6 +156,34 @@ export interface Broker {
    * duplicate ids).
    */
   annotatePlan(decisionId: DecisionId, annotations: readonly PlanAnnotation[]): void;
+  /**
+   * WP-141 (ADR-294): the checks of `decision.reviewPlan` without a change; the open plan decision.
+   * Throws CommandError: DECISION_NOT_FOUND, DECISION_ALREADY_RESOLVED, DECISION_EXPIRED,
+   * DECISION_OPTION_UNAVAILABLE {path: 'review'} (not a plan), PLAN_REVIEW_BUSY (one runs).
+   */
+  checkPlanReview(decisionId: DecisionId): PlanDecision;
+  /**
+   * WP-141: the checks again, then `review` (state `running`) replaces the decision's review – record
+   * (persisted) and `decision.upsert`. Returns the updated decision.
+   */
+  beginPlanReview(decisionId: DecisionId, review: PlanReview): PlanDecision;
+  /**
+   * WP-141: the end of the run `reviewId` – only while the decision is open and that run is still its
+   * current, `running` review (an older run never overwrites a newer one). Record + `decision.upsert`;
+   * false = nothing changed (answered, withdrawn, replaced or already ended).
+   */
+  finishPlanReview(decisionId: DecisionId, reviewId: string, review: PlanReview): boolean;
+  /**
+   * WP-141: `decision.resolvePlanFinding` – the finding's state, record + `decision.upsert`. Throws
+   * CommandError like annotatePlan, DECISION_OPTION_UNAVAILABLE {path: 'review'} (no review with this
+   * id), VALIDATION_FAILED {reason: 'unknown_finding'}.
+   */
+  resolvePlanFinding(
+    decisionId: DecisionId,
+    reviewId: string,
+    findingId: string,
+    state: 'adopted' | 'dismissed',
+  ): void;
   /**
    * Cancel open decisions; 'deny-interrupt' answers the SDK with {deny, interrupt:true}, 'none' does not
    * answer at all (WP-123: its process is being killed – an answer would let it work on until then).
@@ -264,6 +303,14 @@ function recordOf(decision: Decision): DecisionRecord {
   };
 }
 
+/** WP-141: the record with a `running` review of its snapshot as `cancelled` (else the same object). */
+function withoutRunningReview(record: DecisionRecord, now: () => Date): DecisionRecord {
+  const decision = record.decision;
+  if (decision?.kind !== 'plan' || decision.review?.state !== 'running') return record;
+  const review: PlanReview = { ...decision.review, state: 'cancelled', finishedAt: now().toISOString() };
+  return { ...record, decision: { ...decision, review } };
+}
+
 function refOf(record: DecisionRecord, outcome: DecisionOutcome | null): ToolDecisionRef {
   return { decisionId: record.id, kind: record.kind, planVersion: record.planVersion, outcome };
 }
@@ -355,6 +402,8 @@ export function createBroker(deps: BrokerDeps): Broker {
     answer: ElicitationAnswer | null = null,
   ): void => {
     slot.status = 'resolved';
+    // WP-141: a plan review of this decision has no one to report to any more.
+    deps.onDecisionClosed?.(slot.record.id);
     const pending = slot.pending;
     slot.pending = null;
     if (pending !== null) {
@@ -438,6 +487,7 @@ export function createBroker(deps: BrokerDeps): Broker {
             allowsBypass: deps.allowsBypass(),
           }),
           annotations: [],
+          review: null,
         };
       }
       log.warn({ toolUseId: req.toolUseId }, 'ExitPlanMode without plan text – permission card instead');
@@ -604,6 +654,35 @@ export function createBroker(deps: BrokerDeps): Broker {
     return { slot, decision };
   };
 
+  /**
+   * The open plan decision for a change of the window (annotations, review): DECISION_NOT_FOUND,
+   * DECISION_ALREADY_RESOLVED, DECISION_EXPIRED, DECISION_OPTION_UNAVAILABLE {path} (not a plan).
+   */
+  const openPlan = (
+    decisionId: DecisionId,
+    path: 'annotations' | 'review',
+  ): { slot: Slot; decision: PlanDecision } => {
+    const slot = slots.get(decisionId);
+    if (slot === undefined) throw new CommandError(makeError('DECISION_NOT_FOUND', { decisionId }));
+    if (slot.status === 'resolved' || slot.status === 'claimed') {
+      throw new CommandError(makeError('DECISION_ALREADY_RESOLVED', { decisionId }));
+    }
+    if (slot.status === 'expired') throw new CommandError(makeError('DECISION_EXPIRED', { decisionId }));
+    const decision = slot.decision;
+    if (decision?.kind !== 'plan') {
+      throw new CommandError(makeError('DECISION_OPTION_UNAVAILABLE', { path }, 'not a plan decision'));
+    }
+    return { slot, decision };
+  };
+
+  /** The changed open plan decision: snapshot and record (persisted), `decision.upsert` to every window. */
+  const updatePlan = (slot: Slot, next: PlanDecision): void => {
+    slot.decision = next;
+    slot.record = { ...slot.record, decision: next, annotations: next.annotations };
+    persist();
+    deps.emit([{ op: 'decision.upsert', decision: next }]);
+  };
+
   /** The newest plan record (highest version). */
   const newestPlanRecord = (): PlanRecord | null => {
     let newest: PlanRecord | null = null;
@@ -643,27 +722,58 @@ export function createBroker(deps: BrokerDeps): Broker {
     },
 
     annotatePlan(decisionId, annotations) {
-      const slot = slots.get(decisionId);
-      if (slot === undefined) throw new CommandError(makeError('DECISION_NOT_FOUND', { decisionId }));
-      if (slot.status === 'resolved' || slot.status === 'claimed') {
-        throw new CommandError(makeError('DECISION_ALREADY_RESOLVED', { decisionId }));
-      }
-      if (slot.status === 'expired') throw new CommandError(makeError('DECISION_EXPIRED', { decisionId }));
-      const decision = slot.decision;
-      if (decision?.kind !== 'plan') {
-        throw new CommandError(
-          makeError('DECISION_OPTION_UNAVAILABLE', { path: 'annotations' }, 'not a plan decision'),
-        );
-      }
+      const { slot, decision } = openPlan(decisionId, 'annotations');
       const ids = new Set(annotations.map((annotation) => annotation.id));
       if (ids.size !== annotations.length) {
         throw new CommandError(makeError('VALIDATION_FAILED', { reason: 'duplicate_annotation_id' }));
       }
-      const next: PlanDecision = { ...decision, annotations: [...annotations] };
-      slot.decision = next;
-      slot.record = { ...slot.record, decision: next, annotations: next.annotations };
-      persist();
-      deps.emit([{ op: 'decision.upsert', decision: next }]);
+      updatePlan(slot, { ...decision, annotations: [...annotations] });
+    },
+
+    checkPlanReview(decisionId) {
+      const { decision } = openPlan(decisionId, 'review');
+      if (decision.review?.state === 'running') {
+        throw new CommandError(makeError('PLAN_REVIEW_BUSY', { decisionId }));
+      }
+      return decision;
+    },
+
+    beginPlanReview(decisionId, review) {
+      const { slot, decision } = openPlan(decisionId, 'review');
+      if (decision.review?.state === 'running') {
+        throw new CommandError(makeError('PLAN_REVIEW_BUSY', { decisionId }));
+      }
+      const next: PlanDecision = { ...decision, review };
+      updatePlan(slot, next);
+      return next;
+    },
+
+    finishPlanReview(decisionId, reviewId, review) {
+      const slot = slots.get(decisionId);
+      const decision = slot?.decision ?? null;
+      if (slot?.status !== 'open' || decision?.kind !== 'plan') return false;
+      if (decision.review?.id !== reviewId || decision.review.state !== 'running') return false;
+      updatePlan(slot, { ...decision, review });
+      return true;
+    },
+
+    resolvePlanFinding(decisionId, reviewId, findingId, state) {
+      const { slot, decision } = openPlan(decisionId, 'review');
+      const review = decision.review;
+      if (review?.id !== reviewId) {
+        throw new CommandError(
+          makeError('DECISION_OPTION_UNAVAILABLE', { path: 'review' }, 'not the current review'),
+        );
+      }
+      const finding = review.findings.find((candidate) => candidate.id === findingId);
+      if (finding === undefined) {
+        throw new CommandError(makeError('VALIDATION_FAILED', { reason: 'unknown_finding' }));
+      }
+      if (finding.state === state) return;
+      const findings = review.findings.map((candidate) =>
+        candidate.id === findingId ? { ...candidate, state } : candidate,
+      );
+      updatePlan(slot, { ...decision, review: { ...review, findings } });
     },
 
     respond(decisionId, response, byClientId) {
@@ -747,8 +857,12 @@ export function createBroker(deps: BrokerDeps): Broker {
 
     restore(records) {
       let hadOpen = false;
+      let changed = false;
       const sorted = [...records].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-      for (const record of sorted) {
+      for (const stored of sorted) {
+        // WP-141: a review cannot survive the server run – one still `running` ended with it.
+        const record = withoutRunningReview(stored, () => deps.now());
+        if (record !== stored) changed = true;
         const snapshotVersion = record.decision?.kind === 'plan' ? record.decision.version : 0;
         planVersion = Math.max(planVersion, record.planVersion ?? 0, snapshotVersion);
         if (record.outcome !== null) {
@@ -788,7 +902,7 @@ export function createBroker(deps: BrokerDeps): Broker {
         slots.set(record.id, { decision: null, record: closed, status: 'resolved', pending: null });
         markResolved(record.id);
       }
-      if (countedOnly > 0) persist();
+      if (countedOnly > 0 || changed) persist();
       return { hadOpen };
     },
 

@@ -157,6 +157,8 @@ export const errorsDe: Record<ErrorCode, string> = {
   WORKTREE_DIRTY: 'Der Worktree hat Änderungen, die noch nicht committet oder gepusht sind.',
   SEARCH_FAILED: 'Die Suche konnte nicht abgeschlossen werden.',
   ELICITATION_UNSUPPORTED: 'Dieses Eingabeformular wird nicht unterstützt.',
+  PLAN_REVIEW_BUSY: 'Eine Prüfung dieses Plans läuft bereits.',
+  PLAN_REVIEW_FAILED: 'Die Prüfung des Plans wurde nicht fertig.',
 };
 
 /** German texts of `errorReasonsEn`. */
@@ -172,5 +174,12 @@ export const errorReasonsDe: typeof errorReasonsEn = {
   HOST_REVOKED: {
     misuse: 'Die Kopplung wurde wegen Missbrauchs gelöscht.',
     expired: 'Die Kopplung ist abgelaufen. Kopple neu.',
+  },
+  PLAN_REVIEW_FAILED: {
+    budget: 'Die Prüfung hat ihr Kostenlimit erreicht, bevor sie fertig war.',
+    turns: 'Die Prüfung brauchte zu viele Schritte und wurde beendet.',
+    timeout: 'Die Prüfung hat zu lange gedauert und wurde beendet.',
+    output: 'Der Prüfer hat keine verwertbare Antwort gegeben. Versuch es noch einmal.',
+    process: 'Claude ließ sich für die Prüfung nicht starten oder hat vorzeitig aufgehört.',
   },
 };
