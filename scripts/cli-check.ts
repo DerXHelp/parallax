@@ -16,7 +16,7 @@
  * `cancelAsyncMessage` present – scripts/cli-check/sideQuestion.ts; WP-67: each session-info read
  * method once, the actions only present – scripts/cli-check/sessionInfo.ts; WP-70: the login methods
  * only present, the output style round trip in a second session without a prompt –
- * scripts/cli-check/outputStyle.ts); 3. live smoke `e2e/live`
+ * scripts/cli-check/outputStyle.ts); 3. live smoke `e2e/live/live.spec.ts`
  * with the remaining budget; 4. comparison with the profile (compare.ts); 5. report under
  * test-results/cli-check/ + console summary; 6. budget guard (probe + smoke ≤ 0.05 USD); 7. cleanup
  * of own data outside the repo (cleanup.ts). Exit: 0 = green, 1 = deviations, 2 = error/abort;
@@ -50,7 +50,7 @@ import {
   runRecordSchema,
   type RunRecord,
 } from './cli-check/report';
-import { runSmoke } from './cli-check/smoke';
+import { SMOKE_SPEC, runSmoke } from './cli-check/smoke';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RESULTS_DIR = path.join(REPO_ROOT, 'test-results', 'cli-check');
@@ -89,8 +89,12 @@ function parseArgs(argv: readonly string[]): Args {
 
 function usage(): void {
   out('usage: pnpm cli-check [--accept] [--last] [--profile=<file>]');
-  out('  (no flag)       live check: pre-check, probe (Haiku), e2e/live, comparison, report, cleanup');
-  out('  --accept        write the observed profile (and a line in docs/cli-updates.md) unless the run failed');
+  out(
+    '  (no flag)       live check: pre-check, probe (Haiku), e2e/live/live.spec.ts, comparison, report, cleanup',
+  );
+  out(
+    '  --accept        write the observed profile (and a line in docs/cli-updates.md) unless the run failed',
+  );
   out('  --last          no live call: compare the last run (test-results/cli-check/last-run.json) again');
   out(`  --profile=<f>   use another profile file instead of ${CLI_PROFILE_PATH}`);
   out('exit: 0 = green (with --accept: profile written), 1 = deviations, 2 = error/abort');
@@ -176,7 +180,9 @@ async function liveRun(started: Date): Promise<RunRecord> {
   const configDirEnv = getEnvVar(launch.env, 'CLAUDE_CONFIG_DIR');
   const configDir = configDirEnv ?? path.join(os.homedir(), '.claude');
   const claudeJson =
-    configDirEnv === undefined ? path.join(os.homedir(), '.claude.json') : path.join(configDirEnv, '.claude.json');
+    configDirEnv === undefined
+      ? path.join(os.homedir(), '.claude.json')
+      : path.join(configDirEnv, '.claude.json');
   const roots = [scratch];
   try {
     out(`cli-check: probe in ${work}`);
@@ -207,12 +213,15 @@ async function liveRun(started: Date): Promise<RunRecord> {
       loginStyle: probe.loginStyle,
     };
     record.cost.probeUsd = probe.costUsd;
-    out(`cli-check: probe done – ${probe.costUsd.toFixed(4)} USD, ${String(probe.observation.tools.length)} tools`);
+    out(
+      `cli-check: probe done – ${probe.costUsd.toFixed(4)} USD, ${String(probe.observation.tools.length)} tools`,
+    );
 
     // 3. Live smoke with the rest of the budget (6. the smoke checks it before every prompt).
     const remaining = CHECK_BUDGET_USD - probe.costUsd;
-    if (remaining <= 0) throw new ProbeStop('budget', `the probe used the whole budget (${probe.costUsd.toFixed(4)} USD)`);
-    out(`cli-check: live smoke e2e/live (budget ${remaining.toFixed(4)} USD) …`);
+    if (remaining <= 0)
+      throw new ProbeStop('budget', `the probe used the whole budget (${probe.costUsd.toFixed(4)} USD)`);
+    out(`cli-check: live smoke ${SMOKE_SPEC} (budget ${remaining.toFixed(4)} USD) …`);
     const smoke = await runSmoke({
       repoRoot: REPO_ROOT,
       reportFile: path.join(RESULTS_DIR, `${stamp(started)}-smoke.json`),
@@ -302,7 +311,12 @@ async function main(argv: readonly string[]): Promise<number> {
     out(`cli-check: profile written: ${profilePath} (claude ${next.cliVersion})`);
     if (args.profile === null) {
       const existing = await readFile(PROTOCOL_FILE, 'utf8').catch(() => null);
-      const row = protocolRow({ date: new Date(record.finishedAt), previous: profile?.cliVersion ?? null, record, evaluation });
+      const row = protocolRow({
+        date: new Date(record.finishedAt),
+        previous: profile?.cliVersion ?? null,
+        record,
+        evaluation,
+      });
       await writeFileAtomic(PROTOCOL_FILE, appendProtocol(existing, row));
       out(`cli-check: protocol line added: ${path.relative(REPO_ROOT, PROTOCOL_FILE)}`);
     }

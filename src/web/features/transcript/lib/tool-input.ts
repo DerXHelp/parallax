@@ -247,6 +247,14 @@ export const taskUpdateInputSchema = z.object({
   subject: z.string().optional(),
 });
 
+// ---- WP-131: ReportFindings (the findings of a code review) ----
+
+/** `findings` tolerant: each entry is read on its own (lib/findings.ts), a broken one is skipped. */
+export const reportFindingsInputSchema = z.object({
+  findings: z.array(z.unknown()).optional(),
+  level: z.string().optional(),
+});
+
 // ---- readers (one cache per schema) ----
 
 export const readShellInput = reader(shellInputSchema);
@@ -277,3 +285,4 @@ export const readArtifactResult = reader(artifactResultSchema);
 export const readMessageInput = reader(messageInputSchema);
 export const readTaskCreateInput = reader(taskCreateInputSchema);
 export const readTaskUpdateInput = reader(taskUpdateInputSchema);
+export const readReportFindingsInput = reader(reportFindingsInputSchema);

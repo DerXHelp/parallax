@@ -815,3 +815,21 @@ SDK 0.3.322 → **0.3.327**, CLI 2.1.333, Haiku, Abo-Login (`apiKeySource: none`
 | Aufnahme, `claude-sonnet-5-5` (Plan-Modus) | – | – | 0,1496 |
 | Live-Smoke `e2e/live` (6/6) | 1 | – | 0,0094 |
 | **Summe** | **11** | | **0,2086** |
+
+## Nachtrag 03.12.2026 (WP-130/131, live)
+
+CLI 2.1.333, SDK 0.3.327, Haiku, Abo-Login, `e2e/live/worktree-findings.spec.ts` (grün, 0,0063 USD).
+
+- **`EnterWorktree`/`ExitWorktree` sind aufgeschobene Werkzeuge:** Haiku lädt sie mit `ToolSearch`
+  (`select:EnterWorktree`, Ergebnis `{matches, query, total_deferred_tools: 25}`) und ruft sie danach auf. In der
+  kompakten Ansicht ergeben `ToolSearch` und das Werkzeug zwei Schritte, also eine Schrittgruppe.
+- **`EnterWorktree {name}`** legt `<cwd>\.claude\worktrees\<name>` auf dem Branch `worktree-<name>` an. Strukturiertes
+  Ergebnis `{worktreePath, worktreeBranch, message}`, der Text nennt Pfad und Branch in typografischen Anführungszeichen.
+- **`system/init.cwd` folgt:** Der nächste Zug meldet den Worktree als `cwd`; nach `ExitWorktree` wieder den
+  Startordner. ADR-275 ist damit bestätigt.
+- **`ExitWorktree {action: 'remove'}`:** strukturiert `{action, originalCwd, worktreePath, worktreeBranch,
+  discardedFiles, discardedCommits, restoredCwd, originalCwdMissing, message}`. Unter Windows wurde der Ordner gelöscht,
+  während Parallax `HEAD` beobachtete (die Wache lässt während des Aufrufs los).
+- **`ReportFindings {level?, findings[]}`:** Ergebnis-Text `1 finding reported.`, strukturiert `{count, level,
+  findings}` (die Eingabe wiederholt). Auch dieses Werkzeug ist aufgeschoben. Die Beschreibung verlangt, die Befunde
+  nicht zusätzlich als Text zu schreiben – ohne eigene Karte (ADR-276) wären sie nur im eingeklappten Schritt.

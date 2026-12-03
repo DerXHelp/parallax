@@ -148,6 +148,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   Ein Klick öffnet sie im Seitenpanel; HTML erscheint dort als Seite mit ihren Skripten – abgeschottet von Parallax und
   ohne Zugriff auf das Internet –, umschaltbar auf den Quelltext. „Mit Standardprogramm öffnen“ zeigt die ganze Seite
   im Browser. Veröffentlichte Seiten zeigen ihren Link.
+- **Befunde eines Code-Reviews** stehen als Karte im Transkript: Schwere, Kurzfassung, Datei mit Zeile zum Anklicken und
+  der Fehlerfall – nach Korrekturen auch, was behoben wurde.
 - **Tab „Terminal“** (Alt+T): cmd, PowerShell oder Git Bash, unter Linux die Login-Shell, bash, zsh oder fish – bis zu
   vier je Session, im Ordner der Session. Die Shells laufen weiter, wenn das Panel schließt.
 - **„Shell im Ordner öffnen“** (Alt+K) startet die Shell als eigenes Fenster.

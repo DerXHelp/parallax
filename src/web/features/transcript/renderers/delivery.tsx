@@ -42,9 +42,9 @@ import type { ToolBodyProps, ToolRenderer, Translate } from './types';
  */
 
 /** Where a delivery stands, by the tool status (a finished call with an error result failed). */
-type DeliveryState = 'sending' | 'sent' | 'failed' | 'stopped';
+export type DeliveryState = 'sending' | 'sent' | 'failed' | 'stopped';
 
-function deliveryState(item: ToolCallItem): DeliveryState {
+export function deliveryState(item: ToolCallItem): DeliveryState {
   switch (item.status) {
     case 'streaming_input':
     case 'pending':
@@ -63,33 +63,41 @@ function deliveryState(item: ToolCallItem): DeliveryState {
 }
 
 /** The error text of a failed call (CLI wrapper removed); '' otherwise. */
-function failureText(item: ToolCallItem, state: DeliveryState): string {
+export function failureText(item: ToolCallItem, state: DeliveryState): string {
   return state === 'failed' ? stripToolUseError(resultText(item).text).trim() : '';
 }
 
-const CARD_CLASS = 'bg-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-md border px-3 py-2';
+export const CARD_CLASS = 'bg-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-md border px-3 py-2';
 
-function CardHeader({
+export function CardHeader({
   item,
   state,
   icon: Icon,
   title,
+  meta = null,
 }: {
   item: ToolCallItem;
   state: DeliveryState;
   icon: typeof SendIcon;
   title: string;
+  /** WP-131: quiet text after the title (counts, level); null = none. */
+  meta?: string | null;
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-xs">
       {state === 'sent' ? null : <ToolStatus status={item.status} />}
       <Icon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
       <span className="min-w-0 truncate font-medium">{title}</span>
+      {meta === null ? null : (
+        <span data-slot="card-meta" className="text-muted-foreground min-w-0 truncate">
+          {meta}
+        </span>
+      )}
     </div>
   );
 }
 
-function FailureText({ text }: { text: string }) {
+export function FailureText({ text }: { text: string }) {
   if (text === '') return null;
   return <p className="text-destructive text-xs break-words whitespace-pre-wrap">{text}</p>;
 }

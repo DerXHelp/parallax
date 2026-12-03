@@ -32,7 +32,8 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   // One server + one Chrome per worker; more workers mostly add CPU contention on a dev machine.
-  workers: 3,
+  // Live (WP-131): one spec file after the other – one real `claude` at a time, each with its budget.
+  workers: process.env.PARALLAX_LIVE === '1' ? 1 : 3,
   timeout: 120_000,
   expect: { timeout: 15_000 },
   reporter: [['list']],

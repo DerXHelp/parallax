@@ -116,4 +116,21 @@ export const en = {
     /** Before the text of a PushNotification. */
     push: 'Notification to you:',
   },
+  /** WP-131: the findings of a code review (ReportFindings). */
+  findings: {
+    reporting: 'Reporting review findings…',
+    reported: { one: 'Review: {count} finding', other: 'Review: {count} findings' },
+    none: 'Review: no findings',
+    failed: 'The review findings could not be reported',
+    stopped: 'Reporting stopped',
+    /** The effort level the review ran at (low … max, as reported). */
+    level: 'effort {level}',
+    listLabel: 'Review findings',
+    scenario: 'Failure scenario:',
+    showAll: 'Show all {count} findings',
+    showFewer: 'Show fewer',
+    severity: { important: 'Important', pre_existing: 'Pre-existing', nit: 'Nit' },
+    verdict: { confirmed: 'Confirmed', plausible: 'Plausible' },
+    outcome: { fixed: 'Fixed', skipped: 'Skipped', no_change_needed: 'No change needed' },
+  },
 };

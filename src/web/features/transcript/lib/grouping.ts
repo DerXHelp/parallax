@@ -48,7 +48,8 @@ export const MIN_GROUP_SIZE = 2;
 
 /**
  * Tool calls that are decisions or cards of their own (always visible). WP-129: what Claude hands to
- * the user – SendUserFile, PushNotification and an Artifact publish (`isVisibleTool`).
+ * the user – SendUserFile, PushNotification and an Artifact publish (`isVisibleTool`). WP-131: the
+ * findings of a code review (ReportFindings – the CLI does not repeat them as text).
  */
 const VISIBLE_TOOLS: ReadonlySet<string> = new Set([
   'Agent',
@@ -57,6 +58,7 @@ const VISIBLE_TOOLS: ReadonlySet<string> = new Set([
   'AskUserQuestion',
   'SendUserFile',
   'PushNotification',
+  'ReportFindings',
 ]);
 
 function isVisibleTool(item: ToolCallItem): boolean {
