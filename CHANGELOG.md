@@ -5,6 +5,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+## [2.3.0] – 2026-12-03
+
 ### Neu
 - Favoriten können ein eigenes Bild als Icon bekommen (PNG, JPEG, ICO, SVG und andere gängige Formate, auch per Ziehen
   oder Einfügen); es wird passend verkleinert (WP-128).
