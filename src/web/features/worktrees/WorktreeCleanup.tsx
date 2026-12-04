@@ -45,6 +45,8 @@ export interface WorktreeCleanupProps {
   sessionKey: string;
   /** What happens to the session afterwards (the menu item that asked). */
   then: 'archive' | 'remove';
+  /** WP-142: after the session was archived or removed (before `onClose`; never when cancelled). */
+  onDone?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -95,7 +97,7 @@ function FactLine({ ok, children }: { ok: boolean; children: ReactNode }) {
  * (`session.remove`). Errors show in the dialog; a failed session step after the worktree is gone
  * retries only that step.
  */
-export function WorktreeCleanup({ sessionKey, then, onClose }: WorktreeCleanupProps) {
+export function WorktreeCleanup({ sessionKey, then, onDone, onClose }: WorktreeCleanupProps) {
   const { t, tError } = useI18n();
   const optionsLabelId = useId();
   const confirmId = useId();
@@ -182,6 +184,7 @@ export function WorktreeCleanup({ sessionKey, then, onClose }: WorktreeCleanupPr
       }
       finished.current = true;
       setStep(null);
+      onDone?.();
       onClose();
     } catch (caught) {
       const payload = errorPayloadOf(caught);

@@ -27,6 +27,8 @@ const WorktreeNoticeSlot = memo(function WorktreeNoticeSlot(props: { sessionKey:
 interface CleanupTarget {
   sessionKey: string;
   then: 'archive' | 'remove';
+  /** WP-142: what the asker does once the session is archived or removed. */
+  onDone: (() => void) | undefined;
   /** New per request: the dialog starts fresh. */
   opening: number;
 }
@@ -39,6 +41,7 @@ export const WorktreeCleanupSlot = memo(function WorktreeCleanupSlot(_props: NoS
     setTarget((previous) => ({
       sessionKey: request.sessionKey,
       then: request.then,
+      onDone: request.onDone,
       opening: (previous?.opening ?? 0) + 1,
     }));
     return true;
@@ -51,6 +54,7 @@ export const WorktreeCleanupSlot = memo(function WorktreeCleanupSlot(_props: NoS
       key: target.opening,
       sessionKey: target.sessionKey,
       then: target.then,
+      onDone: target.onDone,
       onClose: () => {
         setTarget(null);
       },

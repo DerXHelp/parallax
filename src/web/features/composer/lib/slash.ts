@@ -18,6 +18,8 @@ export const NATIVE_COMMANDS = [
   'resume',
   /** WP-66: side question (`/btw <question>`; alone: side mode for the next message). */
   'btw',
+  /** WP-142: the session is done – archived, the selection moves on (`/quit` as alias). */
+  'exit',
 ] as const;
 export type NativeCommand = (typeof NATIVE_COMMANDS)[number];
 
@@ -26,7 +28,17 @@ export const NATIVE_WITHOUT_ARGUMENT: ReadonlySet<NativeCommand> = new Set<Nativ
   'status',
   'help',
   'resume',
+  'exit',
 ]);
+
+/**
+ * Aliases of native commands that the catalog of the CLI does not list (`/quit` is terminal-only
+ * there); together with the catalog's own aliases of the command.
+ */
+const NATIVE_ALIASES: Partial<Record<NativeCommand, readonly string[]>> = { exit: ['quit'] };
+
+/** Every name of a native alias: a catalog command of that name is not listed on its own. */
+const NATIVE_ALIAS_NAMES: ReadonlySet<string> = new Set(Object.values(NATIVE_ALIASES).flat());
 
 /**
  * Commands that only work in the terminal UI of Claude Code (WP-37 §3; Plan category 3): hidden in
@@ -48,8 +60,6 @@ export const TERMINAL_ONLY_COMMANDS = [
   'install-github-app',
   'install-slack-app',
   'upgrade',
-  'exit',
-  'quit',
   'login',
   'logout',
   'permissions',
@@ -86,7 +96,7 @@ export interface MenuEntry {
 }
 
 /** Native commands with an (optional) argument. */
-export type NativeWithArgument = Exclude<NativeCommand, 'status' | 'help' | 'resume'>;
+export type NativeWithArgument = Exclude<NativeCommand, 'status' | 'help' | 'resume' | 'exit'>;
 
 export function takesArgument(command: NativeCommand): command is NativeWithArgument {
   return !NATIVE_WITHOUT_ARGUMENT.has(command);
@@ -120,6 +130,8 @@ export function terminalCommands(terminalSlashCommands: readonly string[]): Read
   for (const name of terminalSlashCommands) names.add(bare(name));
   // `/config key=value` works without the terminal UI (decided per call, see classifySlash).
   names.delete(CONFIG_COMMAND);
+  // WP-142: what Parallax handles itself never counts as terminal-only (the CLI reports `exit`).
+  for (const name of [...NATIVE_COMMANDS, ...NATIVE_ALIAS_NAMES]) names.delete(name);
   return names;
 }
 
@@ -146,7 +158,7 @@ export function buildMenuEntries(catalog: SlashCatalog, describeNative: Describe
   const others: MenuEntry[] = [];
   for (const info of infos) {
     const name = bare(info.name);
-    if (name === '' || seen.has(name) || terminal.has(name)) continue;
+    if (name === '' || seen.has(name) || terminal.has(name) || NATIVE_ALIAS_NAMES.has(name)) continue;
     seen.add(name);
     const aliases = info.aliases.map(bare).filter((alias) => alias !== '' && !terminal.has(alias));
     if ((NATIVE_COMMANDS as readonly string[]).includes(name)) {
@@ -164,11 +176,13 @@ export function buildMenuEntries(catalog: SlashCatalog, describeNative: Describe
   }
   for (const native of NATIVE_COMMANDS) {
     const texts = describeNative(native);
+    const own = NATIVE_ALIASES[native] ?? [];
+    const fromCatalog = (nativeAliases.get(native) ?? []).filter((alias) => !own.includes(alias));
     result.push({
       name: native,
       description: texts.description,
       argumentHint: texts.argumentHint,
-      aliases: nativeAliases.get(native) ?? [],
+      aliases: [...own, ...fromCatalog],
       kind: 'native',
       native,
     });

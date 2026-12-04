@@ -183,6 +183,7 @@ export const en = {
       help: 'All commands and keyboard shortcuts',
       resume: 'Earlier conversations of this session',
       btw: 'Side question – answered from the conversation, not part of it',
+      exit: 'Done with the session – it goes to the archive',
     } satisfies Record<NativeCommand, string>,
     nativeArguments: {
       model: '[model]',
@@ -199,6 +200,7 @@ export const en = {
       fastUnavailable: 'Fast mode is not available for the current model.',
       titleTooLong: 'The name is too long – at most {max} characters.',
       unavailable: '/{command} is not available here.',
+      exitWhileWorking: 'Claude is still working – stop the turn first, then /exit.',
     },
     terminal: {
       title: '/{command} only works in the terminal of Claude Code',

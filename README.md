@@ -83,6 +83,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   Branch) über die Lupe oben oder indem du in der Liste einfach lostippst.
 - **Ordnung halten:** anheften, archivieren (das Archiv bleibt durchsuchbar), „Als ungelesen markieren“ und je Projekt
   „Benachrichtigungen stummschalten“ (Rechtsklick auf den Projektkopf).
+- **Fertig mit einer Aufgabe:** `/exit` (oder `/quit`) im Eingabefeld archiviert die Session und wechselt zur nächsten
+  in der Seitenleiste.
 - **Schlafen legen:** Untätige Sessions schlafen nach einer einstellbaren Zeit ein und geben ihren Claude-Prozess frei;
   die nächste Nachricht setzt sie fort. Angeheftete Sessions und eine Session, die ein Fenster im Vordergrund zeigt,
   schlafen nie.

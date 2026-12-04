@@ -906,7 +906,9 @@ Contracts v5 (`PROTOCOL_VERSION` 8, `docs/wp/WP-110.md` §4/§8). Ob ein Rechner
   einen Worktree an (`<repoRoot>/.claude/worktrees/<name>`) oder übernimmt einen vorhandenen; `Entry.cwd =
   worktree.path`, `Entry.worktree`, `Entry.baseSha`. Setup/Teardown aus `settings.projects` laufen sichtbar über
   `TerminalService.runScript` (Zustand in `SessionSummary.worktreeSetup`), Portblock `PARALLAX_WORKTREE_PORT` über
-  `buildEnv`. Archivieren/Entfernen fragt im Web über die Anfrage `worktree.cleanup` (Slot `WorktreeCleanup`).
+  `buildEnv`. Archivieren/Entfernen fragt im Web über die Anfrage `worktree.cleanup` (Slot `WorktreeCleanup`;
+  WP-142: `onDone` nach dem Archivieren bzw. Entfernen). `/exit` im Composer (WP-142, ADR-295) archiviert über die
+  Anfrage `session.exit` (Seitenleiste) und wählt danach die nächste Session der sichtbaren Liste.
 - **Arbeitsordner der CLI** (`sessions/workDir.ts`, WP-130, ADR-275): wechselt die CLI mit `EnterWorktree` in einen
   Worktree, hält `Entry.workDir` ihn (Live-Ergebnis `worktreePath`; `ExitWorktree` oder `init.cwd` = `cwd` → null).
   `effectiveCwd(entry)` gilt für Dateiwurzeln und `files.project` (Startordner bleibt zusätzliche Wurzel), Git (Diff-Basis

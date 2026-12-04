@@ -139,7 +139,7 @@ describe('slash menu (WP-37 §1)', () => {
     // WP-66: the menu is a lazy chunk (loaded on the first opening).
     await screen.findByRole('listbox', { name: 'Commands' });
     const names = menuNames();
-    expect(names.slice(0, 9)).toEqual([
+    expect(names.slice(0, 10)).toEqual([
       'model',
       'effort',
       'fast',
@@ -149,13 +149,14 @@ describe('slash menu (WP-37 §1)', () => {
       'help',
       'resume',
       'btw',
+      'exit',
     ]);
     expect(names).toEqual(expect.arrayContaining(['clear', 'compact', 'review-pr']));
     expect(names).not.toContain('vim');
     // The catalog's `model` is the native one (once, marked Parallax).
     expect(names.filter((name) => name === 'model')).toHaveLength(1);
     const listbox = screen.getByRole('listbox', { name: 'Commands' });
-    expect(within(listbox).getAllByText('Parallax')).toHaveLength(9);
+    expect(within(listbox).getAllByText('Parallax')).toHaveLength(10);
     expect(within(listbox).getAllByText('Claude Code').length).toBeGreaterThan(0);
     expect(within(listbox).getByText('Skill/command')).toBeTruthy();
     expect(textbox().getAttribute('aria-controls')).toBe(listbox.id);
@@ -393,6 +394,41 @@ describe('sending a "/" draft (WP-37 §2)', () => {
     expect(h.commands('session.sendPrompt')).toEqual([]);
   });
 
+  it('WP-142: /exit and /quit ask the shell to end the session; the field empties', async () => {
+    const h = await start();
+    const seen = handle('session.exit');
+    const user = userEvent.setup();
+    await user.type(textbox(), '/exit');
+    // Native now: the menu offers it (no terminal hint), Enter runs it right away.
+    expect(activeName()).toBe('exit');
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(seen).toEqual([h.key('idle')]);
+    });
+    await waitFor(() => {
+      expect(textbox().value).toBe('');
+    });
+    await user.type(textbox(), '/quit {Enter}');
+    await waitFor(() => {
+      expect(seen).toEqual([h.key('idle'), h.key('idle')]);
+    });
+    expect(document.querySelector('[data-slot="terminal-hint"]')).toBeNull();
+    expect(h.commands('session.sendPrompt')).toEqual([]);
+  });
+
+  it('WP-142: /exit while Claude works – a hint under the field, the draft stays, nothing is asked', async () => {
+    const h = await start('working');
+    const seen = handle('session.exit');
+    const user = userEvent.setup();
+    await user.type(textbox(), '/exit {Enter}');
+    expect(
+      await screen.findByText('Claude is still working – stop the turn first, then /exit.'),
+    ).toBeTruthy();
+    expect(seen).toEqual([]);
+    expect(textbox().value).toBe('/exit ');
+    expect(h.commands('session.sendPrompt')).toEqual([]);
+  });
+
   it('/help lists the commands by origin with aliases and links the shortcuts', async () => {
     await start();
     const user = userEvent.setup();
@@ -402,6 +438,9 @@ describe('sending a "/" draft (WP-37 §2)', () => {
       expect(within(dialog).getByRole('heading', { name: heading })).toBeTruthy();
     }
     expect(within(dialog).getByText('also /reset, /new')).toBeTruthy();
+    // WP-142: /exit is a Parallax command now (alias /quit), no longer "only in the terminal".
+    expect(within(dialog).getByText('also /quit')).toBeTruthy();
+    expect(within(dialog).queryByText(/Only in the terminal: .*\/exit/)).toBeNull();
     expect(within(dialog).getByText(/Only in the terminal: .*\/vim/)).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: /Keyboard shortcuts/ }));
     await waitFor(() => {

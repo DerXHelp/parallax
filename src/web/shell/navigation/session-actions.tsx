@@ -557,21 +557,26 @@ export function continueInTerminal(sessionKey: string, entryId: EntryId): Promis
 /**
  * "Archive" / "Restore" of the menus. WP-115 (ADR-250): archiving a worktree session first asks the
  * cleanup dialog (shell request `worktree.cleanup`, WP-114) what happens to its worktree and branch –
- * the dialog archives then; nobody takes the request → archived as before.
+ * the dialog archives then; nobody takes the request → archived as before. WP-142 (`/exit`):
+ * `onArchived` runs once the session is archived (not after a failure or a cancelled dialog).
  */
-export function archiveSession(sessionKey: string, summary: SessionSummary): void {
+export function archiveSession(sessionKey: string, summary: SessionSummary, onArchived?: () => void): void {
   if (
     !summary.archived &&
     liveWorktree(summary.worktree) !== null &&
-    requestShell({ kind: 'worktree.cleanup', sessionKey, then: 'archive' })
+    requestShell({ kind: 'worktree.cleanup', sessionKey, then: 'archive', onDone: onArchived })
   ) {
     return;
   }
-  runSessionCommand(sessionKey, {
-    name: 'session.setArchived',
-    entryId: summary.entryId,
-    archived: !summary.archived,
-  });
+  const archived = !summary.archived;
+  sendCommand(sessionKey, { name: 'session.setArchived', entryId: summary.entryId, archived }).then(
+    () => {
+      if (archived) onArchived?.();
+    },
+    (error: unknown) => {
+      showErrorNotice(errorPayloadOf(error), { sessionKey });
+    },
+  );
 }
 
 /**

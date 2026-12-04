@@ -378,6 +378,8 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
     conversationId: null,
     itemId: null,
   },
+  // WP-142: `/exit` – the sidebar archives the session (last here: the session is gone afterwards).
+  'session.exit': { kind: 'session.exit', sessionKey: PLAYGROUND_SESSION_KEYS.main },
 };
 
 /**
@@ -609,6 +611,20 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
       }
       if (request.kind === 'revealItem') {
         // WP-115: the transcript of the selected session takes the jump to a search hit (no dialog).
+        continue;
+      }
+      if (request.kind === 'session.exit') {
+        // WP-142: archived without a dialog, the window moves on to the next session.
+        await waitFor(() => {
+          expect(running?.host.commands).toContainEqual({
+            name: 'session.setArchived',
+            entryId: PLAYGROUND_ENTRIES.main,
+            archived: true,
+          });
+        });
+        await waitFor(() => {
+          expect(screen.queryByRole('heading', { level: 1, name: 'Sample session' })).toBeNull();
+        });
         continue;
       }
       if (request.kind === 'renameTitle') {

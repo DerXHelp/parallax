@@ -7,7 +7,7 @@ import { STORAGE_KEYS, readStorage } from '@web/lib/storage';
 import { NAVIGATION_ENTRIES, NAVIGATION_SESSION_KEYS } from '@web/playground/navigation-scenario';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import type { ScenarioId } from '@web/playground/scenarios';
-import { getSelectedSession } from '@web/state/selection';
+import { getSelectedSession, setSelectedSession } from '@web/state/selection';
 import { resetClientStore } from '@web/state/store';
 import { AppShell } from '../AppShell';
 import { closeNewSession } from '../NewSessionDialog';
@@ -252,6 +252,61 @@ describe('sidebar entries (WP-35 §1)', () => {
     });
     await user.click(within(nav()).getByRole('button', { name: 'Back to the sessions' }));
     expect(rowKeys()).toContain(KEYS.prototype);
+  });
+});
+
+describe('/exit (WP-142, shell request session.exit)', () => {
+  function exit(sessionKey: string): boolean {
+    let taken = false;
+    act(() => {
+      taken = requestShell({ kind: 'session.exit', sessionKey });
+    });
+    return taken;
+  }
+
+  it('archives the session and selects the next one of the list, after the last one the one before', async () => {
+    const scenario = await start();
+    act(() => {
+      setSelectedSession(KEYS.colors);
+    });
+    expect(exit(KEYS.colors)).toBe(true);
+    await waitFor(() => {
+      expect(getSelectedSession()).toBe(KEYS.migration);
+    });
+    expect(scenario.host.commands).toContainEqual({
+      name: 'session.setArchived',
+      entryId: NAVIGATION_ENTRIES.colors,
+      archived: true,
+    });
+    expect(rowKeys()).not.toContain(KEYS.colors);
+
+    const rows = rowKeys();
+    const last = rows.at(-1) ?? '';
+    act(() => {
+      setSelectedSession(last);
+    });
+    expect(exit(last)).toBe(true);
+    await waitFor(() => {
+      expect(getSelectedSession()).toBe(rows.at(-2));
+    });
+  });
+
+  it('leaves the selection alone when the window shows another session by then; refuses archived ones', async () => {
+    const scenario = await start();
+    act(() => {
+      setSelectedSession(KEYS.landing);
+    });
+    expect(exit(KEYS.colors)).toBe(true);
+    await waitFor(() => {
+      expect(rowKeys()).not.toContain(KEYS.colors);
+    });
+    expect(getSelectedSession()).toBe(KEYS.landing);
+    // Already archived: not taken (the composer then says "/exit is not available here").
+    expect(exit(KEYS.colors)).toBe(false);
+    expect(exit(KEYS.prototype)).toBe(false);
+    expect(
+      scenario.host.commands.filter((cmd) => cmd.name === 'session.setArchived').map((cmd) => cmd.entryId),
+    ).toEqual([NAVIGATION_ENTRIES.colors]);
   });
 });
 

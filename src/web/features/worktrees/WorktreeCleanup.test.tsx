@@ -119,16 +119,16 @@ function steps(running: NewSessionDemo): Command[] {
   return running.host.commands.filter((cmd) => STEPS.has(cmd.name));
 }
 
-function ask(sessionKey: string, then: 'archive' | 'remove'): boolean {
+function ask(sessionKey: string, then: 'archive' | 'remove', onDone?: () => void): boolean {
   let taken = false;
   act(() => {
-    taken = requestShell({ kind: 'worktree.cleanup', sessionKey, then });
+    taken = requestShell({ kind: 'worktree.cleanup', sessionKey, then, onDone });
   });
   return taken;
 }
 
-async function openDialog(then: 'archive' | 'remove' = 'archive'): Promise<HTMLElement> {
-  expect(ask(KEY, then)).toBe(true);
+async function openDialog(then: 'archive' | 'remove' = 'archive', onDone?: () => void): Promise<HTMLElement> {
+  expect(ask(KEY, then, onDone)).toBe(true);
   const dialog = await screen.findByRole('dialog');
   await waitFor(() => {
     expect(dialog.querySelector('[data-slot="cleanup-checking"]')).toBeNull();
@@ -334,11 +334,35 @@ describe('WorktreeCleanup (WP-114)', () => {
   it('Cancel changes nothing', async () => {
     const running = await start();
     const user = userEvent.setup();
-    const dialog = await openDialog();
+    const onDone = vi.fn();
+    const dialog = await openDialog('archive', onDone);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(steps(running)).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('WP-142: onDone of the asker runs once the session is archived – not after a failed step', async () => {
+    const running = await start({ runState: 'sleeping', archiveError: makeError('SESSION_BUSY') });
+    const user = userEvent.setup();
+    const onDone = vi.fn();
+    const dialog = await openDialog('archive', onDone);
+    await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
+    await waitFor(() => {
+      expect(dialog.querySelector('[data-slot="cleanup-error"]')).not.toBeNull();
+    });
+    expect(onDone).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(steps(running).at(-1)).toEqual({
+      name: 'session.setArchived',
+      entryId: WORKTREE_ENTRY,
+      archived: true,
+    });
   });
 });

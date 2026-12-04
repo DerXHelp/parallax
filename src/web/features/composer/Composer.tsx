@@ -759,6 +759,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
         textareaRef.current?.focus();
       },
       expandPastes: (message) => expandPastes(message, getPastes(sessionKey)).text,
+      working,
     };
     setSlashError(null);
     setTerminalHint(null);

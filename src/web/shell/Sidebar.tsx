@@ -46,6 +46,7 @@ import { FavoritesBar } from './favorites/FavoritesBar';
 import { startFavorite } from './favorites/favorite-requests';
 import { MultiHostIndicator } from './hosts/MultiHostIndicator';
 import { AccountLimits } from './navigation/AccountLimits';
+import { useExitSession } from './navigation/exit-session';
 import { openArchiveCleanup } from './navigation/remove-session';
 import {
   FolderGroupSection,
@@ -229,6 +230,8 @@ export function Sidebar({
   const shownOrder = useMemo(() => visibleSidebarOrder(layout, collapsed), [layout, collapsed]);
   const visible = archive ? archived : shownOrder;
   const { goToNext: goToNextWaiting } = useNextWaiting(layout);
+  // WP-142: `/exit` archives the session and moves on in the list as shown (not the archive view).
+  useExitSession(shownOrder);
 
   // WP-75 §4.4: collapsed groups that no longer exist are dropped – once every computer's list is
   // there (else a group of a computer still loading would lose its state).
