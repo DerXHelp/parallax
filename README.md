@@ -186,6 +186,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   rechts; ein Klick holt das Fenster mit der Session nach vorn. Ohne offenes Fenster kommt eine
   Windows-Benachrichtigung; ihr Klick öffnet die Session, wenn „Klick auf eine Windows-Benachrichtigung öffnet die
   Session“ eingeschaltet ist.
+- Kommen mehrere auf einmal, spielt nur ein Ton, der des wichtigsten Ereignisses. Chrome zeigt höchstens drei Popups;
+  eine Freigabe, Frage oder ein Plan verdrängt dann ein älteres „Fertig“, statt dahinter zu warten.
 
 ### Mehrere Rechner, Updates
 - **Mehrere Rechner:** Sessions anderer Rechner im selben Netz sehen und steuern, als liefen sie lokal (ab Werk aus,

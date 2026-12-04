@@ -11,6 +11,8 @@ import type { SoundId } from '@shared/model';
  * it exists (no context needed; also checked by `installAudioUnlock`), otherwise a context is
  * created – `running` (Chromium reports it at once) or running after `resume()` unlocks the sounds
  * and tells the unlock listeners; else the sound stays `locked` and no later sound asks again.
+ * `primeAudio` asks the same way without playing (WP-145: the delivery plays a burst's sound a
+ * little later but needs the answer for its toast at once).
  * `installAudioUnlock` (started with the notification delivery) calls `unlockAudio` on the first
  * pointerdown/keydown; preview buttons call it directly (their click is the interaction). The
  * AudioContext is created lazily with the first sound and suspended again while silent (no audio
@@ -212,6 +214,41 @@ function schedule(ctx: AudioContext, tones: readonly Tone[], volume: number): vo
   }
 }
 
+/** The context for the next sound (created lazily); a running one unlocks at once. */
+function openContext(Ctor: typeof AudioContext): AudioContext {
+  if (context === null || context.state === 'closed') {
+    context = new Ctor();
+    playing = 0;
+  }
+  // Synchronous: the caller's next `audioState()` (e.g. the silent flag of its own Web
+  // Notification, delivery.ts) already sees the unlock – no second sound from the toast.
+  if (context.state === 'running') unlockAudio();
+  return context;
+}
+
+/**
+ * WP-145: asks the browser now whether audio may start without an interaction – the probe of the
+ * first `playSound` for a caller that plays a little later (delivery.ts gathers a burst of
+ * notifications first) but needs `audioState()` right away. Plays nothing, never throws; a context
+ * that does not run is left to the first `playSound` (it still tries `resume()`).
+ */
+export function primeAudio(): void {
+  if (unlocked || probed) return;
+  const Ctor = audioContextClass();
+  if (Ctor === null) return;
+  const allowed = autoplayAllowed();
+  if (allowed === false) return;
+  if (allowed === true) {
+    unlockAudio();
+    return;
+  }
+  try {
+    openContext(Ctor);
+  } catch {
+    // playSound reports it.
+  }
+}
+
 /** Plays a sound at `volume` (0–1); never throws. */
 export async function playSound(id: SoundId, volume: number): Promise<PlayResult> {
   const Ctor = audioContextClass();
@@ -226,14 +263,7 @@ export async function playSound(id: SoundId, volume: number): Promise<PlayResult
     if (allowed === true) unlockAudio();
   }
   try {
-    if (context === null || context.state === 'closed') {
-      context = new Ctor();
-      playing = 0;
-    }
-    const ctx = context;
-    // Before the first await: the caller's next `audioState()` (e.g. the silent flag of its own
-    // Web Notification, delivery.ts) already sees the unlock – no second sound from the toast.
-    if (ctx.state === 'running') unlockAudio();
+    const ctx = openContext(Ctor);
     if (suspending !== null) await suspending;
     if (ctx.state !== 'running') await settle(ctx.resume(), RESUME_TIMEOUT_MS);
     if (ctx.state !== 'running') {
@@ -265,6 +295,8 @@ export interface SoundPlayer {
   state(): AudioState;
   play(id: SoundId, volume: number): Promise<PlayResult>;
   onUnlock(listener: () => void): () => void;
+  /** WP-145: settle `state()` now for a sound that plays a little later (`primeAudio`). */
+  prime?(): void;
   /** The user asked for sounds (button "Enable sounds" of the hint, R4W-05): a user interaction. */
   unlock?(): void;
 }
@@ -273,5 +305,6 @@ export const webAudioPlayer: SoundPlayer = {
   state: audioState,
   play: playSound,
   onUnlock: subscribeAudioUnlock,
+  prime: primeAudio,
   unlock: unlockAudio,
 };

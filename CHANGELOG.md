@@ -14,6 +14,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   vorigen Aufgabe kommt nicht mehr zurück (WP-143).
 - Ein Klick auf eine Benachrichtigung öffnet unter Windows kein Chrome-Fenster mit „Nicht angemeldet“ mehr: Bei offenem
   Parallax erscheint sie als Popup unten rechts, und ein Klick holt das Fenster mit der Session nach vorn (WP-144).
+- Kommen mehrere Benachrichtigungen auf einmal, spielt nur ein Ton, der des wichtigsten Ereignisses, statt mehrerer
+  Töne übereinander (WP-145).
+- Eine Freigabe, Frage oder ein Plan wartet nicht mehr hinter älteren „Fertig“-Popups: Chrome zeigt höchstens drei, und
+  wichtigere verdrängen dann die unwichtigsten (WP-145).
 
 ## [2.3.0] – 2026-12-03
 

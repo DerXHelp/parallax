@@ -28,6 +28,17 @@ import { getSystemNotifier, type SystemNotifier, type SystemToast } from './syst
  * answered elsewhere) retracts hint and toast; showing a session clears its notifications (they
  * are seen). Runs outside React (started by bootApp and for the playground in main.tsx).
  *
+ * WP-145 (ADR-298) – many sessions at once:
+ * - One sound per burst: sound requests within `SOUND_GATHER_MS` of each other are merged and the
+ *   most important one plays (`KIND_RANK`); for `SOUND_QUIET_MS` after it only a more important one
+ *   plays. Several sounds at the same moment added up to a loud, distorted noise.
+ * - The important ones first: Chrome shows at most `POPUP_SLOTS` popups at once and queues the rest
+ *   by age (`kMaxVisiblePopupNotifications`). Before a new toast, Parallax closes the least
+ *   important open ones that rank below it (oldest first) until a slot is free – "waiting for you"
+ *   never waits behind "done". A toast counts as open until its close event or
+ *   `POPUP_LIFETIME_MS` (Chrome closes web notifications after 25 s). A closed toast leaves its
+ *   notification in place (the session stays marked).
+ *
  * WP-81 (ADR-211, WP-75 §4.4/§4.6): the settings of THIS computer apply to every notification, also
  * to one of a session of another computer – sound, volume, "Do not disturb", the toast switches and
  * `focusedElsewhere`. "Do not disturb" here thus also silences shared sessions. The other computer
@@ -36,6 +47,26 @@ import { getSystemNotifier, type SystemNotifier, type SystemToast } from './syst
 
 /** In-app hints stay this long unless the user acts. */
 export const IN_APP_NOTIFICATION_MS = 10_000;
+
+/** WP-145: sound requests this close together are one burst (one sound). */
+export const SOUND_GATHER_MS = 120;
+/** WP-145: after a sound only a more important one plays for this long. */
+export const SOUND_QUIET_MS = 1500;
+/** WP-145: popups Chrome shows at once (`kMaxVisiblePopupNotifications`, message_center_constants.h). */
+export const POPUP_SLOTS = 3;
+/** WP-145: Chrome closes a web notification popup after 25 s (`kAutocloseHighPriorityDelaySeconds`). */
+export const POPUP_LIFETIME_MS = 25_000;
+
+/** WP-145: what needs the user ranks highest; "done" and messages lowest. */
+export const KIND_RANK: Readonly<Record<NotificationKind, number>> = {
+  permission: 2,
+  question: 2,
+  plan: 2,
+  error: 1,
+  rate_limit: 1,
+  done: 0,
+  message: 0,
+};
 
 /** Notice id of the hint "sounds are locked until you interact with the window". */
 export const SOUNDS_LOCKED_NOTICE_ID = 'notifications:sounds-locked';
@@ -70,12 +101,24 @@ export interface NotificationDeliveryOptions {
    * pointerdown/keydown in this window (`installAudioUnlock`). Tests inject a fake.
    */
   sounds?: SoundPlayer;
+  /** Clock (epoch ms) for the sound and popup windows of WP-145; default `Date.now`. */
+  now?: () => number;
 }
 
 interface Delivered {
   sessionKey: string;
   noticeId: string | null;
+  /** The open toast; null when there is none (in-app, closed, replaced). */
   toast: SystemToast | null;
+  rank: number;
+  shownAt: number;
+}
+
+interface PendingSound {
+  soundId: SoundId;
+  volume: number;
+  rank: number;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 /** Starts the delivery for one store; returns the stop function. */
@@ -88,6 +131,7 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       window.focus();
     });
   const sounds = options.sounds ?? webAudioPlayer;
+  const now = options.now ?? Date.now;
   const removeUnlock = options.sounds === undefined ? installAudioUnlock(window) : null;
   const delivered = new Map<string, Delivered>();
   let selected = store.getState().selectedSession;
@@ -98,6 +142,9 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
   /** "Enable sounds" was shown in this window run (once is enough). */
   let lockedHintShown = false;
   let removeUnlockListener: (() => void) | null = null;
+  /** WP-145: the burst being gathered, and the last sound that played. */
+  let pendingSound: PendingSound | null = null;
+  let lastSound: { at: number; rank: number } | null = null;
 
   function showLockedHint(): void {
     if (stopped || lockedHintShown) return;
@@ -128,13 +175,60 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
     if (sounds.state() === 'ready') hide();
   }
 
-  function ring(soundId: SoundId, volume: number): void {
+  function play(soundId: SoundId, volume: number, rank: number): void {
+    const mark = { at: now(), rank };
+    lastSound = mark;
     sounds.play(soundId, volume).then(
       (result) => {
+        // A sound nobody heard (locked, no Web Audio) starts no quiet time.
+        if (result !== 'played' && lastSound === mark) lastSound = null;
         if (result === 'locked') showLockedHint();
       },
-      () => undefined,
+      () => {
+        if (lastSound === mark) lastSound = null;
+      },
     );
+  }
+
+  /** WP-145: one sound per burst, the most important (see the file comment). */
+  function ring(soundId: SoundId, volume: number, rank: number): void {
+    // The sound waits for the burst, the toast's silent flag does not: ask the browser now.
+    sounds.prime?.();
+    if (pendingSound !== null) {
+      if (rank > pendingSound.rank) pendingSound = { ...pendingSound, soundId, volume, rank };
+      return;
+    }
+    if (lastSound !== null && now() - lastSound.at < SOUND_QUIET_MS && rank <= lastSound.rank) return;
+    const timer = setTimeout(() => {
+      const sound = pendingSound;
+      pendingSound = null;
+      if (sound === null || stopped) return;
+      play(sound.soundId, sound.volume, sound.rank);
+    }, SOUND_GATHER_MS);
+    pendingSound = { soundId, volume, rank, timer };
+  }
+
+  /**
+   * WP-145: before a toast of `rank` for `sessionKey`, close the least important open toasts that
+   * rank below it (oldest first) until one of `POPUP_SLOTS` is free. A toast of the same session is
+   * replaced by the new one anyway (same tag) and does not count.
+   */
+  function makeRoom(sessionKey: string, rank: number): void {
+    const at = now();
+    const open = [...delivered.values()].filter(
+      (entry) =>
+        entry.toast !== null && entry.sessionKey !== sessionKey && at - entry.shownAt < POPUP_LIFETIME_MS,
+    );
+    const lower = open
+      .filter((entry) => entry.rank < rank)
+      .sort((a, b) => a.rank - b.rank || a.shownAt - b.shownAt);
+    for (let count = open.length; count >= POPUP_SLOTS; count--) {
+      const entry = lower.shift();
+      if (entry === undefined) return;
+      const toast = entry.toast;
+      entry.toast = null;
+      toast?.close();
+    }
   }
 
   function deliver(notification: ClientNotification): void {
@@ -155,8 +249,10 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       focusedElsewhere: settings.focusedElsewhere,
       osAllowed: event.toast && !settings.doNotDisturb,
     });
-    if (withSound) ring(event.soundId, settings.volume);
+    const rank = KIND_RANK[notification.kind];
+    if (withSound) ring(event.soundId, settings.volume, rank);
     if (channel === 'system') {
+      makeRoom(notification.sessionKey, rank);
       const toast = notifier.show({
         title: t(textKey(notification.kind), params),
         // WP-130: a message from Claude brings its own second line.
@@ -170,13 +266,24 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
           setSelectedSession(notification.sessionKey, { store });
           dismissNotification(notification.id, store);
         },
+        // WP-145: a toast that is gone no longer takes a slot.
+        onClose: () => {
+          const entry = delivered.get(notification.id);
+          if (entry?.toast === toast) entry.toast = null;
+        },
       });
       if (toast !== null) {
         // The new toast replaced an older one with the same tag: never close that handle later.
         for (const entry of delivered.values()) {
           if (entry.sessionKey === notification.sessionKey) entry.toast = null;
         }
-        delivered.set(notification.id, { sessionKey: notification.sessionKey, noticeId: null, toast });
+        delivered.set(notification.id, {
+          sessionKey: notification.sessionKey,
+          noticeId: null,
+          toast,
+          rank,
+          shownAt: now(),
+        });
         return;
       }
     }
@@ -192,7 +299,13 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
         store,
       },
     );
-    delivered.set(notification.id, { sessionKey: notification.sessionKey, noticeId, toast: null });
+    delivered.set(notification.id, {
+      sessionKey: notification.sessionKey,
+      noticeId,
+      toast: null,
+      rank,
+      shownAt: now(),
+    });
   }
 
   function retract(id: string): void {
@@ -248,6 +361,8 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
   sync();
   return () => {
     stopped = true;
+    if (pendingSound !== null) clearTimeout(pendingSound.timer);
+    pendingSound = null;
     unsubscribe();
     removeUnlock?.();
     removeUnlockListener?.();

@@ -6,6 +6,7 @@ import {
   audioState,
   installAudioUnlock,
   playSound,
+  primeAudio,
   resetAudio,
   soundLength,
   subscribeAudioUnlock,
@@ -153,6 +154,36 @@ describe('sounds without an interaction when the browser allows it (WP41-01, ADR
     expect(await result).toBe('played');
     expect(FakeAudioContext.instances).toHaveLength(1);
     expect(FakeAudioContext.last().masterGains()).toEqual([0.5]);
+  });
+
+  it('primeAudio (WP-145) asks the same way without playing; the sound after it uses that context', async () => {
+    const listener = vi.fn();
+    subscribeAudioUnlock(listener);
+    primeAudio();
+    expect(audioState()).toBe('ready');
+    expect(listener).toHaveBeenCalledOnce();
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(FakeAudioContext.last().oscillators).toEqual([]);
+    primeAudio();
+    expect(await playSound('chime', 0.5)).toBe('played');
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(FakeAudioContext.last().masterGains()).toEqual([0.5]);
+  });
+
+  it('primeAudio in a browser that wants a gesture stays locked; the first sound still tries resume() once', async () => {
+    FakeAudioContext.initialState = 'suspended';
+    FakeAudioContext.resumable = false;
+    primeAudio();
+    expect(audioState()).toBe('locked');
+    expect(FakeAudioContext.last().resumeCalls).toBe(0);
+    expect(await playSound('bell', 0.5)).toBe('locked');
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(FakeAudioContext.last().resumeCalls).toBe(1);
+    // Asked: neither another prime nor another sound creates a context or resumes again.
+    primeAudio();
+    expect(await playSound('bell', 0.5)).toBe('locked');
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(FakeAudioContext.last().resumeCalls).toBe(1);
   });
 
   it('a context that runs only after resume() (spec order) unlocks as well', async () => {

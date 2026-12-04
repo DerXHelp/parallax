@@ -14,7 +14,7 @@ import type { Locator } from '@playwright/test';
 import type { Settings } from '@shared/model';
 import { ParallaxApp } from './support/app';
 import { expect, keepServerLog, test } from './support/fixtures';
-import { recordNotifications, setPresence, tones, toasts } from './support/presence';
+import { recordNotifications, setPresence, tones, toasts, waitOutSoundQuietTime } from './support/presence';
 import { serverSettings, startE2eServer, type E2eServer } from './support/server';
 
 test.use({ permissions: ['notifications'] });
@@ -80,6 +80,8 @@ test('notifications: Windows notification off → in-app hint only; "Do not dist
   expect(await toasts(page)).toEqual([]);
   // Positive control (R4W-27): the window does sound here – the hint plays its chime.
   await expect.poll(() => frequencies(page)).toContain(CHIME_HZ);
+  // "Done" right after the chime would stay silent (quiet time, ADR-298).
+  await waitOutSoundQuietTime(page);
   await (await session.armedCard('permission')).locator('[data-action="allow-once"]').click();
   await expect(session.assistantText('Done: the folder fake-dir exists now.')).toBeVisible();
   // "Done" still has its Windows notification (only the permission's was switched off) and its pop.
@@ -102,8 +104,8 @@ test('notifications: Windows notification off → in-app hint only; "Do not dist
   await expect(app.notices().filter({ hasText: '– has a question' })).toBeVisible();
   await expect(page).toHaveTitle('(1) Parallax');
   // No fixed wait (R4W-27): the window decides toast and sound in the same step that shows the
-  // hint (notifications/delivery.ts `deliver`) – once the hint is there, a missing toast or tone
-  // stays missing.
+  // hint (notifications/delivery.ts `deliver`; a requested sound plays within 120 ms, ADR-298, and
+  // "Do not disturb" requests none) – once the hint is there, a missing toast or tone stays missing.
   expect((await toasts(page)).map((toast) => toast.title)).toEqual(['Fake: hello settings – done']);
   expect((await tones(page)).length).toBe(tonesBefore);
 });
