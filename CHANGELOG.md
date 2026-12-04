@@ -12,6 +12,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ### Behoben
 - Nach `/clear` bekommt die neue Aufgabe einen eigenen, neu erzeugten Titel; der automatisch erzeugte Titel der
   vorigen Aufgabe kommt nicht mehr zurück (WP-143).
+- Ein Klick auf eine Benachrichtigung öffnet unter Windows kein Chrome-Fenster mit „Nicht angemeldet“ mehr: Bei offenem
+  Parallax erscheint sie als Popup unten rechts, und ein Klick holt das Fenster mit der Session nach vorn (WP-144).
 
 ## [2.3.0] – 2026-12-03
 

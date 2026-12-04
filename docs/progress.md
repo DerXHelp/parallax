@@ -141,6 +141,7 @@ Integrations-Branch `feature/phase-3`. Kritischer Pfad: 50 (Teil 2) → 54 → 5
 | WP-141 | Gegenprüfung eines Plans: frischer, nur lesender `claude` auf Knopfdruck, Befunde als Vorschläge zum Übernehmen oder Verwerfen, Modell wählbar (Koordinator, ADR-294, `docs/wp/WP-141.md`) | fertig | `feature/plan-gegenpruefung` | `PlanDecision.review`, `hostFeatures.planReview`, `decision.{reviewPlan,cancelPlanReview,resolvePlanFinding}`, `PLAN_REVIEW_BUSY`/`PLAN_REVIEW_FAILED`, `AgentBackend.reviewPlan` (additiv) | – |
 | WP-142 | `/exit` und `/quit` im Eingabefeld: Session archivieren (Worktree-Session mit Aufräum-Dialog), Auswahl springt zur nächsten Session der Seitenleiste, Hinweis während eines Turns (Koordinator, ADR-295, `docs/wp/WP-142.md`) | fertig | `feature/exit-befehl` | keine (Web: Shell-Anfrage `session.exit`, `worktree.cleanup.onDone`) | – |
 | WP-143 | Titel nach `/clear`: der vom CLI mitgenommene, erzeugte Titel der vorigen Aufgabe kommt nicht zurück (Titel-Meldungen, Session-Info, zweite Titelanfrage mit `persist: false`; Koordinator, ADR-296, `docs/wp/WP-143.md`) | fertig | `feature/clear-titel` | keine | Live nicht geprüft (F.7) |
+| WP-144 | Klick auf eine Benachrichtigung öffnete Chrome mit „Nicht angemeldet“: unter Windows zeigt Chrome die Benachrichtigungen des App-Fensters selbst (`--disable-features=SystemNotifications`), ihr Klick holt das Fenster mit der Session nach vorn; erster Ansatz (Hervorholen per Launcher) verworfen (Koordinator, ADR-297, `docs/wp/WP-144.md`) | fertig | `fix/benachrichtigung-chrome` | keine | live geprüft mit dem Nutzer |
 
 ### Sammelliste Welle 2 (Stand 18.10.2026, nach Merge `d86bf19`: 199 Dateien, 3509 Tests)
 - **WP-40 (Naht, beauftragt):** Slots `SettingsPage`/`PREFERENCES_SLOTS` (WP-38) und `ProfilesSettings` (WP-36)
@@ -501,3 +502,6 @@ Integrations-Branch `feature/phase-3`. Kritischer Pfad: 50 (Teil 2) → 54 → 5
    automatisches Archivieren. Fertig.
 22. **Titel nach `/clear` (04.12.2026, `feature/clear-titel`, `docs/wp/WP-143.md`, ADR-296):** Nutzerwunsch;
    das Leeren gab es schon, das CLI brachte den alten Titel zurück (F.7). Fertig; live nicht geprüft.
+23. **Klick auf eine Benachrichtigung (04.12.2026, `fix/benachrichtigung-chrome`, `docs/wp/WP-144.md`, ADR-297):**
+   Fehlermeldung des Nutzers („Nicht angemeldet“ nach dem Klick). Chrome zeigt die Benachrichtigungen unter Windows
+   selbst; live geprüft. Der erste Ansatz (`fix/benachrichtigung-klick`, Hervorholen per Launcher) ist verworfen.

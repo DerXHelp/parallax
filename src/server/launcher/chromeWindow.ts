@@ -81,8 +81,21 @@ export function chromeProfileDir(home: string, options: ChromeProfileOptions = {
 export const CHROME_AUTOPLAY_POLICY = '--autoplay-policy=no-user-gesture-required';
 
 /**
+ * WP-144 (ADR-297), Windows only: Chrome shows the Web Notifications of the app profile itself (its
+ * own popups) instead of handing them to the Windows notification center. A click on a Windows toast
+ * of Chrome goes through `notification_helper.exe`, which starts `chrome.exe` without
+ * `--user-data-dir`: the click opened the origin in the user's normal profile, signed out. Chrome's
+ * own popup is a window of this Chrome process – the click reaches the page (`onclick`:
+ * `window.focus()`, select the session) and Chrome may bring its window to the front. With the
+ * feature off Chrome falls back to its message center
+ * (`notification_platform_bridge_delegator.cc`). Linux keeps the desktop notifications (their
+ * click reaches the running Chrome).
+ */
+export const CHROME_WINDOWS_NOTIFICATIONS = '--disable-features=SystemNotifications';
+
+/**
  * Arguments for one app window on `url` (`http://127.0.0.1:<port>/#code=<code>`); Linux adds
- * `--class=parallax` (file comment).
+ * `--class=parallax` (file comment), Windows `CHROME_WINDOWS_NOTIFICATIONS`.
  */
 export function chromeAppArgs(
   options: { home: string; url: string; platform?: NodeJS.Platform } & ChromeProfileOptions,
@@ -97,6 +110,7 @@ export function chromeAppArgs(
     '--disable-sync',
     '--allow-browser-signin=false',
     CHROME_AUTOPLAY_POLICY,
+    ...(platform === 'win32' ? [CHROME_WINDOWS_NOTIFICATIONS] : []),
     ...(platform === 'linux' ? [`--class=${CHROME_WM_CLASS}`] : []),
     `--app=${options.url}`,
   ];

@@ -182,8 +182,10 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 - Je Ereignis („Braucht Freigabe“, „Frage“, „Plan prüfen“, „Fertig“, „Fehler“, „Limit erreicht“, „Nachricht von
   Claude“) eine Windows- bzw. Desktop-Benachrichtigung und ein Ton; dazu „Nicht stören“ und stumme Projekte.
   „Nachricht von Claude“ kommt, wenn Claude dich von sich aus benachrichtigt oder dir unaufgefordert eine Datei
-  schickt – mit dem Text in der Benachrichtigung. Ein Klick öffnet die Session, wenn
-  „Klick auf eine Windows-Benachrichtigung öffnet die Session“ eingeschaltet ist.
+  schickt – mit dem Text in der Benachrichtigung. Ist Parallax offen, erscheint sie unter Windows als Popup unten
+  rechts; ein Klick holt das Fenster mit der Session nach vorn. Ohne offenes Fenster kommt eine
+  Windows-Benachrichtigung; ihr Klick öffnet die Session, wenn „Klick auf eine Windows-Benachrichtigung öffnet die
+  Session“ eingeschaltet ist.
 
 ### Mehrere Rechner, Updates
 - **Mehrere Rechner:** Sessions anderer Rechner im selben Netz sehen und steuern, als liefen sie lokal (ab Werk aus,
@@ -407,8 +409,9 @@ dem steuernden Rechner spricht weiter nur mit `127.0.0.1`.
 - **„Google Chrome was not found“:** Chrome installieren, oder `--print-url` nutzen und die Adresse (60 Sekunden gültig)
   in einem Chromium-Browser öffnen.
 - **Server startet nicht:** Die Meldung nennt den Pfad der Logdatei (`%LOCALAPPDATA%\Parallax\logs`).
-- **Keine Benachrichtigungen:** In Windows unter Einstellungen → System → Benachrichtigungen „Nicht stören“ und die
-  Absender „Parallax“ (ohne offenes Fenster) und „Google Chrome“ (im offenen Fenster) prüfen. Unter AppLocker oder
+- **Keine Benachrichtigungen:** Bei offenem Fenster zeigt Chrome sie selbst; dann „Nicht stören“ in Parallax prüfen.
+  Ohne Fenster in Windows unter Einstellungen → System → Benachrichtigungen „Nicht stören“ und den Absender
+  „Parallax“ prüfen. Unter AppLocker oder
   Constrained Language Mode kann der Helfer für Windows-Benachrichtigungen gesperrt sein; Parallax bleibt dann bei
   Hinweisen im Fenster.
 - **Firmenrechner mit Chrome-Richtlinien:** Richtlinien (Gruppenrichtlinie, Intune, Chrome Browser Cloud Management)
