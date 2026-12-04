@@ -15,9 +15,13 @@
  * WP-107: `--server` keeps this process in the foreground with the server (signals passed on, exit
  * code = the server's), `service …` writes the systemd user unit with the command that started this
  * launcher, `remote …` asks the running server of the data folder.
+ *
+ * WP-146: `--version` (release.json, else package.json), `status`, `setup <file>` and the wait of
+ * `service install` for its server.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readServerVersion } from '../config';
 import { START_SCRIPT } from '../install/layout';
 import { acquireDirectoryLock } from '../lib/homeLock';
 import { logger } from '../lib/logger';
@@ -26,7 +30,7 @@ import { createProcfsReader, isEndedState } from '../lib/procfs';
 import { createNodeApplyUpdateDeps, runApplyUpdate } from './applyUpdate';
 import { SERVER_BUNDLE } from './build';
 import { runLauncherCli, type ServeOutcome, type ServeRequest } from './cli';
-import { findRunningServer, requestLauncherRemote } from './client';
+import { findRunningServer, requestLauncherRemote, requestLauncherSetup } from './client';
 import { createNodeLauncherDeps, runLauncher } from './launcher';
 import { PACKAGE_NODE_FLAGS, readReleaseInfo, ReleaseInfoError, type ReleaseInfo } from './release';
 import { startServerForeground, type ForegroundServer } from './serverProcess';
@@ -37,7 +41,13 @@ import {
   superviseServer,
   type SuperviseDeps,
 } from './supervise';
-import { installService, serviceStatus, uninstallService, type ServiceDeps } from './systemdService';
+import {
+  SERVICE_READY_TIMEOUT_MS,
+  installService,
+  serviceStatus,
+  uninstallService,
+  type ServiceDeps,
+} from './systemdService';
 
 // Like the server (main.ts): dist/launcher.js → `..`, src/server/launcher/main.ts → `../../..`.
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -87,6 +97,20 @@ function launcherCommand(release: ReleaseInfo | null, installRoot: string | null
     path.join(repoRoot, 'src', 'server', 'tsconfig.json'),
     path.join(repoRoot, 'src', 'server', 'launcher', 'main.ts'),
   ];
+}
+
+/** WP-146: the server of `home` (lock file + health), polled until `timeoutMs` is over; null = none. */
+async function waitForServer(
+  home: string,
+  timeoutMs: number,
+): Promise<{ port: number; version: string } | null> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const running = await findRunningServer({ home });
+    if (running.kind === 'running') return { port: running.lock.port, version: running.health.serverVersion };
+    if (Date.now() >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 }
 
 /** WP-109: the seams of `superviseServer` for this process. */
@@ -209,8 +233,29 @@ try {
       if (running.kind !== 'running') return { kind: 'not_running' };
       return requestLauncherRemote(running.lock.port, running.lock.launcherToken, request);
     },
+    version: release?.version ?? readServerVersion(),
+    status: async (home) => {
+      const running = await findRunningServer({ home });
+      if (running.kind !== 'running') return { kind: 'not_running' };
+      return {
+        kind: 'running',
+        port: running.lock.port,
+        pid: running.lock.pid,
+        version: running.health.serverVersion,
+      };
+    },
+    setup: async (home, body) => {
+      const running = await findRunningServer({ home });
+      if (running.kind !== 'running') return { kind: 'not_running' };
+      return requestLauncherSetup(running.lock.port, running.lock.launcherToken, body);
+    },
     service: (request) => {
-      const deps: ServiceDeps = { platform: process.platform, env: process.env, out };
+      const deps: ServiceDeps = {
+        platform: process.platform,
+        env: process.env,
+        out,
+        waitForServer: () => waitForServer(request.home, SERVICE_READY_TIMEOUT_MS),
+      };
       if (request.action === 'uninstall') return uninstallService(deps);
       if (request.action === 'status') return serviceStatus(deps);
       return installService(

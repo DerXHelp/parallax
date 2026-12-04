@@ -18,16 +18,30 @@
  * WP-107: `--server` (foreground, no Chrome, `--print-url` for an SSH tunnel; exit code = the
  * server's), `parallax service …` (systemd user service, systemdService.ts) and `parallax remote …`
  * (`POST /api/launcher/remote` of the running server; the pairing code only on this console).
+ *
+ * WP-146 (ADR-299): `--version`, `parallax status [--wait=<s>]` (exit 0 = a server runs for the data
+ * folder, 3 = none), `parallax setup <file> [--force] [--check]` (setupFile.ts reads the file and its
+ * pictures, `POST /api/launcher/setup` applies it; exit 1 when it was refused or stopped) and `--wait`
+ * for `remote` and `setup`: up to that many seconds for a server that is still starting.
  */
 import type { EntryId, HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
+import { LIMITS } from '@shared/common';
 import {
   serverOrigin,
   parseHostSessionProtocolUri,
   type LauncherRemoteRequest,
   type LauncherRemoteResponse,
+  type LauncherSetupRequestInput,
+  type LauncherSetupResponse,
 } from '@shared/http';
-import { DEFAULT_AUTOSTART, type RemoteNotice } from '@shared/model';
+import {
+  DEFAULT_AUTOSTART,
+  FOLDER_IMAGE_EDGE_PX,
+  FOLDER_IMAGE_MAX_BYTES,
+  type RemoteNotice,
+} from '@shared/model';
+import type { SetupArea, SetupChange, SetupIssue } from '@shared/setup';
 import { ConfigError, loadConfig, readSettingsFile, type ServerConfig, type SettingsPeek } from '../config';
 import { APPLY_UPDATE_FLAG, handshakeLine, readyTimeoutMs } from '../update/handoff';
 import type { ApplyUpdateRequest } from './applyUpdate';
@@ -42,8 +56,10 @@ import {
   type LauncherCommand,
   type ServiceAction,
 } from './args';
-import type { LauncherRemoteResult } from './client';
+import { setupMarkerPath } from '../setup/marker';
+import type { LauncherRemoteResult, LauncherSetupResult } from './client';
 import { LauncherError, type LauncherOptions, type LauncherResult } from './launcher';
+import { loadSetupFile, type SetupFileResult } from './setupFile';
 
 /** WP-107 `--server`: the start (like a window start, without one) and a report once it runs. */
 export interface ServeRequest {
@@ -57,9 +73,18 @@ export type ServeOutcome = { kind: 'existing'; port: number; pid: number } | { k
 /** WP-107 `parallax remote …`: the answer of the running server, or none runs. */
 export type RemoteCallResult = LauncherRemoteResult | { kind: 'not_running' };
 
+/** WP-146 `parallax status`: the running server of the data folder, or none. */
+export type StatusCallResult =
+  { kind: 'running'; port: number; pid: number; version: string } | { kind: 'not_running' };
+
+/** WP-146 `parallax setup …`: the answer of the running server, or none runs. */
+export type SetupCallResult = LauncherSetupResult | { kind: 'not_running' };
+
 /** WP-107 `parallax service …`. */
 export interface ServiceRequest {
   action: ServiceAction;
+  /** WP-146: the data folder (`install` waits for its server). */
+  home: string;
   /** Flags after `--server` in the unit (`--home=…`, `--port=…`, `--key-store=file`, `--backend=fake`). */
   serverArgs: string[];
   installRoot: string | null;
@@ -81,9 +106,53 @@ export interface LauncherCliDeps {
   /** WP-107 `--server` (main.ts); absent = not offered. */
   serve?(request: ServeRequest): Promise<ServeOutcome>;
   /** WP-107 `parallax remote …` against the running server of `home`. */
-  remote?(home: string, request: LauncherRemoteRequest): Promise<RemoteCallResult>;
+  remote?: (home: string, request: LauncherRemoteRequest) => Promise<RemoteCallResult>;
   /** WP-107 `parallax service …`; resolves with the exit code. */
   service?(request: ServiceRequest): Promise<number>;
+  /** WP-146 `--version` (main.ts: release.json, else package.json). */
+  version?: string;
+  /** WP-146 `parallax status`. */
+  status?: (home: string) => Promise<StatusCallResult>;
+  /** WP-146 `parallax setup …` against the running server of `home`. */
+  setup?: (home: string, body: LauncherSetupRequestInput) => Promise<SetupCallResult>;
+  /** WP-146: reads the setup file and its pictures (default `loadSetupFile`). */
+  loadSetup?: (file: string, cwd: string) => Promise<SetupFileResult>;
+  /** WP-146 `--wait`: seams of the polling (default `setTimeout`, `Date.now`). */
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+/** WP-146: how often `--wait` asks again. */
+export const WAIT_STEP_MS = 500;
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * WP-146 `--wait`: calls `call` until it finds a server or `seconds` are over (null = once). A call that
+ * finds no server changes nothing, so asking again is safe.
+ */
+async function untilRunning<T extends { kind: string }>(
+  call: () => Promise<T>,
+  seconds: number | null,
+  deps: LauncherCliDeps,
+): Promise<T> {
+  const now = (): number => deps.now?.() ?? Date.now();
+  const deadline = now() + (seconds ?? 0) * 1000;
+  for (;;) {
+    const result = await call();
+    if (result.kind !== 'not_running' || now() >= deadline) return result;
+    await (deps.sleep ?? defaultSleep)(WAIT_STEP_MS);
+  }
+}
+
+/** No server for the data folder (after `--wait`, if given). */
+function notRunningText(home: string, wait: number | null): string {
+  return (
+    `Parallax does not run for ${home}${wait === null ? '' : ` (waited ${String(wait)} s)`} - start it first ` +
+    '("parallax --server" or the service), then try again.'
+  );
 }
 
 /** At most this many characters of a refused link are echoed (it comes from any web page). */
@@ -93,6 +162,10 @@ export async function runLauncherCli(argv: readonly string[], deps: LauncherCliD
   const args = parseLauncherArgs(argv);
   if (args.help) {
     deps.out(LAUNCHER_USAGE);
+    return 0;
+  }
+  if (args.version && args.problem === null && args.command === null) {
+    deps.out(deps.version ?? 'unknown');
     return 0;
   }
   if (args.problem !== null) {
@@ -258,6 +331,7 @@ async function commandCli(
     try {
       return await deps.service({
         action: command.action,
+        home: config.home,
         serverArgs: [
           `--home=${config.home}`,
           ...(portRequested(args.serverArgv, deps.env) ? [`--port=${String(config.port)}`] : []),
@@ -270,22 +344,22 @@ async function commandCli(
       return unexpected(error, deps);
     }
   }
+  if (command.kind === 'status') return statusCli(args, config, deps);
+  if (command.kind === 'setup') return setupCli(command, args, config, deps);
   if (deps.remote === undefined) {
     deps.fail('"parallax remote" is not available in this launcher.');
     return 2;
   }
+  const remote = deps.remote;
   let result: RemoteCallResult;
   try {
-    result = await deps.remote(config.home, command.request);
+    result = await untilRunning(() => remote(config.home, command.request), args.wait, deps);
   } catch (error) {
     return unexpected(error, deps);
   }
   switch (result.kind) {
     case 'not_running':
-      deps.fail(
-        `Parallax does not run for ${config.home} - start it first ("parallax --server" or the service), ` +
-          'then try again.',
-      );
+      deps.fail(notRunningText(config.home, args.wait));
       return 1;
     case 'token_invalid':
       deps.fail('The running server rejected the launcher token (the lock file belongs to another server).');
@@ -300,6 +374,205 @@ async function commandCli(
       for (const line of remoteLines(command.request, result.response)) deps.out(line);
       return 0;
   }
+}
+
+/** WP-146 `parallax status [--wait=<s>]`: 0 = a server runs for the data folder, 3 = none. */
+async function statusCli(args: LauncherArgs, config: ServerConfig, deps: LauncherCliDeps): Promise<number> {
+  if (deps.status === undefined) {
+    deps.fail('"parallax status" is not available in this launcher.');
+    return 2;
+  }
+  const status = deps.status;
+  let result: StatusCallResult;
+  try {
+    result = await untilRunning(() => status(config.home), args.wait, deps);
+  } catch (error) {
+    return unexpected(error, deps);
+  }
+  if (result.kind === 'not_running') {
+    deps.out(
+      args.wait === null
+        ? `Parallax does not run for ${config.home}.`
+        : `Parallax did not start within ${String(args.wait)} s for ${config.home}.`,
+    );
+    return 3;
+  }
+  deps.out(
+    `Parallax ${result.version} runs on ${serverOrigin(result.port)} (PID ${String(result.pid)}, data: ${config.home}).`,
+  );
+  return 0;
+}
+
+/** WP-146 `parallax setup <file> [--force] [--check] [--wait=<s>]`. */
+async function setupCli(
+  command: Extract<LauncherCommand, { kind: 'setup' }>,
+  args: LauncherArgs,
+  config: ServerConfig,
+  deps: LauncherCliDeps,
+): Promise<number> {
+  if (deps.setup === undefined) {
+    deps.fail('"parallax setup" is not available in this launcher.');
+    return 2;
+  }
+  const setup = deps.setup;
+  let loaded: SetupFileResult;
+  try {
+    loaded = await (deps.loadSetup ?? ((file, cwd) => loadSetupFile(file, { cwd })))(
+      command.file,
+      deps.cwd ?? process.cwd(),
+    );
+  } catch (error) {
+    return unexpected(error, deps);
+  }
+  if (loaded.kind === 'error') {
+    for (const line of loaded.lines) deps.fail(line);
+    return 1;
+  }
+  const { body, file } = loaded;
+  let result: SetupCallResult;
+  try {
+    result = await untilRunning(
+      () => setup(config.home, { ...body, force: command.force, check: command.check }),
+      args.wait,
+      deps,
+    );
+  } catch (error) {
+    return unexpected(error, deps);
+  }
+  switch (result.kind) {
+    case 'not_running':
+      deps.fail(notRunningText(config.home, args.wait));
+      return 1;
+    case 'token_invalid':
+      deps.fail('The running server rejected the launcher token (the lock file belongs to another server).');
+      return 1;
+    case 'failed':
+      deps.fail(`No answer from the running server (${result.reason}).`);
+      return 1;
+    case 'refused':
+      deps.fail(
+        `The setup stopped: ${remoteRefusal(result.error)} Parts may be applied already; the setup is not ` +
+          'recorded - fix it and run "parallax setup" again.',
+      );
+      return 1;
+    case 'ok': {
+      const lines = setupLines(result.response, { file, home: config.home, force: command.force });
+      for (const line of lines.out) deps.out(line);
+      for (const line of lines.fail) deps.fail(line);
+      return result.response.outcome === 'rejected' ? 1 : 0;
+    }
+  }
+}
+
+const AREA_WORDS: Readonly<Record<SetupArea, string>> = {
+  profile: 'profile',
+  project: 'project',
+  favorite: 'favorite',
+  folderIcon: 'folder icon',
+  setting: 'setting',
+  share: 'Share',
+};
+
+function changeLine(change: SetupChange): string {
+  if (change.area === 'share') return `  "Share": ${change.key}`;
+  if (change.area === 'profile' && change.action === 'set')
+    return `  profile "${change.key}": becomes the default`;
+  const key = change.area === 'profile' ? `"${change.key}"` : change.key;
+  return `  ${AREA_WORDS[change.area]} ${key}: ${change.action}`;
+}
+
+const LIST_LIMITS: Readonly<Record<string, number>> = {
+  favorites: LIMITS.favoritesMax,
+  folderIcons: LIMITS.folderIconsMax,
+  projects: LIMITS.projectsMax,
+};
+
+/** A finding of the server in words. */
+export function setupIssueText(issue: SetupIssue): string {
+  switch (issue.reason) {
+    case 'path':
+      return `the path is not allowed (${String(issue.issue?.params.reason ?? 'path')})`;
+    case 'not_normalized':
+      return 'write the folder like git shows it - without a trailing or doubled separator';
+    case 'missing_folder':
+      return 'the folder does not exist (yet)';
+    case 'not_a_folder':
+      return 'this is a file, not a folder';
+    case 'not_a_repository':
+      return 'no git repository here (no .git) - the settings apply once it is one';
+    case 'duplicate':
+      return 'the same folder twice';
+    case 'image_missing':
+      return 'the picture did not arrive';
+    case 'image_file_too_big':
+      return `the picture is larger than ${String(FOLDER_IMAGE_MAX_BYTES >> 10)} KB`;
+    case 'image_not_png':
+      return 'the picture is no PNG';
+    case 'image_too_large':
+      return `the picture is larger than ${String(FOLDER_IMAGE_EDGE_PX)} x ${String(FOLDER_IMAGE_EDGE_PX)} px - scale it down first`;
+    case 'unknown_profile':
+      return 'no profile of that name, neither in the file nor on this computer';
+    case 'ambiguous_profile':
+      return 'several profiles of this computer have that name - rename them in Parallax first';
+    case 'shell_unavailable':
+      return 'this shell does not exist on this kind of computer';
+    case 'too_many':
+      return `too many entries together with the existing ones (at most ${String(LIST_LIMITS[issue.field] ?? '?')})`;
+    case 'role_conflict':
+      return 'this computer controls other computers - remove them before it shares itself';
+    case 'profile': {
+      const params = Object.entries(issue.issue?.params ?? {})
+        .map(([name, value]) => `${name}=${String(value)}`)
+        .join(', ');
+      return `profile check: ${issue.issue?.code ?? 'unknown'}${params === '' ? '' : ` (${params})`}`;
+    }
+    default:
+      return issue.reason;
+  }
+}
+
+/** What `parallax setup` prints: the changes and findings (stdout) and errors (stderr). */
+export function setupLines(
+  response: LauncherSetupResponse,
+  context: { file: string; home: string; force: boolean },
+): { out: string[]; fail: string[] } {
+  const out: string[] = [];
+  const fail: string[] = [];
+  if (response.outcome === 'already') {
+    out.push(`Parallax was set up on ${response.appliedAt ?? 'an earlier day'} - nothing changed.`);
+    if (response.sameDocument === false) {
+      out.push(
+        `${context.file} differs from the file applied then; "parallax setup --force" applies it again ` +
+          '(its lists replace the existing ones).',
+      );
+    }
+    return { out, fail };
+  }
+  const heading =
+    response.outcome === 'checked'
+      ? `Check of ${context.file} (nothing is changed):`
+      : response.outcome === 'rejected'
+        ? `Setup from ${context.file} - refused:`
+        : `Setup from ${context.file}${context.force ? ' (--force)' : ''}:`;
+  out.push(heading);
+  if (response.changes.length === 0) out.push('  (nothing to do)');
+  for (const change of response.changes) out.push(changeLine(change));
+  for (const issue of response.issues) {
+    const line = `${issue.level === 'error' ? 'Error' : 'Warning'} ${issue.field}: ${setupIssueText(issue)}`;
+    if (issue.level === 'error') fail.push(line);
+    else out.push(line);
+  }
+  if (response.outcome === 'applied') {
+    out.push(
+      `Done - recorded in ${setupMarkerPath(context.home)}; later runs change nothing ` +
+        '("parallax setup --force" applies the file again).',
+    );
+  } else if (response.outcome === 'checked') {
+    out.push('Check only - nothing changed.');
+  } else {
+    fail.push('Nothing changed - fix the errors above and run "parallax setup" again.');
+  }
+  return { out, fail };
 }
 
 /** A refused `parallax remote …` in words (the codes of the settings page). */

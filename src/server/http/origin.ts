@@ -100,6 +100,8 @@ const ROUTE_CLASSES: ReadonlyMap<string, ReadonlyMap<string, RouteClass>> = new 
   [API_PATHS.launcherCode, forMethods(['POST'], 'launcher')],
   // WP-107: `parallax remote …` (status, Share, pairing code, level) – the launcher only.
   [API_PATHS.launcherRemote, forMethods(['POST'], 'launcher')],
+  // WP-146: `parallax setup <file>` – the launcher only.
+  [API_PATHS.launcherSetup, forMethods(['POST'], 'launcher')],
 ]);
 
 /** Canonical raw path of an API route (blob ids are hex, all other segments are plain words). */

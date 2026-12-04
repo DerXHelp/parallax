@@ -23,6 +23,12 @@
  * WP-123: `--replace` ends an existing coupling for the new window, `--stop-work` also ends all running
  * Claude work of this computer). Their remaining flags are server flags (`--home`, `--port`,
  * `--key-store` …).
+ *
+ * WP-146 (ADR-299): `--version` prints the version of this launcher; `parallax status [--wait=<s>]`
+ * reports the running server of the data folder (exit 3 = none); `parallax setup <file> [--force]
+ * [--check]` applies a setup file once per data folder; `remote enable [--port <n>] [--bind <ipv4>]`
+ * sets the listener of "Share" (here `--port` is that port, not the server's). `--wait=<s>` lets
+ * `status`, `setup` and `remote` wait up to that many seconds for the server (a service that starts).
  */
 import { z } from 'zod';
 import { launcherRemoteRequestSchema, type LauncherRemoteRequest } from '@shared/http';
@@ -49,9 +55,18 @@ export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 /** WP-107: the actions of `parallax remote` (`launcherRemoteRequestSchema`). */
 export const REMOTE_ACTIONS = ['status', 'enable', 'disable', 'pair', 'cancel', 'unpair', 'level'] as const;
 
-/** WP-107: a subcommand instead of a start. */
+/** WP-107: a subcommand instead of a start; WP-146: `status` and `setup`. */
 export type LauncherCommand =
-  { kind: 'service'; action: ServiceAction } | { kind: 'remote'; request: LauncherRemoteRequest };
+  | { kind: 'service'; action: ServiceAction }
+  | { kind: 'remote'; request: LauncherRemoteRequest }
+  | { kind: 'status' }
+  | { kind: 'setup'; file: string; force: boolean; check: boolean };
+
+/** WP-146: the subcommands (the first argument, after a leading `--install-root`). */
+export const LAUNCHER_COMMANDS = ['service', 'remote', 'status', 'setup'] as const;
+
+/** WP-146: longest `--wait`. */
+export const MAX_WAIT_SECONDS = 600;
 
 export interface LauncherArgs {
   /** `--print-url`: print the address with the one-time code instead of opening Chrome. */
@@ -64,6 +79,10 @@ export interface LauncherArgs {
   build: boolean;
   /** `--help` / `-h`. */
   help: boolean;
+  /** WP-146 `--version`: print the version, start nothing. */
+  version: boolean;
+  /** WP-146 `--wait=<s>` of `status`, `setup`, `remote`: wait up to that long for the server; null = not. */
+  wait: number | null;
   /** `--open <uri>`: raw URI (checked with parseHostSessionProtocolUri by cli.ts); null = none. */
   open: string | null;
   /** `--autostart`: started by the autostart shortcut (window only if the settings say so). */
@@ -93,6 +112,9 @@ const OWN_FLAGS: Readonly<Record<string, (args: LauncherArgs) => void>> = {
   },
   '-h': (args) => {
     args.help = true;
+  },
+  '--version': (args) => {
+    args.version = true;
   },
   '--autostart': (args) => {
     args.autostart = true;
@@ -151,6 +173,24 @@ function applyUpdateArgs(
 }
 
 const LEVEL_FLAG = '--level';
+/** WP-146. */
+const WAIT_FLAG = '--wait';
+const PORT_FLAG = '--port';
+const BIND_FLAG = '--bind';
+const FORCE_FLAG = '--force';
+const CHECK_FLAG = '--check';
+
+const waitSecondsSchema = z
+  .string()
+  .regex(/^\d{1,4}$/u)
+  .transform(Number)
+  .pipe(z.number().int().min(1).max(MAX_WAIT_SECONDS));
+
+const sharePortSchema = z
+  .string()
+  .regex(/^\d{1,5}$/u)
+  .transform(Number)
+  .pipe(z.number().int().min(1024).max(65535));
 /** WP-123: `remote pair --replace`, `remote unpair --stop-work`. */
 const REPLACE_FLAG = '--replace';
 const STOP_WORK_FLAG = '--stop-work';
@@ -167,9 +207,97 @@ function takeInstallRoot(value: string | undefined, args: LauncherArgs): boolean
   return true;
 }
 
-/** WP-107: `service …` / `remote …` (`rest` starts with the subcommand). */
+/**
+ * WP-146: `--wait=<s>` / `--wait <s>` at `rest[i]` – how many arguments it took (0 = another flag,
+ * -1 = refused, `args.problem` says why).
+ */
+function takeWait(rest: readonly string[], i: number, args: LauncherArgs): number {
+  const value = valueOf(rest, i, WAIT_FLAG);
+  if (value === null) return 0;
+  const parsed = waitSecondsSchema.safeParse(value.value ?? '');
+  if (!parsed.success) {
+    args.problem = `${WAIT_FLAG} needs whole seconds from 1 to ${String(MAX_WAIT_SECONDS)}`;
+    return -1;
+  }
+  args.wait = parsed.data;
+  return value.skip + 1;
+}
+
+/** WP-146 `setup <file> [--force] [--check] [--wait=<s>]` (`rest` starts with `setup`). */
+function parseSetup(rest: readonly string[], args: LauncherArgs): void {
+  let file: string | null = null;
+  let force = false;
+  let check = false;
+  for (let i = 1; i < rest.length; i++) {
+    const arg = rest[i] ?? '';
+    const took = takeWait(rest, i, args);
+    if (took < 0) return;
+    if (took > 0) {
+      i += took - 1;
+      continue;
+    }
+    if (arg === FORCE_FLAG) force = true;
+    else if (arg === CHECK_FLAG) check = true;
+    else if (!arg.startsWith('-') && file === null) file = arg;
+    else if (!collectCommandFlag(arg, args)) return;
+  }
+  if (file === null) {
+    if (!args.help) args.problem = 'setup needs the setup file: parallax setup <file.json>';
+    return;
+  }
+  args.command = { kind: 'setup', file, force, check };
+}
+
+/** `remote enable --port <n> --bind <ipv4>` at `rest[i]`: arguments taken (0 = another flag, -1 = refused). */
+function takeShareFlag(
+  rest: readonly string[],
+  i: number,
+  args: LauncherArgs,
+  share: { port?: number; bindAddress?: string },
+): number {
+  const port = valueOf(rest, i, PORT_FLAG);
+  if (port !== null) {
+    const parsed = sharePortSchema.safeParse(port.value ?? '');
+    if (!parsed.success) {
+      args.problem = `remote enable ${PORT_FLAG} needs the port of "Share" (1024-65535)`;
+      return -1;
+    }
+    share.port = parsed.data;
+    return port.skip + 1;
+  }
+  const bind = valueOf(rest, i, BIND_FLAG);
+  if (bind !== null) {
+    const parsed = z.ipv4().safeParse(bind.value ?? '');
+    if (!parsed.success) {
+      args.problem = `remote enable ${BIND_FLAG} needs an IPv4 address of this computer (0.0.0.0 = all)`;
+      return -1;
+    }
+    share.bindAddress = parsed.data;
+    return bind.skip + 1;
+  }
+  return 0;
+}
+
+/** WP-107: `service …` / `remote …`, WP-146: `status`, `setup …` (`rest` starts with the subcommand). */
 function parseCommand(rest: readonly string[], args: LauncherArgs): void {
   const [kind, action] = rest;
+  if (kind === 'setup') {
+    parseSetup(rest, args);
+    return;
+  }
+  if (kind === 'status') {
+    args.command = { kind: 'status' };
+    for (let i = 1; i < rest.length; i++) {
+      const took = takeWait(rest, i, args);
+      if (took < 0) return;
+      if (took > 0) {
+        i += took - 1;
+        continue;
+      }
+      if (!collectCommandFlag(rest[i] ?? '', args)) return;
+    }
+    return;
+  }
   let i = 2;
   if (kind === 'service') {
     const parsed = z.enum(SERVICE_ACTIONS).safeParse(action);
@@ -187,6 +315,7 @@ function parseCommand(rest: readonly string[], args: LauncherArgs): void {
     let level: string | undefined;
     let replace = false;
     let stopWork = false;
+    const share: { port?: number; bindAddress?: string } = {};
     if (parsed.data === 'level') {
       level = rest[2];
       i = 3;
@@ -196,6 +325,20 @@ function parseCommand(rest: readonly string[], args: LauncherArgs): void {
       }
     }
     for (; i < rest.length; i++) {
+      const waited = takeWait(rest, i, args);
+      if (waited < 0) return;
+      if (waited > 0) {
+        i += waited - 1;
+        continue;
+      }
+      if (parsed.data === 'enable') {
+        const took = takeShareFlag(rest, i, args, share);
+        if (took < 0) return;
+        if (took > 0) {
+          i += took - 1;
+          continue;
+        }
+      }
       const value = parsed.data === 'pair' ? valueOf(rest, i, LEVEL_FLAG) : null;
       if (value !== null) {
         i += value.skip;
@@ -221,6 +364,7 @@ function parseCommand(rest: readonly string[], args: LauncherArgs): void {
       ...(level === undefined ? {} : { level }),
       ...(replace ? { replace } : {}),
       ...(stopWork ? { stopWork } : {}),
+      ...share,
     });
     if (!request.success) {
       args.problem = `remote ${parsed.data}: invalid arguments`;
@@ -259,6 +403,8 @@ export function parseLauncherArgs(argv: readonly string[]): LauncherArgs {
     command: null,
     build: true,
     help: false,
+    version: false,
+    wait: null,
     open: null,
     autostart: false,
     installRoot: null,
@@ -281,7 +427,7 @@ export function parseLauncherArgs(argv: readonly string[]): LauncherArgs {
     rootValue = root.value;
     start += root.skip + 1;
   }
-  if (rest[start] === 'service' || rest[start] === 'remote') {
+  if ((LAUNCHER_COMMANDS as readonly (string | undefined)[]).includes(rest[start])) {
     if (rootValue !== null && !takeInstallRoot(rootValue, args)) return args;
     parseCommand(rest.slice(start), args);
     return args;
@@ -385,9 +531,13 @@ export const LAUNCHER_USAGE = [
   '                [--system-integration=auto|on|off] [--no-build] [--print-url]',
   '                [--autostart] [--install-root=<dir>] [--help]',
   '                [--open <parallax://session/<id>>]',
+  '       parallax --version',
   '       parallax --server [--print-url] [server options]',
   '       parallax service install|uninstall|status [server options]',
-  '       parallax remote status|enable|disable|cancel',
+  '       parallax status [--wait=<seconds>]',
+  '       parallax setup <file.json> [--force] [--check] [--wait=<seconds>]',
+  '       parallax remote status|disable|cancel',
+  '       parallax remote enable [--port <n>] [--bind <ipv4>]',
   '       parallax remote pair [--level control|manage] [--replace]',
   '       parallax remote unpair [--stop-work]',
   '       parallax remote level control|manage',
@@ -432,5 +582,14 @@ export const LAUNCHER_USAGE = [
   '                 disable, pair (shows the pairing code here; --level manage also allows',
   '                 settings, profiles and updates; --replace ends the coupling there is), cancel,',
   '                 unpair (--stop-work also ends all running Claude work of this computer),',
-  '                 level control|manage',
+  '                 level control|manage; enable --port/--bind: port (default 4713) and IPv4',
+  '                 address (default 0.0.0.0 = all) of "Share"',
+  '  --version      print the version of this Parallax',
+  '  status         does a server run for the data folder? Exit 0 = yes, 3 = no',
+  '  setup <file>   profiles, projects, favorites, folder icons, server settings and "Share"',
+  '                 from a JSON setup file (README "Einrichtung per Datei"), once per data',
+  '                 folder; --force applies it again (its lists replace the existing ones),',
+  '                 --check only shows what would change',
+  '  --wait=<s>     status, setup, remote: wait up to <s> seconds for the server (a service',
+  '                 that is still starting)',
 ].join('\n');

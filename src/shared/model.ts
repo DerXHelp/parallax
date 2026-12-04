@@ -958,6 +958,14 @@ export type FolderIcon = z.infer<typeof folderIconSchema>;
 export const folderIconsSchema = z.array(folderIconSchema).max(LIMITS.folderIconsMax).readonly();
 export type FolderIcons = z.infer<typeof folderIconsSchema>;
 
+/**
+ * WP-128: long edge of a folder's picture – the UI scales to it (`web/lib/folder-image.ts`), WP-146
+ * `parallax setup` refuses a larger one (it does not scale).
+ */
+export const FOLDER_IMAGE_EDGE_PX = 128;
+/** WP-128: at most this many bytes per picture (UI and `parallax setup`). */
+export const FOLDER_IMAGE_MAX_BYTES = 256 * 1024;
+
 /** Fields without defaults: the base of the patch schema (a patch must never inject defaults). */
 const settingsFields = {
   language: languageSchema,

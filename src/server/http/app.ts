@@ -38,6 +38,8 @@ import { registerAuthRoutes, type AuthService } from './auth';
 import { contentErrorHandler, registerContentRoutes } from './content';
 import { registerHostRoutes } from './hostRoutes';
 import { registerLauncherRemoteRoute, type LauncherRemoteTarget } from './launcherRemote';
+import type { SetupTarget } from '../setup/apply';
+import { registerLauncherSetupRoute } from './launcherSetup';
 import { STATIC_ROUTE, checkRequest, requestPath } from './origin';
 import { replyError, sendError } from './reply';
 
@@ -106,6 +108,11 @@ export interface CreateAppOptions {
    * line (`parallax remote …`, launcher token, guard class `launcher`); missing → no route (404).
    */
   launcherRemote?: LauncherRemoteTarget;
+  /**
+   * WP-146 (ADR-299): `POST /api/launcher/setup` – `parallax setup <file>` (launcher token, guard class
+   * `launcher`) on the data folder `home`; missing → no route (404).
+   */
+  launcherSetup?: { target: SetupTarget; home: string };
   /** WP-87: close code of the shutdown (4504 when it is a restart for an update); default 4503. */
   closeCode?: () => number;
   /** Built web UI (`dist/web`); not served when null or missing (dev mode uses Vite). */
@@ -261,6 +268,16 @@ export async function createApp(options: CreateAppOptions): Promise<FastifyInsta
   registerAuthRoutes(app, auth, { port });
   if (options.launcherRemote !== undefined) {
     registerLauncherRemoteRoute(app, { auth, target: options.launcherRemote, logger: log });
+  }
+  if (options.launcherSetup !== undefined) {
+    registerLauncherSetupRoute(app, {
+      auth,
+      target: options.launcherSetup.target,
+      blobs,
+      home: options.launcherSetup.home,
+      appVersion: instance.serverVersion,
+      logger: log,
+    });
   }
 
   // Blob, file content (ADR-142, guard class "file": Sec-Fetch-Site same-origin required, Origin

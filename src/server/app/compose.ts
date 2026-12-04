@@ -1114,6 +1114,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       terminal: terminalService,
       // WP-107: `parallax remote …` (launcher token, guard class `launcher`), as the local user.
       launcherRemote: sessions,
+      // WP-146: `parallax setup <file>` – the same way, on this data folder.
+      launcherSetup: { target: sessions, home: config.home },
       closeCode: () => (restarting ? WS_CLOSE.SERVER_RESTARTING : WS_CLOSE.SERVER_SHUTDOWN),
       webRoot,
     });

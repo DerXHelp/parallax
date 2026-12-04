@@ -1,6 +1,6 @@
 /**
  * `POST /api/launcher/remote` (WP-107, docs/wp/WP-76.md §B.13): "Share" and the coupling from the
- * command line – `parallax remote status|enable|disable|pair [--level manage] [--replace]|cancel|
+ * command line – `parallax remote status|enable [--port <n>] [--bind <ipv4>]|disable|pair [--level manage] [--replace]|cancel|
  * unpair [--stop-work]|level <level>`, e.g. on a computer without a desktop. Guarded like `/api/launcher/code` (origin.ts class
  * `launcher`: no Origin, Sec-Fetch-Site absent or `none`; here the bearer launcher token and no
  * cookie), so only a process that can read the lock file of this data folder gets here.
@@ -47,7 +47,13 @@ export function launcherRemoteCommand(request: LauncherRemoteRequest): Command |
     case 'status':
       return null;
     case 'enable':
-      return { name: 'multiHost.configure', role: 'share' };
+      // WP-146: port and address of the listener, when given.
+      return {
+        name: 'multiHost.configure',
+        role: 'share',
+        ...(request.port === undefined ? {} : { port: request.port }),
+        ...(request.bindAddress === undefined ? {} : { bindAddress: request.bindAddress }),
+      };
     case 'disable':
       return { name: 'multiHost.configure', role: 'off' };
     case 'pair':
@@ -65,8 +71,8 @@ export function launcherRemoteCommand(request: LauncherRemoteRequest): Command |
   }
 }
 
-/** A context of its own per request: a window id nobody else has, access `local`. */
-function launcherContext(): CommandContext {
+/** A context of its own per request: a window id nobody else has, access `local` (WP-146: setup too). */
+export function launcherContext(): CommandContext {
   return {
     clientId: clientIdSchema.parse(`cl_${randomBytes(16).toString('hex')}`),
     cmdId: `launcher-${randomBytes(6).toString('hex')}`,

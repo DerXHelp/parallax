@@ -31,6 +31,14 @@ import {
 } from './model';
 import { PRODUCT_ID } from './product';
 import { WS_PATH } from './protocol';
+import {
+  SETUP_CHANGES_MAX,
+  SETUP_IMAGE_BASE64_MAX_CHARS,
+  SETUP_ISSUES_MAX,
+  setupChangeSchema,
+  setupDocumentSchema,
+  setupIssueSchema,
+} from './setup';
 
 // =====================================================================================
 // Paths (all server routes live under /api, ADR-006)
@@ -54,6 +62,12 @@ export const API_PATHS = {
    * computer without a desktop. The pairing code only in the answer to `pair`, never logged.
    */
   launcherRemote: '/api/launcher/remote',
+  /**
+   * WP-146 (ADR-299): POST `launcherSetupRequestSchema` → `launcherSetupResponseSchema`, guarded like
+   * `launcherRemote` (Bearer launcher token, no Origin, no cookie): `parallax setup <file>` – profiles,
+   * projects, favorites, folder icons, server settings and "Share" from a setup file, once per data folder.
+   */
+  launcherSetup: '/api/launcher/setup',
   /** GET with cookie; route pattern – build URLs with blobPath(). */
   blob: '/api/blob/:blobId',
   /**
@@ -285,7 +299,12 @@ export type LauncherCodeResponse = z.infer<typeof launcherCodeResponseSchema>;
  */
 export const launcherRemoteRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status') }),
-  z.object({ action: z.literal('enable') }),
+  z.object({
+    action: z.literal('enable'),
+    /** WP-146: port and address of the listener (`multiHost.configure`); absent = unchanged. */
+    port: z.number().int().min(1024).max(65535).optional(),
+    bindAddress: z.ipv4().optional(),
+  }),
   z.object({ action: z.literal('disable') }),
   z.object({
     action: z.literal('pair'),
@@ -314,6 +333,44 @@ export const launcherRemoteResponseSchema = z.object({
   expiresAt: isoDateTimeSchema.nullable(),
 });
 export type LauncherRemoteResponse = z.infer<typeof launcherRemoteResponseSchema>;
+
+/** WP-146: body limit of `POST /api/launcher/setup` (the pictures travel as base64). */
+export const LAUNCHER_SETUP_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
+
+/**
+ * `POST /api/launcher/setup` body (WP-146, ADR-299): the parsed setup file, the pictures it names
+ * (key = the `image` value as written in the file, value = the PNG as base64; the launcher reads the
+ * files), `force` = apply even though this data folder was set up already (lists replace the existing
+ * ones whole), `check` = only report what would change.
+ */
+export const launcherSetupRequestSchema = z.object({
+  document: setupDocumentSchema,
+  images: z
+    .record(z.string().min(1).max(LIMITS.pathChars), z.base64().max(SETUP_IMAGE_BASE64_MAX_CHARS))
+    .refine((images) => Object.keys(images).length <= LIMITS.favoritesMax + LIMITS.folderIconsMax, {
+      message: 'too many pictures',
+    })
+    .default({}),
+  force: z.boolean().default(false),
+  check: z.boolean().default(false),
+});
+export type LauncherSetupRequest = z.infer<typeof launcherSetupRequestSchema>;
+export type LauncherSetupRequestInput = z.input<typeof launcherSetupRequestSchema>;
+
+/**
+ * `POST /api/launcher/setup` success. `applied` – done, marker written; `checked` – `check` without
+ * changes; `already` – this data folder was set up on `appliedAt`, nothing changed (`sameDocument`:
+ * the file is the one applied then); `rejected` – `issues` holds at least one error, nothing changed.
+ * A command that fails while applying answers its `ErrorPayload` (parts may be applied, no marker).
+ */
+export const launcherSetupResponseSchema = z.object({
+  outcome: z.enum(['applied', 'checked', 'already', 'rejected']),
+  appliedAt: isoDateTimeSchema.nullable(),
+  sameDocument: z.boolean().nullable(),
+  changes: z.array(setupChangeSchema).max(SETUP_CHANGES_MAX),
+  issues: z.array(setupIssueSchema).max(SETUP_ISSUES_MAX),
+});
+export type LauncherSetupResponse = z.infer<typeof launcherSetupResponseSchema>;
 
 /** Session backend of a server: `sdk` = the real `claude`, `fake` = FakeBackend (no tokens). */
 export const backendKindSchema = z.enum(['sdk', 'fake']);

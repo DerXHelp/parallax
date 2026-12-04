@@ -267,12 +267,18 @@ kein eigenes Ziel.
 #### Server-Modus ohne Desktop
 - `parallax --server` startet den Server im Vordergrund, ohne Fenster und ohne Desktop-Aktionen. Als Dienst beim
   Systemstart: `parallax service install` (systemd-Benutzerdienst; `parallax service status`,
-  `parallax service uninstall`). Damit er ohne Anmeldung läuft, einmal `sudo loginctl enable-linger <benutzer>`.
+  `parallax service uninstall`). Der Befehl wartet bis zu 60 Sekunden, bis der Server antwortet, und meldet Version
+  und Port – oder wo der Grund steht, wenn er nicht startet. Damit der Dienst ohne Anmeldung läuft, einmal
+  `sudo loginctl enable-linger <benutzer>`.
+- **Für Skripte:** `parallax --version` nennt die installierte Version, `parallax status` sagt, ob für den Datenordner
+  ein Server läuft (Exit-Code 0 = ja, 3 = nein). `--wait=<sekunden>` lässt `status`, `setup` und `remote` auf einen
+  Server warten, der gerade startet.
 - Läuft für den Datenordner schon ein Server, übernimmt `parallax --server` ihn, statt einen zweiten zu starten. Ein
   Update in der App wechselt die Version, ohne dass der Dienst endet.
 - **Vom anderen Rechner steuern:** auf dem Server `parallax remote enable`, dann `parallax remote pair --level manage`.
   Der Kopplungscode erscheint nur in diesem Terminal. Auf dem steuernden Rechner unter „Andere steuern“ → „Rechner
-  hinzufügen…“ Adresse, Port (Standard 4713) und Code eintragen. Die Stufe **„Verwalten“** erlaubt zusätzlich
+  hinzufügen…“ Adresse, Port (Standard 4713) und Code eintragen. Port und Adresse der Freigabe setzt
+  `parallax remote enable --port <n> --bind <ipv4>` (Standard 4713 auf allen Adressen). Die Stufe **„Verwalten“** erlaubt zusätzlich
   Einstellungen und Server dieses Rechners, **„Steuern“** nur die Sessions; hinauf geht die Stufe nur vor Ort
   (`parallax remote level manage`). Weitere Befehle: `parallax remote status`, `disable`, `cancel`,
   `unpair [--stop-work]` und für eine neue Kopplung anstelle der bestehenden `pair --replace`. Eine Firewall (`ufw`)
@@ -284,6 +290,89 @@ kein eigenes Ziel.
 - **Ohne Kopplung, per SSH-Tunnel:** `ssh -L 4711:127.0.0.1:4711 <server>` und auf dem Server
   `parallax --server --print-url`; die ausgegebene Adresse innerhalb von 60 Sekunden lokal in Chrome öffnen. Der lokale
   Port muss dem des Servers gleichen, weil Parallax den `Host`-Header prüft.
+
+##### Einrichtung per Datei
+`parallax setup <datei.json>` richtet einen neuen Server in einem Schritt ein: Profile, Projekte, Favoriten,
+Ordner-Symbole, die Einstellungen, die ohne Desktop zählen, und die Freigabe für „Mehrere Rechner“. Gedacht für
+Konfigurationswerkzeuge wie Ansible, die bei jedem Lauf denselben Befehl aufrufen.
+
+```sh
+sh install.sh
+parallax service install
+parallax setup ~/parallax-einrichtung.json --wait=60
+```
+
+Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmelden und
+`parallax remote pair --level manage`.
+
+```json
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "name": "Arbeit",
+      "color": "blue",
+      "default": true,
+      "defaults": { "model": "sonnet", "permissionMode": "acceptEdits", "effort": "high" }
+    }
+  ],
+  "projects": {
+    "/srv/projekte/shop": {
+      "setup": "pnpm install --frozen-lockfile",
+      "teardown": "docker compose down",
+      "ports": true,
+      "worktreeDefault": true
+    }
+  },
+  "favorites": [
+    { "path": "/srv/projekte/shop", "name": "Shop", "symbol": "store", "color": "green", "profile": "Arbeit" },
+    { "path": "/srv/projekte/api", "image": "symbole/api.png" }
+  ],
+  "folderIcons": [{ "path": "/srv/projekte/alt", "text": "A", "color": "amber" }],
+  "settings": {
+    "idleSleep": { "minutes": 60 },
+    "remoteControl": { "newSessions": "off" },
+    "updates": { "check": true },
+    "console": { "defaultShell": "bash" }
+  },
+  "share": { "port": 4713 }
+}
+```
+
+- **Abschnitte:** Nur `schemaVersion` (immer 1) ist Pflicht, jeder andere Abschnitt und jedes Feld darin optional.
+  Ein unbekannter oder falsch geschriebener Schlüssel ist ein Fehler mit Fundstelle, er wird nicht still übergangen.
+  - `profiles` – wie im Profil-Editor: `name`, `color` (`slate`, `blue`, `green`, `amber`, `red`, `violet`, `pink`,
+    `teal`), `default` (höchstens ein Profil), `executable` (absoluter Pfad zu `claude`), `configDir`
+    (`CLAUDE_CONFIG_DIR`), `env` (Klartext, `${env:NAME}` erlaubt), `contextWindow`, `args`, `passRawArgs` und
+    `defaults` mit `model`, `permissionMode`, `effort` für „Neue Session“.
+  - `projects` – je Git-Repository wie unter Einstellungen → „Projekte“: `setup`, `teardown`, `shell`, `ports`,
+    `worktreeDefault`. Schlüssel ist die Wurzel des Repositorys, genau wie git sie meldet.
+  - `favorites` (höchstens 30, in der Reihenfolge der Leiste) und `folderIcons` (höchstens 100): `path` genau wie das
+    Arbeitsverzeichnis einer Session, `name`, `symbol` (die Namen aus dem Auswahlfeld, z. B. `folder`, `code`,
+    `terminal`, `server`, `database`, `store`), `text` (ein, zwei Zeichen statt des Symbols), `color` und `image`.
+    Favoriten zusätzlich `profile`: der Name eines Profils aus der Datei oder auf dem Server; ohne gilt das
+    Standardprofil.
+  - `image` – ein PNG mit höchstens 128 × 128 Pixeln und 256 KB, relativ zur Einrichtungsdatei oder absolut. Parallax
+    prüft das Bild, skaliert es aber nicht.
+  - `settings` – `idleSleep` (`enabled`, `minutes`), `promptSuggestions`, `remoteControl.newSessions`
+    (`follow_claude`, `on`, `off`), `updates` (`check`, `registry`) und `console.defaultShell` (`login`, `bash`,
+    `zsh`, `fish`, `pwsh`). Die Standard-Shell kann nur dieser Rechner selbst setzen, ein steuernder Rechner nicht.
+    Sprache, Design, Benachrichtigungen und Editor gehören zum Fenster und bleiben beim steuernden Rechner; den Port
+    des Servers setzt `parallax service install --port=<n>`.
+  - `share` – Freigabe für „Mehrere Rechner“ wie `parallax remote enable`: `enabled` (Standard an), `port`,
+    `bindAddress`. Unter 24.04 ohne Desktop braucht sie wie dort `--key-store=file`.
+- **Erst prüfen, dann ändern:** Parallax prüft die ganze Datei – Pfade nach den Regeln des Servers, Profile wie der
+  Profil-Editor, Bilder und Verweise auf Profile. Findet es einen Fehler, ändert es nichts und nennt jede Fundstelle
+  (`favorites[1].profile: …`). Warnungen halten nicht auf, etwa ein Ordner, den es noch nicht gibt, oder ein Projekt
+  ohne `.git`. `--check` zeigt nur, was sich ändern würde.
+- **Einmal je Datenordner:** Ein erfolgreicher Lauf trägt sich in `setup.json` im Datenordner ein. Spätere Läufe ändern
+  nichts – auch nicht, was inzwischen in der App geändert wurde – und sagen nur, ob die Datei noch dieselbe ist.
+- **Ergänzen statt ersetzen:** Die Einträge der Datei kommen zu den vorhandenen dazu. Bei gleichem Pfad oder gleichem
+  Profilnamen (Groß- und Kleinschreibung egal) gewinnt die Datei.
+- **`--force` für den Notfall:** wendet die Datei erneut an. Dann ersetzen die Listen, die die Datei nennt (`projects`,
+  `favorites`, `folderIcons`), die vorhandenen ganz; Profile löscht Parallax nie.
+- **Exit-Code** 0, wenn die Datei angewandt, geprüft oder schon eingerichtet war, sonst 1. Der Server muss laufen;
+  `--wait=<sekunden>` wartet auf einen Dienst, der gerade startet.
 
 ## Starten und beenden
 - **Fenster schließen beendet Parallax nicht:** Der Server läuft unsichtbar weiter, die Sessions auch. Ein weiterer

@@ -1,3 +1,4 @@
+import { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES } from '@shared/model';
 import {
   decodeAnyImage,
   fitWithin,
@@ -15,10 +16,11 @@ import {
  * factor with hard edges, so it stays sharp at the 28 px of a tile on a high-density screen.
  */
 
-/** Long edge of a stored picture: the 28-px tile at a zoom of 200 % and a pixel ratio of 2 needs 112. */
-export const FOLDER_IMAGE_EDGE_PX = 128;
-/** At most this many bytes per picture (PNG; else WebP, which keeps transparency). */
-export const FOLDER_IMAGE_MAX_BYTES = 256 * 1024;
+/**
+ * Long edge of a stored picture (the 28-px tile at a zoom of 200 % and a pixel ratio of 2 needs 112) and
+ * its byte limit (PNG; else WebP, which keeps transparency) – shared with `parallax setup` (WP-146).
+ */
+export { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES };
 /** Files above this size are not even decoded (memory of a giant photo). */
 export const FOLDER_IMAGE_INPUT_MAX_BYTES = 25 * 1024 * 1024;
 

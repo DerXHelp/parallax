@@ -6,16 +6,23 @@ import { APPLY_FAILED_PREFIX, APPLY_TIMEOUTS, UPDATE_READY_TIMEOUT_ENV } from '.
 import type { ApplyUpdateRequest } from './applyUpdate';
 import { makeError } from '@shared/errors';
 import type { LauncherRemoteRequest, LauncherRemoteResponse } from '@shared/http';
+import type { LauncherSetupRequestInput, LauncherSetupResponse } from '@shared/http';
 import {
+  WAIT_STEP_MS,
   remoteLines,
   remoteRefusal,
   runLauncherCli,
+  setupIssueText,
+  setupLines,
   type LauncherCliDeps,
   type RemoteCallResult,
   type ServeOutcome,
   type ServeRequest,
   type ServiceRequest,
+  type SetupCallResult,
+  type StatusCallResult,
 } from './cli';
+import type { SetupFileResult } from './setupFile';
 import { LauncherError, type LauncherOptions, type LauncherResult } from './launcher';
 
 const WIN = process.platform === 'win32';
@@ -337,7 +344,9 @@ describe('WP-107: --server, parallax service, parallax remote', () => {
   it('service: the unit gets the resolved home, a requested port and the key-store opt-in', async () => {
     const h = extended({ serviceExit: 0 });
     expect(await runLauncherCli(['service', 'install', `--home=${HOME}`], h.deps)).toBe(0);
-    expect(h.services).toEqual([{ action: 'install', serverArgs: [`--home=${HOME}`], installRoot: null }]);
+    expect(h.services).toEqual([
+      { action: 'install', home: HOME, serverArgs: [`--home=${HOME}`], installRoot: null },
+    ]);
     const more = extended();
     await runLauncherCli(
       [`--install-root=${APPS}`, 'service', 'install', `--home=${HOME}`, '--port=4800', '--backend=fake'],
@@ -345,6 +354,7 @@ describe('WP-107: --server, parallax service, parallax remote', () => {
     );
     expect(more.services[0]).toEqual({
       action: 'install',
+      home: HOME,
       serverArgs: [`--home=${HOME}`, '--port=4800', '--backend=fake'],
       installRoot: APPS,
     });
@@ -461,3 +471,224 @@ describe('WP-107: --server, parallax service, parallax remote', () => {
     ]);
   });
 });
+
+describe('WP-146: --version, parallax status, parallax setup, --wait', () => {
+  /** A clock the polling moves: every sleep advances it. */
+  function clocked(h: Harness): { sleeps: number[] } {
+    let now = 1_000_000;
+    const sleeps: number[] = [];
+    h.deps.now = () => now;
+    h.deps.sleep = (ms) => {
+      sleeps.push(ms);
+      now += ms;
+      return Promise.resolve();
+    };
+    return { sleeps };
+  }
+
+  it('--version prints the version only', async () => {
+    const h = harness();
+    h.deps.version = '1.4.0';
+    expect(await runLauncherCli(['--version'], h.deps)).toBe(0);
+    expect(h.out).toEqual(['1.4.0']);
+    expect(h.launches).toEqual([]);
+  });
+
+  it('status: 0 with the running server, 3 without; --wait asks again until it runs', async () => {
+    const running: StatusCallResult = { kind: 'running', port: 4711, pid: 42, version: '1.4.0' };
+    const h = harness();
+    h.deps.status = () => Promise.resolve(running);
+    expect(await runLauncherCli(['status', `--home=${HOME}`], h.deps)).toBe(0);
+    expect(h.out).toEqual([`Parallax 1.4.0 runs on http://127.0.0.1:4711 (PID 42, data: ${HOME}).`]);
+
+    const none = harness();
+    none.deps.status = () => Promise.resolve({ kind: 'not_running' });
+    const { sleeps } = clocked(none);
+    expect(await runLauncherCli(['status', `--home=${HOME}`], none.deps)).toBe(3);
+    expect(none.out).toEqual([`Parallax does not run for ${HOME}.`]);
+    expect(sleeps).toEqual([]);
+
+    const late = harness();
+    let calls = 0;
+    late.deps.status = () => Promise.resolve((calls += 1) < 4 ? { kind: 'not_running' } : running);
+    const waited = clocked(late);
+    expect(await runLauncherCli(['status', '--wait=10', `--home=${HOME}`], late.deps)).toBe(0);
+    expect(waited.sleeps).toEqual([WAIT_STEP_MS, WAIT_STEP_MS, WAIT_STEP_MS]);
+
+    const never = harness();
+    never.deps.status = () => Promise.resolve({ kind: 'not_running' });
+    const gave = clocked(never);
+    expect(await runLauncherCli(['status', '--wait=2', `--home=${HOME}`], never.deps)).toBe(3);
+    expect(gave.sleeps).toHaveLength(4);
+    expect(never.out).toEqual([`Parallax did not start within 2 s for ${HOME}.`]);
+  });
+
+  it('remote --wait: asks again while no server runs', async () => {
+    const h = harness();
+    let calls = 0;
+    h.deps.remote = () =>
+      Promise.resolve(
+        (calls += 1) < 3
+          ? { kind: 'not_running' }
+          : { kind: 'ok', response: { remoteAccess: null, code: null, expiresAt: null } },
+      );
+    clocked(h);
+    expect(
+      await runLauncherCli(['remote', 'enable', '--port=4714', '--wait=5', `--home=${HOME}`], h.deps),
+    ).toBe(0);
+    expect(calls).toBe(3);
+    const gone = harness();
+    gone.deps.remote = () => Promise.resolve({ kind: 'not_running' });
+    clocked(gone);
+    expect(await runLauncherCli(['remote', 'status', '--wait=1', `--home=${HOME}`], gone.deps)).toBe(1);
+    expect(gone.err.join('\n')).toMatch(/does not run for .* \(waited 1 s\)/);
+  });
+
+  function setupHarness(p: { load?: SetupFileResult; result?: SetupCallResult } = {}): Harness & {
+    sent: [string, LauncherSetupRequestInput][];
+    loads: [string, string][];
+  } {
+    const h = harness();
+    const sent: [string, LauncherSetupRequestInput][] = [];
+    const loads: [string, string][] = [];
+    h.deps.loadSetup = (file, cwd) => {
+      loads.push([file, cwd]);
+      return Promise.resolve(
+        p.load ?? {
+          kind: 'ok',
+          file: '/etc/parallax/setup.json',
+          body: { document: { schemaVersion: 1 }, images: {} },
+        },
+      );
+    };
+    h.deps.setup = (home, body) => {
+      sent.push([home, body]);
+      return Promise.resolve(
+        p.result ?? {
+          kind: 'ok',
+          response: {
+            outcome: 'applied',
+            appliedAt: '2026-12-05T10:00:00.000Z',
+            sameDocument: null,
+            changes: [{ area: 'favorite', key: '/srv/app', action: 'create' }],
+            issues: [],
+          },
+        },
+      );
+    };
+    return Object.assign(h, { sent, loads });
+  }
+
+  it('setup: reads the file, sends it with --force/--check, prints the changes', async () => {
+    const h = setupHarness();
+    expect(await runLauncherCli(['setup', 'setup.json', '--force', `--home=${HOME}`], h.deps)).toBe(0);
+    expect(h.loads).toEqual([['setup.json', 'C:\\repo']]);
+    expect(h.sent).toEqual([
+      [HOME, { document: { schemaVersion: 1 }, images: {}, force: true, check: false }],
+    ]);
+    expect(h.out[0]).toBe('Setup from /etc/parallax/setup.json (--force):');
+    expect(h.out[1]).toBe('  favorite /srv/app: create');
+    expect(h.out.at(-1)).toMatch(/^Done - recorded in .*setup\.json; later runs change nothing/);
+    expect(h.err).toEqual([]);
+  });
+
+  it('setup: a file problem or a refusal exits 1, the server is not asked for a bad file', async () => {
+    const bad = setupHarness({ load: { kind: 'error', lines: ['The setup file x is no valid JSON: …'] } });
+    expect(await runLauncherCli(['setup', 'x', `--home=${HOME}`], bad.deps)).toBe(1);
+    expect(bad.err).toEqual(['The setup file x is no valid JSON: …']);
+    expect(bad.sent).toEqual([]);
+
+    const cases: [SetupCallResult, RegExp][] = [
+      [{ kind: 'not_running' }, /does not run for/],
+      [{ kind: 'token_invalid' }, /rejected the launcher token/],
+      [{ kind: 'failed', reason: 'ECONNRESET' }, /No answer from the running server \(ECONNRESET\)/],
+      [
+        { kind: 'refused', error: makeError('REMOTE_KEYSTORE_UNAVAILABLE') },
+        /The setup stopped: No key store is usable.*not recorded/,
+      ],
+    ];
+    for (const [result, message] of cases) {
+      const h = setupHarness({ result });
+      expect(await runLauncherCli(['setup', 'x', `--home=${HOME}`], h.deps)).toBe(1);
+      expect(h.err.join('\n')).toMatch(message);
+    }
+    const rejected = setupHarness({
+      result: {
+        kind: 'ok',
+        response: {
+          outcome: 'rejected',
+          appliedAt: null,
+          sameDocument: null,
+          changes: [],
+          issues: [{ level: 'error', field: 'favorites[0].profile', reason: 'unknown_profile', issue: null }],
+        },
+      },
+    });
+    expect(await runLauncherCli(['setup', 'x', `--home=${HOME}`], rejected.deps)).toBe(1);
+    expect(rejected.err).toEqual([
+      'Error favorites[0].profile: no profile of that name, neither in the file nor on this computer',
+      'Nothing changed - fix the errors above and run "parallax setup" again.',
+    ]);
+  });
+
+  it('setupLines: already set up (same or other file), check, warnings', () => {
+    const context = { file: '/etc/p/setup.json', home: HOME, force: false };
+    const base: LauncherSetupResponse = {
+      outcome: 'already',
+      appliedAt: '2026-12-01T08:00:00.000Z',
+      sameDocument: true,
+      changes: [],
+      issues: [],
+    };
+    expect(setupLines(base, context)).toEqual({
+      out: ['Parallax was set up on 2026-12-01T08:00:00.000Z - nothing changed.'],
+      fail: [],
+    });
+    expect(setupLines({ ...base, sameDocument: false }, context).out[1]).toMatch(
+      /differs from the file applied then; "parallax setup --force" applies it again/,
+    );
+    const checked = setupLines(
+      {
+        outcome: 'checked',
+        appliedAt: null,
+        sameDocument: null,
+        changes: [
+          { area: 'profile', key: 'Work', action: 'create' },
+          { area: 'profile', key: 'Work', action: 'set' },
+          { area: 'folderIcon', key: '/srv/lib', action: 'remove' },
+          { area: 'setting', key: 'updates', action: 'set' },
+          { area: 'share', key: 'on', action: 'set' },
+        ],
+        issues: [{ level: 'warning', field: 'projects["/srv/app"]', reason: 'missing_folder', issue: null }],
+      },
+      context,
+    );
+    expect(checked.out).toEqual([
+      'Check of /etc/p/setup.json (nothing is changed):',
+      '  profile "Work": create',
+      '  profile "Work": becomes the default',
+      '  folder icon /srv/lib: remove',
+      '  setting updates: set',
+      '  "Share": on',
+      'Warning projects["/srv/app"]: the folder does not exist (yet)',
+      'Check only - nothing changed.',
+    ]);
+  });
+
+  it('setupIssueText: every reason of the server in words', () => {
+    const text = (reason: string, issue: SetupIssueLike = null, field = 'x'): string =>
+      setupIssueText({ level: 'error', field, reason, issue });
+    expect(text('path', makeError('PATH_REJECTED', { reason: 'not_absolute' }))).toBe(
+      'the path is not allowed (not_absolute)',
+    );
+    expect(text('too_many', null, 'favorites')).toMatch(/at most 30/);
+    expect(text('image_too_large')).toMatch(/larger than 128 x 128 px/);
+    expect(text('image_file_too_big')).toMatch(/larger than 256 KB/);
+    expect(text('profile', makeError('PROFILE_INVALID', { field: 'executable', reason: 'not_found' }))).toBe(
+      'profile check: PROFILE_INVALID (field=executable, reason=not_found)',
+    );
+    expect(text('something_new')).toBe('something_new');
+  });
+});
+
+type SetupIssueLike = ReturnType<typeof makeError> | null;

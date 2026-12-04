@@ -22,6 +22,7 @@ Isomorpher Code, den Server **und** Web importieren (Alias `@shared/*`). Design:
 | `version.ts` | Versionsregel C.7: `compareVersions`, `cliVersionStatus` – die einzige Implementierung (Server und Web re-exportieren, WP-30 §4.9) |
 | `pairing.ts` | WP-76: Kopplungscode der Rechner (128 Bit, Crockford-Base32, zwei Prüfzeichen mod 1021): `formatPairingCode`, `parsePairingCode`, Fenster-Limits |
 | `changelog.ts` | WP-87: Parser für `CHANGELOG.md` (ADR-216, aus `scripts/release/changelog.ts`): `parseChangelog`, `findSection`, `releaseSection`, `changelogNotes`, `sectionsBetween` – Release-Skripte und „Was ist neu“ (Server) lesen gleich |
+| `setup.ts` | WP-146: Einrichtungsdatei von `parallax setup` (`setupDocumentSchema`, streng), Antwort (Änderungen, Befunde) und Marker `setup.json` (ADR-299) |
 
 **Contracts v2 (Phase 2, `docs/wp/WP-30.md` §4):** `PROTOCOL_VERSION` 2, `REGISTRY_SCHEMA_VERSION` 2;
 Settings (Benachrichtigungen, Leerlauf, `promptSuggestions`, Port, Autostart), Profil-Eingabe und
