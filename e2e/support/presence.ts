@@ -130,3 +130,12 @@ export async function clickLastToast(page: Page): Promise<void> {
 export function tones(page: Page): Promise<RecordedTone[]> {
   return page.evaluate(() => window.__e2eTones ?? []);
 }
+
+/**
+ * After a sound, only a more important one plays for 1.5 s (ADR-298, `SOUND_QUIET_MS` in
+ * notifications/delivery.ts). A test that expects the sound of a less important event right after
+ * (permission answered → "done") waits this out first – a time window, not a condition.
+ */
+export async function waitOutSoundQuietTime(page: Page): Promise<void> {
+  await page.waitForTimeout(1600);
+}

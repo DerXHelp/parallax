@@ -13,7 +13,14 @@
  */
 import { ParallaxApp } from './support/app';
 import { expect, test } from './support/fixtures';
-import { clickLastToast, recordNotifications, setPresence, tones, toasts } from './support/presence';
+import {
+  clickLastToast,
+  recordNotifications,
+  setPresence,
+  tones,
+  toasts,
+  waitOutSoundQuietTime,
+} from './support/presence';
 import { connectNodeClient, nodeCommand } from './support/server';
 
 test.use({ permissions: ['notifications'] });
@@ -56,7 +63,9 @@ test('window in the background: "waiting for you" and "done" arrive as Windows t
   await expect(page).toHaveTitle('(1) Parallax');
   await expect.poll(async () => (await tones(page)).map((tone) => tone.frequency)).toContain(CHIME_HZ);
 
-  // Answer (the window stays "in the background") → the turn ends unseen → "done".
+  // Answer (the window stays "in the background") → the turn ends unseen → "done" (after the
+  // quiet time, else "done" would stay silent behind the more important permission, ADR-298).
+  await waitOutSoundQuietTime(page);
   await (await session.armedCard('permission')).locator('[data-action="allow-once"]').click();
   await expect
     .poll(async () => (await toasts(page)).map((toast) => toast.title))

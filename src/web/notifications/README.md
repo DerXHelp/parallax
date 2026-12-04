@@ -14,9 +14,9 @@ Web Notifications zeigen darf – `systemNotifications`) meldet `state/presence.
 | Datei | Inhalt |
 |---|---|
 | `channel.ts` | `chooseDeliveryChannel({ delivery, focused, visible, permission, focusedElsewhere, osAllowed })` (rein): folgt dem Server und korrigiert nur veraltete Präsenz – `system` an ein Fenster im Blick → `in_app` (außer `focusedElsewhere: 'system'`), `in_app` an ein Fenster im Hintergrund → `system`, wenn OS-Benachrichtigungen erlaubt sind (nie gegen „Nicht stören“); ohne Berechtigung oder ohne `osAllowed` (Filter dieses Rechners, WP-81) `in_app` |
-| `system.ts` | `SystemNotifier` (`permission`, `requestPermission`, `show({ title, body, tag, silent?, onClick })`), `browserNotifier`, `getSystemNotifier`/`setSystemNotifier` (Tests) |
-| `sounds.ts` | Töne (ADR-109): `SOUNDS` (fünf synthetisierte Klänge, Oszillator + Hüllkurve, ≤ 600 ms), `playSound(id, volume)` → `'played' \| 'locked' \| 'unsupported'`, `unlockAudio()`, `installAudioUnlock(window)` (erstes `pointerdown`/`keydown`), `audioState()`, `subscribeAudioUnlock`, `SoundPlayer` (`state`, `play`, `onUnlock`, optional `unlock`)/`webAudioPlayer`, `resetAudio()` (Tests) |
-| `delivery.ts` | `startNotificationDelivery({ store?, notifier?, focusWindow?, sounds? })` → Stop-Funktion; `IN_APP_NOTIFICATION_MS` (10 s), `noticeIdOf(id)`, `SOUNDS_LOCKED_NOTICE_ID` |
+| `system.ts` | `SystemNotifier` (`permission`, `requestPermission`, `show({ title, body, tag, silent?, onClick, onClose? })`), `browserNotifier`, `getSystemNotifier`/`setSystemNotifier` (Tests) |
+| `sounds.ts` | Töne (ADR-109): `SOUNDS` (fünf synthetisierte Klänge, Oszillator + Hüllkurve, ≤ 600 ms), `playSound(id, volume)` → `'played' \| 'locked' \| 'unsupported'`, `unlockAudio()`, `installAudioUnlock(window)` (erstes `pointerdown`/`keydown`), `audioState()`, `subscribeAudioUnlock`, `primeAudio()` (dieselbe Frage wie der erste Ton, ohne zu spielen; WP-145), `SoundPlayer` (`state`, `play`, `onUnlock`, optional `prime`, `unlock`)/`webAudioPlayer`, `resetAudio()` (Tests) |
+| `delivery.ts` | `startNotificationDelivery({ store?, notifier?, focusWindow?, sounds?, now? })` → Stop-Funktion; `IN_APP_NOTIFICATION_MS` (10 s), `noticeIdOf(id)`, `SOUNDS_LOCKED_NOTICE_ID`; WP-145: `KIND_RANK`, `SOUND_GATHER_MS`, `SOUND_QUIET_MS`, `POPUP_SLOTS`, `POPUP_LIFETIME_MS` |
 | `permission.ts` | `useNotificationPermission`, `requestNotificationPermission` (nur aus einem Klick; meldet das Ergebnis sofort als Präsenz), `useNotificationHintDismissed`, `dismissNotificationHint` (localStorage `parallax.notifications.permissionHint`) |
 | `testing.ts` | nur Tests: `FakeAudioContext` (zeichnet den Web-Audio-Graphen auf; `initialState` `running`/`suspended`, `resumable`, `resumeCalls` – Browser mit und ohne Autoplay-Sperre) |
 
@@ -28,6 +28,12 @@ Regeln:
   `events[kind].sound` und nicht „Nicht stören“, mit `soundId` und `volume` der Einstellungen
   **dieses Rechners**. Eigene Web Notifications sind dann `silent` (ebenso ohne Ton für das Ereignis); nur wenn
   der Ton gewünscht, aber gesperrt oder Web Audio nicht verfügbar ist, darf der Browser klingen.
+- **Viele auf einmal (WP-145, ADR-298):** Tonwünsche innerhalb von 120 ms ergeben einen Ton, den wichtigsten
+  (`KIND_RANK`: Freigabe/Frage/Plan vor Fehler/Limit vor Fertig/Nachricht); danach spielt 1,5 s lang nur ein
+  wichtigerer. Vor dem `silent`-Wert des Popups fragt `SoundPlayer.prime` den Browser (der Ton kommt erst nach dem
+  Sammeln). Chrome zeigt höchstens drei Popups (die übrigen warten nach Alter); sind drei offen (kein `close`, jünger
+  als 25 s), schließt das Fenster vor einem neuen die unwichtigsten darunter, die ältesten zuerst – nie gleich- oder
+  höherrangige. Die Benachrichtigung selbst bleibt.
 - **Sessions anderer Rechner (WP-81, ADR-211):** Es gelten immer die Einstellungen dieses Rechners
   (`selectSettings(state, LOCAL_HOST_ID)`, nicht die des Rechners der Session): Ton, Lautstärke, „Nicht stören“, Toast je
   Ereignis, `focusedElsewhere`. „Nicht stören“ hier macht aus einer `system`-Meldung eines anderen Rechners

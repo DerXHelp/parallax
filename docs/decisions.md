@@ -3741,3 +3741,20 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   gilt für sie nicht (das von Parallax schon). Der Schalter wirkt ab dem nächsten Start des Chrome-Prozesses des
   Profils. Eine Firmen-Richtlinie kann ihn überstimmen.
 
+
+## ADR-298 – Viele Benachrichtigungen: ein Ton, Wichtiges zuerst
+- **Datum/WP:** 04.12.2026, WP-145 (`fix/mehrere-benachrichtigungen`), Frage des Nutzers vom 04.12.2026; ergänzt ADR-109
+  und ADR-297.
+- **Entscheidung:**
+  - Tonwünsche, die innerhalb von 120 ms eintreffen, ergeben einen Ton: den wichtigsten (Freigabe, Frage, Plan vor
+    Fehler und Limit vor Fertig und Nachricht). Danach spielt 1,5 s lang nur ein wichtigerer.
+  - Sind drei Popups dieses Fensters offen, schließt das Fenster vor einem neuen die unwichtigsten darunter, die
+    ältesten zuerst. Die Benachrichtigung bleibt, die Session bleibt markiert.
+- **Begründung:**
+  - Gleichzeitige Töne summierten sich zu einem lauten, verzerrten Geräusch. 120 ms Verzögerung hört man nicht.
+  - Chrome zeigt höchstens drei Popups und reiht die übrigen nach Alter ein, ohne Vorrang für Web Notifications
+    (`kMaxVisiblePopupNotifications`). Drei „Fertig“-Popups ließen eine Freigabe bis zu 25 s warten.
+  - Offen zählt ein Popup bis zu seinem `close`-Ereignis oder 25 s (Chromes Ablaufzeit für Web Notifications).
+  - Nicht gewählt: Freigabe-Popups mit `requireInteraction` stehen lassen (Nutzerwahl).
+- **Folgen:** Mehr als drei gleich wichtige Anfragen warten weiter in Chromes Schlange. Der `silent`-Wert eines Popups
+  braucht die Autoplay-Antwort vor dem Ton: `primeAudio` fragt sie ab, ohne zu spielen (WP41-01).

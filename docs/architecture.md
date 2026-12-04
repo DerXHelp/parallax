@@ -1064,7 +1064,8 @@ Notifications zeigen (`systemNotifications: false`) → nativer Windows-Toast de
 `notificationFor` (§7). Das Chrome-App-Fenster bekommt die Berechtigung vom Launcher (eigenes Profil,
 §3.3); seine Web Notifications zeigt Chrome unter Windows selbst als eigene Popups
 (`--disable-features=SystemNotifications`, ADR-297): Chromes Windows-Toast startete beim Klick das normale Profil ohne
-Anmeldung, das eigene Popup gibt den Klick an die Seite (Fenster nach vorn, Session wählen). `systemNotifications`
+Anmeldung, das eigene Popup gibt den Klick an die Seite (Fenster nach vorn, Session wählen). Viele auf einmal (ADR-298):
+ein Ton je Schwall (der wichtigste); von Chromes drei Popup-Plätzen verdrängen wichtige die unwichtigsten. `systemNotifications`
 meldet das Fenster als `Notification.permission === 'granted'`; fehlt die Freigabe, übernimmt der
 native Toast. Der native Toast (`sessions/nativeToasts.ts` → `lib/toast.ts`, Texte en/de nach
 `settings.language`) läuft je Aufruf als eigene PowerShell, nacheinander; ist die letzte offene

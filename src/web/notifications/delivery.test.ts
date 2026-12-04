@@ -14,6 +14,9 @@ import { createClientStore, updateHost, type ClientNotification, type ClientStor
 import type { NotificationPermissionState } from './channel';
 import {
   IN_APP_NOTIFICATION_MS,
+  POPUP_LIFETIME_MS,
+  SOUND_GATHER_MS,
+  SOUND_QUIET_MS,
   SOUNDS_LOCKED_NOTICE_ID,
   noticeIdOf,
   startNotificationDelivery,
@@ -112,8 +115,9 @@ function setNotificationSettings(store: ClientStore, patch: Partial<Notification
   store.setState({ localSettings: sampleSettings({ notifications: sampleNotificationSettings(patch) }) });
 }
 
-/** Lets the `play()` promises settle. */
+/** Lets the gathered sound of a burst play (WP-145) and the `play()` promises settle. */
 async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, SOUND_GATHER_MS + 20));
   await Promise.resolve();
   await Promise.resolve();
 }
@@ -136,6 +140,7 @@ beforeEach(() => {
 afterEach(() => {
   stop?.();
   stop = null;
+  vi.useRealTimers();
   window.history.replaceState(null, '', '/');
 });
 
@@ -289,15 +294,20 @@ describe('notification settings in the window (ADR-109: the server filters, the 
   });
 
   it('plays the event sound at the volume for in-app hints and Windows notifications', async () => {
+    vi.useFakeTimers();
     const notifier = fakeNotifier('granted');
     const sounds = fakeSounds();
     setNotificationSettings(store, { volume: 0.25 });
     stop = startNotificationDelivery({ store, notifier, sounds: sounds.player });
     setFocus(store, true);
     push(store, notification('n1', 'plan', OTHER, 'in_app'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
+    expect(sounds.played).toEqual([{ id: 'bell', volume: 0.25 }]);
     setFocus(store, false);
+    // An error is less important than the plan: after the quiet time it sounds.
+    await vi.advanceTimersByTimeAsync(SOUND_QUIET_MS);
     push(store, notification('n2', 'error', ENTRY, 'system'));
-    await settle();
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
     expect(sounds.played).toEqual([
       { id: 'bell', volume: 0.25 },
       { id: 'alert', volume: 0.25 },
@@ -413,6 +423,93 @@ describe('notification settings in the window (ADR-109: the server filters, the 
     push(store, notification('n2', 'done', ENTRY, 'in_app'));
     await settle();
     expect(sounds.played).toEqual([{ id: 'pop', volume: 0.6 }]);
+  });
+});
+
+describe('many sessions at once (WP-145, ADR-298)', () => {
+  const entries = [1, 2, 3, 4, 5].map((n) => sampleId('en', n));
+  const at = (index: number, kind: NotificationKind, id = `n${String(index)}`) =>
+    notification(id, kind, entries[index] ?? ENTRY, 'system');
+  const soundOf = (kind: NotificationKind) => sampleNotificationSettings().events[kind].soundId;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it('four notifications at once: one sound – the most important', async () => {
+    const sounds = fakeSounds();
+    stop = startNotificationDelivery({ store, notifier: fakeNotifier('granted'), sounds: sounds.player });
+    setFocus(store, false);
+    push(store, at(0, 'done'));
+    push(store, at(1, 'done'));
+    push(store, at(2, 'permission'));
+    push(store, at(3, 'error'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
+    expect(sounds.played).toEqual([{ id: soundOf('permission'), volume: 0.6 }]);
+  });
+
+  it('quiet time: a less or equally important sound right after stays silent, a more important one sounds', async () => {
+    const sounds = fakeSounds();
+    stop = startNotificationDelivery({ store, notifier: fakeNotifier('granted'), sounds: sounds.player });
+    setFocus(store, false);
+    push(store, at(0, 'done'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS + 300);
+    push(store, at(1, 'done'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
+    expect(sounds.played.map((sound) => sound.id)).toEqual([soundOf('done')]);
+    push(store, at(2, 'question'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
+    expect(sounds.played.map((sound) => sound.id)).toEqual([soundOf('done'), soundOf('question')]);
+    await vi.advanceTimersByTimeAsync(SOUND_QUIET_MS);
+    push(store, at(3, 'done'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
+    expect(sounds.played.map((sound) => sound.id)).toEqual([
+      soundOf('done'),
+      soundOf('question'),
+      soundOf('done'),
+    ]);
+  });
+
+  it('three popups open: "waiting for you" closes the oldest "done" first, the notification stays', () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    push(store, at(0, 'done'));
+    vi.advanceTimersByTime(10);
+    push(store, at(1, 'message'));
+    vi.advanceTimersByTime(10);
+    push(store, at(2, 'done'));
+    push(store, at(3, 'permission'));
+    expect(notifier.shown.map((toast) => toast.closed)).toEqual([true, false, false, false]);
+    // The session stays marked: its notification is still there.
+    expect(store.getState().notifications.map((n) => n.id)).toEqual(['n0', 'n1', 'n2', 'n3']);
+    // Another one that needs you: the next least important goes (message and done rank alike, the older first).
+    push(store, at(4, 'plan'));
+    expect(notifier.shown.map((toast) => toast.closed)).toEqual([true, true, false, false, false]);
+  });
+
+  it('never closes an equally or more important popup; a closed or expired popup frees its slot', () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    push(store, at(0, 'permission'), at(1, 'question'), at(2, 'error'));
+    push(store, at(3, 'error'));
+    // Errors rank alike: Chrome queues the fourth.
+    expect(notifier.shown.map((toast) => toast.closed)).toEqual([false, false, false, false]);
+    // The user closes the question; then Chrome times the rest out after 25 s.
+    notifier.shown[1]?.onClose?.();
+    vi.advanceTimersByTime(POPUP_LIFETIME_MS);
+    push(store, at(4, 'plan'));
+    expect(notifier.shown.map((toast) => toast.closed)).toEqual([false, false, false, false, false]);
+  });
+
+  it('a newer popup of the same session replaces its own – no slot taken from the others', () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    push(store, at(0, 'done'), at(1, 'done'), at(2, 'done'));
+    push(store, notification('n2b', 'permission', entries[2] ?? ENTRY, 'system'));
+    expect(notifier.shown.map((toast) => toast.closed)).toEqual([false, false, false, false]);
   });
 });
 
