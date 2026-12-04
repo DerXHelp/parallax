@@ -236,8 +236,33 @@ describe('generated titles (§1.3)', () => {
     const entryId = await idleEntry(h, 'first topic here');
     await prompt(h, entryId, '/clear');
     await prompt(h, entryId, 'second topic here');
-    expect(titleCalls(h, entryId)).toHaveLength(2);
+    expect(titleCalls(h, entryId)).toHaveLength(3);
     expect(h.summary(entryId).titleSource).toBe('ai');
+  });
+
+  it('WP-143: /clear empties a generated title; the title the CLI took over never comes back (F.7)', async () => {
+    const h = await setup();
+    const entryId = await idleEntry(h, 'first topic here');
+    expect(h.summary(entryId)).toMatchObject({ title: 'Fake: first topic here', titleSource: 'ai' });
+    await prompt(h, entryId, '/clear');
+    // The new conversation starts untitled (the list shows the folder until the next prompt).
+    expect(h.summary(entryId)).toMatchObject({ title: '', titleSource: 'none' });
+    await prompt(h, entryId, 'second topic here');
+    // The fake CLI answers the taken-over title to persist: true – a fresh one replaces it.
+    expect(titleCalls(h, entryId).slice(1)).toEqual([
+      [expect.stringMatching(/^second topic here/), { persist: true }],
+      [expect.stringMatching(/^second topic here/), { persist: false }],
+    ]);
+    expect(h.summary(entryId)).toMatchObject({ title: 'Fake (new): second topic here', titleSource: 'ai' });
+    // The next turn asks the session info: its customTitle is still the old title – not taken.
+    await prompt(h, entryId, 'another prompt');
+    await h.settle();
+    expect(h.summary(entryId)).toMatchObject({ title: 'Fake (new): second topic here', titleSource: 'ai' });
+    // A custom title before /clear stays (F.7: the CLI keeps it as well).
+    await h.cmd({ name: 'session.rename', entryId, title: 'Kept by the user' });
+    await untilIdle(h, entryId);
+    await prompt(h, entryId, '/clear');
+    expect(h.summary(entryId)).toMatchObject({ title: 'Kept by the user', titleSource: 'custom' });
   });
 
   it('"generate again": a new title (also over a custom one), sent on as /rename, its echo stays ai', async () => {

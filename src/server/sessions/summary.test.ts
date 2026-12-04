@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '@shared/common';
-import { sessionSummarySchema, type TitleSource } from '@shared/model';
+import { sessionSummarySchema, type Conversation, type TitleSource } from '@shared/model';
 import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import {
   SAMPLE_TIME,
@@ -14,6 +14,7 @@ import type { BackendSessionInfo } from '../backend/types';
 import {
   FRESH_CONTEXT_PROMPT_HEADER,
   aiTitleFrom,
+  carriedTitles,
   cwdLabel,
   endReasonFor,
   freshContextPrompt,
@@ -193,6 +194,55 @@ describe('titleChangeDecision (R0-05e, architecture §5.2)', () => {
     ],
   ])('%s', (_name, c, title, expected) => {
     expect(titleChangeDecision(c, title)).toEqual(expected);
+  });
+});
+
+describe('carried titles after /clear (WP-143, F.7)', () => {
+  const ended = (endReason: Conversation['endReason'], title: string | null) =>
+    sampleConversation({ endReason, title, endedAt: SAMPLE_TIME });
+  const current = sampleConversation();
+
+  it('collects the titles along resets inside the CLI process, newest first, until another end', () => {
+    const conversations = [
+      ended('switched', 'Before the switch'),
+      ended('clear', 'First task'),
+      ended('clear', null),
+      ended('plan_mode_exit', 'Second task'),
+      current,
+    ];
+    expect([...carriedTitles(conversations)]).toEqual(['second task', 'first task']);
+    expect(carriedTitles([current]).size).toBe(0);
+    // A fresh session (new CLI session) or a switch ends the chain.
+    expect(carriedTitles([ended('clear', 'Old'), ended('fresh_session', 'Plan'), current]).size).toBe(0);
+    expect(carriedTitles([ended('switched', 'Other'), current]).size).toBe(0);
+  });
+
+  it('title_changed and the session info never bring a carried title back (case and spaces aside)', () => {
+    const carried = carriedTitles([ended('clear', 'First   task'), current]);
+    const ctx = {
+      titleSource: 'prompt' as const,
+      pendingRename: null,
+      resetInTurn: false,
+      cwd: CWD,
+      carried,
+    };
+    expect(titleChangeDecision(ctx, 'first task')).toEqual({ kind: 'ignore', reason: 'carried' });
+    expect(titleChangeDecision(ctx, 'Second task')).toMatchObject({ kind: 'set', title: 'Second task' });
+    // The echo of an own /rename wins (the user may pick the old title again).
+    expect(titleChangeDecision({ ...ctx, pendingRename: 'First task' }, 'First task')).toMatchObject({
+      kind: 'set',
+      echo: true,
+    });
+    const info: BackendSessionInfo = {
+      sessionId: 's',
+      summary: 'x',
+      customTitle: 'First task',
+      firstPrompt: 'second prompt',
+      lastModified: 0,
+    };
+    const state = { title: 'Second prompt', titleSource: 'prompt' as const, promptTitle: null, cwd: CWD };
+    expect(aiTitleFrom(info, { ...state, carried })).toBeNull();
+    expect(aiTitleFrom(info, state)).toBe('First task');
   });
 });
 

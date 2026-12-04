@@ -87,7 +87,7 @@ import { INITIAL_RETRY_STATE, type AutoRetryPolicy, type RetryState } from './re
 import type { SessionRuntime } from './runtime';
 import type { RunningPlanReview } from './planReview/run';
 import type { PendingSideQuestion } from './sideQuestions';
-import { acceptsAiTitle, aiTitleFrom, summaryOf, withCurrentConversation } from './summary';
+import { acceptsAiTitle, aiTitleFrom, carriedTitles, summaryOf, withCurrentConversation } from './summary';
 
 // =====================================================================================
 // Engine services shared by all entries (built by manager.ts)
@@ -1349,6 +1349,7 @@ export class EntryState {
       titleSource: this.entry.titleSource,
       promptTitle: this.promptTitle,
       cwd: this.entry.cwd,
+      carried: carriedTitles(this.entry.conversations),
     };
   }
 

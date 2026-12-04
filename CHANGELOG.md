@@ -9,6 +9,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - `/exit` (oder `/quit`) im Eingabefeld archiviert die Session und wechselt zur nächsten in der Seitenleiste; eine
   Worktree-Session fragt vorher, was mit Worktree und Branch passiert (WP-142).
 
+### Behoben
+- Nach `/clear` bekommt die neue Aufgabe einen eigenen, neu erzeugten Titel; der automatisch erzeugte Titel der
+  vorigen Aufgabe kommt nicht mehr zurück (WP-143).
+
 ## [2.3.0] – 2026-12-03
 
 ### Neu

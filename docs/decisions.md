@@ -3701,3 +3701,21 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     lehnt ohnehin mit `SESSION_BUSY` ab.
 - **Folgen:** `/exit` nach `/clear` archiviert beide Aufgaben eines Eintrags zusammen (Titel der ersten). Ohne
   Seitenleiste (Playground ohne Navigation) sagt der Composer „/exit ist hier nicht verfügbar.“
+
+## ADR-296 – Titel nach `/clear`: mitgenommene Titel nie automatisch übernehmen
+- **Datum/WP:** 04.12.2026, WP-143 (`feature/clear-titel`), Nutzerwunsch vom 04.12.2026.
+- **Entscheidung:**
+  - Ein erzeugter Titel wird bei `/clear` geleert (wie bisher); ein eigener bleibt.
+  - Titel der Unterhaltungen, denen die aktuelle durch Resets im selben CLI-Prozess folgt (`clear`, `plan_mode_exit`,
+    `unknown`), übernimmt Parallax nie automatisch: weder aus `session_title_changed` noch aus der Session-Info
+    (`customTitle`). Die Liste wird aus den gespeicherten Unterhaltungen abgeleitet, ohne neues Feld.
+  - Antwortet `generateSessionTitle(persist: true)` einen solchen Titel, fragt Parallax einmal mit `persist: false` nach
+    einem neuen. Ein `/rename` an das CLI geht nur mit aktiver Bridge (wie bisher beim Auto-Titel).
+- **Begründung:** Das CLI übernimmt seinen Session-Titel in die neue Session (F.7, `customTitle`); ohne Filter kam der
+  Titel der vorigen Aufgabe nach dem ersten oder zweiten Turn zurück. Der Vergleich mit den Titeln der Kette braucht
+  keinen Live-Zustand und hält über Neustarts. Kein `/rename` nach jedem `/clear`, weil es eine Zeile im Transkript
+  hinterlässt.
+- **Folgen:** Bekommt eine neue Aufgabe zufällig denselben Titel wie eine frühere der Kette, bleibt sie beim
+  Prompt-Titel, sofern nicht auch der zweite Versuch etwas anderes liefert. Das CLI behält ohne Bridge den alten Titel
+  (`claude --resume`). Nach `/exit` hat ein Eintrag mit mehreren Aufgaben den Titel der letzten (ergänzt ADR-295,
+  Folgen).
