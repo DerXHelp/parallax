@@ -125,6 +125,37 @@ export function withoutFolderPrefix(title: string, cwd: string, rules: PathRules
   return rest === '' ? title : rest;
 }
 
+/** End reasons of a conversation_reset inside the running CLI process (`/clear`, plan mode exit …). */
+const IN_PROCESS_RESETS: ReadonlySet<ConversationEndReason> = new Set<ConversationEndReason>([
+  'clear',
+  'plan_mode_exit',
+  'unknown',
+]);
+
+const titleKey = (title: string): string => collapse(title).toLowerCase();
+
+/**
+ * WP-143 (ADR-296, F.7): the titles of the conversations the current one follows through resets
+ * inside the same CLI process. The CLI takes its session title over into the new session
+ * (`customTitle` of the session info, `generateSessionTitle(persist: true)` answers it, title
+ * events), so an automatic title equal to one of these belongs to an earlier task. A switch or a
+ * fresh session ends the chain (another CLI session, its own title).
+ */
+export function carriedTitles(conversations: readonly Conversation[]): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const conversation of conversations.slice(0, -1).reverse()) {
+    if (conversation.endReason === null || !IN_PROCESS_RESETS.has(conversation.endReason)) break;
+    if (conversation.title !== null && conversation.title.trim() !== '')
+      keys.add(titleKey(conversation.title));
+  }
+  return keys;
+}
+
+/** True when `title` is one of the carried titles (carriedTitles). */
+export function isCarriedTitle(carried: ReadonlySet<string> | undefined, title: string): boolean {
+  return carried !== undefined && carried.size > 0 && carried.has(titleKey(title));
+}
+
 /**
  * U+200B in front of a prompt that starts with `/` only because of a pasted text (composer
  * `SLASH_GUARD`, R5W-03): it keeps the text from being a command but is no part of the title.
@@ -167,11 +198,13 @@ export interface TitleContext {
   resetInTurn: boolean;
   /** The session's folder: its name in front of an AI title goes (withoutFolderPrefix). */
   cwd: string;
+  /** WP-143: titles of earlier tasks the CLI took over through `/clear` (carriedTitles). */
+  carried?: ReadonlySet<string>;
 }
 
 export type TitleDecision =
   | { kind: 'set'; title: string; titleSource: 'custom' | 'ai'; echo: boolean }
-  | { kind: 'ignore'; reason: 'custom' | 'reset' | 'empty' };
+  | { kind: 'ignore'; reason: 'custom' | 'reset' | 'empty' | 'carried' };
 
 /** `title_changed` (R0-05e, architecture §5.2). */
 export function titleChangeDecision(ctx: TitleContext, rawTitle: string): TitleDecision {
@@ -182,7 +215,9 @@ export function titleChangeDecision(ctx: TitleContext, rawTitle: string): TitleD
   if (title === '') return { kind: 'ignore', reason: 'empty' };
   if (ctx.titleSource === 'custom') return { kind: 'ignore', reason: 'custom' };
   if (ctx.resetInTurn) return { kind: 'ignore', reason: 'reset' };
-  return { kind: 'set', title: withoutFolderPrefix(title, ctx.cwd), titleSource: 'ai', echo: false };
+  const own = withoutFolderPrefix(title, ctx.cwd);
+  if (isCarriedTitle(ctx.carried, own)) return { kind: 'ignore', reason: 'carried' };
+  return { kind: 'set', title: own, titleSource: 'ai', echo: false };
 }
 
 /** Title sources the AI title query may replace (C.6). */
@@ -226,12 +261,19 @@ export function isPromptFallback(
  */
 export function aiTitleFrom(
   info: BackendSessionInfo | null,
-  current: { title: string; titleSource: TitleSource; promptTitle: string | null; cwd: string },
+  current: {
+    title: string;
+    titleSource: TitleSource;
+    promptTitle: string | null;
+    cwd: string;
+    /** WP-143: titles of earlier tasks the CLI took over through `/clear` – never taken back. */
+    carried?: ReadonlySet<string>;
+  },
 ): string | null {
   if (info === null || !acceptsAiTitle(current.titleSource)) return null;
   const raw = info.customTitle ?? info.summary;
   const title = withoutFolderPrefix(capTitle(collapse(raw)), current.cwd);
-  if (title === '' || title === current.title) return null;
+  if (title === '' || title === current.title || isCarriedTitle(current.carried, title)) return null;
   if (isPromptFallback(raw, info.firstPrompt, current.promptTitle)) return null;
   return title;
 }

@@ -37,6 +37,7 @@ import { endSideQuestions } from './sideQuestions';
 import { WorkDirTracker } from './workDir';
 import { autoTitle } from './titles';
 import {
+  carriedTitles,
   endReasonFor,
   newConversation,
   parseRenameCommand,
@@ -324,6 +325,7 @@ export class SessionRuntime {
             pendingRenameSource: s.pendingRenameSource,
             resetInTurn: s.resetInTurn,
             cwd: s.entry.cwd,
+            carried: carriedTitles(s.entry.conversations),
           },
           signal.title,
         );

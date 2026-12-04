@@ -4,7 +4,8 @@
  *
  * - Auto title: after the first real turn of a conversation whose title is no AI or custom title
  *   (`none`/`prompt`): the first prompt + the start of the first answer, `persist: true` (the CLI
- *   writes it as its AI title – and answers a title the session already has instead). Once per
+ *   writes it as its AI title – and answers a title the session already has instead; WP-143: is
+ *   that the title of a task before `/clear`, a second request with `persist: false`). Once per
  *   conversation and server run, one request at a time; without a title (method missing, failure,
  *   empty) the caller falls back to the AI-title query of the session info (C.6).
  * - "Generate title again" (`session.regenerateTitle`): first prompt, last prompt, start of the
@@ -18,7 +19,7 @@ import { isRemoteControlActive } from '@shared/model';
 import { commandError, type EngineCore, type EntryState, type StopEpoch } from './entryState';
 import { autoTitleDescription, regenerateTitleDescription } from './overview';
 import { deliverPrompt } from './runtime';
-import { capTitle, withoutFolderPrefix } from './summary';
+import { capTitle, carriedTitles, isCarriedTitle, withoutFolderPrefix } from './summary';
 
 let unavailableLogged = false;
 
@@ -70,6 +71,15 @@ export function autoTitle(s: EntryState, core: EngineCore): boolean {
         return;
       }
       if (result.title === null) return;
+      let title = withoutFolderPrefix(capTitle(result.title), s.entry.cwd);
+      // WP-143 (ADR-296, F.7): after `/clear` the CLI answers the title it took over from the earlier
+      // task – ask for a fresh one instead (not persisted: the CLI would answer its own title again).
+      if (isCarriedTitle(carriedTitles(s.entry.conversations), title)) {
+        const fresh = await rt.agent.generateTitle(description, { persist: false });
+        if (!fresh.ok || fresh.title === null || s.runtime !== rt) return;
+        title = withoutFolderPrefix(capTitle(fresh.title), s.entry.cwd);
+        if (isCarriedTitle(carriedTitles(s.entry.conversations), title)) return;
+      }
       titled = true;
       const current = s.entry.titleSource;
       // The user renamed meanwhile (custom wins) or a reset began another conversation.
@@ -80,7 +90,6 @@ export function autoTitle(s: EntryState, core: EngineCore): boolean {
       ) {
         return;
       }
-      const title = withoutFolderPrefix(capTitle(result.title), s.entry.cwd);
       if (title !== s.entry.title || current !== 'ai') s.patch((e) => ({ ...e, title, titleSource: 'ai' }));
       if (isRemoteControlActive(s.remote.state)) sendTitleToCli(s, core, title, since);
     } catch (error) {

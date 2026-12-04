@@ -1415,7 +1415,7 @@ bzw. das Profil.
 | `session.resume` ohne Claude-Session-ID (Eintrag ohne ersten Prompt) | frischer Start im gespeicherten `cwd`, kein `resume` | – |
 | `session.resume` | schließt abgelaufene Entscheidungen (`decision.resolved`, Outcome `expired`) | – |
 | `server.shutdown` | `ack` zuerst; `sessionsStopped` = Anzahl der zu stoppenden Sessions, **vor** dem Schließen gezählt | – |
-| `title_changed` (Engine) | Echo des eigenen `/rename X` (Titel = X) → `custom`; Titel ist `custom` → ignorieren; im laufenden Turn nach `conversation_reset` → ignorieren (Echo des alten Titels); sonst Titel übernehmen, `titleSource 'ai'`, ohne einen vorangestellten Ordnernamen der Session (`<Ordner>: `, CLI 2.1.333, `withoutFolderPrefix`; ebenso Titel aus `getSessionInfo` und erzeugte Titel) | – |
+| `title_changed` (Engine) | Echo des eigenen `/rename X` (Titel = X) → `custom`; Titel ist `custom` → ignorieren; im laufenden Turn nach `conversation_reset` → ignorieren (Echo des alten Titels); Titel einer früheren Unterhaltung derselben Reset-Kette (`clear`, `plan_mode_exit`, `unknown`; vom CLI mitgenommen, F.7, WP-143, ADR-296) → ignorieren, ebenso aus `getSessionInfo`, und `generateSessionTitle(persist: true)` wird dann einmal mit `persist: false` wiederholt; sonst Titel übernehmen, `titleSource 'ai'`, ohne einen vorangestellten Ordnernamen der Session (`<Ordner>: `, CLI 2.1.333, `withoutFolderPrefix`; ebenso Titel aus `getSessionInfo` und erzeugte Titel) | – |
 
 **Phase 2 (normativ für WP-31/32/33/34; WP-30 §4.12):**
 
