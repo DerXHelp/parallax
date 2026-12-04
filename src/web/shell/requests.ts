@@ -92,8 +92,14 @@ export type ShellRequest =
    * Archive or remove a worktree session: the cleanup dialog (slot `WorktreeCleanup`, WP-114) asks
    * what happens to the worktree and its branch (`worktree.inspect`), then archives (`then:
    * 'archive'`) or removes the entry (`'remove'`). Nobody handles it → the caller goes on without.
+   * WP-142: `onDone` runs once the dialog archived or removed the session (never when cancelled).
    */
-  | { kind: 'worktree.cleanup'; sessionKey: string; then: 'archive' | 'remove' }
+  | {
+      kind: 'worktree.cleanup';
+      sessionKey: string;
+      then: 'archive' | 'remove';
+      onDone?: (() => void) | undefined;
+    }
   /** Full-text search (Ctrl+Shift+F, Ctrl+K "Search in contents: …"; slot `SearchDialog`, WP-115). */
   | { kind: 'search.open'; text?: string }
   /**
@@ -110,7 +116,14 @@ export type ShellRequest =
    * switch "In the favorites bar" at the start (false: "Folder icon…", a look only – its server must keep
    * looks); missing = what the folder is now (a new one: a favorite).
    */
-  | { kind: 'favorite.edit'; hostId?: HostId; path?: string; bar?: boolean };
+  | { kind: 'favorite.edit'; hostId?: HostId; path?: string; bar?: boolean }
+  // ---- WP-142 ----
+  /**
+   * `/exit` of the composer: the session is done. It is archived like "Archive" of the menus (a
+   * worktree session asks the cleanup dialog first), then the selection moves to the next session
+   * of the sidebar (none: the empty start view). Handled by the sidebar.
+   */
+  | { kind: 'session.exit'; sessionKey: string };
 
 export type ShellRequestKind = ShellRequest['kind'];
 export type ShellRequestOf<K extends ShellRequestKind> = Extract<ShellRequest, { kind: K }>;

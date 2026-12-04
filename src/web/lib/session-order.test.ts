@@ -8,6 +8,7 @@ import {
   groupSessions,
   groupedOrder,
   nextWaiting,
+  sessionAfterLeaving,
   waitingFirst,
   type OrderedSession,
 } from './session-order';
@@ -149,6 +150,24 @@ describe('nextWaiting (Alt+N, ADR-118)', () => {
     const single = flatSidebarOrder([entry(1, { waiting: true }), entry(2, {})], NOW);
     expect(nextWaiting(single, 'k1', keyOf)?.key).toBe('k1');
     expect(nextWaiting(flatSidebarOrder([entry(1, {})], NOW), null, keyOf)).toBeNull();
+  });
+});
+
+describe('sessionAfterLeaving (/exit, WP-142)', () => {
+  const order = flatSidebarOrder([entry(1, {}), entry(2, {}), entry(3, {})], NOW);
+  const keyOf = (item: Entry) => item.key;
+
+  it('takes the next entry, after the last one the one before', () => {
+    expect(keys(order)).toEqual(['k1', 'k2', 'k3']);
+    expect(sessionAfterLeaving(order, 'k1', keyOf)?.key).toBe('k2');
+    expect(sessionAfterLeaving(order, 'k2', keyOf)?.key).toBe('k3');
+    expect(sessionAfterLeaving(order, 'k3', keyOf)?.key).toBe('k2');
+  });
+
+  it('takes the first entry for one not in the order, null when none is left', () => {
+    expect(sessionAfterLeaving(order, 'hidden', keyOf)?.key).toBe('k1');
+    expect(sessionAfterLeaving(flatSidebarOrder([entry(1, {})], NOW), 'k1', keyOf)).toBeNull();
+    expect(sessionAfterLeaving([], 'k1', keyOf)).toBeNull();
   });
 });
 

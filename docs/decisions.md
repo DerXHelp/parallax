@@ -3679,3 +3679,25 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Servers räumt `cleanupOrphans` ihn nicht weg; er endet dann mit seiner Antwort oder an Budget und Zügen (die Wanduhr
   von 10 min gilt nur, solange der Server läuft). Ein älterer Rechner (ohne Flag) bietet den Knopf nicht an. Live-Prüfung des Koordinators: findet der Prüfer
   einen absichtlichen Fehler, und bleibt er bei einem guten Plan ruhig?
+
+## ADR-295 – `/exit` im Eingabefeld: archivieren und zur nächsten Session
+- **Datum/WP:** 04.12.2026, WP-142 (`feature/exit-befehl`), abgestimmt mit dem Nutzer am 04.12.2026.
+- **Entscheidung:**
+  - `/exit` und `/quit` sind Befehle von Parallax (nicht mehr „nur im Terminal“). Sie archivieren die Session wie
+    „Archivieren“ im Menü; eine Worktree-Session fragt vorher den Aufräum-Dialog.
+  - Danach wählt das Fenster die Session unter ihr in der sichtbaren Seitenleiste (nach der letzten die darüber, sonst
+    die Startansicht) und fokussiert deren Feld. Eine neue Session öffnet sich nicht.
+  - Während eines Turns lehnt der Composer ab (Hinweis unter dem Feld); er stoppt nichts.
+  - `/clear` bleibt eine neue Unterhaltung im selben Eintrag; kein automatisches Archivieren nach einer Wartezeit.
+  - Umsetzung nur im Web: Shell-Anfrage `session.exit` (die Seitenleiste nimmt sie), `worktree.cleanup.onDone`; kein
+    neuer Befehl, `session.setArchived` gibt es.
+- **Begründung:**
+  - Der Nutzer arbeitet wie in der Konsole: eine Session je Aufgabe, danach `/exit`, Rückkehr kaum. Archivieren hält die
+    Seitenleiste bei dem, was läuft oder wartet, und kostet nichts: Das Archiv bleibt durchsuchbar und lässt sich
+    wiederherstellen. Nur schlafen legen ließe die Liste weiter wachsen, Entfernen nähme den Rückweg.
+  - Eine neue Session nach `/exit` wäre ein Kreislauf ohne Ende (Einwand des Nutzers). Der Nachbar entspricht dem
+    Schließen eines Tabs; die Startansicht bleibt, wenn nichts mehr da ist.
+  - Kein Abbruch eines laufenden Turns durch einen getippten Befehl – wie „Schlafen legen“ nur ohne Arbeit; der Server
+    lehnt ohnehin mit `SESSION_BUSY` ab.
+- **Folgen:** `/exit` nach `/clear` archiviert beide Aufgaben eines Eintrags zusammen (Titel der ersten). Ohne
+  Seitenleiste (Playground ohne Navigation) sagt der Composer „/exit ist hier nicht verfügbar.“

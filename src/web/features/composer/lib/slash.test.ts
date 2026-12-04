@@ -196,6 +196,8 @@ describe('classifySlash (WP-37 §2/§3)', () => {
     ['/status', { kind: 'native', command: 'status', args: '' }],
     ['/resume', { kind: 'native', command: 'resume', args: '' }],
     ['/help', { kind: 'native', command: 'help', args: '' }],
+    ['/exit', { kind: 'native', command: 'exit', args: '' }],
+    ['/quit', { kind: 'native', command: 'exit', args: '' }],
     ['/clear', { kind: 'pass', text: '/clear' }],
     ['/reset', { kind: 'pass', text: '/clear' }],
     ['/new my topic', { kind: 'pass', text: '/clear my topic' }],
@@ -217,5 +219,23 @@ describe('classifySlash (WP-37 §2/§3)', () => {
 
   it('`/` alone is no command', () => {
     expect(classifySlash('/', list, terminal)).toBeNull();
+  });
+
+  it('WP-142: /exit and /quit stay native although the CLI reports them as terminal-only', () => {
+    const catalog: SlashCatalog = {
+      ...CATALOG,
+      commands: [...(CATALOG.commands ?? []), info('quit', { description: 'Exit the REPL' })],
+      terminalSlashCommands: ['exit', '/quit', 'statusline-x'],
+    };
+    const own = entries(catalog);
+    const names = terminalCommands(catalog.terminalSlashCommands);
+    expect(names.has('exit')).toBe(false);
+    expect(names.has('quit')).toBe(false);
+    expect(names.has('statusline-x')).toBe(true);
+    expect(own.find((entry) => entry.name === 'exit')).toMatchObject({ native: 'exit', aliases: ['quit'] });
+    // A catalog command named like the alias is not listed on its own.
+    expect(own.filter((entry) => entry.name === 'quit')).toEqual([]);
+    expect(menuMatches(own, 'exit', names).map((entry) => entry.name)).toEqual(['exit']);
+    expect(classifySlash('/quit', own, names)).toEqual({ kind: 'native', command: 'exit', args: '' });
   });
 });

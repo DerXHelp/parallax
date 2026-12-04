@@ -155,6 +155,7 @@ export const de: typeof en = {
       help: 'Alle Befehle und Tastenkürzel',
       resume: 'Frühere Unterhaltungen dieser Session',
       btw: 'Seitenfrage – aus der Unterhaltung beantwortet, nicht Teil davon',
+      exit: 'Fertig mit der Session – sie kommt ins Archiv',
     },
     nativeArguments: {
       model: '[Modell]',
@@ -171,6 +172,7 @@ export const de: typeof en = {
       fastUnavailable: 'Der schnelle Modus ist für das aktuelle Modell nicht verfügbar.',
       titleTooLong: 'Der Name ist zu lang – höchstens {max} Zeichen.',
       unavailable: '/{command} ist hier nicht verfügbar.',
+      exitWhileWorking: 'Claude arbeitet noch – stoppe erst den Turn, dann /exit.',
     },
     terminal: {
       title: '/{command} funktioniert nur im Terminal von Claude Code',

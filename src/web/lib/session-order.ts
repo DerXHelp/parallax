@@ -195,6 +195,21 @@ export function nextWaiting<T>(
   return null;
 }
 
+/**
+ * WP-142 (`/exit`): the session to show once `leavingKey` leaves `order` – the next one, after the
+ * last the one before; when `leavingKey` is not in `order` (filtered out, in a collapsed group) the
+ * first one. Null when no other session is left.
+ */
+export function sessionAfterLeaving<T>(
+  order: readonly OrderedSession<T>[],
+  leavingKey: string,
+  keyOf: (entry: T) => string,
+): T | null {
+  const index = order.findIndex((item) => keyOf(item.entry) === leavingKey);
+  if (index < 0) return order[0]?.entry ?? null;
+  return (order[index + 1] ?? order[index - 1])?.entry ?? null;
+}
+
 // ---- WP-80: "Group by" computer and/or folder, collapsible groups (WP-75 §4.4, ADR-226) ----
 
 /** What the sidebar groups by; neither = flat. `byHost` only takes effect with other computers. */

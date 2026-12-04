@@ -19,10 +19,11 @@ import type { NativeCommand } from './slash';
 
 /**
  * The slash commands Parallax handles itself (ADR-108, WP-37 §2): `/model`, `/effort`, `/fast`,
- * `/plan`, `/rename`, `/status`, `/resume`, `/help`, WP-66 `/btw`. Invalid arguments give an inline
- * error (the draft stays); a failed server command shows a notice (architecture §2.3i) and also
- * keeps it. A chunk of its own (WP-66, start-chunk budget): the composer loads it on the first
- * command or side question (preloaded with the composer's other parts on the first focus).
+ * `/plan`, `/rename`, `/status`, `/resume`, `/help`, WP-66 `/btw`, WP-142 `/exit`. Invalid
+ * arguments give an inline error (the draft stays); a failed server command shows a notice
+ * (architecture §2.3i) and also keeps it. A chunk of its own (WP-66, start-chunk budget): the
+ * composer loads it on the first command or side question (preloaded with the composer's other
+ * parts on the first focus).
  */
 
 /** Translated inline error under the field. */
@@ -51,6 +52,8 @@ export interface NativeContext {
   startSideMode(): void;
   /** WP-66: the paste tokens of the draft replaced by their texts (a side question is plain text). */
   expandPastes(text: string): string;
+  /** WP-142: a turn runs (`/exit` never ends it, the server would refuse with SESSION_BUSY too). */
+  working: boolean;
 }
 
 const OK: NativeResult = { ok: true };
@@ -191,5 +194,10 @@ export async function runNativeCommand(
       }
       return (await sendSideQuestion(sessionKey, entryId, question)) ? OK : { ok: false, error: null };
     }
+    case 'exit':
+      // The shell archives the session (a worktree session asks its cleanup dialog first) and moves
+      // the selection on – the field goes with the session.
+      if (context.working) return inline('composer.slash.error.exitWhileWorking');
+      return shell(requestShell({ kind: 'session.exit', sessionKey }), command);
   }
 }

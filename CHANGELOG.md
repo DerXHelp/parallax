@@ -5,6 +5,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Neu
+- `/exit` (oder `/quit`) im Eingabefeld archiviert die Session und wechselt zur nächsten in der Seitenleiste; eine
+  Worktree-Session fragt vorher, was mit Worktree und Branch passiert (WP-142).
+
 ## [2.3.0] – 2026-12-03
 
 ### Neu
