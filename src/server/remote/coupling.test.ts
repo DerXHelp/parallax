@@ -231,7 +231,8 @@ describe('lifetime (§B.15.1): what deletes', () => {
     expect(t.h.service.state()?.peer).toBeNull();
     expect((await events(t.h)).find((event) => event.kind === 'expired')?.claimedName).toBe('PC-A');
     expect(t.h.service.state()?.notices).toMatchObject([{ kind: 'expired', name: 'PC-A' }]);
-    expect((await readPeer(t.h)).peer).toBeNull();
+    // The timer ends the coupling without anyone awaiting the write of the peer file.
+    await expect.poll(async () => (await readPeer(t.h)).peer).toBeNull();
     expect(t.stopWork).not.toHaveBeenCalled();
     expect(await status(t.h.agent(paired), t.h)).toBe('cut');
   });
