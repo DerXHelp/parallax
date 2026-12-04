@@ -1062,8 +1062,9 @@ Mit nativen Toasts (`HostState.nativeNotifications`, ADR-082): darf dieser Clien
 Notifications zeigen (`systemNotifications: false`) → nativer Windows-Toast des Servers +
 `in_app` an ihn; ohne Client → nur der native Toast (sonst nichts). Welches Ereignis:
 `notificationFor` (§7). Das Chrome-App-Fenster bekommt die Berechtigung vom Launcher (eigenes Profil,
-§3.3); seine Web Notifications zeigt Chrome voraussichtlich über das Windows-Benachrichtigungssystem
-(Absender „Google Chrome“; live zu prüfen, ADR-136) – Edge zeigte eigene Popups. `systemNotifications`
+§3.3); seine Web Notifications zeigt Chrome unter Windows selbst als eigene Popups
+(`--disable-features=SystemNotifications`, ADR-297): Chromes Windows-Toast startete beim Klick das normale Profil ohne
+Anmeldung, das eigene Popup gibt den Klick an die Seite (Fenster nach vorn, Session wählen). `systemNotifications`
 meldet das Fenster als `Notification.permission === 'granted'`; fehlt die Freigabe, übernimmt der
 native Toast. Der native Toast (`sessions/nativeToasts.ts` → `lib/toast.ts`, Texte en/de nach
 `settings.language`) läuft je Aufruf als eigene PowerShell, nacheinander; ist die letzte offene
@@ -1860,8 +1861,8 @@ defekte Zeilen überspringen und zählen.
   Start: der verifizierte `claude.exe`-Wurzelprozess und exakt passende Prozesse des letzten
   Herzschlag-Schnappschusses (ADR-081, §8).
 - **Benachrichtigungen (ADR-082, §5 „Präsenz“):** Web Notifications im Chrome-App-Fenster (Origin vom
-  Launcher im eigenen Profil erlaubt; Darstellung durch Chrome, voraussichtlich über Windows, live zu
-  prüfen – ADR-136); ohne Fenster bzw. ohne Berechtigung ein
+  Launcher im eigenen Profil erlaubt; unter Windows als Chromes eigene Popups, ADR-136/ADR-297); ohne
+  Fenster bzw. ohne Berechtigung ein
   nativer Windows-Toast des Servers (PowerShell 5.1 + WinRT, Skript konstant per `-EncodedCommand`,
   Daten nur über Umgebungsvariablen, XML per DOM; Absender `Parallax.App` per HKCU-AppUserModelId).
   `--toasts=native|off`/`PARALLAX_TOASTS`, unter Tests aus; ein deterministischer Fehler

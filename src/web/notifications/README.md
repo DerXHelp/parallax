@@ -4,8 +4,9 @@ Der Server wählt je Ereignis genau ein Fenster und den Kanal (`notify{delivery:
 `src/server/sessions/notifier.ts`) und wendet dabei die Einstellungen an (ADR-109: „Nicht stören“,
 Toast je Ereignis, Fokus-Regel `focusedElsewhere`, Fertig-Schwelle). Dieses Fenster zeigt die
 Benachrichtigung genau einmal – als In-App-Hinweis über die Notices-API (`state/notices.ts`, Region
-des `NotificationCenter`) oder als Web Notification (Chrome zeigt sie, vermutlich über das
-Windows-Benachrichtigungssystem – live zu prüfen, ADR-136) –
+des `NotificationCenter`) oder als Web Notification (unter Windows als Chromes eigenes Popup – der Launcher
+startet das Profil mit `--disable-features=SystemNotifications`, weil der Klick auf Chromes Windows-Toast im normalen
+Profil ohne Anmeldung landete, ADR-297; unter Linux über den Desktop) –
 und spielt den Ton. Präsenz (Fokus, Sichtbarkeit, angezeigte Session, Tippen und ob dieses Fenster
 Web Notifications zeigen darf – `systemNotifications`) meldet `state/presence.ts` +
 `state/connection.ts`.

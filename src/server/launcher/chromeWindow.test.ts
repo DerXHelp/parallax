@@ -8,6 +8,7 @@ import { makeTempHome } from '../http/testServer';
 import type { SpawnHiddenOptions } from '../lib/process';
 import {
   CHROME_AUTOPLAY_POLICY,
+  CHROME_WINDOWS_NOTIFICATIONS,
   CHROME_WM_CLASS,
   chromiumTime,
   chromeAppArgs,
@@ -64,12 +65,25 @@ describe('Chrome app window (C.9, A.8, ADR-136)', () => {
       '--disable-sync',
       '--allow-browser-signin=false',
       '--autoplay-policy=no-user-gesture-required',
+      '--disable-features=SystemNotifications',
       `--app=http://127.0.0.1:4711/#code=${sampleToken(1)}`,
     ]);
     expect(CHROME_AUTOPLAY_POLICY).toBe('--autoplay-policy=no-user-gesture-required');
-    // No --disable-features (the Edge sign-in features of ADR-060 are gone); the URL stays last.
-    expect(args.some((arg) => arg.startsWith('--disable-features='))).toBe(false);
+    // Chrome takes only the last --disable-features: exactly one (the Edge sign-in features of
+    // ADR-060 are gone); the URL stays last.
+    expect(args.filter((arg) => arg.startsWith('--disable-features='))).toEqual([
+      CHROME_WINDOWS_NOTIFICATIONS,
+    ]);
     expect(args.at(-1)).toMatch(/^--app=/);
+  });
+
+  it('WP-144 (ADR-297): on Windows Chrome shows the notifications itself – its click reaches the window', () => {
+    expect(CHROME_WINDOWS_NOTIFICATIONS).toBe('--disable-features=SystemNotifications');
+    const url = 'http://127.0.0.1:4711/#code=x';
+    expect(chromeAppArgs({ home: HOME, url, platform: 'win32' })).toContain(CHROME_WINDOWS_NOTIFICATIONS);
+    expect(chromeAppArgs({ home: '/home/demo/.local/share/parallax', url, platform: 'linux' })).not.toContain(
+      CHROME_WINDOWS_NOTIFICATIONS,
+    );
   });
 
   it('starts the absolute chrome.exe detached with an argument array and unrefs it', async () => {

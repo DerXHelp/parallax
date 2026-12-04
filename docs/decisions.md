@@ -3719,3 +3719,25 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Prompt-Titel, sofern nicht auch der zweite Versuch etwas anderes liefert. Das CLI behält ohne Bridge den alten Titel
   (`claude --resume`). Nach `/exit` hat ein Eintrag mit mehreren Aufgaben den Titel der letzten (ergänzt ADR-295,
   Folgen).
+
+## ADR-297 – Benachrichtigungen des App-Fensters zeigt Chrome unter Windows selbst
+- **Datum/WP:** 04.12.2026, WP-144 (`fix/benachrichtigung-klick` verworfen, `fix/benachrichtigung-chrome`), Fehlermeldung
+  des Nutzers vom 04.12.2026; präzisiert ADR-136 (Folgen) und ADR-082.
+- **Entscheidung:** Unter Windows startet der Launcher das App-Fenster mit `--disable-features=SystemNotifications`.
+  Chrome zeigt die Web Notifications des Parallax-Profils dann als eigene Popups statt über das Windows-Info-Center; ihr
+  Klick geht an die Seite, die ihr Fenster nach vorn holt und die Session wählt. Linux behält die
+  Desktop-Benachrichtigungen. Ohne offenes Fenster gilt weiter der native Toast des Servers (ADR-082, ADR-109).
+- **Begründung:**
+  - Ein Klick auf Chromes Windows-Toast startet `chrome.exe` über `notification_helper.exe` ohne `--user-data-dir`; er
+    landete im normalen Chrome-Profil, das die Seite ohne Anmeldung öffnete („Nicht angemeldet“). Ein bekannter,
+    nicht behobener Chrome-Fehler.
+  - Chromes eigener Rückfall (Message Center) ist ein Fenster des laufenden Chrome-Prozesses: Der Klick kommt im
+    richtigen Profil an, und Chrome darf sein Fenster nach vorn holen. Nur ein Startschalter für das eigene Profil –
+    keine Registry, kein Hilfsprozess.
+  - Verworfen: das offene Fenster aus dem per `parallax:` gestarteten Launcher nach vorn holen. Windows verweigert den
+    Vordergrund (live), und die Umgehungen (versteckte Konsole, vorgetäuschte Eingabe) lösen Virenscanner aus.
+    Ebenso verworfen: Parallax als installierte Web-App mit `launch_handler` (viel Umbau für denselben Effekt).
+- **Folgen:** Die Popups liegen nicht im Info-Center und verschwinden nach einigen Sekunden; Windows' „Nicht stören“
+  gilt für sie nicht (das von Parallax schon). Der Schalter wirkt ab dem nächsten Start des Chrome-Prozesses des
+  Profils. Eine Firmen-Richtlinie kann ihn überstimmen.
+
