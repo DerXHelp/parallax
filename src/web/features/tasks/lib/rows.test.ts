@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskInfo, ToolCallItem, TranscriptItem } from '@shared/model';
 import { sampleItems, sampleSystemItems, sampleTime } from '@shared/samples';
 import { buildTaskRows, type TaskRow } from '@shared/tasks';
+import { FAILED_TASK_VISIBLE_MS } from '@web/lib/header-tasks';
 import { RECENT_TASK_MS, canStopTask, finishedDuration, visibleTaskRows } from './rows';
 
 /** Panel helpers; the row model itself is tested in `@shared/tasks.test.ts` (CR3-02, WP-71). */
@@ -19,6 +20,8 @@ function info(taskId: string, patch: Partial<TaskInfo> = {}): TaskInfo {
     startedAt: sampleTime(1),
     endedAt: null,
     outputFile: null,
+    activity: null,
+    activityAt: null,
     ...patch,
   };
 }
@@ -74,6 +77,32 @@ describe('task panel helpers', () => {
     );
     expect(ids(visibleTaskRows(rows, end + RECENT_TASK_MS))).toEqual(['run:run', 'done:completed']);
     expect(ids(visibleTaskRows(rows, end + RECENT_TASK_MS + 1))).toEqual(['run:run']);
+  });
+
+  it('WP-147: failed rows first (latest end first) and for an hour; stopped ones are only finished', () => {
+    const rows = buildTaskRows(
+      [
+        toolWith(info('run')),
+        notification(info('done', { status: 'completed', endedAt: sampleTime(30) })),
+        notification(info('old', { status: 'failed', endedAt: sampleTime(20) })),
+        notification(info('new', { status: 'failed', endedAt: sampleTime(40) })),
+        notification(info('stopped', { status: 'stopped', endedAt: sampleTime(50) })),
+        notification(info('fresh', { status: 'failed', endedAt: null })),
+      ],
+      [],
+    );
+    const at = Date.parse(sampleTime(50));
+    expect(ids(visibleTaskRows(rows, at))).toEqual([
+      'fresh:failed',
+      'new:failed',
+      'old:failed',
+      'run:run',
+      'stopped:stopped',
+      'done:completed',
+    ]);
+    // After 10 minutes only the failures stay, each for an hour after its end.
+    const later = Date.parse(sampleTime(40)) + FAILED_TASK_VISIBLE_MS;
+    expect(ids(visibleTaskRows(rows, later))).toEqual(['fresh:failed', 'new:failed', 'run:run']);
   });
 
   it('finishedDuration: usage first, else end − start, else null', () => {

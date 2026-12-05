@@ -166,11 +166,18 @@ test('permission "Allow once" writes the real file; subscription login + Haiku',
 
   // Guard before any further prompt: subscription (apiKeySource none) and Haiku, else STOP.
   const { cliVersion } = await assertSubscriptionHaiku(live.server.home, session.entryId);
-  await expect(session.header.locator('[data-slot="header-model"]')).toContainText(/haiku/i);
-  // The actual mode reported by the CLI (C.3): the one chosen before the first prompt.
-  await expect(session.header.locator('[data-slot="header-mode"]')).toHaveText('Manual');
+  // WP-147: the model the session runs on shows in its sidebar row (the header has none).
+  await expect(app.row(session.key).locator('[data-slot="row-model"]')).toContainText(/haiku/i);
+  // The actual mode reported by the CLI (C.3): the one chosen before the first prompt – the normal one,
+  // so the header leaves it out and the composer shows it.
+  await expect(session.composerRoot.locator('[data-slot="mode-picker"]')).toHaveAttribute(
+    'data-mode',
+    'default',
+  );
+  await expect(session.header.locator('[data-slot="header-mode"]')).toHaveCount(0);
+  // A fitting CLI version is in the session info only; the header shows one only when it is too old.
   if (cliVersion !== null) {
-    await expect(session.header.locator('[data-slot="header-cli-version"]')).toContainText(cliVersion);
+    await expect(session.header.locator('[data-slot="header-cli-version"]')).toHaveCount(0);
   }
 });
 

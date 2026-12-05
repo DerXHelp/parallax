@@ -38,6 +38,8 @@ export function taskInfo(taskId: string, patch: Partial<TaskInfo> = {}): TaskInf
     startedAt: null,
     endedAt: null,
     outputFile: null,
+    activity: null,
+    activityAt: null,
     ...patch,
   };
 }
@@ -93,6 +95,8 @@ export function mixedTaskSession(now: number): {
     summary: 'Read 4 of 7 test files; one flaky timeout in hub.test.ts',
     usage: { totalTokens: 18_200, toolUses: 9, durationMs: 0 },
     outputFile: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\tasks\\task_agent.output',
+    activity: 'Running pnpm vitest run src/server/sync',
+    activityAt: ago(now, 20_000),
   });
   const bash = taskInfo('task_bash', {
     taskType: 'local_bash',

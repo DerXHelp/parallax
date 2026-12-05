@@ -570,7 +570,9 @@
           "usage": null,
           "startedAt": "2026-12-02T11:22:13.736Z",
           "endedAt": "2026-12-02T11:22:14.830Z",
-          "outputFile": null
+          "outputFile": null,
+          "activity": null,
+          "activityAt": null
         },
         "decision": null,
         "permissionCheck": false
@@ -719,7 +721,9 @@
           "usage": null,
           "startedAt": "2026-12-02T11:22:25.183Z",
           "endedAt": "2026-12-02T11:22:33.882Z",
-          "outputFile": "<HOME>\\AppData\\Local\\Temp\\claude\\ca97e977ad78c9db\\f221c095-6d38-44ee-9f99-f1c1d8f43a97\\tasks\\byd72jvhy.output"
+          "outputFile": "<HOME>\\AppData\\Local\\Temp\\claude\\ca97e977ad78c9db\\f221c095-6d38-44ee-9f99-f1c1d8f43a97\\tasks\\byd72jvhy.output",
+          "activity": null,
+          "activityAt": null
         },
         "decision": null,
         "permissionCheck": false

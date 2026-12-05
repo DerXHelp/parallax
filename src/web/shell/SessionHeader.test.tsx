@@ -1,10 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
+import type { SessionSummary } from '@shared/model';
 import { SAMPLE_IDS, sampleContextGauge, sampleHostState, sampleSummary } from '@shared/samples';
 import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
-import { SessionHeader } from './SessionHeader';
+import { SessionHeader, showsPermissionMode } from './SessionHeader';
 
 const KEY = makeSessionKey(LOCAL_HOST_ID, SAMPLE_IDS.entry);
 
@@ -12,8 +13,8 @@ afterEach(() => {
   resetClientStore();
 });
 
-describe('SessionHeader layout (V3-05)', () => {
-  it('only path and model shrink (with an ellipsis); CLI version, mode and context keep their width', () => {
+describe('SessionHeader layout (V3-05, WP-147)', () => {
+  function showLong(patch: Partial<SessionSummary>): void {
     clientStore.setState({
       hosts: {
         [LOCAL_HOST_ID]: {
@@ -24,9 +25,11 @@ describe('SessionHeader layout (V3-05)', () => {
               title: 'Ein sehr langer Sessiontitel '.repeat(4).trim(),
               cwd: 'D:\\proj\\beta-mit-einem-sehr-langen-ordnernamen-fuer-den-lauf-der-kopfzeile',
               model: 'claude-opus-5-5',
-              cliVersion: '2.1.300',
+              // Older than sampleHostState's SDK expects (2.1.296): the red badge shows.
+              cliVersion: '2.1.200',
               permissionMode: 'acceptEdits',
               context: sampleContextGauge({ percentage: 40 }),
+              ...patch,
             }),
           },
         },
@@ -37,10 +40,14 @@ describe('SessionHeader layout (V3-05)', () => {
         <SessionHeader sessionKey={KEY} />
       </TooltipProvider>,
     );
-    const facts = document.querySelector('[data-slot="header-facts"]');
+  }
+
+  it('only the paths shrink (with an ellipsis); CLI version, mode and context keep their width', () => {
+    showLong({});
+    const facts = document.querySelector<HTMLElement>('[data-slot="header-facts"]');
     if (facts === null) throw new Error('facts missing');
     const items = [...facts.children];
-    expect(items.length).toBeGreaterThanOrEqual(5);
+    expect(items).toHaveLength(4);
     for (const item of items) {
       // A fact that may shrink must truncate; everything else never shrinks (no overlap).
       const truncates = item.querySelector('.truncate') !== null;
@@ -49,8 +56,46 @@ describe('SessionHeader layout (V3-05)', () => {
     const cli = document.querySelector('[data-slot="header-cli-version"]')?.parentElement;
     expect(cli?.classList.contains('shrink-0')).toBe(true);
     expect(cli?.classList.contains('min-w-0')).toBe(false);
-    // The title gives way first.
-    expect(screen.getByRole('heading', { level: 1 }).className).toContain('shrink-[8]');
+    // WP-147: the facts give way long before the title, which keeps a minimum; the list never gets
+    // narrower than its fixed facts (no min-w-0), the paths add nothing to that minimum.
+    expect(facts.className).toContain('shrink-[100000000]');
+    expect(facts.className.split(' ')).not.toContain('min-w-0');
+    for (const path of facts.querySelectorAll('[data-slot="header-fact-path"]')) {
+      expect(path.className).toContain('grid-cols-[minmax(0,max-content)]');
+    }
+    const title = screen.getByRole('heading', { level: 1 }).className.split(' ');
+    expect(title).toEqual(expect.arrayContaining(['min-w-24', 'shrink', 'truncate']));
+  });
+
+  it('WP-147: what shows follows the width of the bar (container queries), not of the window', () => {
+    showLong({});
+    const bar = document.querySelector<HTMLElement>('[data-slot="session-bar"]');
+    expect(bar?.className).toContain('@container/bar');
+    expect(document.querySelector('[data-slot="header-status"]')?.className).toContain('@3xl/bar:inline');
+    const context = document.querySelector('[data-slot="header-context"]')?.closest('dd')?.parentElement;
+    expect(context?.className).toContain('@md/bar:flex');
+  });
+
+  it('WP-147: no model, no effort; a fitting CLI version and the normal mode stay out', () => {
+    showLong({ cliVersion: '2.1.300', permissionMode: 'default', effort: 'high' });
+    expect(document.querySelector('[data-slot="header-model"]')).toBeNull();
+    expect(document.querySelector('[data-slot="header-effort"]')).toBeNull();
+    expect(document.querySelector('[data-slot="header-cli-version"]')).toBeNull();
+    expect(document.querySelector('[data-slot="header-mode"]')).toBeNull();
+    expect(document.querySelector('[data-slot="header-facts"]')?.textContent).not.toContain(
+      'claude-opus-5-5',
+    );
+  });
+});
+
+describe('showsPermissionMode (WP-147)', () => {
+  it('only a mode that differs from the normal one – and always "Bypass permissions"', () => {
+    expect(showsPermissionMode(null, null)).toBe(false);
+    expect(showsPermissionMode('default', null)).toBe(false);
+    expect(showsPermissionMode('acceptEdits', null)).toBe(true);
+    expect(showsPermissionMode('acceptEdits', 'acceptEdits')).toBe(false);
+    expect(showsPermissionMode('default', 'plan')).toBe(true);
+    expect(showsPermissionMode('bypassPermissions', 'bypassPermissions')).toBe(true);
   });
 });
 

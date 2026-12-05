@@ -16,7 +16,7 @@ export function jsonChars(value: unknown): number {
 }
 
 /** Cut position that never splits a surrogate pair. */
-function safeCut(text: string, limit: number): number {
+export function safeCut(text: string, limit: number): number {
   if (limit <= 0) return 0;
   const code = text.charCodeAt(limit - 1);
   return code >= 0xd800 && code <= 0xdbff ? limit - 1 : limit;

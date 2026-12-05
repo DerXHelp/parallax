@@ -166,8 +166,8 @@ describe('session line in the header (WP-65 §1.1)', () => {
     const line = document.querySelector<HTMLElement>('[data-slot="header-line"]');
     expect(line?.textContent).toBe(SUMMARY.text);
     expect(line?.getAttribute('title')).toBe(SUMMARY.text);
-    // Hidden in a narrow window (CSS breakpoint), left out of a compact bar.
-    expect(line?.className).toContain('lg:flex');
+    // Hidden in a narrow bar (container query, WP-147), left out of a compact bar.
+    expect(line?.className).toContain('@3xl/bar:flex');
   });
 
   it('no line without activity or summary', () => {

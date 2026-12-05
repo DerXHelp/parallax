@@ -125,7 +125,12 @@ test('plan: feedback in the composer revises, v2 is implemented with the chosen 
 
   await expect(session.card).toHaveCount(0);
   await expect(session.assistantText('IMPLEMENTED')).toBeVisible();
-  await expect(session.header.locator('[data-slot="header-mode"]')).toHaveText('Manual');
+  // WP-147: "Manual" is the normal mode – the composer shows it, the header only a deviating one.
+  await expect(session.composerRoot.locator('[data-slot="mode-picker"]')).toHaveAttribute(
+    'data-mode',
+    'default',
+  );
+  await expect(session.header.locator('[data-slot="header-mode"]')).toHaveCount(0);
   // The plan cards in the transcript keep their end states.
   await expect(session.transcript.locator('[data-plan-state="plan_revised"]')).toHaveCount(1);
   await expect(session.transcript.locator('[data-plan-state="plan_approved"]')).toHaveCount(1);

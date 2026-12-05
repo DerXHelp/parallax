@@ -40,6 +40,11 @@ export interface GaugeProps {
   valueText?: string;
   /** WP-63: `aria-valuetext` instead of the visible text (e.g. "260K of 400K until autocompact"). */
   valueLabel?: string;
+  /**
+   * WP-147: the widest text the value can take ("100 %"): the value keeps that width, right-aligned,
+   * so a new digit (9 % → 10 %) moves nothing next to the gauge.
+   */
+  reserveText?: string;
 }
 
 /**
@@ -56,6 +61,7 @@ export function Gauge({
   level: levelOverride,
   valueText,
   valueLabel,
+  reserveText,
 }: GaugeProps) {
   const format = useFormat();
   const clamped = Math.min(100, Math.max(0, value));
@@ -81,8 +87,10 @@ export function Gauge({
       </span>
       {showValue ? (
         <span
+          data-slot="gauge-value"
           className={cn(
             'text-2xs tabular-nums',
+            reserveText !== undefined && 'inline-grid justify-items-end',
             level === 'normal'
               ? 'text-muted-foreground'
               : level === 'warning'
@@ -90,7 +98,17 @@ export function Gauge({
                 : 'text-destructive',
           )}
         >
-          {text}
+          {reserveText === undefined ? (
+            text
+          ) : (
+            <>
+              {/* Both texts share one grid cell: the cell is as wide as the wider one. */}
+              <span aria-hidden className="invisible col-start-1 row-start-1">
+                {reserveText}
+              </span>
+              <span className="col-start-1 row-start-1">{text}</span>
+            </>
+          )}
         </span>
       ) : null}
     </div>

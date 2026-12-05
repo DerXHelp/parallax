@@ -447,14 +447,16 @@ läuft.
   decline + message, Plan = revise.
 - **Warteschlange:** gequeuete Prompts zeigt nur das Transkript (grau) plus das Kopfzeilen-Badge
   mit Anzahl; der Composer hat keine eigene Liste.
-- **Modus/Modell:** bedienbar nur im Composer (Picker), die Kopfzeile zeigt sie als Status.
+- **Modus/Modell:** bedienbar nur im Composer (Picker). Die Kopfzeile zeigt seit WP-147 (ADR-301) kein Modell
+  und den Modus nur, wenn er vom normalen abweicht (Vorgabe des Profils, sonst „Manuell“; „Berechtigungen umgehen“
+  immer).
   Bezeichnungen der Modi überall aus `shell.permissionMode.*` („Manual“/„Manuell“ für `default`).
 - Gemeinsame Primitives aus Feature-Wünschen: `Disclosure` liegt in `src/web/ui` (ADR-044).
 
 **(l) Versionen, Prüf-Zustand, veraltetes Fenster (normativ, R3-Fixes Web, ADR-070 … ADR-074).**
 - **Versionen:** Die CLI-Version gilt je Session (`SessionSummary.cliVersion`, C.7) und steht als
-  nicht bedienbarer Eintrag in der Kopfzeile (`header-cli-version`, rot bei älter als
-  `HostState.sdkClaudeCodeVersion`) und im Sidebar-Tooltip; Claude Code des Standardprofils (Version,
+  nicht bedienbarer Eintrag in der Kopfzeile (`header-cli-version`, seit WP-147 nur, wenn älter als
+  `HostState.sdkClaudeCodeVersion` – dann rot), in der Session-Info und im Sidebar-Tooltip; Claude Code des Standardprofils (Version,
   Pfad), SDK, Parallax, Datenordner und FakeBackend stehen im Einstellungsmenü („Über diesen
   Server“, `host-info`). Versionsvergleich im Web nur über `src/web/lib/version.ts`.
 - **Prüf-Zustand:** `claude.state === 'checking'` ist nie eine Warnung, sondern ein neutraler
@@ -472,7 +474,9 @@ läuft.
   `data-slot="session-bar"` mit der Statuszeile `[data-slot="session-header"]` (ADR-042: nur Status;
   bedienbar ist dort nur der Titel – Inline-Umbenennen per Doppelklick, F2 oder `/rename`) und rechts
   **daneben, nicht darin,** dem „…“-Menü (`data-slot="session-menu"`: Frühere Unterhaltungen,
-  Session-Info, externe Konsole …). Die Sidebar ist standardmäßig 288 px (`w-72`) breit (zweizeilige
+  Session-Info, externe Konsole …). WP-147 (ADR-301): die Task-Chips (`shell/header-tasks/`) sind Knöpfe in der
+  Statuszeile – Status mit Sprung zum Task-Panel, keine Picker; die Leiste ist ein Container (`@container/bar`),
+  Statustext, Session-Zeile und Context blenden nach ihrer Breite aus, nicht nach der des Fensters. Die Sidebar ist standardmäßig 288 px (`w-72`) breit (zweizeilige
   Einträge), per Griff 224–480 px (WP-90, je Fenster gemerkt); der
   „…“-Knopf je Zeile erscheint nur bei Hover oder Fokus, die Liste bleibt ein Tab-Stopp
   (Roving-Tabindex).
@@ -830,7 +834,7 @@ Welche Sessions arbeiten und was in ihnen läuft – in der Seitenleiste, ohne s
 - **Ein Zählmodell:** `@shared/tasks` (aus `web/lib/task-rows.ts` verschoben) baut die Task-Zeilen
   (`buildTaskRows`: Tool-Calls mit `task`, `task_notification`, Hintergrundliste; ohne `ambient` und ohne
   Vordergrund-Shells von Subagenten, ADR-158) und zählt sie nach Art (`runningTaskCounts`: `agents`,
-  `shells`, `other` = Workflows/Unbekanntes). Task-Panel, Kopfzeilen-Knopf „Tasks“ und Server rechnen damit;
+  `shells`, `other` = Workflows/Unbekanntes). Task-Panel, die Task-Chips der Kopfzeile (WP-147, vorher der Zähler am Knopf „Tasks“) und Server rechnen damit;
   `web/lib/task-rows.ts` re-exportiert nur noch (plus `selectTaskSources` mit Cache).
 - **Server:** `SessionSummary.runningTasks {agents, shells, other, items ≤ 5 {kind, subagentType, label ≤ 120}}`
   (null = nichts läuft; Default null). `EntryState.updateRunningTasks` rechnet aus dem Engine-Spiegel nur, wenn
@@ -1612,6 +1616,9 @@ Subagent-Messages werden immer über `parent_tool_use_id` unter das Agent-`tool_
   gespeicherte Planversion, ADR-148).
 - **`TaskInfo.outputFile`** (Default `null`): Normalizer (WP-52) aus `task_notification.output_file`
   bzw. `AgentOutput.outputFile` (absolut, `''` → `null`); landet im Datei-Index als `output` (ADR-145).
+- **`TaskInfo.activity`/`activityAt`** (Default `null`, WP-147, ADR-301): der aktuelle Schritt einer laufenden Task
+  aus `task_progress.description` („Running …“, englisch, ≤ `TASK_ACTIVITY_MAX` Zeichen) und die Zeit des letzten
+  Berichts; nur live, ein Bericht ohne Text rückt nur die Zeit vor. `buildTaskRows` nimmt den jüngeren Bericht.
 - **Entscheidungen:** `plan_approved.freshContext` (Default `false`; `true` nach ADR-147);
   `approve_fresh_context` ist umgesetzt und trägt `mode` und `editedPlan` (Default `null`).
 - **Context:** `contextBreakdown.categories[].id` (Default `null`) – stabile SDK-IDs wie

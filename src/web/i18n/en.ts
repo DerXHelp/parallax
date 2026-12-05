@@ -97,7 +97,6 @@ export const en = {
       /** WP-130 (ADR-275): the worktree Claude switched to (EnterWorktree). */
       workDir: 'Claude works in',
       workDirHint: 'Claude switched to this worktree. Files, changes, branch and new shells follow it.',
-      model: 'Model',
       modelDefault: 'Default model',
       permissionMode: 'Mode',
       sessionId: 'Session ID',
@@ -110,8 +109,6 @@ export const en = {
         '{used} of {threshold} until autocompact ({compactPercent}) · model {max} ({percent})',
       contextOfWindow: '{used} of {max} ({percent})',
       contextCompactSoon: 'Autocompact in about {left}',
-      /** WP-63 §1.1: effective effort next to the model. */
-      effort: 'Effort',
       /** Per session (C.7): `init.claude_code_version` of its last start. */
       cliVersionLabel: 'Claude Code version',
       cliVersionShort: 'CLI {version}',
@@ -135,10 +132,9 @@ export const en = {
       data: 'Data: {path}',
       backendFake: 'FakeBackend – no real Claude Code',
     },
-    /** WP-63 §1.1: effort levels next to the model (header, row tooltip; WP-127: no longer in the row). */
+    /** WP-63 §1.1: effort levels (row tooltip; WP-127: no longer in the row, WP-147: no longer in the header). */
     effortLevels: { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' },
     badges: {
-      background: 'Background tasks',
       compacting: 'Compacting',
       retrying: 'Retrying',
       queued: { one: '{count} queued', other: '{count} queued' },

@@ -17,6 +17,14 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   `parallax service install` wartet, bis der Server antwortet (WP-146).
 - Eigene Bilder von Favoriten und Ordner-Icons werden mit bis zu 256 × 256 Pixeln gespeichert statt 128 und bleiben
   auf hohen Zoomstufen scharf (WP-146).
+- Die Kopfzeile einer Session zeigt laufende Agenten, Shells und Workflows als Chips mit Laufzeit; beim Überfahren
+  steht, was der Agent gerade tut, ein Klick zeigt ihn im Task-Panel. Fehlgeschlagene stehen rot da, bis man sie im
+  Task-Panel gesehen hat (WP-147).
+- Die Kopfzeile springt nicht mehr, wenn eine Zahl eine Stelle dazubekommt, und kürzt bei wenig Platz zuerst den
+  Ordner, dann die Chips und erst zuletzt den Titel. Modell und Effort stehen nur noch im Eingabebereich, der Modus nur,
+  wenn er vom normalen abweicht, die CLI-Version nur, wenn sie zu alt ist (WP-147).
+- Das Task-Panel zeigt Fehler zuerst, den aktuellen Schritt jedes Agenten und einen Hinweis, wenn er länger nichts
+  gemeldet hat (WP-147).
 
 ### Behoben
 - Nach `/clear` bekommt die neue Aufgabe einen eigenen, neu erzeugten Titel; der automatisch erzeugte Titel der

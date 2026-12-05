@@ -22,7 +22,16 @@ import type {
   TranscriptItem,
   UserMessageItem,
 } from '@shared/model';
-import { capInput, capStructured, capText, dedupeStructured, fitToolCall, type BlobSink } from './limits';
+import { TASK_ACTIVITY_MAX } from '@shared/model';
+import {
+  capInput,
+  capStructured,
+  capText,
+  dedupeStructured,
+  fitToolCall,
+  safeCut,
+  type BlobSink,
+} from './limits';
 import {
   agentOutputFileSchema,
   contentBlockSchema,
@@ -631,7 +640,20 @@ export function emptyTask(taskId: string): TaskInfo {
     startedAt: null,
     endedAt: null,
     outputFile: null,
+    activity: null,
+    activityAt: null,
   };
+}
+
+/**
+ * WP-147: `task_progress.description` → TaskInfo.activity – the CLI's current activity ("Running …"),
+ * whitespace collapsed, cut to TASK_ACTIVITY_MAX; empty or absent → null (keeps the last one).
+ */
+export function taskActivity(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const text = value.replace(/\s+/g, ' ').trim();
+  // Never half an emoji (surrogate pair) at the cut.
+  return text === '' ? null : text.slice(0, safeCut(text, TASK_ACTIVITY_MAX));
 }
 
 /**

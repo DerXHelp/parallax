@@ -34,10 +34,9 @@ export const en = {
     stoppingAll: 'Stopping {done} of {total}…',
     empty: 'No background tasks',
     emptyHint:
-      'Agents and shell commands running in the background appear here; finished ones stay for 10 minutes.',
+      'Agents and shell commands running in the background appear here; finished ones stay for 10 minutes, failed ones for an hour.',
   },
   row: {
-    stop: 'Stop',
     stopLabel: 'Stop “{description}”',
     stopping: 'Stopping…',
     runtime: 'Runtime {duration}',
@@ -45,9 +44,13 @@ export const en = {
     toolUses: { one: '{count} tool use', other: '{count} tool uses' },
     output: 'Output file:',
     ended: '{status} at {time}',
-    /** WP-74: an agent row opens the agent's transcript in the side panel. */
-    transcript: 'Transcript',
     transcriptLabel: 'Open the transcript of “{description}”',
+    /** WP-147: what a running task does right now (the CLI's progress text follows, in English). */
+    now: 'Now:',
+    /** WP-147: no progress report for a while (`{time}` e.g. "3 min"); a long tool call reports nothing. */
+    quiet: 'No activity for {time}',
+    /** WP-147: time of the last progress report (`{time}` e.g. "12 s", "1 min"). */
+    ago: '{time} ago',
   },
   strip: {
     label: 'Task list',

@@ -392,4 +392,32 @@ export const en = {
     /** Screen-reader text of the bell symbol in the header. */
     muted: 'Notifications muted',
   },
+  /**
+   * WP-147: the running and failed tasks of the session header (chips, "+N" list, counter pill of a
+   * narrow header, details card on hover). `{kind}` = `running.kind.*`, `{time}` a clock ("3:01").
+   */
+  headerTasks: {
+    label: 'Tasks of this session',
+    chipRunning: '{kind} “{name}”, running – show in the task panel',
+    chipFailed: '{kind} “{name}” failed – show in the task panel',
+    more: { one: '{count} more task – show all', other: '{count} more tasks – show all' },
+    moreShort: '+{count}',
+    /** `{list}` = `running.*` and `failedCount` joined ("2 agents, 1 shell and 1 failed"). */
+    pill: 'Tasks: {list} – show all',
+    failedCount: { one: '{count} failed', other: '{count} failed' },
+    list: 'Running and failed tasks',
+    openPanel: 'Open the task panel',
+    failed: 'Failed',
+    failedAt: 'Failed {time}',
+    now: 'Now:',
+    quiet: 'No activity for {time}',
+    /** Time of the last progress report (`{time}` e.g. "12 s", "1 min"). */
+    ago: '{time} ago',
+    tokens: '{count} tokens',
+    toolUses: { one: '{count} tool use', other: '{count} tool uses' },
+    transcript: 'Transcript',
+    transcriptLabel: 'Open the transcript of “{name}”',
+    stop: 'Stop',
+    stopLabel: 'Stop “{name}”',
+  },
 };

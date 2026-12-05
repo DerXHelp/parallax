@@ -335,7 +335,9 @@
           },
           "startedAt": "2026-12-02T11:23:08.886Z",
           "endedAt": "2026-12-02T11:23:10.229Z",
-          "outputFile": "<HOME>\\AppData\\Local\\Temp\\claude\\283a755c4764a413\\d5938254-5f20-45cf-9523-958ec7c6966e\\tasks\\a7e9c28c741017b52.output"
+          "outputFile": "<HOME>\\AppData\\Local\\Temp\\claude\\283a755c4764a413\\d5938254-5f20-45cf-9523-958ec7c6966e\\tasks\\a7e9c28c741017b52.output",
+          "activity": null,
+          "activityAt": null
         },
         "decision": null,
         "permissionCheck": false

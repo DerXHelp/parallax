@@ -235,6 +235,8 @@ function agentTask(patch: Partial<TaskInfo> = {}): TaskInfo {
     startedAt: sampleTime(1),
     endedAt: null,
     outputFile: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\tasks\\task_agent_1.output',
+    activity: null,
+    activityAt: null,
     ...patch,
   };
 }

@@ -1020,6 +1020,8 @@ export class FakeHost {
       usage: null,
       startedAt: null,
       outputFile: null,
+      activity: null,
+      activityAt: null,
       ...owner?.task,
       status: 'stopped',
       endedAt: at,

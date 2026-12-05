@@ -60,7 +60,10 @@ test('Claude settings: "Default" follows opusplan, the modelPicker rows form "Yo
   await expect(picker).toHaveAccessibleName('Model: Opus 5.5');
   await session.send('Reply with exactly: OK');
   await session.expectStatus('idle');
-  await expect(session.header.locator('[data-slot="header-model"]')).toContainText('claude-opus-5-5');
+  // WP-147: the model the turn ran on shows in the sidebar row (the header has none).
+  const rowModel = app.row(session.key).locator('[data-slot="row-model"]');
+  await expect(rowModel).toContainText(/opus/i);
+  await expect(session.header.locator('[data-slot="header-model"]')).toHaveCount(0);
 
   // Back to Default: the CLI gets 'opusplan' (its "Opus Plan" row stays offered meanwhile).
   await picker.click();
@@ -68,6 +71,6 @@ test('Claude settings: "Default" follows opusplan, the modelPicker rows form "Yo
   await chooseMenuItem(menu.getByRole('menuitemradio', { name: /Follows your Claude settings/ }));
   await session.send('Reply with exactly: OK');
   await session.expectStatus('idle');
-  await expect(session.header.locator('[data-slot="header-model"]')).toContainText('claude-sonnet-5-5');
+  await expect(rowModel).toContainText(/sonnet/i);
   await expect(picker).toHaveAccessibleName('Model: Opus Plan · claude-sonnet-5-5');
 });

@@ -1,18 +1,21 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeError } from '@shared/errors';
 import { sampleTodoList } from '@shared/samples';
 import type { TaskRow } from '@shared/tasks';
 import type { RunningScenario } from '@web/playground/PlaygroundScenario';
+import { STORAGE_KEYS } from '@web/lib/storage';
 import { registerShellRequestHandler, type ShellRequestOf } from '@web/shell/requests';
+import { focusSidePanelTask, resetSidePanelState } from '@web/shell/side-panel/state';
 import { FeatureSlotsProvider, type FeatureSlots, type FileLinkSlotProps } from '@web/shell/slots';
 import { refreshClock } from '@web/state/clock';
 import { clientStore, resetClientStore } from '@web/state/store';
+import { resetSeenTasksForTests } from '@web/state/task-seen';
 import { TooltipProvider } from '@web/ui/tooltip';
 import type * as RowsModule from './lib/rows';
 import { TasksPanel } from './TasksPanel';
-import { mixedTaskSession, startTasksScenario, TASKS_SESSION_KEY } from './testing';
+import { ago, mixedTaskSession, startTasksScenario, taskInfo, taskTool, TASKS_SESSION_KEY } from './testing';
 
 /** The product switch `TASK_STOP_BASH` as the panel sees it (through `canStopTask`). */
 const flags = vi.hoisted(() => ({ stopBash: true }));
@@ -44,7 +47,10 @@ afterEach(() => {
   running?.stop();
   running = null;
   resetClientStore();
+  resetSeenTasksForTests();
+  resetSidePanelState();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   refreshClock();
   flags.stopBash = true;
 });
@@ -87,11 +93,12 @@ describe('TasksPanel', () => {
     running = startTasksScenario(mixedTaskSession(Date.now()));
     renderPanel();
     await waitFor(() => {
+      // WP-147: failed rows first.
       expect(rows()).toEqual([
+        'task_failed:finished',
         'task_agent:running',
         'task_bash:running',
         'task_deploy:running',
-        'task_failed:finished',
         'task_done:finished',
       ]);
     });
@@ -102,7 +109,8 @@ describe('TasksPanel', () => {
     expect(agent.getByText('Read 4 of 7 test files; one flaky timeout in hub.test.ts')).toBeTruthy();
     expect(agent.getByText('18.2K tokens')).toBeTruthy();
     expect(agent.getByText('9 tool uses')).toBeTruthy();
-    expect(agent.getByText(/^Runtime 3 min/)).toBeTruthy();
+    // WP-147: the runtime of a running task as a clock.
+    expect(agent.getByText(/^[23]:\d\d$/)).toBeTruthy();
     // WP-74 (ADR-203): an agent row opens its transcript; the raw output file is not linked.
     expect(agent.getByRole('button', { name: /^Open the transcript of “/ })).toBeTruthy();
     expect(agent.queryByTestId('file-link')).toBeNull();
@@ -112,8 +120,12 @@ describe('TasksPanel', () => {
     });
     expect(within(row('task_bash')).getByText('Shell')).toBeTruthy();
     expect(within(row('task_deploy')).getByText('Workflow')).toBeTruthy();
-    // Finished: greyed out, status instead of Stop.
-    expect(row('task_failed').className).toContain('opacity-60');
+    // Finished: greyed out, status instead of Stop; WP-147: a failed one stays clear in a red frame.
+    expect(row('task_done').className).toContain('opacity-60');
+    expect(within(row('task_done')).getByText(/^Runtime 9\.4 s/)).toBeTruthy();
+    expect(row('task_failed').className).not.toContain('opacity-60');
+    expect(row('task_failed').className).toContain('border-destructive/45');
+    expect(row('task_failed').dataset.failed).toBe('true');
     expect(within(row('task_failed')).getByText(/^Failed at /)).toBeTruthy();
     expect(within(row('task_failed')).queryByRole('button', { name: /^Stop “/ })).toBeNull();
     // Every running task can be stopped – Bash too (TASK_STOP_BASH).
@@ -279,5 +291,59 @@ describe('TasksPanel', () => {
     expect(within(section).getByText('1 of 3 done')).toBeTruthy();
     expect(within(section).getByText('Writing the tests')).toBeTruthy();
     expect(screen.getByText('No background tasks')).toBeTruthy();
+  });
+  it('WP-147: what a running task does right now, with the time of its last report; quiet after 2 min', async () => {
+    const now = Date.now();
+    const quiet = taskInfo('task_quiet', {
+      description: 'Long migration',
+      startedAt: ago(now, 10 * 60_000),
+      activity: 'Running pnpm db:migrate',
+      activityAt: ago(now, 3 * 60_000 + 5000),
+    });
+    const session = mixedTaskSession(now);
+    running = startTasksScenario({ ...session, items: [...session.items, taskTool(7, quiet)] });
+    renderPanel();
+    const agent = within(await waitFor(() => row('task_agent')));
+    const activity = agent
+      .getByText('Running pnpm vitest run src/server/sync')
+      .closest<HTMLElement>('[data-slot="task-activity"]');
+    expect(activity?.textContent).toMatch(/^Now:Running pnpm vitest run src\/server\/sync\d+ sec ago$/);
+    expect(activity?.dataset.quiet).toBeUndefined();
+    const slow = row('task_quiet');
+    expect(slow.querySelector<HTMLElement>('[data-slot="task-activity"]')?.dataset.quiet).toBe('true');
+    expect(within(slow).getByText('No activity for 3 min')).toBeTruthy();
+    // Shells report no activity: no line.
+    expect(row('task_bash').querySelector('[data-slot="task-activity"]')).toBeNull();
+  });
+
+  it('WP-147: the failed rows it shows count as seen (the header drops their red chips)', async () => {
+    running = startTasksScenario(mixedTaskSession(Date.now()));
+    renderPanel();
+    await waitFor(() => {
+      expect(localStorage.getItem(STORAGE_KEYS.seenTasks)).toBe(
+        JSON.stringify({ [TASKS_SESSION_KEY]: ['task_failed'] }),
+      );
+    });
+  });
+
+  it('WP-147: a header chip asks for a task – it scrolls into view, takes the focus and is highlighted', async () => {
+    const scrolled: string[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this.getAttribute('data-task-id') ?? '');
+    });
+    running = startTasksScenario(mixedTaskSession(Date.now()));
+    renderPanel();
+    await waitFor(() => row('task_bash'));
+    expect(row('task_bash').dataset.highlighted).toBeUndefined();
+    act(() => {
+      focusSidePanelTask(TASKS_SESSION_KEY, 'task_bash');
+    });
+    await waitFor(() => {
+      expect(row('task_bash').dataset.highlighted).toBe('true');
+    });
+    expect(row('task_bash').className).toContain('ring-2');
+    expect(scrolled).toEqual(['task_bash']);
+    expect(document.activeElement).toBe(row('task_bash'));
+    expect(row('task_agent').dataset.highlighted).toBeUndefined();
   });
 });

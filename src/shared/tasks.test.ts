@@ -38,6 +38,8 @@ function info(taskId: string, patch: Partial<TaskInfo> = {}): TaskInfo {
     startedAt: sampleTime(1),
     endedAt: null,
     outputFile: null,
+    activity: null,
+    activityAt: null,
     ...patch,
   };
 }
@@ -118,6 +120,30 @@ describe('buildTaskRows', () => {
     });
     const reversed = buildTaskRows([notification(ended), toolWith(info('a'))], []);
     expect(ids(reversed)).toEqual(['a:completed']);
+  });
+
+  it('WP-147: the latest activity wins by its time, in either order; a source without one keeps it', () => {
+    const early = info('a', { activity: 'Running Read', activityAt: sampleTime(10) });
+    const late = info('a', { activity: 'Running Edit', activityAt: sampleTime(20) });
+    for (const items of [
+      [toolWith(early), notification(late)],
+      [notification(late), toolWith(early)],
+    ]) {
+      expect(buildTaskRows(items, [])[0]).toMatchObject({
+        activity: 'Running Edit',
+        activityAt: sampleTime(20),
+      });
+    }
+    const silent = info('a', { status: 'completed', endedAt: sampleTime(30) });
+    expect(buildTaskRows([toolWith(early), notification(silent)], [])[0]).toMatchObject({
+      activity: 'Running Read',
+      activityAt: sampleTime(10),
+    });
+    // The background list knows no activity; an empty text counts as none.
+    expect(buildTaskRows([toolWith(info('b', { activity: '' }))], [background('b')])[0]).toMatchObject({
+      activity: null,
+      activityAt: null,
+    });
   });
 
   it('a tool call that is no longer running ends its task – unless the server still lists it', () => {

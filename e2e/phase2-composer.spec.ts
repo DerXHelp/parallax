@@ -46,7 +46,8 @@ test('slash menu: fuzzy, /model, /rename, /clear, terminal command hint', async 
   await session.composer.fill('/model haiku');
   await session.composer.press('Enter');
   await expect(session.composer).toHaveValue('');
-  await expect(session.header.locator('[data-slot="header-model"]')).toContainText(/haiku/i);
+  // WP-147: the model shows in the composer only.
+  await expect(session.composerRoot.locator('[data-slot="model-picker"]')).toHaveAccessibleName(/haiku/i);
   await expect(session.userMessages().filter({ hasText: '/model' })).toHaveCount(0);
 
   // /rename → the title (native).
