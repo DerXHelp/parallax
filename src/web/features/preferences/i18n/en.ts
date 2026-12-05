@@ -33,6 +33,10 @@ export const en = {
     description: 'The profile editor has changes that are not saved yet. Closing the settings discards them.',
     keep: 'Keep editing',
     discard: 'Discard and close',
+    /** WP-149: before the page shows another computer. */
+    switchDescription:
+      'The profile editor has changes that are not saved yet. Switching to another computer discards them.',
+    discardSwitch: 'Discard and switch',
   },
   /** Hides the error of a refused change (the value already went back). */
   dismissError: 'Dismiss',
@@ -703,7 +707,7 @@ export const en = {
     computer: 'Computer',
     thisComputer: 'This computer',
     managed: '{name} (managed)',
-    hint: 'Settings of {name}: every change is saved there. Profiles and updates of {name} are not shown here yet.',
+    hint: 'Settings, profiles and updates of {name}: every change is saved there.',
   },
   /** WP-110 (Ausbau 1): section "Projects" – setup, teardown, ports and worktree default per repository (WP-114). */
   /** WP-114 (ADR-250/251): settings per project (git repository) for worktree sessions. */

@@ -57,6 +57,7 @@ export const de: typeof en = {
     license: 'Lizenz',
     thirdParty: 'Drittkomponenten',
     links: 'Über diese Version',
+    remoteOnly: 'Aus Datei installieren, Versionshinweise und Lizenzen gibt es nur auf {name} selbst.',
   },
   status: {
     idle: 'Parallax ist aktuell.',
@@ -94,6 +95,11 @@ export const de: typeof en = {
     applyConfirm: 'Neu starten',
     rollbackConfirm: 'Zurückwechseln',
     restarting: 'Starte neu…',
+    applyTitleRemote: 'Parallax auf {name} jetzt neu starten?',
+    rollbackTitleRemote: '{name} zurück auf Parallax {version}?',
+    descriptionRemote:
+      'Parallax auf {name} wechselt auf {version} und startet neu. Alle Claude-Sessions auf {name} werden beendet; dieses Fenster verbindet sich von selbst neu und die Sessions lassen sich fortsetzen.',
+    notConnectedRemote: 'Nicht mit {name} verbunden.',
   },
   whatsNew: {
     title: 'Was ist neu',

@@ -4,6 +4,9 @@ Auftrag: `docs/wp/WP-87.md` §2.3, Ergebnis und Abweichungen: `docs/wp/WP-88a.md
 der Sidebar), `UpdateBanner` (ShellBanners) und `UpdatesSettings` (Einstellungen, Abschnitt `updates`); Zustand aus
 `HostState.update`/`HostState.app` des **lokalen** Hosts (`useHostState()`), Befehle `update.*` über `sendCommand`,
 Routen `/api/update/package`, `/api/changelog`, `/api/notices`. Namensraum `updates` (`i18n/{en,de}.ts`).
+WP-149: `UpdatesSettings` und `SwitchDialog` nehmen einen `hostId` (gekoppelter Rechner mit Stufe `manage`): Zustand,
+`update.*` und `settings.updates` dieses Rechners; „Aus Datei installieren“, „Was ist neu“ und Lizenzen gibt es dort
+nicht (HTTP-Routen nur dieses Servers), stattdessen ein Hinweis (`updates.settings.remoteOnly`).
 
 | Datei | Inhalt |
 | --- | --- |
@@ -19,5 +22,5 @@ Routen `/api/update/package`, `/api/changelog`, `/api/notices`. Namensraum `upda
 | `lib/error-detail.ts` | `updateErrorDetail(error, t)`: eine übersetzte Zeile aus `reason`/`status`/`file`/`required`/`actual`/`version` der Update-Codes (und `VALIDATION_FAILED {reason: version \| data_loss_not_accepted}`); unbekannte Gründe → keine Zeile |
 | `lib/api.ts` | `fetchChangelog`, `fetchNotices`, `uploadUpdatePackage` (zod für jede Antwort, `ErrorPayload` bzw. Code aus dem HTTP-Status, `CONNECTION_LOST`; Upload > `UPDATE_PACKAGE_MAX_BYTES` → `PAYLOAD_TOO_LARGE` ohne Senden); austauschbar per `setUpdateHttp` (Playground) |
 | `state/use-request.ts` | `useRequest(key, load)`: ein GET je Schlüssel mit Abbruch und `retry` (Dialoge) |
-| `testing.ts` | Fixtures (nie im Produktivcode): `PACKAGED_APP`, `CHECKOUT_APP`, `updateHostState`, `restartSessions`, `startUpdatesHost` (FakeHost als Host `local`) |
+| `testing.ts` | Fixtures (nie im Produktivcode): `PACKAGED_APP`, `CHECKOUT_APP`, `updateHostState`, `restartSessions`, `startUpdatesHost` (FakeHost als Host `local`, WP-149: oder mit `hostId` als anderer Rechner) |
 | `playground.tsx` | Demos `#playground=updates/<id>` (Abschnitt mit Auswahl der `SAMPLE_UPDATE_STATES`, Klon, Hinweis breit/Leiste, Banner); Anfragen aus einem Fake (kein Server hinter Vite) |

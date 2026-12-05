@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProfileId } from '@shared/common';
+import { LOCAL_HOST_ID, type HostId, type ProfileId } from '@shared/common';
 import { useI18n, type TranslationKey, type TranslationParams } from '@web/i18n';
 import type { ProfilesSettingsSlotProps } from '@web/shell/slots';
 import { useHostState } from '@web/state/hooks';
@@ -7,6 +7,7 @@ import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { NewProfileEditor, SavedProfileEditor, type ProfileEditorEvents } from './components/ProfileEditor';
 import { ProfileList, type ProfileSelection } from './components/ProfileList';
+import { ProfileHostContext } from './state/profile-host';
 
 interface Notice {
   key: TranslationKey;
@@ -22,22 +23,38 @@ interface FocusAfter {
   serial: number;
 }
 
-/**
- * Settings section "Profiles" (slot `ProfilesSettings`, WP-36 requirement 3; ADR-102): the
- * profiles of the local host on the left, the editor of the chosen one on the right (stacked when
- * narrow). Switching away from unsaved changes asks first; the settings page asks before it closes
- * (R4W-01, `onDirtyChange`). Everything is decided by the server (`profile.*`); the list follows
- * `HostState.profiles`.
- */
-export function ProfilesSettings({
-  initialSelection,
-  onDirtyChange,
-}: ProfilesSettingsSlotProps & {
+type ProfilesSettingsProps = ProfilesSettingsSlotProps & {
   /** Start with this profile (playground, tests); default: the default profile. */
   initialSelection?: ProfileSelection;
-}) {
+};
+
+/**
+ * Settings section "Profiles" (slot `ProfilesSettings`, WP-36 requirement 3; ADR-102): the
+ * profiles of a host on the left, the editor of the chosen one on the right (stacked when narrow).
+ * Switching away from unsaved changes asks first; the settings page asks before it closes
+ * (R4W-01, `onDirtyChange`). Everything is decided by the server (`profile.*`); the list follows
+ * `HostState.profiles`.
+ *
+ * WP-149: `hostId` – this computer (absent, null) or a coupled one at the level `manage`: its
+ * `HostState.profiles`, every command to it, its path rules (`ProfileHostContext`). Another host
+ * mounts the section anew – no selection, draft or notice of the previous one survives.
+ */
+export function ProfilesSettings({ hostId, ...props }: ProfilesSettingsProps) {
+  const host = hostId ?? LOCAL_HOST_ID;
+  return (
+    <ProfileHostContext value={host}>
+      <HostProfiles key={host} hostId={host} {...props} />
+    </ProfileHostContext>
+  );
+}
+
+function HostProfiles({
+  hostId,
+  initialSelection,
+  onDirtyChange,
+}: Omit<ProfilesSettingsProps, 'hostId'> & { hostId: HostId }) {
   const { t } = useI18n();
-  const hostState = useHostState();
+  const hostState = useHostState(hostId);
   const profiles = hostState?.profiles ?? [];
   const defaultId = hostState?.defaultProfileId ?? null;
   const [selection, setSelection] = useState<ProfileSelection | null>(initialSelection ?? null);
@@ -120,7 +137,7 @@ export function ProfilesSettings({
     chosen?.kind === 'profile' ? (profiles.find((profile) => profile.id === chosen.id) ?? null) : null;
 
   return (
-    <div ref={rootRef} data-slot="profiles-settings" className="@container grid gap-3">
+    <div ref={rootRef} data-slot="profiles-settings" data-host={hostId} className="@container grid gap-3">
       <p className="text-muted-foreground text-xs">{t('profiles.description')}</p>
       <div className="grid gap-4 @2xl:grid-cols-[15rem_minmax(0,1fr)]">
         <ProfileList profiles={profiles} selection={chosen ?? { kind: 'new' }} onSelect={request} />
