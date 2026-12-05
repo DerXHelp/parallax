@@ -140,6 +140,7 @@ import { mergeUsage } from './overview';
 import { cwdLabel } from './summary';
 import { reopenedSinceMark } from './unread';
 import { createUsagePoller } from './usagePoll';
+import { restoreHeldStart } from './worktrees';
 
 export type { SessionManagerOptions, SleepPolicy } from './entryState';
 
@@ -567,11 +568,17 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         body,
         delivery: planned.delivery,
         at: now().toISOString(),
+        windowNotified: false,
       };
       if (planned.clientId !== null) pub.notify(planned.clientId, notification);
       // WP-81 (ADR-211): the controlling computer shows the toast (its own filters and texts).
+      // WP-150 (ADR-122 for watcher toasts): silent there when a window got the notify above.
       if (planned.relayClientId !== undefined) {
-        pub.notify(planned.relayClientId, { ...notification, delivery: 'system' });
+        pub.notify(planned.relayClientId, {
+          ...notification,
+          delivery: 'system',
+          windowNotified: planned.clientId !== null,
+        });
       }
     }
     // ADR-109: click → the session (opt-in protocol handler), silent when the event's sound is
@@ -1064,6 +1071,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         log.error({ err: error, entryId: entry.id }, 'transcript tail could not be read at the restart');
       }
     }
+    // WP-151: a start prompt held by an interrupted worktree setup waits again ("Start anyway").
+    await restoreHeldStart(core, s);
     s.touch();
   };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cliVersionStatus, compareVersions } from './version';
+import { cliVersionStatus, compareVersions, isNewerThanTested } from './version';
 
 describe('version rule C.7 (one implementation, WP-30 §4.9)', () => {
   it.each([
@@ -22,5 +22,14 @@ describe('version rule C.7 (one implementation, WP-30 §4.9)', () => {
     expect(cliVersionStatus(null, '2.1.296')).toBe('unknown');
     expect(cliVersionStatus('2.1.300', null)).toBe('unknown');
     expect(cliVersionStatus('garbage', '2.1.296')).toBe('unknown');
+  });
+
+  it('isNewerThanTested (WP-62, one rule for server and web since WP-152): only a known, parsable, newer version', () => {
+    expect(isNewerThanTested('2.1.330', '2.1.322')).toBe(true);
+    expect(isNewerThanTested('2.1.322', '2.1.322')).toBe(false);
+    expect(isNewerThanTested('2.1.300', '2.1.322')).toBe(false);
+    expect(isNewerThanTested(null, '2.1.322')).toBe(false);
+    expect(isNewerThanTested('2.1.330', null)).toBe(false);
+    expect(isNewerThanTested('garbage', '2.1.322')).toBe(false);
   });
 });

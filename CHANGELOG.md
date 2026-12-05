@@ -25,6 +25,14 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   wenn er vom normalen abweicht, die CLI-Version nur, wenn sie zu alt ist (WP-147).
 - Das Task-Panel zeigt Fehler zuerst, den aktuellen Schritt jedes Agenten und einen Hinweis, wenn er länger nichts
   gemeldet hat (WP-147).
+- Die Einstellungsseite bearbeitet bei der Stufe „Verwalten“ auch Profile und Updates eines anderen Rechners; mit
+  einem ungespeicherten Profil fragt sie vor dem Wechsel des Rechners (WP-149).
+- Die Suche (Strg+Umschalt+F) lässt sich auf ein Projekt beschränken; ein Plan-Treffer öffnet den Tab „Plan“ bei
+  seiner Version (WP-151).
+- „Branch wechseln“ zeigt die Branches als filterbare Liste; ein Branch, der in einem anderen Worktree ausgecheckt ist,
+  ist gesperrt (WP-151).
+- Kopfzeile und Terminal-Tab einer Worktree-Session zeigen ihren Portbereich (WP-151).
+- Wartet ein Werkzeug auf eine Entscheidung, steht in der Seitenleiste „Wartet auf Freigabe: …“ (WP-151).
 
 ### Behoben
 - Nach `/clear` bekommt die neue Aufgabe einen eigenen, neu erzeugten Titel; der automatisch erzeugte Titel der
@@ -35,6 +43,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Töne übereinander (WP-145).
 - Eine Freigabe, Frage oder ein Plan wartet nicht mehr hinter älteren „Fertig“-Popups: Chrome zeigt höchstens drei, und
   wichtigere verdrängen dann die unwichtigsten (WP-145).
+- Startet der Server neu, während das Setup eines Worktrees läuft, geht die erste Nachricht nicht mehr verloren;
+  „Setup unterbrochen“ bietet „Trotzdem starten“ an (WP-151).
+- Hat ein Fenster eine Meldung eines anderen Rechners schon gezeigt, spielt der steuernde Rechner keinen zweiten Ton
+  mehr (WP-150).
+- Gelöschte Sessions hinterlassen keine Entwürfe, Pastes und Anhänge mehr im Browser-Speicher (WP-152).
 
 ## [2.3.0] – 2026-12-03
 

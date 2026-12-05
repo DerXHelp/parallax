@@ -1,7 +1,6 @@
-import type { EntryId } from '@shared/common';
-import { errorPayloadSchema, makeError, type ErrorPayload } from '@shared/errors';
 import type { FileView } from '@shared/http';
 import { sessionFileUrl } from '@web/lib/host-urls';
+import { readSessionFileText, sessionFileErrorOf, type SessionFileTarget } from '@web/lib/session-file';
 
 /**
  * Where the viewer gets file CONTENT from (WP-54, ADR-142): by default `GET /api/file` of the own
@@ -12,22 +11,11 @@ import { sessionFileUrl } from '@web/lib/host-urls';
  * Metadata never comes from here: `file.stat` goes over the WebSocket like every command.
  */
 
-/** A failed content request with the server's ErrorPayload (or a client-side substitute). */
-export class FileLoadError extends Error {
-  readonly error: ErrorPayload;
-  constructor(error: ErrorPayload) {
-    super(error.message ?? error.code);
-    this.name = 'FileLoadError';
-    this.error = error;
-  }
-}
+/** A failed content request (the one class of `@web/lib/session-file`, WP-152). */
+export { SessionFileError as FileLoadError } from '@web/lib/session-file';
 
 /** Where a file lives: the session (host), its entry and the absolute path. */
-export interface FileRef {
-  sessionKey: string;
-  entryId: EntryId;
-  path: string;
-}
+export type FileRef = SessionFileTarget;
 
 export interface FileSource {
   /** Text of a text/Markdown file as GET /api/file sends it (UTF-8, maybe cut); rejects with FileLoadError. */
@@ -39,35 +27,9 @@ export interface FileSource {
   url(file: FileRef, view?: FileView): string;
 }
 
-async function errorOf(response: Response): Promise<ErrorPayload> {
-  try {
-    const parsed = errorPayloadSchema.safeParse(await response.json());
-    if (parsed.success) return parsed.data;
-  } catch {
-    // Not a JSON error body.
-  }
-  return makeError(response.status === 404 ? 'FILE_NOT_FOUND' : 'INTERNAL_ERROR', {
-    status: response.status,
-  });
-}
-
-/** The real source: `GET /api/file?entryId&path` of this origin (cookie, Sec-Fetch-Site same-origin). */
+/** The real source: `GET /api/file?entryId&path` of this origin (`readSessionFileText`). */
 export const httpFileSource: FileSource = {
-  async text(file, signal) {
-    let response: Response;
-    try {
-      response = await fetch(sessionFileUrl(file.sessionKey, file.entryId, file.path), {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal,
-      });
-    } catch (error) {
-      if (signal.aborted) throw error;
-      throw new FileLoadError(makeError('CONNECTION_LOST'));
-    }
-    if (!response.ok) throw new FileLoadError(await errorOf(response));
-    return response.text();
-  },
+  text: readSessionFileText,
   url: (file, view) => sessionFileUrl(file.sessionKey, file.entryId, file.path, view),
 };
 
@@ -83,6 +45,4 @@ export function getFileSource(): FileSource {
 }
 
 /** ErrorPayload of anything a load threw (FileLoadError → its payload). */
-export function loadErrorOf(error: unknown): ErrorPayload {
-  return error instanceof FileLoadError ? error.error : makeError('INTERNAL_ERROR');
-}
+export const loadErrorOf = sessionFileErrorOf;

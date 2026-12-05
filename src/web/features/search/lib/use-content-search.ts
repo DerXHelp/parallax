@@ -5,13 +5,15 @@ import type { SearchHit } from '@shared/model';
 import { errorPayloadOf } from '@web/state/connection';
 import { useHostStates } from '@web/state/hooks';
 import { canSendTo, sendHostCommand, useHostLabels } from '@web/state/hosts';
+import type { SearchProjectRef } from './projects';
 import { mergeHostHits, type HostHit } from './results';
 
 /**
  * The query side of the full-text search (WP-115, ADR-255): which computers search contents, and
  * one `search.query` per computer for the current text and switches – debounced, the answers mixed
  * by time. A newer query of this window ends the older one on the server with
- * `SEARCH_FAILED {superseded}`: ignored silently (the newer answer follows).
+ * `SEARCH_FAILED {superseded}`: ignored silently (the newer answer follows). WP-151: with a project the
+ * query goes only to that project's computer (`projects: [path]`).
  */
 
 /** Pause after the last keystroke before the query is sent. */
@@ -22,6 +24,8 @@ export interface SearchQuery {
   text: string;
   includeArchived: boolean;
   includeToolOutput: boolean;
+  /** WP-151: only the sessions of this project (null = all projects of every computer). */
+  project: SearchProjectRef | null;
 }
 
 export type HostAnswer =
@@ -86,14 +90,19 @@ export function useContentSearch(
 ): ContentSearch {
   const text = query.text.trim().slice(0, LIMITS.searchTextMax);
   const { includeArchived, includeToolOutput } = query;
-  // Host ids never contain a line break (`hostIdSchema`).
-  const hostsKey = hosts.join('\n');
+  const projectHost = query.project?.hostId ?? null;
+  const projectPath = query.project?.path ?? null;
+  // Host ids never contain a line break (`hostIdSchema`). A project: only its computer.
+  const asked = projectHost === null ? hosts : hosts.filter((hostId) => hostId === projectHost);
+  const hostsKey = asked.join('\n');
   const stableHosts = useMemo(
     (): readonly HostId[] => (hostsKey === '' ? [] : hostsKey.split('\n')),
     [hostsKey],
   );
   const active = text.length >= LIMITS.searchTextMin && stableHosts.length > 0;
-  const key = active ? JSON.stringify([text, includeArchived, includeToolOutput, stableHosts]) : '';
+  const key = active
+    ? JSON.stringify([text, includeArchived, includeToolOutput, projectPath, stableHosts])
+    : '';
   const [answers, setAnswers] = useState<Answers | null>(null);
 
   useEffect(() => {
@@ -109,7 +118,13 @@ export function useContentSearch(
     };
     const timer = setTimeout(() => {
       for (const hostId of stableHosts) {
-        sendHostCommand(hostId, { name: 'search.query', text, includeArchived, includeToolOutput }).then(
+        sendHostCommand(hostId, {
+          name: 'search.query',
+          text,
+          includeArchived,
+          includeToolOutput,
+          projects: projectPath === null ? [] : [projectPath],
+        }).then(
           (result) => {
             record(hostId, { state: 'done', hits: result.hits, truncated: result.truncated });
           },
@@ -124,7 +139,7 @@ export function useContentSearch(
       current = false;
       clearTimeout(timer);
     };
-  }, [key, text, includeArchived, includeToolOutput, stableHosts, delayMs]);
+  }, [key, text, includeArchived, includeToolOutput, projectPath, stableHosts, delayMs]);
 
   return useMemo((): ContentSearch => {
     if (key === '' || answers === null) {

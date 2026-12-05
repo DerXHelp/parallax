@@ -1,15 +1,17 @@
 import { LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react';
 import { memo, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { LOCAL_HOST_ID, type HostId } from '@shared/common';
 import { errorSpec, type ErrorPayload } from '@shared/errors';
 import type { ChangelogQuery, NoticeFile } from '@shared/http';
 import { npmRegistryUrlSchema, type HostState, type UpdateState } from '@shared/model';
 import type { CommandOf } from '@shared/protocol';
 import { useI18n } from '@web/i18n';
 import { formatFileSize } from '@web/lib/bytes';
-import type { NoSlotProps } from '@web/shell/slots';
+import type { UpdatesSettingsSlotProps } from '@web/shell/slots';
 import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
-import { sendCommand, useConnectionStatus, useHostState } from '@web/state/hooks';
+import { useConnectionStatus, useHostState } from '@web/state/hooks';
+import { sendHostCommand, useRemoteHost } from '@web/state/hosts';
 import { updateSettings, useSettings } from '@web/state/settings';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
@@ -31,6 +33,16 @@ type OpenDialog =
   | { kind: 'switch'; target: SwitchTarget };
 
 type Open = (dialog: OpenDialog) => void;
+
+/**
+ * WP-149: the computer the section shows – `name` null = this computer. Another one (level
+ * `manage`) gets every `update.*` and `settings.update` over its connection; what only reaches this
+ * computer's server over HTTP (package upload, release notes, licenses) is not offered for it.
+ */
+interface SectionHost {
+  hostId: HostId;
+  name: string | null;
+}
 
 /** Statuses in which the server takes a package (WP-87 §2.1 "Aus Datei"). */
 const UPLOAD_STATUSES: ReadonlySet<UpdateState['status']> = new Set(['idle', 'available', 'ready']);
@@ -134,7 +146,16 @@ function statusLine(
   }
 }
 
-function StatusDetails({ hostState, onOpen }: { hostState: HostState; onOpen: Open }) {
+function StatusDetails({
+  hostState,
+  remote,
+  onOpen,
+}: {
+  hostState: HostState;
+  /** Another computer: no "What's new in <v>" (the notes come from this computer's server). */
+  remote: boolean;
+  onOpen: Open;
+}) {
   const { t, format } = useI18n();
   const now = useNow(30_000);
   const { update } = hostState;
@@ -162,21 +183,23 @@ function StatusDetails({ hostState, onOpen }: { hostState: HostState; onOpen: Op
         </p>,
       );
     }
-    lines.push(
-      <div key="whats-new">
-        <Button
-          variant="link"
-          size="sm"
-          className="h-auto px-0"
-          data-action="update-whats-new-available"
-          onClick={() => {
-            onOpen({ kind: 'whatsNew', query: { for: 'available' }, version: available.version });
-          }}
-        >
-          {t('updates.settings.whatsNewIn', { version: available.version })}
-        </Button>
-      </div>,
-    );
+    if (!remote) {
+      lines.push(
+        <div key="whats-new">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto px-0"
+            data-action="update-whats-new-available"
+            onClick={() => {
+              onOpen({ kind: 'whatsNew', query: { for: 'available' }, version: available.version });
+            }}
+          >
+            {t('updates.settings.whatsNewIn', { version: available.version })}
+          </Button>
+        </div>,
+      );
+    }
   }
   if (update.status === 'idle' || update.status === 'available') {
     lines.push(
@@ -205,10 +228,11 @@ function ProgressLine({ progress }: { progress: number | null }) {
 type UpdateCommand = CommandOf<'update.check'> | CommandOf<'update.prepare'> | CommandOf<'update.dismiss'>;
 
 /** Status, progress, errors and the actions of an installation. */
-function StatusBlock({ hostState, onOpen }: { hostState: HostState; onOpen: Open }) {
+function StatusBlock({ host, hostState, onOpen }: { host: SectionHost; hostState: HostState; onOpen: Open }) {
   const { t, format } = useI18n();
   const { update } = hostState;
-  const connected = useConnectionStatus() === 'open';
+  const remote = host.name !== null;
+  const connected = useConnectionStatus(host.hostId) === 'open';
   const [pending, setPending] = useState<UpdateCommand['name'] | null>(null);
   const [commandError, setCommandError] = useState<ErrorPayload | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -229,7 +253,7 @@ function StatusBlock({ hostState, onOpen }: { hostState: HostState; onOpen: Open
   const run = (cmd: UpdateCommand) => {
     setPending(cmd.name);
     setCommandError(null);
-    sendCommand(null, cmd).then(
+    sendHostCommand(host.hostId, cmd).then(
       () => {
         setPending(null);
       },
@@ -279,7 +303,7 @@ function StatusBlock({ hostState, onOpen }: { hostState: HostState; onOpen: Open
       {update.status === 'downloading' || update.status === 'preparing' ? (
         <ProgressLine progress={update.progress} />
       ) : null}
-      <StatusDetails hostState={hostState} onOpen={onOpen} />
+      <StatusDetails hostState={hostState} remote={remote} onOpen={onOpen} />
       {checkingUpload ? (
         <p data-info="uploaded" className="text-muted-foreground text-2xs">
           {t('updates.settings.uploaded')}
@@ -382,26 +406,31 @@ function StatusBlock({ hostState, onOpen }: { hostState: HostState; onOpen: Open
             ? t('updates.settings.checking')
             : t('updates.settings.checkNow')}
         </Button>
-        <Button
-          variant="outline"
-          data-action="update-install-file"
-          disabled={busy || !UPLOAD_STATUSES.has(update.status)}
-          onClick={() => {
-            fileInput.current?.click();
-          }}
-        >
-          {uploading ? t('updates.settings.uploading') : t('updates.settings.installFile')}
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept={hostState.platform === 'win32' ? '.zip' : '.tar.gz,.gz'}
-          hidden
-          tabIndex={-1}
-          aria-hidden
-          data-slot="update-file-input"
-          onChange={upload}
-        />
+        {/* WP-149: the upload goes to this computer's server only – never offered for another one. */}
+        {remote ? null : (
+          <>
+            <Button
+              variant="outline"
+              data-action="update-install-file"
+              disabled={busy || !UPLOAD_STATUSES.has(update.status)}
+              onClick={() => {
+                fileInput.current?.click();
+              }}
+            >
+              {uploading ? t('updates.settings.uploading') : t('updates.settings.installFile')}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={hostState.platform === 'win32' ? '.zip' : '.tar.gz,.gz'}
+              hidden
+              tabIndex={-1}
+              aria-hidden
+              data-slot="update-file-input"
+              onChange={upload}
+            />
+          </>
+        )}
         {previous === null ? null : (
           <Button
             variant="outline"
@@ -442,10 +471,10 @@ function StatusBlock({ hostState, onOpen }: { hostState: HostState; onOpen: Open
   );
 }
 
-/** "Check for updates automatically" (`settings.updates.check`, saved at once). */
-function AutoCheckBlock() {
+/** "Check for updates automatically" (`settings.updates.check` of the computer, saved at once). */
+function AutoCheckBlock({ hostId }: { hostId: HostId }) {
   const { t, tError } = useI18n();
-  const settings = useSettings();
+  const settings = useSettings(hostId);
   const [error, setError] = useState<ErrorPayload | null>(null);
   const id = useId();
   const hintId = useId();
@@ -467,7 +496,7 @@ function AutoCheckBlock() {
           checked={settings.updates.check}
           onCheckedChange={(check) => {
             setError(null);
-            updateSettings({ updates: { ...settings.updates, check } }).catch((caught: unknown) => {
+            updateSettings({ updates: { ...settings.updates, check } }, hostId).catch((caught: unknown) => {
               setError(errorPayloadOf(caught));
             });
           }}
@@ -487,9 +516,9 @@ function AutoCheckBlock() {
  * configuration (`~/.npmrc`, NPM_CONFIG_REGISTRY). Saved with Enter or "Save"; checked like the server
  * does (https, no credentials – those stay in ~/.npmrc).
  */
-function RegistryBlock() {
+function RegistryBlock({ hostId }: { hostId: HostId }) {
   const { t, tError } = useI18n();
-  const settings = useSettings();
+  const settings = useSettings(hostId);
   const stored = settings.updates.registry ?? '';
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -511,7 +540,7 @@ function RegistryBlock() {
       setDraft(null);
       return;
     }
-    updateSettings({ updates: { ...settings.updates, registry } })
+    updateSettings({ updates: { ...settings.updates, registry } }, hostId)
       .then(() => {
         setDraft(null);
       })
@@ -608,20 +637,41 @@ function LinksBlock({
   );
 }
 
-/**
- * Slot `UpdatesSettings` (settings section "Updates", WP-87 §2.3), always for the local host:
- * installed version and build ID, the update status with progress, "Check now", "Update now",
- * "Restart now" (confirmation with the sessions it stops), "Back to <previous>" (with the data loss
- * warning and tick when the store schemas differ, blocked without a backup), "Install from file…"
- * (zip upload), the automatic check, "What's new", license and third-party notices. A checkout
- * (`unsupported`, `app.packaged` false) shows "development build – updates via git" and "What's new"
- * only. Errors of the section show in it; the dialogs show their own.
- */
-export const UpdatesSettings = memo(function UpdatesSettings(_props: NoSlotProps) {
+/** WP-149: instead of the links for another computer – what only works on it. */
+function RemoteOnlyBlock({ name }: { name: string }) {
   const { t } = useI18n();
-  const hostState = useHostState();
+  return (
+    <Block name="remote-only">
+      <p data-info="remote-only" className="text-muted-foreground text-2xs leading-relaxed">
+        {t('updates.settings.remoteOnly', { name })}
+      </p>
+    </Block>
+  );
+}
+
+/**
+ * Slot `UpdatesSettings` (settings section "Updates", WP-87 §2.3): installed version and build ID,
+ * the update status with progress, "Check now", "Update now", "Restart now" (confirmation with the
+ * sessions it stops), "Back to <previous>" (with the data loss warning and tick when the store
+ * schemas differ, blocked without a backup), "Install from file…" (zip upload), the automatic check,
+ * "What's new", license and third-party notices. A checkout (`unsupported`, `app.packaged` false)
+ * shows "development build – updates via git" and "What's new" only. Errors of the section show in
+ * it; the dialogs show their own.
+ *
+ * WP-149: `hostId` – this computer (absent, null) or a coupled one at the level `manage`: its
+ * `HostState.update`/`app`, `update.*` and its `settings.updates` over its connection. "Install from
+ * file", "What's new" and the licenses are HTTP routes of this computer's server without a forwarding
+ * path to another one (`HOST_API_PATHS`), so the section names them as available only over there.
+ */
+export const UpdatesSettings = memo(function UpdatesSettings({ hostId }: UpdatesSettingsSlotProps) {
+  const { t } = useI18n();
+  const id = hostId ?? LOCAL_HOST_ID;
+  const hostState = useHostState(id);
+  const remoteHost = useRemoteHost(id);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   if (hostState === null) return <p className="text-muted-foreground text-xs">{t('common.unknown')}</p>;
+  // An unknown other computer counts as itself – never as this one (its id names it).
+  const host: SectionHost = { hostId: id, name: id === LOCAL_HOST_ID ? null : (remoteHost?.name ?? id) };
   const packaged = isPackaged(hostState);
   const close = () => {
     setDialog(null);
@@ -630,18 +680,25 @@ export const UpdatesSettings = memo(function UpdatesSettings(_props: NoSlotProps
     <div
       data-slot="updates-settings"
       data-status={hostState.update.status}
+      data-host={id}
       className="divide-border grid divide-y"
     >
       <VersionBlock hostState={hostState} packaged={packaged} />
-      {packaged ? <StatusBlock hostState={hostState} onOpen={setDialog} /> : null}
-      {packaged ? <AutoCheckBlock /> : null}
-      {packaged ? <RegistryBlock /> : null}
-      <LinksBlock hostState={hostState} packaged={packaged} onOpen={setDialog} />
+      {packaged ? <StatusBlock host={host} hostState={hostState} onOpen={setDialog} /> : null}
+      {packaged ? <AutoCheckBlock hostId={id} /> : null}
+      {packaged ? <RegistryBlock hostId={id} /> : null}
+      {host.name === null ? (
+        <LinksBlock hostState={hostState} packaged={packaged} onOpen={setDialog} />
+      ) : (
+        <RemoteOnlyBlock name={host.name} />
+      )}
       {dialog?.kind === 'whatsNew' ? (
         <WhatsNewDialog query={dialog.query} version={dialog.version} onClose={close} />
       ) : null}
       {dialog?.kind === 'notices' ? <NoticesDialog file={dialog.file} onClose={close} /> : null}
-      {dialog?.kind === 'switch' ? <SwitchDialog target={dialog.target} onClose={close} /> : null}
+      {dialog?.kind === 'switch' ? (
+        <SwitchDialog target={dialog.target} hostId={host.hostId} hostName={host.name} onClose={close} />
+      ) : null}
     </div>
   );
 });

@@ -4,6 +4,7 @@ import {
   classifyPushFailure,
   countPatchLines,
   hostPath,
+  parseBranchList,
   parseRawNumstat,
   parseStatusV2,
   parseWorktreeList,
@@ -182,6 +183,31 @@ describe('parseWorktreeList', () => {
     expect(parseWorktreeList(text, POSIX_PATHS)).toEqual([
       { path: '/srv/wt', branch: 'x', head: SHA_A, main: false },
     ]);
+  });
+});
+
+describe('parseBranchList (WP-151)', () => {
+  const record = (ref: string, head: string, worktree: string) => `${ref}\0${head}\0${worktree}\0\n`;
+
+  it('name, HEAD and the worktree in the host spelling; a path may hold a newline (Windows)', () => {
+    const text = [
+      record('refs/heads/main', '*', 'C:/work/repo'),
+      record('refs/heads/feature/x', ' ', 'C:/work/repo/.claude/worktrees/feature-x'),
+      record('refs/heads/plain', ' ', ''),
+      record('refs/heads/odd', ' ', 'C:/work/new\nline'),
+    ].join('');
+    expect(parseBranchList(text, WIN32_PATHS)).toEqual([
+      { name: 'main', head: true, worktreePath: 'C:\\work\\repo' },
+      { name: 'feature/x', head: false, worktreePath: 'C:\\work\\repo\\.claude\\worktrees\\feature-x' },
+      { name: 'plain', head: false, worktreePath: null },
+      { name: 'odd', head: false, worktreePath: 'C:\\work\\new\nline' },
+    ]);
+  });
+
+  it('refs outside refs/heads/ and an incomplete record are skipped (POSIX); empty output = none', () => {
+    const text = `${record('refs/tags/v1', ' ', '')}${record('refs/heads/x', ' ', '/srv/wt/')}refs/heads/cut\0*`;
+    expect(parseBranchList(text, POSIX_PATHS)).toEqual([{ name: 'x', head: false, worktreePath: '/srv/wt' }]);
+    expect(parseBranchList('', POSIX_PATHS)).toEqual([]);
   });
 });
 

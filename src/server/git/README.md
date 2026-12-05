@@ -6,9 +6,9 @@ Angelegt als Gerüst in WP-110, gefüllt von WP-111 (`docs/wp/WP-111.md`).
 | Datei | Inhalt | Owner |
 | --- | --- | --- |
 | `runner.ts` | `createGitRunner()` – der einzige Weg zu `git`: absoluter Pfad (`resolveExecutable` auf dem PATH der Session), `runFile` mit Argument-Array, gehärtete Lesezugriffe, Zeit- und Ausgabegrenzen, Fehler `GIT_NOT_FOUND`/`NOT_A_GIT_REPO`/`GIT_FAILED` | WP-111 |
-| `parse.ts` | Reine Parser der `-z`-Ausgaben (Status v2, Raw/Numstat, Worktree-Liste, Patch, Push-Fehlergrund), Host-Schreibweise der Ordner | WP-111 |
-| `repo.ts` | Operationen auf einem Repository: Status, Diffs (Bereiche, Untracked als hinzugefügt), Commit, Branches, Push, Worktrees, `info/exclude`, `.worktreeinclude` | WP-111 |
-| `commands.ts` | `createGitCommands(deps)` – Host-Befehle `git.status`, `git.diff`, `git.fileDiff`, `git.commit`, `git.branchCreate`, `git.branchSwitch`, `git.push`, `worktree.list`, `worktree.inspect`, `worktree.remove`; `sessionDiffBase` (ADR-253). Ohne `deps` (Gerüst in `compose.ts`) `NOT_IMPLEMENTED` | WP-110 (Gerüst), WP-111 |
+| `parse.ts` | Reine Parser der `-z`-Ausgaben (Status v2, Raw/Numstat, Worktree-Liste, Patch, Push-Fehlergrund; WP-151 Branch-Liste von `for-each-ref`), Host-Schreibweise der Ordner | WP-111, WP-151 |
+| `repo.ts` | Operationen auf einem Repository: Status, Diffs (Bereiche, Untracked als hinzugefügt), Commit, Branches (WP-151: `listBranches`, neueste zuerst, höchstens `LIMITS.gitBranchesMax`, ausgecheckt in einem anderen Worktree; braucht git ≥ 2.23), Push, Worktrees, `info/exclude`, `.worktreeinclude` | WP-111, WP-151 |
+| `commands.ts` | `createGitCommands(deps)` – Host-Befehle `git.status`, `git.diff`, `git.fileDiff`, `git.commit`, `git.branchCreate`, `git.branchSwitch`, `git.branches` (WP-151), `git.push`, `worktree.list`, `worktree.inspect`, `worktree.remove`; `sessionDiffBase` (ADR-253). Ohne `deps` (Gerüst in `compose.ts`) `NOT_IMPLEMENTED` | WP-110 (Gerüst), WP-111, WP-151 |
 | `testRepo.ts` | Nur Tests: echte Repositories unter dem Test-Home, git ohne globale/System-Konfiguration | WP-111 |
 
 Regeln (ADR-252): `git` nur als absoluter Pfad, jeder Aufruf über `runFile` mit Argument-Array, Pfade nach `--`,

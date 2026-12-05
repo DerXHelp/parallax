@@ -10,6 +10,11 @@ export const en = {
   options: 'Search options',
   includeArchived: 'Include archived',
   includeToolOutput: 'Tool output',
+  /** WP-151: the project filter (a project = the main repository of worktree sessions, else the folder). */
+  project: {
+    label: 'Project',
+    all: 'All projects',
+  },
   results: 'Hits',
   hintShort: 'Type at least {min} characters.',
   searching: 'Searching…',
@@ -18,7 +23,7 @@ export const en = {
   truncated: 'Only the newest {max} hits per computer are listed – make the text more precise.',
   failed: 'The search on {host} failed: {error}',
   thisComputer: 'this computer',
-  hint: '↑↓ choose · Enter opens the session at the hit · Esc closes',
+  hint: '↑↓ choose · Enter opens the session at the hit (a plan in its tab) · Esc closes',
   kind: {
     prompt: 'Prompt',
     answer: 'Answer',

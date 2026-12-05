@@ -165,3 +165,43 @@ test('changes tab: file list and diffs, line comments → paste chip, commit, ah
   await expect(panel.locator('[data-slot="changes-upstream"]')).toHaveText('origin/main');
   await expect(panel.locator('[data-slot="changes-error"]')).toHaveCount(0);
 });
+
+test('WP-151: the branch menu lists the branches – filter, switch; one checked out in another worktree is disabled', async ({
+  app,
+  server,
+}) => {
+  const gitPath = await findGit();
+  test.skip(gitPath === null, 'no git on the PATH of this machine');
+  if (gitPath === null) return;
+  const repo = await server.makeProject('branches-repo');
+  const git = await testGit(gitPath, server.root);
+  await initRepo(git, repo, { 'README.md': '# Branches\n' });
+  await git.run(repo, ['branch', 'feature/login']);
+  await git.run(repo, [
+    'worktree',
+    'add',
+    '-q',
+    '-b',
+    'busy-elsewhere',
+    path.join(server.root, 'branches-wt'),
+  ]);
+
+  const session = await app.newSession(repo);
+  await session.pane.locator('[data-slot="header-panel"][data-tab="changes"]').click();
+  const panel = session.sidePanel.locator(`[data-changes-panel="${session.key}"]`);
+  await expect(panel.locator('[data-slot="changes-branch"]')).toHaveText('main');
+
+  await panel.locator('[data-action="branch-menu"]').click();
+  const list = session.page.locator('[data-slot="branch-list"]');
+  await expect(list.locator('[role="option"]')).toHaveCount(3);
+  await expect(list.locator('[data-branch="main"]')).toHaveAttribute('data-current', '');
+  await expect(list.locator('[data-branch="busy-elsewhere"]')).toHaveAttribute('aria-disabled', 'true');
+  await expect(list.locator('[data-branch="feature/login"]')).not.toHaveAttribute('aria-disabled', 'true');
+
+  // Typing filters the list; a click switches.
+  await session.page.keyboard.type('login');
+  await expect(list.locator('[role="option"]')).toHaveCount(1);
+  await list.locator('[data-branch="feature/login"]').click();
+  await expect(panel.locator('[data-slot="changes-branch"]')).toHaveText('feature/login');
+  expect((await git.run(repo, ['branch', '--show-current'])).trim()).toBe('feature/login');
+});

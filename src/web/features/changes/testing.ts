@@ -1,6 +1,13 @@
 import { LOCAL_HOST_ID, makeSessionKey, type EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
-import type { GitDiffFile, GitStatus, HostState, ReviewComment, SessionSummary } from '@shared/model';
+import type {
+  GitBranch,
+  GitDiffFile,
+  GitStatus,
+  HostState,
+  ReviewComment,
+  SessionSummary,
+} from '@shared/model';
 import type { Command } from '@shared/protocol';
 import {
   SAMPLE_IDS,
@@ -44,7 +51,21 @@ export interface FakeGitState {
   truncated: boolean;
   /** `git.diff {onlySessionFiles: true}` keeps only these paths; null = all. */
   sessionPaths: string[] | null;
+  /** WP-151: the answer of `git.branches` (newest commit first). */
+  branches: GitBranch[];
+  branchesTruncated: boolean;
 }
+
+/**
+ * WP-151: the sample branches of `git.branches` – the current one, two others and one checked out in
+ * another worktree.
+ */
+export const SAMPLE_BRANCHES: readonly GitBranch[] = [
+  { name: 'feature/login', current: true, worktreePath: null },
+  { name: 'main', current: false, worktreePath: null },
+  { name: 'fix/docs', current: false, worktreePath: 'D:\\work\\sample\\.claude\\worktrees\\fix-docs' },
+  { name: 'feature/search', current: false, worktreePath: null },
+];
 
 export interface ChangesHost {
   host: FakeHost;
@@ -157,6 +178,8 @@ function gitCommand(cmd: Command, git: FakeGitState): FakeAck | undefined {
     }
     case 'git.commit':
       return { ok: true, result: { sha: sampleSha(9) } };
+    case 'git.branches':
+      return { ok: true, result: { branches: git.branches, truncated: git.branchesTruncated } };
     case 'git.branchCreate':
     case 'git.branchSwitch':
     case 'git.push':
@@ -183,6 +206,8 @@ export function startChangesHost(
     base: sampleSha(1),
     truncated: false,
     sessionPaths: null,
+    branches: [...SAMPLE_BRANCHES],
+    branchesTruncated: false,
     ...options.git,
   };
   let next = 100;

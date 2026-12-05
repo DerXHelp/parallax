@@ -10,6 +10,7 @@ import type {
   ProfilesSettingsSlotProps,
   SubagentPanelSlotProps,
   UpdateNoticeSlotProps,
+  UpdatesSettingsSlotProps,
 } from './slots';
 
 /**
@@ -181,7 +182,7 @@ export function UpdateBannerPlaceholder(_props: NoSlotProps) {
   return null;
 }
 
-export function UpdatesSettingsPlaceholder(_props: NoSlotProps) {
+export function UpdatesSettingsPlaceholder(_props: UpdatesSettingsSlotProps) {
   return null;
 }
 

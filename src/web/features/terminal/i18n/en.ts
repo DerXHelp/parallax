@@ -96,4 +96,11 @@ export const en = {
     /** Accessible name of one terminal (`{name}` = `tabs.name`). */
     label: 'Terminal {name}',
   },
+  /** WP-151: the port block of a worktree session (`{variable}` = PARALLAX_WORKTREE_PORT). */
+  ports: {
+    /** In the tab strip. */
+    chip: 'Ports {from}–{to}',
+    /** Tooltip of the chip and the sentence of the empty state. */
+    hint: 'This worktree has the ports {from}–{to}; {variable} holds the first one in every terminal.',
+  },
 };

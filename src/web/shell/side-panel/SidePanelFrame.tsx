@@ -131,21 +131,38 @@ function FileHistory({ sessionKey }: { sessionKey: string }) {
   );
 }
 
+/** Content-box width of `element` (what a ResizeObserver reports as `contentRect.width`). */
+function contentWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return element.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+}
+
 /**
- * Width of the session area (the parent of the host: transcript + panel) in screen px, measured with
- * a ResizeObserver; null until the first measurement (or without ResizeObserver).
+ * Width of the session area (the parent of the host: transcript + panel) in screen px; null until the
+ * first measurement (or without ResizeObserver). WP-152: measured once before the first paint, later
+ * changes of the observer land in the next animation frame – a state change inside the observer's
+ * callback resized the observed row (and virtua's lists) within the same delivery and Chrome logged
+ * "ResizeObserver loop completed with undelivered notifications".
  */
 function useAreaWidth(anchorRef: RefObject<HTMLElement | null>): number | null {
   const [width, setWidth] = useState<number | null>(null);
   useLayoutEffect(() => {
     const parent = anchorRef.current?.parentElement;
     if (parent === null || parent === undefined || typeof ResizeObserver === 'undefined') return undefined;
+    const initial = contentWidth(parent);
+    if (initial > 0) setWidth(Math.round(initial));
+    let frame = 0;
     const observer = new ResizeObserver((entries) => {
       const measured = entries[0]?.contentRect.width ?? 0;
-      if (measured > 0) setWidth(Math.round(measured));
+      if (measured <= 0) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        setWidth(Math.round(measured));
+      });
     });
     observer.observe(parent);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [anchorRef]);

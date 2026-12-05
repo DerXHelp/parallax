@@ -4,7 +4,7 @@
  * (`HostState.sdkClaudeCodeVersion`). The rule itself lives in `@shared/version` (one
  * implementation for server and web, WP-30 §4.9); this module re-exports it.
  */
-import { compareVersions } from '@shared/version';
+import { isNewerThanTested } from '@shared/version';
 
 export { cliVersionStatus, compareVersions, type CliVersionStatus } from '@shared/version';
 
@@ -18,11 +18,12 @@ export function knownVersion(version: string | null): string | null {
 /**
  * WP-62: the tested version (`ClaudeInstallStatus.testedVersion`, from the CLI profile of the
  * server's build) when the installed `version` is newer than it, else null – a quiet hint, never an
- * error (a newer CLI stays supported, C.7). Same rule as the server's `isNewerThanTested`.
+ * error (a newer CLI stays supported, C.7). The rule is `isNewerThanTested` of `@shared/version`.
  */
-export function newerThanTested(claude: { version: string | null; testedVersion: string | null }): string | null {
-  const version = knownVersion(claude.version);
+export function newerThanTested(claude: {
+  version: string | null;
+  testedVersion: string | null;
+}): string | null {
   const tested = knownVersion(claude.testedVersion);
-  if (version === null || tested === null) return null;
-  return (compareVersions(version, tested) ?? 0) > 0 ? tested : null;
+  return isNewerThanTested(knownVersion(claude.version), tested) ? tested : null;
 }

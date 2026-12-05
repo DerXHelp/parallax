@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from 'react';
-import type { DecisionId, JsonValue } from '@shared/common';
+import type { DecisionId, HostId, JsonValue } from '@shared/common';
 import {
   ChangesPanelPlaceholder,
   ComposerPlaceholder,
@@ -94,13 +94,13 @@ export interface FeatureSlots {
    * with its actions (viewer, editor, Explorer – ADR-144). The placeholder renders the text only.
    */
   FileLink: ComponentType<FileLinkSlotProps>;
-  // WP-87/88 (features/updates): updates in the app, always for the local host
+  // WP-87/88 (features/updates): updates in the app; the settings section also for a managed host (WP-149)
   /** Head of the sidebar: "Parallax <v> available" / "Ready – restart"; `compact` = collapsed rail. */
   UpdateNotice: ComponentType<UpdateNoticeSlotProps>;
   /** Inside ShellBanners: "Updated to <v>" / "Update to <v> failed, back on <v>". */
   UpdateBanner: ComponentType<NoSlotProps>;
   /** Settings section `updates`. */
-  UpdatesSettings: ComponentType<NoSlotProps>;
+  UpdatesSettings: ComponentType<UpdatesSettingsSlotProps>;
   // WP-110 (Ausbau 1)
   /**
    * WP-113 (features/changes): tab "Änderungen" – diff of the session, review comments, git bar. The
@@ -167,10 +167,20 @@ export interface FileLinkSlotProps {
 
 export interface ProfilesSettingsSlotProps {
   /**
+   * WP-149: the computer whose profiles are shown and edited – this one when absent or null, else a
+   * coupled computer this window may manage (level `manage`, WP-76 §B.13).
+   */
+  hostId?: HostId | null;
+  /**
    * R4W-01: reports whether the editor holds unsaved changes, so the settings page can ask before
    * it closes (Esc, X, outside click, a new `settings` request). Optional: without it nothing asks.
    */
   onDirtyChange?: (dirty: boolean) => void;
+}
+
+/** WP-149: section `updates` of this computer (absent/null) or of a managed coupled computer. */
+export interface UpdatesSettingsSlotProps {
+  hostId?: HostId | null;
 }
 
 export interface SettingsPageSlotProps {

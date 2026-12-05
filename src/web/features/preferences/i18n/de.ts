@@ -26,6 +26,9 @@ export const de: typeof en = {
       'Im Profil-Editor gibt es Änderungen, die noch nicht gespeichert sind. Beim Schließen der Einstellungen gehen sie verloren.',
     keep: 'Weiter bearbeiten',
     discard: 'Verwerfen und schließen',
+    switchDescription:
+      'Im Profil-Editor gibt es Änderungen, die noch nicht gespeichert sind. Beim Wechsel zu einem anderen Rechner gehen sie verloren.',
+    discardSwitch: 'Verwerfen und wechseln',
   },
   dismissError: 'Ausblenden',
   general: {
@@ -679,7 +682,7 @@ export const de: typeof en = {
     computer: 'Rechner',
     thisComputer: 'Dieser Rechner',
     managed: '{name} (verwaltet)',
-    hint: 'Einstellungen von {name}: Jede Änderung wird dort gespeichert. Profile und Updates von {name} zeigt diese Ansicht noch nicht.',
+    hint: 'Einstellungen, Profile und Updates von {name}: Jede Änderung wird dort gespeichert.',
   },
   projects: {
     unavailable:

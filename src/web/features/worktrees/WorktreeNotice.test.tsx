@@ -66,7 +66,7 @@ function notice(): HTMLElement | null {
 
 describe('WorktreeNotice (WP-114)', () => {
   it('while the worktree is created: the state with branch and port block, no buttons', async () => {
-    await start({ state: 'creating', exitCode: null, terminalId: null });
+    await start({ state: 'creating', exitCode: null, terminalId: null, interrupted: false });
     render(<WorktreeNotice sessionKey={KEY} />);
     await waitFor(() => {
       expect(notice()?.dataset.state).toBe('creating');
@@ -79,7 +79,7 @@ describe('WorktreeNotice (WP-114)', () => {
   });
 
   it('setup running: "Show output" opens the side panel at the terminal tab', async () => {
-    await start({ state: 'setup', exitCode: null, terminalId: TERMINAL }, null);
+    await start({ state: 'setup', exitCode: null, terminalId: TERMINAL, interrupted: false }, null);
     const panels: unknown[] = [];
     removeHandler = registerShellRequestHandler('sidePanel', (request) => {
       panels.push(request);
@@ -97,7 +97,7 @@ describe('WorktreeNotice (WP-114)', () => {
   });
 
   it('setup failed: exit code, "Start anyway" resumes the session; it goes once the state is gone', async () => {
-    const running = await start({ state: 'failed', exitCode: 2, terminalId: TERMINAL });
+    const running = await start({ state: 'failed', exitCode: 2, terminalId: TERMINAL, interrupted: false });
     const user = userEvent.setup();
     render(<WorktreeNotice sessionKey={KEY} />);
     await waitFor(() => {
@@ -119,14 +119,14 @@ describe('WorktreeNotice (WP-114)', () => {
   });
 
   it('a stopped setup and a failed `git worktree add` read differently', async () => {
-    const running = await start({ state: 'failed', exitCode: null, terminalId: TERMINAL });
+    const running = await start({ state: 'failed', exitCode: null, terminalId: TERMINAL, interrupted: false });
     render(<WorktreeNotice sessionKey={KEY} />);
     await waitFor(() => {
       expect(notice()?.textContent).toContain('The setup command was stopped.');
     });
     act(() => {
       running.host.patchSummary(ENTRY, {
-        worktreeSetup: { state: 'failed', exitCode: null, terminalId: null },
+        worktreeSetup: { state: 'failed', exitCode: null, terminalId: null, interrupted: false },
       });
     });
     await waitFor(() => {
@@ -137,6 +137,30 @@ describe('WorktreeNotice (WP-114)', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('WP-151: a setup interrupted by a restart says so and offers "Start anyway" even without a terminal', async () => {
+    const running = await start({ state: 'failed', exitCode: null, terminalId: null, interrupted: true });
+    const user = userEvent.setup();
+    render(<WorktreeNotice sessionKey={KEY} />);
+    await waitFor(() => {
+      expect(notice()?.dataset.state).toBe('interrupted');
+    });
+    expect(notice()?.textContent).toContain('Setup interrupted (server restarted).');
+    expect(notice()?.textContent).toContain('Your first message is kept');
+    expect(notice()?.textContent).not.toContain('could not be created');
+    // No setup terminal (it ended with the server): no "Show output".
+    expect(screen.queryByRole('button', { name: 'Show output' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => {
+      expect(running.commands('session.resume')).toEqual([{ name: 'session.resume', entryId: ENTRY }]);
+    });
+    act(() => {
+      running.host.patchSummary(ENTRY, {
+        worktreeSetup: { state: 'failed', exitCode: null, terminalId: TERMINAL, interrupted: true },
+      });
+    });
+    expect(await screen.findByRole('button', { name: 'Show output' })).toBeTruthy();
+  });
+
   it('the slot renders nothing (and loads no chunk) without a setup state', async () => {
     const running = await start(null);
     const { WorktreeNotice: Slot } = WORKTREE_SLOTS;
@@ -144,7 +168,7 @@ describe('WorktreeNotice (WP-114)', () => {
     expect(notice()).toBeNull();
     act(() => {
       running.host.patchSummary(ENTRY, {
-        worktreeSetup: { state: 'creating', exitCode: null, terminalId: null },
+        worktreeSetup: { state: 'creating', exitCode: null, terminalId: null, interrupted: false },
       });
     });
     await waitFor(() => {

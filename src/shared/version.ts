@@ -54,6 +54,15 @@ export function compareVersions(a: string, b: string): number | null {
 
 export type CliVersionStatus = 'ok' | 'too_old' | 'unknown';
 
+/**
+ * WP-62/WP-152: the installed CLI `version` is newer than the `tested` profile – a quiet hint, never an
+ * error (a newer CLI stays supported, C.7). false if either is missing or unparsable.
+ */
+export function isNewerThanTested(version: string | null, tested: string | null): boolean {
+  if (version === null || tested === null) return false;
+  return (compareVersions(version, tested) ?? 0) > 0;
+}
+
 /** C.7: `too_old` (red) if `cli` < `required`; `unknown` if either is missing or unparsable. */
 export function cliVersionStatus(cli: string | null, required: string | null): CliVersionStatus {
   if (cli === null || required === null) return 'unknown';

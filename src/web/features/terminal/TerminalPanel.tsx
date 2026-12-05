@@ -5,12 +5,14 @@ import { shellKindSchema, type ShellKind } from '@shared/model';
 import { TERMINAL_CLOSE_CODES } from '@shared/terminal';
 import { useI18n } from '@web/i18n';
 import { effectiveShell } from '@web/lib/shells';
+import { worktreePorts } from '@web/lib/worktree-ports';
 import { useSessionPaths } from '@web/state/host-platform';
 import {
   clearTerminalTarget,
   useSessionShells,
   useTerminalTarget,
 } from '@web/shell/navigation/session-actions';
+import { useSummarySelector } from '@web/state/hooks';
 import { useSettings } from '@web/state/settings';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
@@ -33,7 +35,8 @@ import { useTerminalSession } from './state/terminals';
  * WP-105: the shells of the session's computer (`useSessionShells`: on Linux its `shell.detect` list); a
  * session of another computer connects through this server's relay (`env.socketUrl(hostId)`, E3); a
  * terminal requested by the shell (`useTerminalTarget`: the claude terminal of "Continue in terminal")
- * becomes active and takes the focus once it is in the list.
+ * becomes active and takes the focus once it is in the list. WP-151: a worktree session with a port block
+ * names its ports (`PARALLAX_WORKTREE_PORT` reaches every terminal) in the tab strip and the empty state.
  */
 export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
   const tt = useTerminalT();
@@ -69,6 +72,7 @@ export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
     };
   }, [controller]);
   const state = useTerminalSession(sessionKey);
+  const ports = useSummarySelector(sessionKey, (summary) => worktreePorts(summary.worktree), null);
   // Until this mount's controller started, the store may still describe an earlier mount.
   const live = controller !== null && state.owner === controller.id;
   const target = useTerminalTarget(sessionKey);
@@ -137,6 +141,7 @@ export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
         defaultShell={defaultShell}
         shells={shells}
         onOpen={open}
+        ports={ports}
       />
     );
   } else if (firstPending !== undefined) {
@@ -151,7 +156,7 @@ export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
       </div>
     );
   } else if (state.loaded) {
-    body = <TerminalEmpty defaultShell={defaultShell} shells={shells} onOpen={open} />;
+    body = <TerminalEmpty defaultShell={defaultShell} shells={shells} onOpen={open} ports={ports} />;
   }
 
   return (

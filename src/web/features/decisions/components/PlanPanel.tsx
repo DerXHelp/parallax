@@ -49,7 +49,7 @@ import {
   type PlanVersionEntry,
   type PlanVersionStatus,
 } from '../lib/plan-versions';
-import { choosePlanView, usePlanPanel, usePlanViewChoice } from '../state/bar-store';
+import { choosePlanView, settlePlanBasis, usePlanPanel, usePlanViewChoice } from '../state/bar-store';
 import { rememberPlanReview, useSeenPlanReview } from '../state/plan-review';
 import {
   usePlanFileActivity,
@@ -609,6 +609,12 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
     entries,
   });
   const live = view === 'current' && activity.liveItemId !== null;
+  // WP-151: a version opened from the search learns, once the list is here, what was current then.
+  const basisPending = choice?.basisPending === true;
+  const newestVersion = entries[0]?.version ?? null;
+  useEffect(() => {
+    if (basisPending && !list.loading) settlePlanBasis(sessionKey, newestVersion, activity.liveItemId);
+  }, [basisPending, list.loading, newestVersion, activity.liveItemId, sessionKey]);
   const entry =
     typeof view === 'number' ? (entries.find((candidate) => candidate.version === view) ?? null) : null;
   const previous = typeof view === 'number' ? previousPlanVersion(entries, view) : (entries[0] ?? null);

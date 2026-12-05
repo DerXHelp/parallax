@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { bundledCliProfile, isNewerThanTested, parseCliProfile, testedCliVersion } from './cliProfile';
+import { bundledCliProfile, parseCliProfile, testedCliVersion } from './cliProfile';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,14 +36,5 @@ describe('CLI profile (WP-62)', () => {
     expect(parseCliProfile({})).toBeNull();
     expect(parseCliProfile({ schemaVersion: 2 })).toBeNull();
     expect(parseCliProfile(null)).toBeNull();
-  });
-
-  it('isNewerThanTested: only a known, parsable, newer version', () => {
-    expect(isNewerThanTested('2.1.330', '2.1.322')).toBe(true);
-    expect(isNewerThanTested('2.1.322', '2.1.322')).toBe(false);
-    expect(isNewerThanTested('2.1.300', '2.1.322')).toBe(false);
-    expect(isNewerThanTested(null, '2.1.322')).toBe(false);
-    expect(isNewerThanTested('2.1.330', null)).toBe(false);
-    expect(isNewerThanTested('garbage', '2.1.322')).toBe(false);
   });
 });

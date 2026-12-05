@@ -32,12 +32,16 @@ interface DraftState {
 const store = createStore<DraftState>(() => ({ drafts: {}, pastes: {} }));
 const NO_PASTES: readonly DraftPaste[] = Object.freeze([]);
 
+/** WP-152: prefixes of the stored text and pastes (the rest of the key is the session key). */
+export const DRAFT_STORAGE_PREFIX = `${storageKey('composer', 'draft')}.`;
+export const PASTES_STORAGE_PREFIX = `${storageKey('composer', 'pastes')}.`;
+
 export function draftStorageKey(sessionKey: string): string {
-  return storageKey('composer', 'draft', sessionKey);
+  return `${DRAFT_STORAGE_PREFIX}${sessionKey}`;
 }
 
 export function pastesStorageKey(sessionKey: string): string {
-  return storageKey('composer', 'pastes', sessionKey);
+  return `${PASTES_STORAGE_PREFIX}${sessionKey}`;
 }
 
 /** Stored pastes (storage is a convenience: anything unexpected reads as none). */
@@ -195,6 +199,26 @@ export function useDraft(sessionKey: string): string {
     store,
     (state) => expandPastes(inputOf(state, sessionKey), pastesOf(state, sessionKey)).text,
   );
+}
+
+/** WP-152: sessions with a draft in memory. */
+export function draftSessionKeys(): string[] {
+  return [...new Set([...Object.keys(store.getState().drafts), ...peeked.keys()])];
+}
+
+/**
+ * WP-152 (R5W-08): forgets the in-memory draft of a removed session – no edit, nothing sent; the
+ * storage keys go with the session cleanup (`DRAFT_STORAGE_PREFIX`, `PASTES_STORAGE_PREFIX`).
+ */
+export function forgetDraft(sessionKey: string): void {
+  peeked.delete(sessionKey);
+  const state = store.getState();
+  if (state.drafts[sessionKey] === undefined && state.pastes[sessionKey] === undefined) return;
+  store.setState((current) => {
+    const { [sessionKey]: _text, ...drafts } = current.drafts;
+    const { [sessionKey]: _pastes, ...pastes } = current.pastes;
+    return { drafts, pastes };
+  });
 }
 
 /**

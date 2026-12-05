@@ -99,6 +99,22 @@ export function readStorage(kind: StorageArea, key: string): string | null {
   }
 }
 
+/** WP-152: every key of the area that starts with `prefix` (none when the area is missing or throws). */
+export function storageKeysWithPrefix(kind: StorageArea, prefix: string): string[] {
+  try {
+    const storage = area(kind);
+    if (storage === null) return [];
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (key?.startsWith(prefix) === true) keys.push(key);
+    }
+    return keys;
+  } catch {
+    return [];
+  }
+}
+
 /** `null` removes the key. Errors (quota, disabled storage) are swallowed. */
 export function writeStorage(kind: StorageArea, key: string, value: string | null): void {
   try {

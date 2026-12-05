@@ -97,8 +97,26 @@ describe('notifications through the watcher (WP-81)', () => {
           kind: 'permission',
           title: 'fake:bash',
           delivery: 'system',
+          windowNotified: false,
         }) as unknown,
       },
+    ]);
+    expect(shown).toEqual([]);
+  });
+
+  it('WP-150: a remote window without Web Notifications keeps its hint, the watcher toast is silent', async () => {
+    const { toasts, shown } = toastDouble();
+    // Focused last (20 s), now in the background; it cannot show Web Notifications.
+    const remote = window(REMOTE_WINDOW, 'remote', 20, { web: false });
+    const h = await setup({ toasts, presence: [relay(0), remote] });
+    await h.create('fake:bash');
+    await h.waitFor(() => h.publisher.notifications.length === 2);
+    await h.settle();
+    expect(
+      h.publisher.notifications.map((n) => [n.clientId, n.notification.delivery, n.notification.windowNotified]),
+    ).toEqual([
+      [REMOTE_WINDOW, 'in_app', false],
+      [RELAY, 'system', true],
     ]);
     expect(shown).toEqual([]);
   });

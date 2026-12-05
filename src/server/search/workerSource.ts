@@ -16,9 +16,10 @@
  * Matching: case-insensitive (`iu`), on the text as the user saw it – prompts (user messages, side
  * questions), answers (assistant text, side answers), with `includeToolOutput` also tool calls
  * (string values of the input, text parts of the result); thinking and system items never. Titles,
- * turn summaries and plans (`plans/v<N>.md`, first matching line) are searched as well. The snippet is
- * at most `snippetChars` UTF-16 units around the first match, control characters (line breaks) as
- * spaces; `ranges` are the matches inside it (at most `rangesMax`).
+ * turn summaries and plans (`plans/v<N>.md`, first matching line; WP-151: the hit carries N as
+ * `planVersion`) are searched as well. The snippet is at most `snippetChars` UTF-16 units around the
+ * first match, control characters (line breaks) as spaces; `ranges` are the matches inside it (at most
+ * `rangesMax`).
  */
 export const SEARCH_WORKER_SOURCE = String.raw`'use strict';
 const { parentPort, workerData } = require('node:worker_threads');
@@ -263,7 +264,9 @@ function scanPlans(entry) {
     return;
   }
   for (const name of names) {
-    if (!/^v\d+\.md$/.test(name)) continue;
+    const match = /^v(\d+)\.md$/.exec(name);
+    if (match === null) continue;
+    const version = Number(match[1]);
     const file = path.join(entry.plansDir, name);
     let mtime;
     try {
@@ -281,6 +284,7 @@ function scanPlans(entry) {
       kind: 'plan',
       at: mtime.toISOString(),
       t: mtime.getTime(),
+      planVersion: Number.isSafeInteger(version) && version > 0 ? version : null,
     };
     forEachLine(file, (line) => {
       if (hit === null) hit = hitOf(base, line);

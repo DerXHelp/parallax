@@ -4,6 +4,7 @@ import type { DecisionId } from '@shared/common';
 import type { Decision } from '@shared/model';
 import { useT, type t as translateFn } from '@web/i18n';
 import { findDecisionBar, useDecisionFocusHandler } from '@web/shell/decision-focus';
+import { requestShell, useShellRequestHandler } from '@web/shell/requests';
 import { useDecisions } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
 import { DecisionView } from './components/DecisionView';
@@ -12,6 +13,7 @@ import { failsBeforeResolving } from './lib/respond';
 import { useResolvedElsewhereNotices } from './lib/use-resolved-notices';
 import {
   clearFreshContextError,
+  openPlanVersion,
   pickDisplayedDecision,
   selectDecision,
   useFreshContextError,
@@ -74,6 +76,13 @@ export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKe
   const decisions = useDecisions(sessionKey);
   const selectedId = useSelectedDecisionId(sessionKey);
   const displayed = pickDisplayedDecision(decisions, selectedId);
+  // WP-151: a plan hit of the search – the plan tab shows its version (`openPlanVersion`) and opens; until
+  // the side panel of the session is mounted the request stays unhandled (the search asks again).
+  useShellRequestHandler('openPlan', (request) => {
+    if (request.sessionKey !== sessionKey) return false;
+    openPlanVersion(sessionKey, request.version);
+    return requestShell({ kind: 'sidePanel', sessionKey, tab: 'plan' });
+  });
   const rootRef = useRef<HTMLElement>(null);
   /** The user is working inside the bar (pointer/keys there, focus not moved elsewhere). */
   const interacting = useRef(false);

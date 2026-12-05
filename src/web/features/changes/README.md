@@ -23,13 +23,19 @@ Verdrahtung (Koordinator, `src/web/App.tsx`): `ChangesPanel: bounded(CHANGES_SLO
 - `components/` – `ChangesHeader` (Branch, Upstream, ahead/behind, Aktualisieren, Bereich, Filter „Nur Dateien dieser
   Session“), `FileList` (Status, +/−, Auswahl für den Commit, „Datei öffnen“), `FileDiff` (Diff je Datei mit
   Zeilennummern, „+“, Tastatur-Cursor, virtualisiert ab 300 Zeilen), `CommentEditor`, `CommentNote`, `SendBar`,
-  `GitBar` (Commit, Push), `BranchMenu`, `GitError` (Fehler, „Im Terminal pushen“), `StatusMark`.
+  `GitBar` (Commit, Push), `BranchMenu`, `GitError` (Fehler, „Im Terminal pushen“), `StatusMark`. WP-151: `BranchMenu`
+  lädt beim Öffnen `git.branches` (neueste Commits zuerst); das Namensfeld (Combobox) filtert, Pfeile/Enter oder Klick
+  wechseln (`git.branchSwitch`), der aktuelle Branch ist markiert, ein in einem anderen Worktree ausgecheckter gesperrt
+  (Pfad im Tooltip); ein Name, den kein Branch trägt, geht an „Anlegen und wechseln“/„Nur anlegen“/„Dorthin wechseln“;
+  Fehler der Liste mit „Erneut versuchen“ im Menü.
 - `lib/` (rein, getestet in `lib.test.ts`) – `patch.ts` (Unified Diff → Zeilen mit Nummern), `anchor.ts` (Anker aus
-  markierten Zeilen, Neuverankerung über das Zitat), `feedback.ts` (nummerierte Liste für Claude).
-- `state/` – `git.ts` (Befehle, `useChangesData`, `useFileDiff`), `review.ts` (Kommentare aus `SessionDetail.review`,
+  markierten Zeilen, Neuverankerung über das Zitat), `feedback.ts` (nummerierte Liste für Claude), WP-151
+  `branches.ts` (`filterBranches`, `canSwitchTo`).
+- `state/` – `git.ts` (Befehle inkl. WP-151 `fetchGitBranches`, `useChangesData`, `useFileDiff`), `review.ts` (Kommentare aus `SessionDetail.review`,
   Neuverankerung an den Server melden), `view.ts` (Bereich, Filter, aufgeklappte und ausgewählte Dateien je Session),
   `draft.ts` (ein offener Kommentar-Editor je Session).
-- `testing.ts` – Test-Host mit Fake-Git und Fake-Review über `onCommand` (nur für Tests).
+- `testing.ts` – Test-Host mit Fake-Git (WP-151 auch `git.branches` aus `SAMPLE_BRANCHES`) und Fake-Review über
+  `onCommand` (nur für Tests).
 
 ## Bedienung
 
@@ -46,7 +52,8 @@ Verdrahtung (Koordinator, `src/web/App.tsx`): `ChangesPanel: bounded(CHANGES_SLO
 `review-comment` (`data-state`), `review-comment-sent`, `changes-send`, `changes-commit`, `changes-error`.
 `data-action`: `changes-refresh`, `changes-open-file`, `add-review-comment`, `save-review-comment`,
 `remove-review-comment`, `send-review`, `git-commit`, `git-push`, `branch-menu`, `branch-create`,
-`branch-create-switch`, `branch-switch`, `push-in-terminal`. Das Panel trägt `data-changes-panel=<sessionKey>`.
+`branch-create-switch`, `branch-switch`, `branch-list-retry`, `push-in-terminal`; WP-151 `data-slot` `branch-list`
+(Optionen mit `data-branch`, `data-current`), `branch-list-empty`, `branch-list-truncated`. Das Panel trägt `data-changes-panel=<sessionKey>`.
 
 Feature importiert keine anderen Features; Querverbindungen über `src/web/shell/requests.ts` (`composerText`,
 `openFile`, `sidePanel`).

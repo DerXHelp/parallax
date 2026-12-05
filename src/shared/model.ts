@@ -1926,6 +1926,15 @@ export function liveWorktree(ref: WorktreeRef | null | undefined): WorktreeRef |
   return ref?.removedAt === null ? ref : null;
 }
 
+/** WP-151: `Entry.pendingStart` – the held start prompt as sent (`session.sendPrompt.prompt`). */
+export const pendingStartSchema = z.object({
+  text: z.string().max(LIMITS.promptChars),
+  attachments: z.array(z.object({ blobId: blobIdSchema })).max(LIMITS.attachmentsMax).default([]),
+  pastes: z.array(z.string().min(1).max(LIMITS.promptChars)).max(LIMITS.pastesMax).default([]),
+  heldAt: isoDateTimeSchema,
+});
+export type PendingStart = z.infer<typeof pendingStartSchema>;
+
 export const entrySchema = z.object({
   id: entryIdSchema,
   createdAt: isoDateTimeSchema,
@@ -2000,6 +2009,11 @@ export const entrySchema = z.object({
    * or resume folder (the CLI re-enters the worktree on resume and refuses a start from inside it).
    */
   workDir: z.string().min(1).nullable().default(null),
+  /**
+   * WP-151: a start prompt that waits for the worktree's setup (ADR-251), kept across a server restart;
+   * the attachments are blobs of the attachment store (checked again when it is sent). null = none.
+   */
+  pendingStart: pendingStartSchema.nullable().default(null),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -2958,7 +2972,13 @@ export function isRemoteControlActive(state: RemoteControlState): boolean {
  */
 export const sessionActivitySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('claude'), text: z.string().max(300) }),
-  z.object({ kind: z.literal('tool'), tool: z.string().max(200), target: z.string().max(300).nullable() }),
+  z.object({
+    kind: z.literal('tool'),
+    tool: z.string().max(200),
+    target: z.string().max(300).nullable(),
+    /** WP-151: the tool waits for a decision (the line reads "Waiting for approval: …"). */
+    awaiting: z.boolean().default(false),
+  }),
   z.object({ kind: z.literal('thinking') }),
 ]);
 export type SessionActivity = z.infer<typeof sessionActivitySchema>;
@@ -3009,6 +3029,11 @@ export const worktreeSetupSchema = z.object({
   exitCode: z.number().int().nullable(),
   /** The terminal tab "Setup"; null = none (yet). */
   terminalId: terminalIdSchema.nullable(),
+  /**
+   * WP-151: `failed` because the server restarted during `creating`/`setup` – the start prompt was kept
+   * (`Entry.pendingStart`); "Start anyway" sends it.
+   */
+  interrupted: z.boolean().default(false),
 });
 export type WorktreeSetup = z.infer<typeof worktreeSetupSchema>;
 
@@ -3843,6 +3868,16 @@ export const gitFileChangeSchema = z.object({
 });
 export type GitFileChange = z.infer<typeof gitFileChangeSchema>;
 
+/** WP-151: one local branch (`git.branches`). */
+export const gitBranchSchema = z.object({
+  name: z.string().min(1).max(LIMITS.gitRefChars),
+  /** Checked out in the entry's working directory. */
+  current: z.boolean(),
+  /** Checked out in another worktree (`git branch-switch` refuses it there); null = none. */
+  worktreePath: z.string().min(1).max(LIMITS.pathChars).nullable(),
+});
+export type GitBranch = z.infer<typeof gitBranchSchema>;
+
 export const gitStatusSchema = z.object({
   /** false: `cwd` is in no repository – every other field is empty. */
   isRepo: z.boolean(),
@@ -3939,5 +3974,7 @@ export const searchHitSchema = z.object({
   ranges: z.array(searchRangeSchema).max(LIMITS.searchRangesMax),
   /** Time of the item (or the entry's last activity). */
   at: isoDateTimeSchema,
+  /** WP-151: version of the plan of a `plan` hit (opens the plan panel there); null for other kinds. */
+  planVersion: z.number().int().positive().nullable().default(null),
 });
 export type SearchHit = z.infer<typeof searchHitSchema>;

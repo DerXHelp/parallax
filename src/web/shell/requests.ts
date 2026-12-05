@@ -108,6 +108,11 @@ export type ShellRequest =
    * conversation (title, plan, summary hits).
    */
   | { kind: 'revealItem'; sessionKey: string; conversationId: string | null; itemId: string | null }
+  /**
+   * WP-151: a plan hit of the search – the plan panel of the (already selected) session shows version
+   * `version` (null = the current view). Handled by the decisions feature.
+   */
+  | { kind: 'openPlan'; sessionKey: string; version: number | null }
   // ---- WP-119 ----
   /**
    * The dialog of a favorite folder (NavigationLayer, lazy chunk): `path` of a favorite edits it, any

@@ -13,9 +13,10 @@
  *   worktree's status (`info/exclude`), copies the `.worktreeinclude` files, then runs the project's
  *   setup command in a terminal tab "Setup" (state `setup`; exit ≠ 0 → `failed` with the exit code). A
  *   start prompt of `session.create` waits (`heldStart`) and goes out after exit 0 – or with "Start
- *   anyway" (`session.resume`/`sendPrompt`, `releaseHeldStart`). `existing` picks a worktree of
- *   `worktree.list` (no creation, no setup). SR2: `.claude`/`.claude/worktrees` must be real folders
- *   (no link or junction).
+ *   anyway" (`session.resume`/`sendPrompt`, `releaseHeldStart`). WP-151: it is kept in
+ *   `Entry.pendingStart`; after a restart it waits again behind `failed` + `interrupted`
+ *   (`restoreHeldStart`). `existing` picks a worktree of `worktree.list` (no creation, no setup). SR2:
+ *   `.claude`/`.claude/worktrees` must be real folders (no link or junction).
  * - Port block (ADR-251): with `settings.projects[repoRoot].ports` the first free block of 10 from
  *   41000 up to 49990 (no other entry's `portBase`, every port free on 127.0.0.1), kept in
  *   `WorktreeRef.portBase`; an existing worktree reuses the block of an entry in the same folder. CR1:
@@ -36,7 +37,7 @@
  */
 import { lstat } from 'node:fs/promises';
 import net from 'node:net';
-import type { EntryId, ProfileId } from '@shared/common';
+import type { BlobId, ClientId, EntryId, ProfileId } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   liveWorktree,
@@ -57,6 +58,13 @@ import { guiEnvironment } from '../lib/process';
 import { getEnvVar } from '../lib/windows';
 import { CommandError, type CommandContext, type HostCommandHandler } from '../sync/ports';
 import type { TerminalOrigin } from '../terminal/ports';
+import {
+  NO_ATTACHMENTS,
+  checkAttachments,
+  checkPastes,
+  materializeAttachments,
+  type PromptAttachments,
+} from './attachments';
 import {
   assertNotStopped,
   commandError,
@@ -476,7 +484,7 @@ function failSetup(
   terminalId: string | null,
   error: ErrorPayload | null,
 ): void {
-  s.setWorktreeSetup({ state: 'failed', exitCode, terminalId });
+  s.setWorktreeSetup({ state: 'failed', exitCode, terminalId, interrupted: false });
   if (error !== null) s.addSystemError(error);
 }
 
@@ -493,7 +501,7 @@ export async function finishSessionWorktree(
   const { ref } = plan;
   const ctx: repo.GitContext = { runner: engineGitRunner(), env: plan.env, rules: HOST_PATH_RULES };
   try {
-    s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null });
+    s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null, interrupted: false });
     try {
       await repo.ensureExcluded(ctx, ref.repoRoot, repo.WORKTREES_DIR.join('/'));
     } catch (error) {
@@ -548,7 +556,7 @@ async function runSetup(
     failSetup(s, null, null, started.error);
     return;
   }
-  s.setWorktreeSetup({ state: 'setup', exitCode: null, terminalId: started.terminalId });
+  s.setWorktreeSetup({ state: 'setup', exitCode: null, terminalId: started.terminalId, interrupted: false });
   const code = await started.exit;
   if (s.removed || s.worktreeSetup?.state !== 'setup') return;
   if (code === 0) {
@@ -569,21 +577,23 @@ export function setupRunning(s: EntryState): boolean {
 /**
  * The setup is done (or "Start anyway"): the state goes, a held start prompt starts the session and
  * goes out. Returns its message uuid (null = none held, or the start failed – shown on the entry).
- * `since`: the stop epoch when the command that releases it arrived (WP-123).
+ * `since`: the stop epoch when the command that releases it arrived (WP-123); `byClientId`: its window
+ * (counts for a prompt restored after a restart, which has no sender any more).
  */
 export async function releaseHeldStart(
   core: EngineCore,
   s: EntryState,
   since: StopEpoch,
+  byClientId: ClientId | null = null,
 ): Promise<string | null> {
   s.setWorktreeSetup(null);
-  const held = s.heldStart;
-  s.heldStart = null;
+  // WP-151: dropped from `Entry.pendingStart` before it goes out – a restart never sends it twice.
+  const held = s.takeHeldStart();
   if (held === null) return null;
   try {
     return await s.lifecycle.run(async () => {
       if (s.removed || s.entry.archived || isExternal(s)) return null;
-      if (s.runtime === null) await startRuntime(s, core, { byClientId: held.clientId, since });
+      if (s.runtime === null) await startRuntime(s, core, { byClientId: held.clientId ?? byClientId, since });
       return deliverPrompt(s, core, held.text, 'next', since, {
         attachments: held.attachments,
         pastes: held.pastes,
@@ -593,6 +603,56 @@ export async function releaseHeldStart(
     core.log.warn({ err: error, entryId: s.id }, 'held start prompt could not be sent');
     return null;
   }
+}
+
+/**
+ * WP-151 (server start, manager.ts): a start prompt kept in `Entry.pendingStart` – the restart interrupted
+ * the worktree's creation or setup (or the setup had failed). It waits again behind `worktreeSetup {state:
+ * 'failed', interrupted: true}`; "Start anyway" sends it. Its attachments are checked again like a sent
+ * prompt (blob store, files copied into the entry's folder again); one that is gone or no longer accepted
+ * is dropped (logged), the rest goes out. Never throws.
+ */
+export async function restoreHeldStart(core: EngineCore, s: EntryState): Promise<void> {
+  const pending = s.entry.pendingStart;
+  if (pending === null) return;
+  const attachments = await recheckAttachments(core, s, pending.attachments);
+  let pastes: readonly string[] = pending.pastes;
+  try {
+    pastes = checkPastes(pending.text, pending.pastes);
+  } catch (error) {
+    core.log.warn({ err: error, entryId: s.id }, 'held start prompt: pastes dropped');
+    pastes = [];
+  }
+  s.setHeldStart({ text: pending.text, attachments, pastes, clientId: null, heldAt: pending.heldAt });
+  s.setWorktreeSetup({ state: 'failed', exitCode: null, terminalId: null, interrupted: true });
+  const dropped = pending.attachments.length - attachments.refs.length;
+  core.log.info({ entryId: s.id, dropped }, 'held start prompt restored (worktree setup interrupted)');
+}
+
+/** The attachments of a restored start prompt, each checked (and its file materialized) on its own. */
+async function recheckAttachments(
+  core: EngineCore,
+  s: EntryState,
+  list: readonly { blobId: BlobId }[],
+): Promise<PromptAttachments> {
+  if (list.length === 0) return NO_ATTACHMENTS;
+  const parts: PromptAttachments[] = [];
+  for (const { blobId } of list) {
+    try {
+      const checked = await checkAttachments(core.stores.blobs, [{ blobId }], {
+        files: core.stores.attachments !== null,
+      });
+      parts.push(await materializeAttachments(core.stores.attachments, s.id, checked));
+    } catch (error) {
+      core.log.warn({ err: error, entryId: s.id, blobId }, 'held start prompt: attachment dropped');
+    }
+  }
+  return {
+    refs: parts.flatMap((p) => p.refs),
+    blocks: parts.flatMap((p) => p.blocks),
+    files: parts.flatMap((p) => p.files),
+    paths: parts.flatMap((p) => p.paths),
+  };
 }
 
 // ---- worktree.remove ----
@@ -671,7 +731,7 @@ export async function removeSessionWorktree(
     const removedAt = core.now().toISOString();
     s.patch((e) => (e.worktree === null ? e : { ...e, worktree: { ...e.worktree, removedAt } }));
     s.setWorktreeSetup(null);
-    s.heldStart = null;
+    s.setHeldStart(null);
     core.log.info({ entryId: s.id, deleteBranch: cmd.deleteBranch, force: cmd.force }, 'worktree removed');
     if (cmd.deleteBranch) {
       // Nothing unpushed: `-D` (the branch may live on a remote only, `-d` would refuse it); open work

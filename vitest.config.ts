@@ -69,6 +69,10 @@ export default defineConfig({
           include: ['src/web/**/*.test.{ts,tsx}'],
           exclude,
           setupFiles: ['test/setup/env.ts', 'test/setup/web.ts'],
+          // WP-152: whole-shell renders and lazy chunks took up to 14 s under load; the 5 s default
+          // forced a limit per file (docs/wp/FLAKES.md). Slower files keep their own, larger limits.
+          testTimeout: 20_000,
+          hookTimeout: 30_000,
         },
       },
     ],

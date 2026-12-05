@@ -378,6 +378,8 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
     conversationId: null,
     itemId: null,
   },
+  // WP-151: a plan hit of the search.
+  openPlan: { kind: 'openPlan', sessionKey: PLAYGROUND_SESSION_KEYS.main, version: null },
   // WP-142: `/exit` – the sidebar archives the session (last here: the session is gone afterwards).
   'session.exit': { kind: 'session.exit', sessionKey: PLAYGROUND_SESSION_KEYS.main },
 };
@@ -560,11 +562,22 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
       });
       expect(taken, request.kind).toBe(!PENDING_REQUEST_KINDS.has(request.kind));
       if (PENDING_REQUEST_KINDS.has(request.kind)) continue;
-      if (request.kind === 'sidePanel' || request.kind === 'openFile' || request.kind === 'openSubagent') {
+      if (
+        request.kind === 'sidePanel' ||
+        request.kind === 'openFile' ||
+        request.kind === 'openSubagent' ||
+        request.kind === 'openPlan'
+      ) {
         // The side panel host of the pane (ADR-150) opens the tab and takes the focus; "Close panel"
-        // closes it (this test installs no shortcut listener, so no Esc).
+        // closes it (this test installs no shortcut listener, so no Esc). WP-151: a plan hit → plan tab.
         const tab =
-          request.kind === 'sidePanel' ? request.tab : request.kind === 'openFile' ? 'file' : 'subagent';
+          request.kind === 'sidePanel'
+            ? request.tab
+            : request.kind === 'openFile'
+              ? 'file'
+              : request.kind === 'openPlan'
+                ? 'plan'
+                : 'subagent';
         const panel = await waitFor(() => {
           const element = document.querySelector<HTMLElement>('[data-slot="side-panel"]');
           if (element === null) throw new Error('no side panel');
@@ -950,6 +963,7 @@ describe('notifications (A.9, Phase-1 minimum)', () => {
           body: null,
           delivery: 'in_app',
           at: sampleTime(),
+          windowNotified: false,
         },
       });
     });
@@ -978,6 +992,7 @@ describe('notifications (A.9, Phase-1 minimum)', () => {
           body: null,
           delivery: 'system',
           at: sampleTime(),
+          windowNotified: false,
         },
       });
     });

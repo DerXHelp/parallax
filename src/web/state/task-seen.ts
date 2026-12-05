@@ -2,6 +2,7 @@ import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { z } from 'zod';
 import { readStorage, STORAGE_KEYS, writeStorage } from '@web/lib/storage';
+import type { SessionStateOwner } from './session-cleanup';
 
 /**
  * WP-147: failed tasks the user has seen – the task panel of the session was open while the task was
@@ -75,6 +76,21 @@ export function markTasksSeen(sessionKey: string, taskIds: readonly string[]): v
 export function useSeenTasks(sessionKey: string): ReadonlySet<string> {
   return useStore(store, (state) => asSet(state.seen[sessionKey]));
 }
+
+/** WP-152 (R5W-08): a removed session's seen tasks leave the shared key. */
+export const SEEN_TASKS_SESSION_STATE: SessionStateOwner = {
+  sessionKeys: () => Object.keys(store.getState().seen),
+  release(sessionKey) {
+    const { [sessionKey]: gone, ...seen } = store.getState().seen;
+    if (gone === undefined) return;
+    store.setState({ seen });
+    writeStorage(
+      'local',
+      STORAGE_KEYS.seenTasks,
+      Object.keys(seen).length === 0 ? null : JSON.stringify(seen),
+    );
+  },
+};
 
 /** Test seam: forget everything (memory and storage). */
 export function resetSeenTasksForTests(): void {

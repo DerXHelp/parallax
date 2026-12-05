@@ -9,7 +9,6 @@
  * production instance with the next `git pull` + rebuild (the file is a build input, ADR-065).
  */
 import { z } from 'zod';
-import { compareVersions } from '@shared/version';
 import { logger } from '../lib/logger';
 import bundledProfile from './cli-profile.json' with { type: 'json' };
 
@@ -123,7 +122,8 @@ let cached: { profile: CliProfile | null } | undefined;
 export function bundledCliProfile(): CliProfile | null {
   if (cached === undefined) {
     const profile = parseCliProfile(bundledProfile);
-    if (profile === null) logger.warn({ file: CLI_PROFILE_PATH }, 'cli profile invalid – testedVersion unknown');
+    if (profile === null)
+      logger.warn({ file: CLI_PROFILE_PATH }, 'cli profile invalid – testedVersion unknown');
     cached = { profile };
   }
   return cached.profile;
@@ -132,13 +132,4 @@ export function bundledCliProfile(): CliProfile | null {
 /** `testedVersion` for every ClaudeInstallStatus of this server (null = no valid profile). */
 export function testedCliVersion(): string | null {
   return bundledCliProfile()?.cliVersion ?? null;
-}
-
-/**
- * True when the installed `version` is newer than `tested` (both known and parsable). Same rule as
- * the web hint (`web/lib/version.ts` `newerThanTested`); a newer CLI stays supported (C.7).
- */
-export function isNewerThanTested(version: string | null, tested: string | null): boolean {
-  if (version === null || tested === null) return false;
-  return (compareVersions(version, tested) ?? 0) > 0;
 }

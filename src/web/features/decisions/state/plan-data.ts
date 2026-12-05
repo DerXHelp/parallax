@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { parseSessionKey, type EntryId } from '@shared/common';
-import { errorPayloadSchema, makeError, type ErrorPayload } from '@shared/errors';
+import { parseSessionKey } from '@shared/common';
+import type { ErrorPayload } from '@shared/errors';
 import type { PlanAnnotation, PlanVersionInfo } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
-import { sessionFileUrl } from '@web/lib/host-urls';
+import { readSessionFileText, sessionFileErrorOf, type SessionFileTarget } from '@web/lib/session-file';
 import { SizedLru } from '@web/lib/sized-cache';
 import { errorPayloadOf } from '@web/state/connection';
 import { useSessionPaths } from '@web/state/host-platform';
@@ -192,55 +192,16 @@ export function usePlanVersionAnnotations(
 
 // ---- the plan file (GET /api/file) ----
 
-export interface PlanFileTarget {
-  sessionKey: string;
-  entryId: EntryId;
-  path: string;
-}
+export type PlanFileTarget = SessionFileTarget;
 
 /** Reads the plan file's text; rejects with a PlanFileError. */
 export type PlanFileReader = (file: PlanFileTarget, signal: AbortSignal) => Promise<string>;
 
-export class PlanFileError extends Error {
-  readonly error: ErrorPayload;
-  constructor(error: ErrorPayload) {
-    super(error.message ?? error.code);
-    this.name = 'PlanFileError';
-    this.error = error;
-  }
-}
+/** The one error class of `@web/lib/session-file` (WP-152). */
+export { SessionFileError as PlanFileError } from '@web/lib/session-file';
 
-async function errorOf(response: Response): Promise<ErrorPayload> {
-  try {
-    const parsed = errorPayloadSchema.safeParse(await response.json());
-    if (parsed.success) return parsed.data;
-  } catch {
-    // Not a JSON error body.
-  }
-  return makeError(response.status === 404 ? 'FILE_NOT_FOUND' : 'INTERNAL_ERROR', {
-    status: response.status,
-  });
-}
-
-/**
- * The real reader: `GET /api/file?entryId&path` of this origin (cookie, Sec-Fetch-Site same-origin);
- * WP-80: for another computer's session its forwarding route (`sessionFileUrl`).
- */
-export const httpPlanFileReader: PlanFileReader = async (file, signal) => {
-  let response: Response;
-  try {
-    response = await fetch(sessionFileUrl(file.sessionKey, file.entryId, file.path), {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      signal,
-    });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new PlanFileError(makeError('CONNECTION_LOST'));
-  }
-  if (!response.ok) throw new PlanFileError(await errorOf(response));
-  return response.text();
-};
+/** The real reader: `GET /api/file?entryId&path` of this origin (`readSessionFileText`). */
+export const httpPlanFileReader: PlanFileReader = readSessionFileText;
 
 let reader: PlanFileReader = httpPlanFileReader;
 
@@ -281,7 +242,7 @@ export function usePlanFileText(
       },
       (caught: unknown) => {
         if (controller.signal.aborted) return;
-        const error = caught instanceof PlanFileError ? caught.error : makeError('INTERNAL_ERROR');
+        const error = sessionFileErrorOf(caught);
         setResult({ sessionKey, path, key, text: null, error });
       },
     );

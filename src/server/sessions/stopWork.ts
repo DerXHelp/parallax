@@ -31,8 +31,8 @@ export function reportUndelivered(core: EngineCore, s: EntryState, text: string)
 function dropWork(core: EngineCore, s: EntryState): void {
   s.cancelRetry();
   cancelContinue(s);
-  const held = s.heldStart;
-  s.heldStart = null;
+  // WP-151: also gone from `Entry.pendingStart` (it never comes back after a restart).
+  const held = s.takeHeldStart();
   if (held !== null) reportUndelivered(core, s, held.text);
   const runtime = s.runtime;
   if (runtime === null) return;

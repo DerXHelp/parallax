@@ -108,6 +108,7 @@ describe('search service', () => {
           [25, 30],
         ],
         at: sampleTime(2),
+        planVersion: null,
       },
       {
         entryId: a.id,
@@ -117,6 +118,7 @@ describe('search service', () => {
         snippet: 'Fix the LOGIN form',
         ranges: [[8, 13]],
         at: sampleTime(1),
+        planVersion: null,
       },
     ]);
     for (const hit of r.hits) expect(searchHitSchema.parse(hit)).toEqual(hit);
@@ -167,13 +169,37 @@ describe('search service', () => {
     const r = await service(home).query(CLIENT, query('billing'), [a]);
     const byKind = Object.fromEntries(r.hits.map((h) => [h.kind, h]));
     expect(Object.keys(byKind).sort()).toEqual(['plan', 'summary', 'title']);
-    expect(byKind.title).toMatchObject({ snippet: 'Refactor billing', at: a.lastActivityAt, itemId: null });
-    expect(byKind.summary).toMatchObject({ snippet: 'Billing module split', at: sampleTime(500) });
+    expect(byKind.title).toMatchObject({
+      snippet: 'Refactor billing',
+      at: a.lastActivityAt,
+      itemId: null,
+      planVersion: null,
+    });
+    expect(byKind.summary).toMatchObject({
+      snippet: 'Billing module split',
+      at: sampleTime(500),
+      planVersion: null,
+    });
     expect(byKind.plan).toMatchObject({
       snippet: '1. Move the billing code',
       conversationId: null,
       itemId: null,
+      planVersion: 1,
     });
+  });
+
+  it('WP-151: every plan version hits on its own and carries its version', async () => {
+    const home = tempHome();
+    const a = entry(1);
+    await mkdir(path.dirname(planPath(home, a.id, 1)), { recursive: true });
+    await writeFile(planPath(home, a.id, 2), 'Step: deploy\n', 'utf8');
+    await writeFile(planPath(home, a.id, 12), 'Deploy again\n', 'utf8');
+    await writeFile(planPath(home, a.id, 3), 'nothing here\n', 'utf8');
+    const r = await service(home).query(CLIENT, query('deploy'), [a]);
+    expect(r.hits.map((h) => [h.kind, h.planVersion, h.snippet]).sort()).toEqual([
+      ['plan', 12, 'Deploy again'],
+      ['plan', 2, 'Step: deploy'],
+    ]);
   });
 
   it('the last line of an item wins; removed items are not found', async () => {

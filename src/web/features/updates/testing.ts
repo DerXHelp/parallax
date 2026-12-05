@@ -1,4 +1,4 @@
-import { LOCAL_HOST_ID } from '@shared/common';
+import { LOCAL_HOST_ID, type HostId } from '@shared/common';
 import type { AppInfo, HostState, SessionSummary, UpdateState } from '@shared/model';
 import { sampleHostState, sampleId, sampleStatusFacts, sampleSummary } from '@shared/samples';
 import {
@@ -64,14 +64,18 @@ export interface UpdatesHost {
   stop: () => void;
 }
 
-/** A FakeHost with `hostState` as host `local` over a memory transport (the app's code path). */
+/**
+ * A FakeHost with `hostState` as host `local` over a memory transport (the app's code path); WP-149:
+ * `hostId` makes it another computer (its host state then carries the coupling level).
+ */
 export function startUpdatesHost(
-  options: Pick<FakeHostOptions, 'hostState' | 'summaries' | 'onCommand'> = {},
+  options: Pick<FakeHostOptions, 'hostState' | 'summaries' | 'onCommand'> & { hostId?: HostId } = {},
 ): UpdatesHost {
+  const { hostId = LOCAL_HOST_ID, ...hostOptions } = options;
   const transport = createMemoryTransport();
-  const host = new FakeHost({ transport, ...options });
+  const host = new FakeHost({ transport, ...hostOptions });
   const connection = createHostConnection({
-    hostId: LOCAL_HOST_ID,
+    hostId,
     createTransport: () => transport,
     reload: () => undefined,
   });
@@ -81,7 +85,7 @@ export function startUpdatesHost(
     host,
     connection,
     stop: () => {
-      unregisterConnection(LOCAL_HOST_ID);
+      unregisterConnection(hostId);
       host.dispose();
     },
   };

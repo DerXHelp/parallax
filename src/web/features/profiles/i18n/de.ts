@@ -30,7 +30,8 @@ export const de: typeof en = {
     isDefault: 'Standardprofil',
     test: 'Profil testen',
     testing: 'Wird getestet…',
-    testSavedOnly: '„Profil testen“ nutzt die gespeicherten Einstellungen, nicht deine ungespeicherten Änderungen.',
+    testSavedOnly:
+      '„Profil testen“ nutzt die gespeicherten Einstellungen, nicht deine ungespeicherten Änderungen.',
     delete: 'Löschen…',
     deleteConfirm: 'Das Profil „{name}“ löschen? Das lässt sich nicht rückgängig machen.',
     deleteConfirmAction: 'Profil löschen',
@@ -62,8 +63,10 @@ export const de: typeof en = {
     color: 'Farbe',
     executable: 'Programm',
     executableAuto: 'Automatisch – das auf diesem Rechner installierte claude',
+    executableAutoRemote: 'Automatisch – das auf {name} installierte claude',
     executablePath: 'Fester Pfad',
     executablePathLabel: 'Pfad zu claude.exe',
+    executablePathLabelPosix: 'Pfad zu claude',
     executablePlaceholder: 'C:\\Users\\ich\\.local\\bin\\claude.exe',
     executablePlaceholderPosix: '/home/ich/.local/bin/claude',
     configDir: 'Konfigurationsordner (CLAUDE_CONFIG_DIR)',
@@ -81,6 +84,8 @@ export const de: typeof en = {
     env: 'Umgebungsvariablen',
     envHint:
       'Werte können mit {reference} auf eine Variable dieses Rechners verweisen. Werte geheimer Namen – mit einem Teil wie KEY, TOKEN, SECRET, PASSWORD oder CREDENTIALS – sind verdeckt.',
+    envHintRemote:
+      'Werte können mit {reference} auf eine Variable von {name} verweisen. Werte geheimer Namen – mit einem Teil wie KEY, TOKEN, SECRET, PASSWORD oder CREDENTIALS – sind verdeckt.',
     envEmpty: 'Keine Variablen.',
     envName: 'Name',
     envValue: 'Wert',
@@ -126,7 +131,8 @@ export const de: typeof en = {
     envTooMany: 'Höchstens {max} Variablen.',
     envKeyRequired: 'Gib einen Namen für diesen Wert ein.',
     envKeyInvalid: 'Namen dürfen kein „=“ enthalten und nicht mit einem Leerzeichen beginnen.',
-    envKeyDuplicate: 'Dieser Name kommt doppelt vor (Windows unterscheidet nicht nach Groß- und Kleinschreibung).',
+    envKeyDuplicate:
+      'Dieser Name kommt doppelt vor (Windows unterscheidet nicht nach Groß- und Kleinschreibung).',
     argsTooMany: 'Höchstens {max} Argumente.',
     contextWindow: 'Gib eine ganze Zahl von {min} bis {max} ein oder lass das Feld leer.',
     model: 'Ein Modellname beginnt mit einem Buchstaben oder einer Ziffer und enthält keine Leerzeichen.',

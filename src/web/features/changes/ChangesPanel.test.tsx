@@ -570,7 +570,7 @@ describe('ChangesPanel – git bar (WP-113, F4)', () => {
     renderPanel();
     await ready();
     await user.click(screen.getByRole('button', { name: 'Branch' }));
-    const input = await screen.findByRole('textbox', { name: 'Branch name' });
+    const input = await screen.findByRole('combobox', { name: 'Branch name' });
     await user.type(input, 'bad name');
     expect(screen.getByText('Not a valid branch name.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create and switch' }).hasAttribute('disabled')).toBe(true);
@@ -580,6 +580,122 @@ describe('ChangesPanel – git bar (WP-113, F4)', () => {
       expect(host().commands('git.branchCreate')[0]).toMatchObject({ branch: 'feature/next', switch: true });
     });
     expect(await screen.findByText('Switched to feature/next.')).toBeTruthy();
+  });
+
+  it('WP-151: the branch menu lists the branches; the filter narrows, a click switches, another worktree blocks', async () => {
+    const user = userEvent.setup();
+    start();
+    renderPanel();
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Branch' }));
+    const list = await screen.findByRole('listbox', { name: 'Branches' });
+    await waitFor(() => {
+      expect(within(list).getAllByRole('option')).toHaveLength(4);
+    });
+    expect(host().commands('git.branches')).toHaveLength(1);
+    const options = within(list).getAllByRole('option');
+    expect(options.map((option) => option.dataset.branch)).toEqual([
+      'feature/login',
+      'main',
+      'fix/docs',
+      'feature/search',
+    ]);
+    // The current branch is marked; one checked out in another worktree is disabled with its path.
+    expect(options[0]?.textContent).toContain('current');
+    expect(options[0]?.getAttribute('aria-disabled')).toBe('true');
+    expect(options[2]?.getAttribute('aria-disabled')).toBe('true');
+    expect(options[2]?.textContent).toContain('other worktree');
+    expect(options[2]?.getAttribute('title')).toContain('D:\\work\\sample\\.claude\\worktrees\\fix-docs');
+    await user.click(within(list).getByRole('option', { name: /fix\/docs/ }));
+    expect(host().commands('git.branchSwitch')).toEqual([]);
+
+    // Typing filters; a listed name is not offered for "Create" (the list switches to it).
+    const input = screen.getByRole('combobox', { name: 'Branch name' });
+    await user.type(input, 'FEAT');
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((option) => option.dataset.branch),
+    ).toEqual(['feature/login', 'feature/search']);
+    await user.clear(input);
+    await user.type(input, 'main');
+    expect(screen.getByRole('button', { name: 'Create and switch' }).hasAttribute('disabled')).toBe(true);
+    await user.click(within(list).getByRole('option', { name: /^\s*main/ }));
+    await waitFor(() => {
+      expect(
+        host()
+          .commands('git.branchSwitch')
+          .map((cmd) => cmd.branch),
+      ).toEqual(['main']);
+    });
+    expect(await screen.findByText('Switched to main.')).toBeTruthy();
+    expect(screen.queryByRole('listbox', { name: 'Branches' })).toBeNull();
+  });
+
+  it('WP-151: arrows and Enter switch to a listed branch; Enter on its exact name too', async () => {
+    const user = userEvent.setup();
+    start();
+    renderPanel();
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Branch' }));
+    const list = await screen.findByRole('listbox', { name: 'Branches' });
+    await waitFor(() => {
+      expect(within(list).getAllByRole('option')).toHaveLength(4);
+    });
+    const input = screen.getByRole('combobox', { name: 'Branch name' });
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(input.getAttribute('aria-activedescendant')).toBe(within(list).getAllByRole('option')[1]?.id);
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(
+        host()
+          .commands('git.branchSwitch')
+          .map((cmd) => cmd.branch),
+      ).toEqual(['main']);
+    });
+    await user.click(screen.getByRole('button', { name: 'Branch' }));
+    await user.type(await screen.findByRole('combobox', { name: 'Branch name' }), 'feature/search');
+    await waitFor(() => {
+      expect(screen.getAllByRole('option')).toHaveLength(1);
+    });
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(
+        host()
+          .commands('git.branchSwitch')
+          .map((cmd) => cmd.branch),
+      ).toEqual(['main', 'feature/search']);
+    });
+    expect(host().commands('git.branchCreate')).toEqual([]);
+  });
+
+  it('WP-151: a failed branch list shows the error with "Try again"; a new name still works', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    start({
+      git: { branchesTruncated: true },
+      onCommand: (cmd) =>
+        cmd.name === 'git.branches' && fail
+          ? { ok: false, error: makeError('GIT_FAILED', { op: 'branch_list', detail: 'fatal: bad object' }) }
+          : undefined,
+    });
+    renderPanel();
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Branch' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The branches could not be loaded');
+    expect(alert.textContent).toContain('Git: fatal: bad object');
+    await user.type(screen.getByRole('combobox', { name: 'Branch name' }), 'feature/next');
+    expect(screen.getByRole('button', { name: 'Create and switch' }).hasAttribute('disabled')).toBe(false);
+    fail = false;
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    const list = await screen.findByRole('listbox', { name: 'Branches' });
+    await waitFor(() => {
+      expect(within(list).queryAllByRole('option')).toHaveLength(0);
+    });
+    expect(await screen.findByText('No branch matches – create it below.')).toBeTruthy();
+    expect(screen.getByText('Only the 300 branches with the newest commits are listed.')).toBeTruthy();
+    expect(host().commands('git.branches')).toHaveLength(2);
   });
 
   it('a push refused at the sign-in offers "Push in terminal" (terminal tab plus the git push hint)', async () => {

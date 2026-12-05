@@ -128,6 +128,40 @@ export function choosePlanView(sessionKey: string, choice: PlanViewChoice): void
   store.setState((state) => ({ views: { ...state.views, [sessionKey]: choice } }));
 }
 
+/**
+ * WP-151 (shell request `openPlan`, a plan hit of the search): the plan tab shows `version` like a pick in
+ * the tab; the panel completes what was current then (`basisPending`). null keeps the current view.
+ */
+export function openPlanVersion(sessionKey: string, version: number | null): void {
+  if (version === null) return;
+  choosePlanView(sessionKey, {
+    view: version,
+    decisionId: null,
+    basisVersion: null,
+    basisLiveItemId: null,
+    basisPending: true,
+  });
+}
+
+/**
+ * WP-151: the plan tab's version list arrived – a pending choice (`openPlanVersion`) learns the newest
+ * version and the running write, so a newer one brings back the automatic view as after a pick in the tab.
+ */
+export function settlePlanBasis(
+  sessionKey: string,
+  basisVersion: number | null,
+  basisLiveItemId: string | null,
+): void {
+  const choice = store.getState().views[sessionKey];
+  if (choice?.basisPending !== true) return;
+  choosePlanView(sessionKey, {
+    view: choice.view,
+    decisionId: choice.decisionId,
+    basisVersion,
+    basisLiveItemId,
+  });
+}
+
 // ---- failed "fresh context" answers (WP-56) ----
 
 export function useFreshContextError(sessionKey: string): FreshContextError | null {

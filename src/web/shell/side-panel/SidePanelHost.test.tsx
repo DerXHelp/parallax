@@ -72,9 +72,18 @@ let removeShortcuts: () => void;
  * happy-dom does not lay out: every observed element reports `areaWidth` – given in layout px, reported
  * as the screen px of the base size (WP-96: × 1.1 at the setting 100 %).
  */
+const areaObservers = new Set<AreaResizeObserver>();
+
 class AreaResizeObserver implements ResizeObserver {
+  private target: Element | null = null;
   constructor(private readonly callback: ResizeObserverCallback) {}
+  /** A later layout change of the area: reports the current `areaWidth` again. */
+  report(): void {
+    if (this.target !== null) this.observe(this.target);
+  }
   observe(target: Element): void {
+    this.target = target;
+    areaObservers.add(this);
     this.callback(
       [
         {
@@ -99,11 +108,36 @@ class AreaResizeObserver implements ResizeObserver {
     );
   }
   unobserve(): void {
-    // Nothing to release: the stub reports once on observe.
+    this.disconnect();
   }
   disconnect(): void {
-    // Nothing to release: the stub reports once on observe.
+    this.target = null;
+    areaObservers.delete(this);
   }
+}
+
+/**
+ * WP-152: the panel measures the area once before the first paint (`clientWidth` of the anchor's
+ * parent) and takes later observer reports in the next animation frame – this models the layout
+ * for the first measurement.
+ */
+let ownClientWidth: PropertyDescriptor | undefined;
+
+/** happy-dom lays nothing out (every `clientWidth` is 0): the area's parent reports `areaWidth`. */
+function installAreaClientWidth(): void {
+  ownClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get(this: HTMLElement): number {
+      const isArea = this.querySelector(':scope > [data-slot="side-panel-anchor"]') !== null;
+      return isArea ? Math.round(toScreenPx(areaWidth, 100)) : 0;
+    },
+  });
+}
+
+function removeAreaClientWidth(): void {
+  if (ownClientWidth === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  else Object.defineProperty(HTMLElement.prototype, 'clientWidth', ownClientWidth);
 }
 
 function renderHost() {
@@ -156,6 +190,7 @@ beforeEach(() => {
   originalResizeObserver = window.ResizeObserver;
   window.ResizeObserver = AreaResizeObserver;
   globalThis.ResizeObserver = AreaResizeObserver;
+  installAreaClientWidth();
   removeShortcuts = installShortcutListener();
 });
 
@@ -164,6 +199,8 @@ afterEach(() => {
   removeShortcuts();
   window.ResizeObserver = originalResizeObserver;
   globalThis.ResizeObserver = originalResizeObserver;
+  removeAreaClientWidth();
+  areaObservers.clear();
   resetSidePanelState();
   // Restore first: a test may have replaced the storages (brokenStorage).
   vi.restoreAllMocks();
@@ -512,6 +549,28 @@ describe('SidePanelHost (WP-54, ADR-150)', () => {
     panel().focus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('WP-152: a later size change of the area applies in the next frame, not inside the observer callback', async () => {
+    renderHost();
+    act(() => {
+      requestShell({ kind: 'sidePanel', sessionKey: KEY, tab: 'plan' });
+    });
+    expect(panel().getAttribute('data-mode')).toBe('inline');
+    areaWidth = 600;
+    act(() => {
+      for (const observer of areaObservers) observer.report();
+    });
+    // Still the old layout: the observer's report waits for the next animation frame.
+    expect(panel().getAttribute('data-mode')).toBe('inline');
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+    });
+    expect(panel().getAttribute('data-mode')).toBe('overlay');
   });
 
   it('a tab that is not shown is not mounted: its polling stops and starts again with it (R5W-11)', () => {

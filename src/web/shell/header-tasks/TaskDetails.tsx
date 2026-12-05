@@ -7,10 +7,11 @@ import { elapsedClock, roundedElapsed } from '@web/lib/elapsed';
 import { taskName, taskQuietFor, type HeaderTask } from '@web/lib/header-tasks';
 import { canStopTask } from '@web/lib/task-rows';
 import { useNow } from '@web/state/clock';
+import { stopTask } from '@web/state/tasks';
 import { Button } from '@web/ui/button';
 import { Spinner } from '@web/ui/spinner';
 import { TASK_KIND_ICON } from '../running-tasks';
-import { openTaskTranscript, stopHeaderTask } from './actions';
+import { openTaskTranscript } from './actions';
 
 /**
  * WP-147: the details card of a header task chip (hover or focus): name and runtime, agent type,
@@ -136,7 +137,7 @@ function TaskActions({
         aria-label={t('navigation.headerTasks.stopLabel', { name })}
         onClick={() => {
           setStopping(true);
-          void stopHeaderTask(sessionKey, row.taskId).finally(() => {
+          void stopTask(sessionKey, row.taskId).finally(() => {
             setStopping(false);
           });
         }}

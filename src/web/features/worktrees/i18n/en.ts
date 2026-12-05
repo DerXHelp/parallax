@@ -23,6 +23,9 @@ export const en = {
     createFailedHint: 'The transcript says why. Archive or remove the session and try again.',
     showOutput: 'Show output',
     startAnyway: 'Start anyway',
+    /** WP-151: the server restarted while the worktree was created or its setup ran. */
+    interrupted: 'Setup interrupted (server restarted).',
+    interruptedHint: 'Your first message is kept – start the session to send it.',
   },
   /** Slot `WorktreeCleanup`: archive or remove a session that runs in its own worktree. */
   cleanup: {

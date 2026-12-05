@@ -333,6 +333,8 @@ export const GIT_OPERATIONS = [
   'branch_create',
   'branch_switch',
   'branch_delete',
+  // WP-151: `git.branches`.
+  'branch_list',
   'push',
   'worktree_add',
   'worktree_remove',

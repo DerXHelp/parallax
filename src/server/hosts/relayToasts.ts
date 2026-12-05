@@ -231,7 +231,8 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
       (options.system?.toastLaunchUri(entryId) ?? null) === null
         ? null
         : hostSessionProtocolUri(hostId, entryId);
-    const silent = !settings.notifications.events[kind].sound;
+    // WP-150 (ADR-122 for watcher toasts): a window got the notification and plays the sound itself.
+    const silent = notification.windowNotified || !settings.notifications.events[kind].sound;
     const title = (notification.title.trim() === '' ? host.name : notification.title).slice(
       0,
       LIMITS.titleChars,

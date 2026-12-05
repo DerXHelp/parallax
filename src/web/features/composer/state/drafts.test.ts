@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearDraft,
+  DRAFT_STORAGE_PREFIX,
+  draftSessionKeys,
   draftStorageKey,
+  forgetDraft,
   getDraft,
   getDraftInput,
   getPastes,
+  PASTES_STORAGE_PREFIX,
   pastesStorageKey,
   resetDraftStore,
   setDraft,
@@ -75,5 +79,19 @@ describe('drafts: storage is a convenience (R5W-11)', () => {
     vi.restoreAllMocks();
     expect(localStorage.getItem(draftStorageKey(KEY))).toBeNull();
     expect(localStorage.getItem(pastesStorageKey(KEY))).toBeNull();
+  });
+});
+
+describe('a removed session forgets its draft (R5W-08, WP-152)', () => {
+  it('forgetDraft drops the draft from memory without an edit; the keys share one prefix', () => {
+    setDraft(KEY, 'unsent');
+    expect(draftSessionKeys()).toEqual([KEY]);
+    localStorage.removeItem(draftStorageKey(KEY));
+    forgetDraft(KEY);
+    expect(draftSessionKeys()).toEqual([]);
+    // Nothing in memory anymore: the (removed) storage is read again.
+    expect(getDraftInput(KEY)).toBe('');
+    expect(draftStorageKey(KEY)).toBe(`${DRAFT_STORAGE_PREFIX}${KEY}`);
+    expect(pastesStorageKey(KEY)).toBe(`${PASTES_STORAGE_PREFIX}${KEY}`);
   });
 });

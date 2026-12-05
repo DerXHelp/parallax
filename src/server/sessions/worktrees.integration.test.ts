@@ -2,8 +2,8 @@
  * WP-111 (ADR-250 … ADR-254) – the git service through the real engine (FakeBackend, memory stores)
  * on real git repositories below the test home: the diff base of `session.create`, `git.*` of an
  * entry, review comments with their ops, `session.create` with a new worktree (asynchronous creation,
- * port block, setup in a fake terminal, the held start prompt, "Start anyway"), and `worktree.remove`
- * (busy, dirty, teardown, branch).
+ * port block, setup in a fake terminal, the held start prompt, "Start anyway"; WP-151: the held prompt
+ * across a restart), `git.branches` (WP-151) and `worktree.remove` (busy, dirty, teardown, branch).
  */
 import { access, readdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,6 +18,7 @@ import {
   sampleSessionFile,
 } from '@shared/samples';
 import type { SessionOp } from '@shared/protocol';
+import { FAKE_SHOT_PNG_BASE64 } from '../backend/fake/image';
 import type { TerminalScriptSpec } from '../terminal/ports';
 import { headCommit } from '../git/repo';
 import { createTestRepo, type TestRepo } from '../git/testRepo';
@@ -31,6 +32,7 @@ import { WORKTREE_PORTS } from './worktrees';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const harnesses: EngineHarness[] = [];
+const PNG_BYTES = Buffer.from(FAKE_SHOT_PNG_BASE64, 'base64');
 
 afterEach(async () => {
   for (const h of harnesses.splice(0)) {
@@ -167,6 +169,20 @@ describe('git commands of an entry (WP-111)', () => {
     const entryId = await h.create(null);
     expect((await h.cmdError({ name: 'git.diff', entryId, scope: 'session' })).code).toBe('NOT_A_GIT_REPO');
     expect((await h.cmd({ name: 'git.status', entryId })).status.isRepo).toBe(false);
+    expect((await h.cmdError({ name: 'git.branches', entryId })).code).toBe('NOT_A_GIT_REPO');
+  });
+
+  it('WP-151 git.branches of an entry: its branches, the current one marked', async () => {
+    const repo = await createTestRepo();
+    await repo.git(['branch', 'other']);
+    const h = await setup();
+    const entryId = await h.create(null, { cwd: repo.root });
+    const listed = await h.cmd({ name: 'git.branches', entryId });
+    expect(listed.truncated).toBe(false);
+    expect([...listed.branches].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: 'main', current: true, worktreePath: null },
+      { name: 'other', current: false, worktreePath: null },
+    ]);
   });
 });
 
@@ -302,6 +318,107 @@ describe('session.create with a worktree (WP-111, ADR-250/251)', () => {
     expect(h.summary(entryId).worktreeSetup).toBeNull();
     const prompts = (await h.manager.loadView(entryId))?.items.filter((i) => i.kind === 'user_message') ?? [];
     expect(prompts).toHaveLength(1);
+  });
+
+  it('WP-151: a restart during the setup keeps the held prompt; "Start anyway" sends it with its attachments', async () => {
+    const repo = await createTestRepo();
+    const { terminal, runs } = scriptTerminal();
+    const h = await setup({ terminal });
+    await useProject(h, repo, { setup: 'pnpm install', ports: false });
+    const image = h.stores.blobs.put(PNG_BYTES, 'image/png', 'shot.png');
+    const file = h.stores.blobs.put('log line', 'application/octet-stream', 'build.log');
+    const gone = h.stores.blobs.put('soon gone', 'application/octet-stream', 'gone.txt');
+    const { entryId } = await h.cmd({
+      name: 'session.create',
+      cwd: repo.root,
+      prompt: {
+        text: 'Fix it: PASTED',
+        attachments: [{ blobId: image.blobId }, { blobId: file.blobId }, { blobId: gone.blobId }],
+        pastes: ['PASTED'],
+      },
+      worktree: { mode: 'new', branch: 'held' },
+    });
+    await h.waitFor(() => runs.length === 1, 20_000);
+    expect(h.stores.registry.get(entryId)?.pendingStart).toEqual({
+      text: 'Fix it: PASTED',
+      attachments: [{ blobId: image.blobId }, { blobId: file.blobId }, { blobId: gone.blobId }],
+      pastes: ['PASTED'],
+      heldAt: h.now().toISOString(),
+    });
+
+    // The server restarts while the setup runs; one blob is gone meanwhile.
+    const get = h.stores.blobs.get.bind(h.stores.blobs);
+    vi.spyOn(h.stores.blobs, 'get').mockImplementation((blobId) =>
+      blobId === gone.blobId ? Promise.resolve(null) : get(blobId),
+    );
+    const h2 = await h.restart({ terminal });
+    harnesses.push(h2);
+    expect(h2.summary(entryId).worktreeSetup).toEqual({
+      state: 'failed',
+      exitCode: null,
+      terminalId: null,
+      interrupted: true,
+    });
+    expect(h2.sessions(entryId)).toHaveLength(0);
+    // Still kept until it goes out.
+    expect(h2.stores.registry.get(entryId)?.pendingStart?.text).toBe('Fix it: PASTED');
+
+    await h2.cmd({ name: 'session.resume', entryId });
+    await h2.settle();
+    expect(h2.summary(entryId).worktreeSetup).toBeNull();
+    expect(h2.stores.registry.get(entryId)?.pendingStart).toBeNull();
+    const prompts =
+      (await h2.manager.loadView(entryId))?.items.filter((i) => i.kind === 'user_message') ?? [];
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.text.text).toBe('Fix it: PASTED');
+    expect(prompts[0]?.kind === 'user_message' ? prompts[0].attachments.map((a) => a.blobId) : []).toEqual([
+      image.blobId,
+      file.blobId,
+    ]);
+    // A further restart brings nothing back.
+    const h3 = await h2.restart({ terminal });
+    harnesses.push(h3);
+    expect(h3.summary(entryId).worktreeSetup).toBeNull();
+  });
+
+  it('WP-151: the setup done or the worktree removed clears the kept prompt', async () => {
+    const repo = await createTestRepo();
+    const { terminal, runs } = scriptTerminal();
+    const h = await setup({ terminal });
+    await useProject(h, repo, { setup: 'pnpm install', ports: false });
+    const { entryId } = await h.cmd({
+      name: 'session.create',
+      cwd: repo.root,
+      prompt: { text: 'After setup' },
+      worktree: { mode: 'new', branch: 'done' },
+    });
+    await h.waitFor(() => runs.length === 1, 20_000);
+    expect(h.stores.registry.get(entryId)?.pendingStart).not.toBeNull();
+    runs[0]?.finish(0);
+    await h.waitFor(() => h.sessions(entryId).length === 1, 20_000);
+    await h.settle();
+    expect(h.stores.registry.get(entryId)?.pendingStart).toBeNull();
+
+    // A failed setup keeps it – until the worktree is removed.
+    const failed = await h.cmd({
+      name: 'session.create',
+      cwd: repo.root,
+      prompt: { text: 'Never sent' },
+      worktree: { mode: 'new', branch: 'failed' },
+    });
+    await h.waitFor(() => runs.length === 2, 20_000);
+    runs[1]?.finish(1);
+    await h.waitFor(() => h.summary(failed.entryId).worktreeSetup?.state === 'failed', 20_000);
+    expect(h.stores.registry.get(failed.entryId)?.pendingStart?.text).toBe('Never sent');
+    await h.cmd({
+      name: 'worktree.remove',
+      entryId: failed.entryId,
+      deleteBranch: true,
+      force: true,
+      skipTeardown: true,
+    });
+    expect(h.stores.registry.get(failed.entryId)?.pendingStart).toBeNull();
+    expect(h.sessions(failed.entryId)).toHaveLength(0);
   });
 
   it('refusals create nothing: NOT_A_GIT_REPO, BRANCH_EXISTS, WORKTREE_EXISTS, unknown base', async () => {

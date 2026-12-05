@@ -149,6 +149,9 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
       case 'session.setRemoteControl':
       case 'decision.annotatePlan':
         return {};
+      // WP-151: no repository behind the double – an empty branch list.
+      case 'git.branches':
+        return { branches: [], truncated: false } satisfies CommandResult<'git.branches'>;
       // Phase 2 commands (WP-30) and Phase 3 commands (WP-50) included: tests answer them via their
       // own handler.
       case 'decision.respond':

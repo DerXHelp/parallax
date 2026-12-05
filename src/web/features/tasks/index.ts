@@ -2,7 +2,9 @@ import { createElement, lazy, memo, Suspense } from 'react';
 import type { SessionViewState } from '@shared/sync';
 import type { FeatureSlots } from '@web/shell/slots';
 import { useSessionSelector } from '@web/state/hooks';
+import type { SessionStateOwner } from '@web/state/session-cleanup';
 import { todoProgress } from './lib/todo-progress';
+import { STRIP_STORAGE_PREFIX } from './state/strip';
 
 /**
  * Feature `tasks` (WP-55): the slots `TasksPanel` (side panel tab "Tasks") and `TaskStrip` (above
@@ -31,3 +33,6 @@ export const TASKS_SLOTS: Pick<FeatureSlots, 'TasksPanel' | 'TaskStrip'> = {
   TasksPanel: TasksPanelSlot,
   TaskStrip: TaskStripSlot,
 };
+
+/** WP-152 (R5W-08): the strip's open/closed state per session goes with the session. */
+export const TASKS_SESSION_STATE: SessionStateOwner = { storagePrefixes: [STRIP_STORAGE_PREFIX] };

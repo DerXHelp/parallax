@@ -280,7 +280,15 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
     const decisions = createDecisionStore({ home, warnings });
     opened.push({ name: 'decisions', close: () => decisions.close() });
     // Invalid lines are logged and counted, also in production (R1-16, R3-05); tests: throw.
-    const transcripts = createTranscriptStore({ home, warnings, validation: config.validation });
+    // CR2-10 (WP-151): `lastOrder` lets `readTail` stop reading from the end once the tail is certain.
+    const transcripts = createTranscriptStore({
+      home,
+      warnings,
+      validation: config.validation,
+      lastOrder: (entryId, conversationId) =>
+        registry.get(entryId)?.conversations.find((conversation) => conversation.id === conversationId)
+          ?.lastOrder ?? null,
+    });
     opened.push({ name: 'transcripts', close: () => transcripts.close() });
     const attachments = createAttachmentFileStore(home, blobs);
     const drafts = createDraftStore({ home, warnings });

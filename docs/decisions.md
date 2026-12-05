@@ -3886,3 +3886,21 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Das Task-Panel zeigt Fehler zuerst und eine Stunde lang.
   - Tests und E2E, die Modell, Effort, CLI-Version oder die Task-Zähler in der Kopfzeile prüften, prüfen jetzt den
     Composer bzw. die Chips.
+
+## ADR-302 – Wächter-Toast still, wenn ein Fenster die Meldung schon hat; eine Liste offener Punkte
+- **Datum/WP:** 05.12.2026, WP-148/WP-150 (`feature/backlog`), Entscheidung des Nutzers; ergänzt ADR-122 und ADR-211.
+- **Entscheidung:**
+  - Schickt der freigebende Rechner eine Benachrichtigung an ein Fenster und dieselbe an den Wächter des steuernden
+    Rechners, trägt die Kopie an den Wächter `windowNotified: true`. Der steuernde Rechner zeigt den Toast dann still;
+    den Ton spielt das Fenster (wie ADR-122 für den eigenen Rechner).
+  - Offene Follow-ups, Prüfungen und zurückgestellte Ideen stehen nur noch in `docs/backlog.md`; Erledigtes wird dort
+    gelöscht, Gestrichenes bleibt mit Datum und Grund.
+- **Begründung:**
+  - Ein Fenster ohne Erlaubnis für Web-Benachrichtigungen bekommt den Hinweis im Fenster mit Ton, und der Wächter-Toast
+    spielte denselben Ton noch einmal (WP-81, Randfall). Der steuernde Server sieht nicht, was seine Fenster bekommen –
+    nur der freigebende Server weiß es, also trägt die Meldung die Angabe.
+  - Die Follow-up-Abschnitte von rund 80 WP-Dokumenten waren nicht mehr zu überblicken, einige längst erledigt.
+- **Folgen:**
+  - Contract additiv (`notify.notification.windowNotified`, Default `false`); das Web wertet das Feld nicht aus.
+  - Weitere additive Felder für WP-149…152 in `docs/wp/WP-148.md` §4.
+  - Die Abschnitte in `docs/wp/*` bleiben als Geschichte; offen ist, was in `docs/backlog.md` steht.

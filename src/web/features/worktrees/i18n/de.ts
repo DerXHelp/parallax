@@ -19,6 +19,8 @@ export const de: typeof en = {
       'Der Grund steht im Verlauf. Archiviere oder entferne die Session und versuche es erneut.',
     showOutput: 'Ausgabe ansehen',
     startAnyway: 'Trotzdem starten',
+    interrupted: 'Setup unterbrochen (Server neu gestartet).',
+    interruptedHint: 'Deine erste Nachricht ist aufgehoben – starte die Session, um sie zu senden.',
   },
   cleanup: {
     titleArchive: '„{title}“ archivieren?',

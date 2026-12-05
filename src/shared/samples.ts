@@ -660,6 +660,7 @@ export function sampleEntry(p: Partial<Entry> = {}): Entry {
     worktree: null,
     baseSha: null,
     workDir: null,
+    pendingStart: null,
     ...p,
   };
 }
@@ -1554,6 +1555,7 @@ export function sampleSearchHit(p: Partial<SearchHit> = {}): SearchHit {
     snippet: 'Please add a login form with a password check.',
     ranges: [[13, 23]],
     at: sampleTime(20),
+    planVersion: null,
     ...p,
   };
 }

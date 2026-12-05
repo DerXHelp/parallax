@@ -13,7 +13,8 @@ import { TaskRowView } from './components/TaskRowView';
 import { TodoItems } from './components/TodoItems';
 import { canStopTask, visibleTaskRows } from './lib/rows';
 import { todoProgress } from './lib/todo-progress';
-import { stopTask, stopTasks, useTaskRows } from './state/tasks';
+import { stopTask } from '@web/state/tasks';
+import { stopTasks, useTaskRows } from './state/tasks';
 import { useTodos } from './state/todos';
 
 /**

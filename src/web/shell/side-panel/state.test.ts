@@ -5,12 +5,16 @@ import { clientStore, resetClientStore, updateHost } from '@web/state/store';
 import { act, renderHook } from '@testing-library/react';
 import {
   clearSidePanelTaskFocus,
+  closeSidePanel,
   focusSidePanelTask,
   getSidePanelFile,
+  getSidePanelTab,
+  openSidePanel,
   goBackSidePanelFile,
   resetSidePanelState,
   setSidePanelFile,
   SIDE_PANEL_HISTORY_MAX,
+  SIDE_PANEL_SESSION_STATE,
   useSidePanelTaskFocus,
 } from './state';
 import { clampSidePanelWidth, defaultSidePanelWidth, isSidePanelOverlay, sidePanelMaxWidth } from './width';
@@ -123,5 +127,24 @@ describe('side panel width (WP-54)', () => {
     expect(isSidePanelOverlay(680)).toBe(false);
     expect(isSidePanelOverlay(1000)).toBe(false);
     expect(isSidePanelOverlay(null)).toBe(false);
+  });
+});
+
+describe('a removed session leaves no panel state (R5W-08, WP-152)', () => {
+  it('release forgets tab, file, history, task focus and the opener of that session only', () => {
+    const OTHER = 'local:en_00000000000000000000000000000002';
+    const opener = document.createElement('button');
+    openSidePanel(KEY, 'files', opener);
+    open('C:\\work\\a.ts');
+    open('C:\\work\\b.ts');
+    focusSidePanelTask(KEY, 'task_1');
+    openSidePanel(OTHER, 'plan');
+    expect([...(SIDE_PANEL_SESSION_STATE.sessionKeys?.() ?? [])].sort()).toEqual([KEY, OTHER].sort());
+    SIDE_PANEL_SESSION_STATE.release?.(KEY);
+    expect(getSidePanelTab(KEY)).toBeNull();
+    expect(getSidePanelFile(KEY)).toBeNull();
+    expect(closeSidePanel(KEY)).toBeNull();
+    expect([...(SIDE_PANEL_SESSION_STATE.sessionKeys?.() ?? [])]).toEqual([OTHER]);
+    expect(getSidePanelTab(OTHER)).toBe('plan');
   });
 });

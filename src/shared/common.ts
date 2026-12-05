@@ -348,6 +348,10 @@ export const LIMITS = {
   searchTextMax: 200,
   /** Hits of one search; more → `truncated` (ADR-255). */
   searchHitsMax: 200,
+  /** WP-151: projects of one search filter (`search.query.projects`). */
+  searchProjectsMax: 50,
+  /** WP-151: local branches of one `git.branches` answer, newest commit first; more → `truncated`. */
+  gitBranchesMax: 300,
   /** Snippet around one hit (chars). */
   searchSnippetChars: 400,
   /** Highlighted ranges in one snippet. */

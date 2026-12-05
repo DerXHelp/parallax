@@ -1,13 +1,14 @@
-import { FolderGitIcon, FolderIcon } from 'lucide-react';
+import { EthernetPortIcon, FolderGitIcon, FolderIcon } from 'lucide-react';
 import { memo } from 'react';
 import { LOCAL_HOST_ID, parseSessionKey } from '@shared/common';
 import type { PermissionMode } from '@shared/common';
-import type { ContextGauge } from '@shared/model';
+import type { ContextGauge, WorktreeRef } from '@shared/model';
 import { useFormat, useT } from '@web/i18n';
 import { sessionLine } from '@web/lib/activity';
 import { sessionProjectPath } from '@web/lib/session-order';
 import { sessionTitle } from '@web/lib/session-title';
 import { cliVersionStatus, knownVersion } from '@web/lib/version';
+import { worktreePorts, WORKTREE_PORT_ENV } from '@web/lib/worktree-ports';
 import { useFavorite } from '@web/state/favorites';
 import { useDisplayStatus, useHostState, useSummary } from '@web/state/hooks';
 import { useSessionCapabilities } from '@web/state/host-platform';
@@ -107,6 +108,41 @@ function HeaderCliVersion({ version, required }: { version: string; required: st
   );
 }
 
+/**
+ * WP-151: the port block of a live worktree (ADR-251) – five-digit ports, so the fact keeps its width; the
+ * tooltip names `PARALLAX_WORKTREE_PORT`. Nothing without a block or once the worktree is removed.
+ */
+function HeaderPorts({ worktree }: { worktree: WorktreeRef | null }) {
+  const t = useT();
+  const ports = worktreePorts(worktree);
+  if (ports === null) return null;
+  const from = String(ports.from);
+  const to = String(ports.to);
+  return (
+    <div className="hidden shrink-0 items-center gap-1 @xl/bar:flex">
+      <dt className="sr-only">{t('shell.session.ports.label')}</dt>
+      <dd data-slot="header-ports" className="flex">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 font-mono text-2xs tabular-nums">
+              <EthernetPortIcon aria-hidden className="size-3 shrink-0" />
+              {t('shell.session.ports.range', { from, to })}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            <span className="grid gap-0.5">
+              <span className="font-medium">{t('shell.session.ports.title', { from, to })}</span>
+              <span className="text-muted-foreground font-mono">
+                {t('shell.session.ports.variable', { variable: WORKTREE_PORT_ENV, port: from })}
+              </span>
+            </span>
+          </TooltipContent>
+        </Tooltip>
+      </dd>
+    </div>
+  );
+}
+
 /** WP-147: a path fact – as wide as its text when there is room, 0 in the list's minimum width. */
 const PATH_FACT_CLASS = 'grid min-w-0 grid-cols-[minmax(0,max-content)] items-center';
 
@@ -141,6 +177,7 @@ export function showsPermissionMode(
  * last (status text, session line and context hide by the width of the bar – container queries). Model and effort left the header (the
  * composer shows and switches them), the mode shows only when it differs from the normal one, the CLI
  * version only when it is too old; no fact changes its width when a number gains a digit.
+ * WP-151: the port block of a worktree session as a fact after the folders (`HeaderPorts`).
  */
 export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessionKey: string }) {
   const t = useT();
@@ -315,6 +352,7 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
               </dd>
             </div>
           )}
+          <HeaderPorts worktree={summary.worktree} />
           {/* WP-147: model and effort are the composer's (ADR-042); the mode only when it differs. */}
           {summary.permissionMode === null ||
           !showsPermissionMode(summary.permissionMode, profileMode) ? null : (

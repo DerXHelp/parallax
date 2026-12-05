@@ -18,6 +18,8 @@ interface NoticeState {
   state: WorktreeSetup['state'] | null;
   exitCode: number | null;
   terminalId: TerminalId | null;
+  /** WP-151: the server restarted during the setup (the start prompt waits). */
+  interrupted: boolean;
   branch: string | null;
   portBase: number | null;
 }
@@ -27,6 +29,7 @@ const NO_NOTICE: NoticeState = {
   state: null,
   exitCode: null,
   terminalId: null,
+  interrupted: false,
   branch: null,
   portBase: null,
 };
@@ -36,6 +39,7 @@ const selectNotice = (summary: SessionSummary): NoticeState => ({
   state: summary.worktreeSetup?.state ?? null,
   exitCode: summary.worktreeSetup?.exitCode ?? null,
   terminalId: summary.worktreeSetup?.terminalId ?? null,
+  interrupted: summary.worktreeSetup?.interrupted ?? false,
   branch: summary.worktree?.branch ?? null,
   portBase: summary.worktree?.portBase ?? null,
 });
@@ -46,6 +50,8 @@ const selectNotice = (summary: SessionSummary): NoticeState => ({
  * or when that failed – exit code ≠ 0 or stopped: "Start anyway" (`session.resume`, the held first
  * message goes along) and "Show output"; `git worktree add` failed (no terminal): only the hint, the
  * transcript has the reason. Shows the worktree's branch and port block. Nothing without a setup state.
+ * WP-151: `interrupted` (the server restarted during the setup, the start prompt was kept) reads "Setup
+ * interrupted (server restarted)" with "Start anyway" – with or without a terminal.
  */
 export const WorktreeNotice = memo(function WorktreeNotice({ sessionKey }: { sessionKey: string }) {
   const t = useT();
@@ -76,6 +82,18 @@ export const WorktreeNotice = memo(function WorktreeNotice({ sessionKey }: { ses
       </Button>
     ) : null;
   const identity = <WorktreeIdentity branch={notice.branch} portBase={notice.portBase} />;
+  const startButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      data-action="worktree-start-anyway"
+      disabled={starting}
+      onClick={startAnyway}
+    >
+      {starting ? <Spinner className="size-3" /> : null}
+      {t('worktrees.notice.startAnyway')}
+    </Button>
+  );
 
   if (state === 'creating' || state === 'setup') {
     return (
@@ -86,6 +104,28 @@ export const WorktreeNotice = memo(function WorktreeNotice({ sessionKey }: { ses
           {state === 'setup' ? (
             <span className="text-muted-foreground">{t('worktrees.notice.setupHint')}</span>
           ) : null}
+          {identity}
+        </span>
+      </Banner>
+    );
+  }
+
+  if (notice.interrupted) {
+    return (
+      <Banner
+        tone="warning"
+        data-slot="worktree-notice"
+        data-state="interrupted"
+        actions={
+          <>
+            {outputButton}
+            {startButton}
+          </>
+        }
+      >
+        <span className="flex flex-wrap items-center gap-x-1.5">
+          <span className="font-medium">{t('worktrees.notice.interrupted')}</span>
+          <span className="text-muted-foreground">{t('worktrees.notice.interruptedHint')}</span>
           {identity}
         </span>
       </Banner>
@@ -113,16 +153,7 @@ export const WorktreeNotice = memo(function WorktreeNotice({ sessionKey }: { ses
       actions={
         <>
           {outputButton}
-          <Button
-            size="sm"
-            variant="outline"
-            data-action="worktree-start-anyway"
-            disabled={starting}
-            onClick={startAnyway}
-          >
-            {starting ? <Spinner className="size-3" /> : null}
-            {t('worktrees.notice.startAnyway')}
-          </Button>
+          {startButton}
         </>
       }
     >

@@ -188,6 +188,7 @@ describe('handshake', () => {
       body: null,
       delivery: 'system',
       at: new Date().toISOString(),
+      windowNotified: false,
     });
     expect(one.ofType('notify')).toHaveLength(0);
     expect(two.ofType('notify')).toHaveLength(1);
@@ -794,6 +795,7 @@ describe('remote connections: relay (watcher of the controlling computer)', () =
       body: null,
       delivery: 'system',
       at: new Date().toISOString(),
+      windowNotified: false,
     });
     expect(relay.ofType('notify')).toHaveLength(1);
   });
