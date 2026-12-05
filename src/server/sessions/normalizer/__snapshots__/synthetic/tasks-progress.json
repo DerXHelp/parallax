@@ -168,7 +168,9 @@
           },
           "startedAt": "2026-10-15T08:00:00.024Z",
           "endedAt": "2026-10-15T08:00:00.000Z",
-          "outputFile": null
+          "outputFile": null,
+          "activity": "Find usages",
+          "activityAt": "2026-10-15T08:00:00.044Z"
         },
         "decision": null,
         "permissionCheck": false
@@ -231,7 +233,9 @@
           "usage": null,
           "startedAt": null,
           "endedAt": "2026-10-15T08:00:00.134Z",
-          "outputFile": null
+          "outputFile": null,
+          "activity": null,
+          "activityAt": null
         }
       },
       {

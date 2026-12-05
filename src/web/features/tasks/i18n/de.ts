@@ -32,10 +32,9 @@ export const de: typeof en = {
     stoppingAll: 'Stoppe {done} von {total} …',
     empty: 'Keine Hintergrund-Tasks',
     emptyHint:
-      'Agents und Shell-Befehle, die im Hintergrund laufen, erscheinen hier; beendete bleiben 10 Minuten sichtbar.',
+      'Agents und Shell-Befehle, die im Hintergrund laufen, erscheinen hier; beendete bleiben 10 Minuten sichtbar, fehlgeschlagene eine Stunde.',
   },
   row: {
-    stop: 'Stoppen',
     stopLabel: '„{description}“ stoppen',
     stopping: 'Wird gestoppt…',
     runtime: 'Laufzeit {duration}',
@@ -43,8 +42,10 @@ export const de: typeof en = {
     toolUses: { one: '{count} Werkzeugaufruf', other: '{count} Werkzeugaufrufe' },
     output: 'Ausgabedatei:',
     ended: '{status} um {time}',
-    transcript: 'Verlauf',
     transcriptLabel: 'Verlauf von „{description}“ öffnen',
+    now: 'Gerade:',
+    quiet: 'Seit {time} keine Aktivität',
+    ago: 'vor {time}',
   },
   strip: {
     label: 'Aufgabenliste',

@@ -212,7 +212,9 @@
           "usage": null,
           "startedAt": "2026-10-15T08:00:00.014Z",
           "endedAt": null,
-          "outputFile": null
+          "outputFile": null,
+          "activity": null,
+          "activityAt": null
         },
         "decision": null,
         "permissionCheck": false

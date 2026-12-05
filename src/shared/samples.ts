@@ -988,6 +988,8 @@ export const sampleSystemItems: SystemItemFactories = {
       startedAt: sampleTime(1),
       endedAt: sampleTime(30),
       outputFile: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\tasks\\task_01.output',
+      activity: null,
+      activityAt: null,
     },
     ...p,
   }),

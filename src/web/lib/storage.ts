@@ -50,6 +50,11 @@ export const STORAGE_KEYS = {
    * info dialog (WP-67; missing/unknown = overview).
    */
   sessionInfoTab: `${PRODUCT_ID}.sessionInfo.tab`,
+  /**
+   * WP-147: localStorage: failed tasks the user saw in the task panel, as a JSON object session key →
+   * task ids (the header stops showing them as red chips; state/task-seen.ts).
+   */
+  seenTasks: `${PRODUCT_ID}.tasks.seen`,
 } as const;
 
 /**

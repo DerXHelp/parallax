@@ -59,6 +59,7 @@ import {
   statusWithTask,
   streamingBlockItem,
   taskFromAgentInput,
+  taskActivity,
   taskOutputFile,
   taskUsage,
   toJson,
@@ -1440,7 +1441,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
         }
         const d = t.data;
         // WP61-07: `description` here is the CLI's current activity ("Running <tool description>",
-        // CLI 2.1.322), not the task's name – TaskInfo has no activity field, so it is dropped.
+        // CLI 2.1.322), not the task's name – WP-147 keeps it as `activity`, the name stays.
+        const activity = taskActivity(d.description);
         this.updateTask(
           d.task_id,
           d.tool_use_id,
@@ -1449,6 +1451,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
             subagentType: d.subagent_type ?? task.subagentType,
             summary: d.summary ?? task.summary,
             usage: taskUsage(d.usage) ?? task.usage,
+            activity: activity ?? task.activity,
+            activityAt: at,
           }),
           out,
         );

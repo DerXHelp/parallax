@@ -1,7 +1,7 @@
 /**
  * WP-71 "what runs where" in the sidebar: the pulsing status of working and background sessions
  * (row and rail), the running tasks next to the title (agent and terminal symbol + number), the
- * "Running now" section of the row's tooltip and the counters in the header.
+ * "Running now" section of the row's tooltip and – WP-147 – the task chips in the header.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -209,11 +209,19 @@ describe('running tasks in the rail and the header (WP-71)', () => {
     expect(spinOf(button(NAVIGATION_SESSION_KEYS.landing))).toBeNull();
   });
 
-  it('the header counts the running tasks of the selected session by kind', async () => {
+  it('WP-147: the header shows the running tasks of the selected session as chips', async () => {
     await startShell();
-    const button = await screen.findByRole('button', { name: 'Tasks – running: 2 agents and 1 shell' });
-    const pill = button.querySelector<HTMLElement>('[data-slot="header-panel-count"]');
-    expect(pill?.dataset.running).toBe('true');
-    expect(counts(pill)).toEqual({ agents: '2', shells: '1' });
+    const group = await screen.findByRole('group', { name: 'Tasks of this session' });
+    const chips = [...group.querySelectorAll<HTMLElement>('[data-slot="header-task"]')];
+    expect(
+      chips.map((chip) => [chip.dataset.taskId, chip.dataset.state, chip.getAttribute('aria-label')]),
+    ).toEqual([
+      ['wp71-agent-1', 'running', 'Agent “Review the API module”, running – show in the task panel'],
+      ['wp71-agent-2', 'running', 'Agent “Write the migration notes”, running – show in the task panel'],
+      ['wp71-shell-1', 'running', 'Shell “Start the dev server”, running – show in the task panel'],
+    ]);
+    // The Tasks button no longer counts them; without to-dos its name says what runs.
+    const button = screen.getByRole('button', { name: 'Tasks – running: 2 agents and 1 shell' });
+    expect(button.querySelector('[data-slot="header-panel-count"]')).toBeNull();
   });
 });

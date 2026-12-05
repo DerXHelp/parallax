@@ -130,7 +130,7 @@ const QUIET_DEMO_PATHS = [
 export const shellPhase3Demos: readonly PlaygroundDemo[] = [
   {
     id: 'shell-header-panels',
-    title: 'Shell – Header: Plan, Files, Tasks (2 background tasks), wide and narrow',
+    title: 'Shell – Header: 2 task chips, Plan, Files, Tasks (to-dos), wide and narrow',
     description: 'Upper header 900 px, lower 480 px: the buttons move into the “…” menu.',
     render: () => (
       <Scenario variant="busy">

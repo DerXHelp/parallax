@@ -30,6 +30,8 @@ const task: TaskInfo = {
   startedAt: sampleTime(1),
   endedAt: null,
   outputFile: null,
+  activity: null,
+  activityAt: null,
 };
 
 describe('task-rows (web)', () => {

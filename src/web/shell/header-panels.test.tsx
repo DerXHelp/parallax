@@ -48,6 +48,8 @@ function taskInfo(taskId: string, patch: Partial<TaskInfo> = {}): TaskInfo {
     startedAt: null,
     endedAt: null,
     outputFile: null,
+    activity: null,
+    activityAt: null,
     ...patch,
   };
 }
@@ -209,14 +211,22 @@ describe('header side panel buttons (WP-58)', () => {
     expect(screen.getByRole('button', { name: 'Plan' })).toBeTruthy();
   });
 
-  it('counts running background tasks (highlighted) before open to-dos', () => {
-    show({ backgroundTasks: [task(1), task(2)], todos: sampleTodoList() });
+  it('WP-147: running tasks do not replace the to-dos – they are chips of the header', () => {
+    show({ backgroundTasks: [task(1), task(2), task(3)], todos: sampleTodoList() });
     renderHeader();
-    const tasks = screen.getByRole('button', { name: 'Tasks – running: 2 shells' });
+    const tasks = screen.getByRole('button', { name: 'Tasks – 2 open to-dos' });
     const count = tasks.querySelector<HTMLElement>('[data-slot="header-panel-count"]');
     expect(count?.textContent).toBe('2');
-    expect(count?.dataset.running).toBe('true');
-    expect(count?.className).toContain('text-status-working');
+    expect(count?.className).toContain('text-muted-foreground');
+    expect(document.querySelectorAll('[data-slot="running-count"]')).toHaveLength(0);
+  });
+
+  it('WP-147: the counter is two digits wide from the start – 9 → 10 moves nothing', () => {
+    show({ todos: sampleTodoList() });
+    renderHeader();
+    const count = document.querySelector<HTMLElement>('[data-slot="header-panel-count"]');
+    expect(count?.className).toContain('min-w-[calc(2ch+0.25rem)]');
+    expect(count?.className).toContain('tabular-nums');
   });
 
   it('without background tasks it counts the open to-dos (not highlighted)', () => {
@@ -225,23 +235,25 @@ describe('header side panel buttons (WP-58)', () => {
     const tasks = screen.getByRole('button', { name: 'Tasks – 2 open to-dos' });
     const count = tasks.querySelector<HTMLElement>('[data-slot="header-panel-count"]');
     expect(count?.textContent).toBe('2');
-    expect(count?.dataset.running).toBeUndefined();
   });
 
   it('more than 99 shows "99+" from the dictionary; the button name keeps the exact count (R5W-06)', () => {
-    show({ backgroundTasks: Array.from({ length: 120 }, (_, index) => task(index)) });
+    const items = Array.from({ length: 120 }, (_, index) => ({
+      id: String(index),
+      content: `Step ${String(index)}`,
+      status: 'pending' as const,
+      activeForm: null,
+    }));
+    show({ todos: sampleTodoList({ items }) });
     renderHeader();
-    const tasks = screen.getByRole('button', { name: 'Tasks – running: 120 shells' });
+    const tasks = screen.getByRole('button', { name: 'Tasks – 120 open to-dos' });
     expect(tasks.querySelector('[data-slot="header-panel-count"]')?.textContent).toBe('99+');
   });
 
   it('ambient tasks do not count – like the panel and the server (CR3-02); the to-dos show instead', () => {
-    show({ backgroundTasks: [{ ...task(1), ambient: true }], todos: sampleTodoList() });
+    show({ backgroundTasks: [{ ...task(1), ambient: true }] });
     renderHeader();
-    const tasks = screen.getByRole('button', { name: 'Tasks – 2 open to-dos' });
-    expect(
-      tasks.querySelector<HTMLElement>('[data-slot="header-panel-count"]')?.dataset.running,
-    ).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Tasks' })).toBeTruthy();
   });
 
   it("counts like the panel: a subagent's foreground shell is not a task of its own (WP61-06)", () => {
@@ -282,7 +294,7 @@ describe('header side panel buttons (WP-58)', () => {
     expect(screen.getByRole('button', { name: 'Tasks – running: 1 agent' })).toBeTruthy();
   });
 
-  it('WP-71: running tasks by kind – agent symbol + number, terminal symbol + number (en/de, plurals)', () => {
+  it('WP-71: without to-dos the button names the running tasks by kind (en/de, plurals)', () => {
     const agents = [taskInfo('a1'), taskInfo('a2')].map((info, index) =>
       sampleItems.toolCall({
         id: `agent-${String(index)}`,
@@ -299,16 +311,7 @@ describe('header side panel buttons (WP-58)', () => {
     const tasks = screen.getByRole('button', {
       name: 'Tasks – running: 2 agents, 1 shell, and 1 other task',
     });
-    const counts = [...tasks.querySelectorAll<HTMLElement>('[data-slot="running-count"]')].map((count) => [
-      count.dataset.group,
-      count.textContent,
-      count.querySelector('svg') !== null,
-    ]);
-    expect(counts).toEqual([
-      ['agents', '2', true],
-      ['shells', '1', true],
-      ['misc', '1', true],
-    ]);
+    expect(tasks.querySelector('[data-slot="header-panel-count"]')).toBeNull();
     act(() => {
       setLanguage('de');
     });

@@ -54,6 +54,14 @@ interface SidePanelState {
   returns: Readonly<Record<string, Partial<Record<SidePanelItem, SidePanelTab | null>>>>;
   /** WP-93: sessions whose panel is as wide as allowed ("Wide" in the plan tab) – until resized. */
   wide: Readonly<Record<string, true>>;
+  /** WP-147: the task the task tab should scroll to and highlight (a header chip was clicked). */
+  taskFocus: Readonly<Record<string, SidePanelTaskFocus>>;
+}
+
+/** WP-147: target of the task tab; `revision` counts clicks, so the same task can be shown again. */
+export interface SidePanelTaskFocus {
+  taskId: string;
+  revision: number;
 }
 
 const EMPTY_HISTORY: readonly SidePanelFile[] = Object.freeze([]);
@@ -66,6 +74,7 @@ const store = createStore<SidePanelState>(() => ({
   subagents: {},
   returns: {},
   wide: {},
+  taskFocus: {},
 }));
 
 /** Elements that opened the panel (focus returns there on close). */
@@ -264,8 +273,40 @@ export function setSidePanelWide(sessionKey: string, wide: boolean): void {
   });
 }
 
+/** WP-147: asks the task tab to show `taskId` (scroll into view, highlight); the tab clears it. */
+export function focusSidePanelTask(sessionKey: string, taskId: string): void {
+  store.setState((state) => ({
+    taskFocus: {
+      ...state.taskFocus,
+      [sessionKey]: { taskId, revision: (state.taskFocus[sessionKey]?.revision ?? 0) + 1 },
+    },
+  }));
+}
+
+export function useSidePanelTaskFocus(sessionKey: string): SidePanelTaskFocus | null {
+  return useStore(store, (state) => state.taskFocus[sessionKey] ?? null);
+}
+
+/** The task tab handled `revision` (a newer request stays). */
+export function clearSidePanelTaskFocus(sessionKey: string, revision: number): void {
+  store.setState((state) => {
+    if (state.taskFocus[sessionKey]?.revision !== revision) return state;
+    const { [sessionKey]: _previous, ...rest } = state.taskFocus;
+    return { taskFocus: rest };
+  });
+}
+
 /** Tests: forget everything (the module state is global). */
 export function resetSidePanelState(): void {
-  store.setState({ tabs: {}, files: {}, history: {}, mounted: {}, subagents: {}, returns: {}, wide: {} });
+  store.setState({
+    tabs: {},
+    files: {},
+    history: {},
+    mounted: {},
+    subagents: {},
+    returns: {},
+    wide: {},
+    taskFocus: {},
+  });
   openers.clear();
 }

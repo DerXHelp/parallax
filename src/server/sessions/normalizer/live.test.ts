@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '@shared/common';
-import type { TranscriptItem } from '@shared/model';
+import { TASK_ACTIVITY_MAX, type TranscriptItem } from '@shared/model';
 import { sessionOpSchema, type SessionOp } from '@shared/protocol';
 import { sampleId } from '@shared/samples';
 import type { LiveNormalizer, NormalizerOutput } from '../ports';
@@ -416,9 +416,27 @@ describe('live normalizer: task output files and lost writes (WP-52)', () => {
       description: 'Ping',
       summary: 'Waiting for the timer',
       usage: { totalTokens: 900, toolUses: 1, durationMs: 1500 },
+      // WP-147: the activity is kept apart from the name, with the time of the report.
+      activity: 'Running Wait 60 seconds',
+      activityAt: AT.toISOString(),
     });
     const done = n.push(system('task_notification', { task_id: 'task-1', tool_use_id: 'toolu_agent', status: 'completed', output_file: '', summary: 'PONG' }), AT);
     expect(lastTask(done)).toMatchObject({ description: 'Ping', status: 'completed', summary: 'PONG' });
+  });
+
+  it('WP-147: a progress report without a text keeps the last activity and moves its time', () => {
+    const n = fresh();
+    n.push(toolUse('toolu_agent', 'Agent', agentInput), AT);
+    n.push(system('task_started', { task_id: 'task-1', tool_use_id: 'toolu_agent', task_type: 'local_agent', description: 'Ping' }), AT);
+    n.push(system('task_progress', { task_id: 'task-1', tool_use_id: 'toolu_agent', description: '  Running   Read\n hub.test.ts ' }), AT);
+    const later = new Date('2026-10-15T08:05:00.000Z');
+    const quiet = validOps(n.push(system('task_progress', { task_id: 'task-1', tool_use_id: 'toolu_agent', usage: { total_tokens: 10, tool_uses: 2, duration_ms: 9 } }), later));
+    expect(lastTask(quiet)).toMatchObject({ activity: 'Running Read hub.test.ts', activityAt: later.toISOString() });
+    const long = validOps(n.push(system('task_progress', { task_id: 'task-1', tool_use_id: 'toolu_agent', description: 'x'.repeat(500) }), later));
+    expect(lastTask(long)?.activity).toHaveLength(TASK_ACTIVITY_MAX);
+    // Never half an emoji at the cut.
+    const emoji = validOps(n.push(system('task_progress', { task_id: 'task-1', tool_use_id: 'toolu_agent', description: `${'x'.repeat(TASK_ACTIVITY_MAX - 1)}😀 more` }), later));
+    expect(lastTask(emoji)?.activity).toBe('x'.repeat(TASK_ACTIVITY_MAX - 1));
   });
 
   it('keeps a launch result that arrives before task_started for the task', () => {

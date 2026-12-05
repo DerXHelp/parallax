@@ -2,7 +2,10 @@ import { LayersIcon, SquareIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@web/i18n';
 import { runningTaskCount, type TaskRow } from '@shared/tasks';
+import { isFailedTask } from '@web/lib/header-tasks';
+import { clearSidePanelTaskFocus, useSidePanelTaskFocus } from '@web/shell/side-panel/state';
 import { useNow } from '@web/state/clock';
+import { markTasksSeen } from '@web/state/task-seen';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { Spinner } from '@web/ui/spinner';
@@ -19,10 +22,16 @@ import { useTodos } from './state/todos';
  * ends only the turn, F4), finished ones greyed out for 10 minutes – and "Stop all" with an inline
  * confirmation (tasks are stopped one after the other). When the confirmation closes, the focus
  * goes back to "Stop all", or to the panel when that button is gone (R5W-07).
+ *
+ * WP-147: failed tasks come first and count as seen while the panel shows them (the header drops
+ * their red chips); a header chip asks for a task (`useSidePanelTaskFocus`) – it scrolls into view,
+ * takes the focus and is highlighted for TASK_HIGHLIGHT_MS.
  */
 
 /** The clock of the 10-minute window: coarse, nothing visible depends on the second. */
 const EXPIRY_TICK_MS = 15_000;
+/** How long a task asked for by the header stays highlighted. */
+const TASK_HIGHLIGHT_MS = 2000;
 
 interface StopAllState {
   done: number;
@@ -45,6 +54,37 @@ export const TasksPanel = memo(function TasksPanel({ sessionKey }: { sessionKey:
   const stopAllRef = useRef<HTMLButtonElement>(null);
   /** The confirmation just closed: its focused button is gone (the trigger was disabled meanwhile). */
   const refocusRef = useRef(false);
+  const focus = useSidePanelTaskFocus(sessionKey);
+  const [highlighted, setHighlighted] = useState<{ taskId: string; revision: number } | null>(null);
+  const failedIds = useMemo(
+    () => visible.filter((row) => isFailedTask(row)).map((row) => row.taskId),
+    [visible],
+  );
+
+  useEffect(() => {
+    if (failedIds.length > 0) markTasksSeen(sessionKey, failedIds);
+  }, [sessionKey, failedIds]);
+
+  // A header chip asked for a task: show it once it is there (the row may arrive a moment later).
+  const focusVisible = focus !== null && visible.some((row) => row.taskId === focus.taskId);
+  useEffect(() => {
+    if (focus === null || !focusVisible) return;
+    clearSidePanelTaskFocus(sessionKey, focus.revision);
+    const row = regionRef.current?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(focus.taskId)}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    row?.focus({ preventScroll: true });
+    setHighlighted({ taskId: focus.taskId, revision: focus.revision });
+  }, [sessionKey, focus, focusVisible]);
+
+  useEffect(() => {
+    if (highlighted === null) return;
+    const timer = setTimeout(() => {
+      setHighlighted(null);
+    }, TASK_HIGHLIGHT_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [highlighted]);
 
   useEffect(() => {
     if (!refocusRef.current) return;
@@ -198,6 +238,7 @@ export const TasksPanel = memo(function TasksPanel({ sessionKey }: { sessionKey:
                   row={row}
                   stopping={stopping.has(row.taskId)}
                   disabled={stopAll !== null}
+                  highlighted={highlighted?.taskId === row.taskId}
                   onStop={onStop}
                 />
               ))}

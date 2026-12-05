@@ -2223,8 +2223,18 @@ export const taskInfoSchema = z.object({
   endedAt: isoDateTimeSchema.nullable().default(null),
   /** Phase 3: `task_notification.output_file` / `AgentOutput.outputFile` (absolute; '' → null). */
   outputFile: z.string().nullable().default(null),
+  /**
+   * WP-147: what the task does right now – the CLI's `task_progress.description` ("Running …",
+   * CLI 2.1.322, WP61-07), English as sent, at most TASK_ACTIVITY_MAX chars; live only (null in history).
+   */
+  activity: z.string().nullable().default(null),
+  /** WP-147: when the CLI last reported progress of the task (`task_progress`); live only. */
+  activityAt: isoDateTimeSchema.nullable().default(null),
 });
 export type TaskInfo = z.infer<typeof taskInfoSchema>;
+
+/** WP-147: `TaskInfo.activity` limit (chars). */
+export const TASK_ACTIVITY_MAX = 300;
 
 /** Link from a tool call to the decision that gated it (set by the engine via normalizer.attachDecision). */
 export const toolDecisionRefSchema = z.object({

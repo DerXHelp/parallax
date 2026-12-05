@@ -2,12 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { LOCAL_HOST_ID } from '@shared/common';
 import { sampleHostState } from '@shared/samples';
 import { clientStore, resetClientStore, updateHost } from '@web/state/store';
+import { act, renderHook } from '@testing-library/react';
 import {
+  clearSidePanelTaskFocus,
+  focusSidePanelTask,
   getSidePanelFile,
   goBackSidePanelFile,
   resetSidePanelState,
   setSidePanelFile,
   SIDE_PANEL_HISTORY_MAX,
+  useSidePanelTaskFocus,
 } from './state';
 import { clampSidePanelWidth, defaultSidePanelWidth, isSidePanelOverlay, sidePanelMaxWidth } from './width';
 
@@ -72,6 +76,29 @@ describe('side panel state (WP-54)', () => {
     // Going back remounted it (revision 1); the same file in another spelling remounts again.
     open('/home/alice//A.ts');
     expect(getSidePanelFile(KEY)?.revision).toBe(2);
+  });
+});
+
+describe('task focus of the side panel (WP-147)', () => {
+  it('each request counts up; the tab clears only the revision it handled', () => {
+    const { result } = renderHook(() => useSidePanelTaskFocus(KEY));
+    expect(result.current).toBeNull();
+    act(() => {
+      focusSidePanelTask(KEY, 'task-a');
+    });
+    expect(result.current).toEqual({ taskId: 'task-a', revision: 1 });
+    act(() => {
+      focusSidePanelTask(KEY, 'task-a');
+    });
+    expect(result.current).toEqual({ taskId: 'task-a', revision: 2 });
+    act(() => {
+      clearSidePanelTaskFocus(KEY, 1);
+    });
+    expect(result.current?.revision).toBe(2);
+    act(() => {
+      clearSidePanelTaskFocus(KEY, 2);
+    });
+    expect(result.current).toBeNull();
   });
 });
 

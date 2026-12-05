@@ -20,15 +20,13 @@ import { DropdownMenuCheckboxItem, DropdownMenuSeparator } from '@web/ui/dropdow
 import { IconButton } from '@web/ui/icon-button';
 import { runAfterMenu } from './navigation/session-actions';
 import { requestShell, type SidePanelTab } from './requests';
-import { RunningCounts, useRunningWords } from './running-tasks';
+import { useRunningWords } from './running-tasks';
 import { closeSidePanel, getSidePanelTab, openSidePanel, useSidePanelTab } from './side-panel/state';
 
 /**
  * Side panel buttons of the session header (WP-58): "Plan" (once the session has a plan), WP-110
- * "Changes" (host with the git service), "Files" and "Tasks" with a counter – WP-71: the running
- * tasks by kind (agent symbol + number, terminal
- * symbol + number, the rest; highlighted, counted like the task panel through `@shared/tasks`,
- * CR3-02), else the open to-dos. A click
+ * "Changes" (host with the git service), "Files" and "Tasks" with the open to-dos as a counter (WP-147:
+ * the running tasks are the header's chips, `header-tasks/`; until then WP-71 counted them here). A click
  * asks the side panel host (`sidePanel {tab}`); clicking the open tab again closes it. In a narrow
  * header the buttons move into the "…" menu (`HeaderPanelMenuItems`). Outside the `<header>`
  * status line (ADR-042: the header itself has no buttons).
@@ -103,8 +101,6 @@ interface PanelButton {
   label: string;
   /** Counter next to the icon (open to-dos), null = none. */
   count: number | null;
-  /** WP-71: running tasks by kind (highlighted counters instead of `count`), null = none run. */
-  running: RunningTaskCounts | null;
 }
 
 function usePanelButtons(sessionKey: string): PanelButton[] {
@@ -112,7 +108,7 @@ function usePanelButtons(sessionKey: string): PanelButton[] {
   const facts = useSidePanelFacts(sessionKey);
   const words = useRunningWords(facts);
   const git = useSessionFeature(sessionKey, 'git');
-  const plain = { count: null, running: null };
+  const plain = { count: null };
   const buttons: PanelButton[] = [];
   if (facts.plan)
     buttons.push({ tab: 'plan', icon: ScrollTextIcon, label: t('navigation.panels.plan'), ...plain });
@@ -124,47 +120,33 @@ function usePanelButtons(sessionKey: string): PanelButton[] {
       ...plain,
     });
   buttons.push({ tab: 'files', icon: FolderTreeIcon, label: t('navigation.panels.files'), ...plain });
-  let tasks: Pick<PanelButton, 'label' | 'count' | 'running'>;
-  if (runningTaskTotal(facts) > 0) {
-    tasks = { label: t('navigation.panels.tasksRunning', { list: words }), count: null, running: facts };
-  } else if (facts.openTodos > 0) {
-    const count = facts.openTodos;
-    tasks = { label: t('navigation.panels.tasksOpen', { count }), count, running: null };
-  } else {
-    tasks = { label: t('navigation.panels.tasks'), ...plain };
-  }
-  buttons.push({ tab: 'tasks', icon: ListTodoIcon, ...tasks });
+  // WP-147: the running tasks show as chips in the header; the button counts the open to-dos only.
+  // Its name follows the counter; without to-dos it names what runs.
+  const count = facts.openTodos > 0 ? facts.openTodos : null;
+  const label =
+    count !== null
+      ? t('navigation.panels.tasksOpen', { count })
+      : runningTaskTotal(facts) > 0
+        ? t('navigation.panels.tasksRunning', { list: words })
+        : t('navigation.panels.tasks');
+  buttons.push({ tab: 'tasks', icon: ListTodoIcon, label, count });
   return buttons;
 }
 
 /** Larger counts show as "99+" (`navigation.panels.countOverflow`, R5W-06). */
 export const PANEL_COUNTER_MAX = 99;
 
-const COUNTER_CLASS = 'min-w-3.5 rounded-sm px-0.5 text-center text-2xs leading-4 font-semibold tabular-nums';
+/** WP-147: as wide as two digits from the start – 9 → 10 open to-dos moves nothing. */
+const COUNTER_CLASS =
+  'text-muted-foreground min-w-[calc(2ch+0.25rem)] rounded-sm px-0.5 text-center text-2xs leading-4 font-semibold tabular-nums';
 
-/** Open to-dos (quiet) or – WP-71 – the running tasks by kind (highlighted). */
-function Counter({ button: { running, count } }: { button: PanelButton }) {
+/** Open to-dos (quiet). */
+function Counter({ button: { count } }: { button: PanelButton }) {
   const t = useT();
-  if (running === null && count === null) return null;
+  if (count === null) return null;
   return (
-    <span
-      aria-hidden
-      data-slot="header-panel-count"
-      data-running={running === null ? undefined : 'true'}
-      className={cn(
-        COUNTER_CLASS,
-        running === null
-          ? 'text-muted-foreground'
-          : 'bg-status-working/15 text-status-working flex items-center',
-      )}
-    >
-      {running !== null ? (
-        <RunningCounts counts={running} max={PANEL_COUNTER_MAX} className="gap-1" />
-      ) : count !== null && count > PANEL_COUNTER_MAX ? (
-        t('navigation.panels.countOverflow', { max: PANEL_COUNTER_MAX })
-      ) : (
-        count
-      )}
+    <span aria-hidden data-slot="header-panel-count" className={COUNTER_CLASS}>
+      {count > PANEL_COUNTER_MAX ? t('navigation.panels.countOverflow', { max: PANEL_COUNTER_MAX }) : count}
     </span>
   );
 }
@@ -183,7 +165,7 @@ export function HeaderPanelButtons({ sessionKey }: { sessionKey: string }) {
     >
       {buttons.map((button) => {
         const Icon = button.icon;
-        const counted = button.count !== null || button.running !== null;
+        const counted = button.count !== null;
         return (
           <IconButton
             key={button.tab}

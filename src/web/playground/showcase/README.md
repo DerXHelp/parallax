@@ -27,9 +27,9 @@ ungelesen, `dev\infra` stummgeschaltet; der Host meldet `features {git, search, 
 | `demos.tsx` | `showcase-overview`, `showcase-plan`, `showcase-review`, `showcase-files`, `showcase-search`: die ganze App (`AppShell`) über dem Szenario, Sidebar nach Projekt gruppiert und 336 px breit, je Demo Session und Seitenpanel bzw. Suchdialog; `data-showcase-ready` für das Skript |
 | `showcase.test.tsx` | Schemas, verbotene Wörter, Antworten auf `git.*`/`review.*`/`search.query`, `&bare`, die fünf Demos in happy-dom |
 
-Hinweise für Änderungen: Die Kopfzeile der App ist bei 1440 px knapp – lange Live-Zeilen,
-Titel oder volle Modell-IDs kürzen dort Titel und Modell mit „…“ (darum `summary.model = null`,
-die volle ID steht im `init`). Zoom 85 % und Sidebar 336 px sind so gewählt, dass die deutschen
+Hinweise für Änderungen: Die Kopfzeile der App ist bei 1440 px knapp – Task-Chips, lange
+Live-Zeilen und Titel teilen sich die Breite; zuerst rücken die Chips hinter „+N“, dann kürzt der Pfad,
+zuletzt der Titel (WP-147; das Modell steht nur im Composer). Zoom 85 % und Sidebar 336 px sind so gewählt, dass die deutschen
 Filter-Schalter und die Kopfzeile auch mit offenem Seitenpanel nicht abschneiden. Sichtbar wird nur
 das Ende des Transkripts; was oben herausfällt, zuerst kürzen. Diff-Zeilen im Tab „Änderungen“
 höchstens etwa 60 Zeichen, sonst brechen sie um. Suchtreffer: das Suchwort früh im Text, sonst

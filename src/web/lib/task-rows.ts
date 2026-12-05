@@ -1,6 +1,6 @@
 import type { TranscriptItem } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
-import { taskSourceItems } from '@shared/tasks';
+import { taskSourceItems, type TaskRow } from '@shared/tasks';
 
 /**
  * The web side of the task model (WP-55, ADR-158): since WP-71 the pure model – `buildTaskRows`,
@@ -21,6 +21,17 @@ export {
   type TaskKind,
   type TaskRow,
 } from '@shared/tasks';
+
+/** Stop also for background shell commands (`local_bash`) – product switch, on by default. */
+export const TASK_STOP_BASH = true;
+
+/**
+ * Can the user stop this row (running; shell commands only while `TASK_STOP_BASH`)? Task panel and the
+ * header's task card (WP-147) ask the same.
+ */
+export function canStopTask(row: TaskRow, stopBash: boolean = TASK_STOP_BASH): boolean {
+  return row.running && (row.kind !== 'bash' || stopBash);
+}
 
 const sourceCache = new WeakMap<readonly TranscriptItem[], TranscriptItem[]>();
 

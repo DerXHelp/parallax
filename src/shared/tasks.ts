@@ -46,6 +46,10 @@ export interface TaskRow {
   usage: TaskInfo['usage'];
   summary: string | null;
   outputFile: string | null;
+  /** WP-147: what the task does right now (the CLI's progress text), null = unknown. */
+  activity: string | null;
+  /** WP-147: last progress report of the CLI (ISO), null = none yet. */
+  activityAt: string | null;
 }
 
 export function taskKind(taskType: string | null): TaskKind {
@@ -102,7 +106,19 @@ function fromInfo(task: TaskInfo, live: boolean): TaskRow {
     usage: task.usage,
     summary: nonEmpty(task.summary),
     outputFile: nonEmpty(task.outputFile),
+    activity: nonEmpty(task.activity),
+    activityAt: task.activityAt,
   };
+}
+
+/** WP-147: the activity reported last (by `activityAt`); a source without a time never wins over one with it. */
+function latestActivity(current: TaskRow, next: TaskRow): Pick<TaskRow, 'activity' | 'activityAt'> {
+  const at = (row: TaskRow): number => (row.activityAt === null ? Number.NaN : Date.parse(row.activityAt));
+  const pick = (row: TaskRow) => ({ activity: row.activity, activityAt: row.activityAt });
+  const a = at(current);
+  const b = at(next);
+  if (Number.isNaN(b)) return pick(Number.isNaN(a) && next.activity !== null ? next : current);
+  return pick(Number.isNaN(a) || b >= a ? next : current);
 }
 
 /** Newer facts win; a finished state is never undone by a stale running one. */
@@ -122,6 +138,7 @@ function merge(current: TaskRow, next: TaskRow): TaskRow {
     usage: next.usage ?? current.usage,
     summary: next.summary ?? current.summary,
     outputFile: next.outputFile ?? current.outputFile,
+    ...latestActivity(current, next),
   };
 }
 
@@ -205,6 +222,8 @@ export function buildTaskRows(
         usage: null,
         summary: null,
         outputFile: null,
+        activity: null,
+        activityAt: null,
       });
     } else {
       rows.set(task.taskId, {

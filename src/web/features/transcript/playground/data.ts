@@ -693,6 +693,8 @@ function subagentSession(now: number): DemoSession {
         startedAt: sampleTime(2),
         endedAt: sampleTime(12),
         outputFile: null,
+        activity: null,
+        activityAt: null,
       },
     }),
     sampleItems.thinking({
@@ -742,6 +744,8 @@ function subagentSession(now: number): DemoSession {
         startedAt: new Date(now - 42_000).toISOString(),
         endedAt: null,
         outputFile: null,
+        activity: null,
+        activityAt: null,
       },
     }),
     tool('msg_child3', 0, 7, {
@@ -1271,6 +1275,8 @@ function filesSession(now: number): DemoSession {
         startedAt: new Date(now - 21_000).toISOString(),
         endedAt: null,
         outputFile,
+        activity: null,
+        activityAt: null,
       },
     }),
     tool('msg_files3', 1, order(), {
@@ -1295,6 +1301,8 @@ function filesSession(now: number): DemoSession {
         startedAt: sampleTime(2),
         endedAt: sampleTime(11),
         outputFile,
+        activity: null,
+        activityAt: null,
       },
     }),
     sampleSystemItems.task_notification({ id: sampleUuid(2201), order: order(), at: sampleTime(40) }),

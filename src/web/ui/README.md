@@ -16,6 +16,7 @@ Primitive, **kein Barrel** (`index.ts`). Kompakt: Standardhöhe 28 px, Text `tex
 | `dropdown-menu.tsx` | `DropdownMenu` + `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Label`, `Separator`, `Shortcut`, `Sub`, `SubTrigger`, `SubContent`, `Group`, `Portal` |
 | `context-menu.tsx` | Phase 2 (WP-35): `ContextMenu` + `Trigger`, `Content`, `Item` (`variant="destructive"`, `inset`), `CheckboxItem`, `Label`, `Separator`, `Shortcut`, `Group`, `Sub`, `SubTrigger`, `SubContent` – Radix-`ContextMenu` im Look von `dropdown-menu` (Rechtsklick, Umschalt+F10, Kontextmenütaste) |
 | `popover.tsx` | `Popover`, `PopoverTrigger`, `PopoverAnchor`, `PopoverContent` |
+| `hover-card.tsx` | WP-147: `HoverCard`, `HoverCardTrigger`, `HoverCardContent` (öffnet bei Hover und Fokus, nicht modal) |
 | `dialog.tsx` | `Dialog` + `Trigger`, `Content` (`showCloseButton`), `Header`, `Footer`, `Title`, `Description`, `Close`, `Overlay`, `Portal` – nur für echte Dialoge, Entscheidungen bleiben nicht-modal |
 | `command-list.tsx` | Phase 2 (WP-35): durchsuchbare Liste im Combobox-Muster – `CommandInput` (`role="combobox"`, `aria-activedescendant`, Fokus bleibt im Suchfeld), `CommandList` (`role="listbox"`, `items`/`getKey`/`renderItem`, `activeIndex`, `onSelect`, `empty`), `handleCommandKey` (Pfeile zyklisch, Bild↑/↓, Enter mit Modifikatoren `CommandModifiers`; Esc bleibt beim Dialog), `commandOptionId`; Filtern macht der Aufrufer (`lib/fuzzy.ts`) |
 | `select.tsx` | `Select`, `SelectTrigger` (`size`), `SelectValue`, `SelectContent`, `SelectItem`, `SelectGroup`, `SelectLabel`, `SelectSeparator` |
@@ -28,7 +29,7 @@ Primitive, **kein Barrel** (`index.ts`). Kompakt: Standardhöhe 28 px, Text `tex
 | `radio-group.tsx`, `checkbox.tsx`, `switch.tsx` | `RadioGroup`, `RadioGroupItem`, `Checkbox`, `Switch` |
 | `tabs.tsx` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` |
 | `kbd.tsx` | `Kbd`, `KbdGroup` (Tastennamen übersetzt: `shortcutKeyLabels` in `shell/shortcuts.ts`) |
-| `progress.tsx`, `gauge.tsx` | `Progress` (Fortschritt), `Gauge` (Pegel, `role="meter"`, Schwellen 70/85 %; WP-63: `level` von außen, `valueText` statt Prozent, `valueLabel` als `aria-valuetext`), `gaugeLevel`, `GAUGE_THRESHOLDS` |
+| `progress.tsx`, `gauge.tsx` | `Progress` (Fortschritt), `Gauge` (Pegel, `role="meter"`, Schwellen 70/85 %; WP-63: `level` von außen, `valueText` statt Prozent, `valueLabel` als `aria-valuetext`; WP-147: `reserveText` hält die Breite des breitesten Werts), `gaugeLevel`, `GAUGE_THRESHOLDS` |
 | `skeleton.tsx`, `spinner.tsx` | `Skeleton`, `Spinner` (`role="status"`, Label per `t()`) |
 | `alert.tsx` | `Alert` (`tone`: info/warning/error/success, `title`, `actions`), `Banner` (Streifen oben), `TONE_ICON`, `AlertTone` |
 | `slider.tsx` | `Slider` (Radix; Pflicht-`thumbLabel`, `valueText(value)` → `aria-valuetext`, `onValueChange` beim Ziehen, `onValueCommit` am Ende eines Ziehens, aber bei **jeder** Taste – wer dort speichert oder abspielt, bündelt gehaltene Tasten selbst, z. B. die Lautstärke 300 ms nach der letzten Taste, R4W-17; WP-38) |

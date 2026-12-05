@@ -518,6 +518,8 @@ function pushTranscript(now: number): TranscriptItem[] {
         startedAt: b.ago(990),
         endedAt: null,
         outputFile: null,
+        activity: 'Running Grep "EventRepository" in lib/',
+        activityAt: b.ago(9),
       },
     },
   );

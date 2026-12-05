@@ -443,7 +443,9 @@
           "usage": null,
           "startedAt": "2026-12-02T11:22:49.306Z",
           "endedAt": "2026-12-02T11:22:50.239Z",
-          "outputFile": null
+          "outputFile": null,
+          "activity": null,
+          "activityAt": null
         },
         "decision": {
           "decisionId": "dc_00000000000000000000000000000001",

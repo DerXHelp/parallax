@@ -494,6 +494,8 @@ describe('round trips', () => {
           isBackgrounded: true,
           summary: null,
           outputFile: null,
+          activity: null,
+          activityAt: null,
           usage: { totalTokens: 10, toolUses: 1, durationMs: 100 },
           startedAt: sampleTime(),
           endedAt: null,

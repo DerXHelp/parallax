@@ -3848,3 +3848,41 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - JPEG im CMYK-Farbraum lehnt die Einrichtung mit einem Hinweis ab (libjpeg liefert dafür kein RGB); die App nimmt
     es.
 
+
+## ADR-301 – Kopfzeile: Tasks als Chips, feste Breiten, Container-Queries
+- **Datum/WP:** 05.12.2026, WP-147 (`feature/kopfzeile`), Entscheidung des Nutzers nach Mockups; ergänzt ADR-042 und
+  WP-71.
+- **Entscheidung:**
+  - Die laufenden und fehlgeschlagenen Tasks einer Session stehen als Chips in der Kopfzeile: Art-Symbol, Name,
+    Laufzeit. Hover oder Fokus zeigt Details mit dem aktuellen Schritt (`TaskInfo.activity` aus
+    `task_progress.description`), ein Klick zeigt den Task im Task-Panel.
+    - Was nicht passt, liegt hinter „+N“. Passt kein Chip, steht eine Zähler-Pille da.
+    - Fehlgeschlagene stehen rot vorn, bis das Task-Panel sie gezeigt hat, höchstens eine Stunde.
+  - Der Knopf „Aufgaben“ zählt nur offene To-dos.
+  - Keine Zahl der Kopfzeile ändert ihre Breite mit einer neuen Ziffer (reservierte Breiten).
+  - Der Titel gibt zuletzt nach: erst die Pfade, dann die Chips („+N“, Pille), dann der Titel (gestaffeltes
+    `flex-shrink` 10^8 / 10^5 / 1).
+  - Modell und Effort stehen nur im Composer, der Modus in der Kopfzeile nur bei Abweichung vom normalen, die
+    CLI-Version nur, wenn sie zu alt ist.
+  - Was erscheint, richtet sich nach der Breite der Leiste (Container-Queries), nicht nach der des Fensters.
+- **Begründung:**
+  - Was im Hintergrund läuft und wie weit es ist, ist für den Nutzer die wichtigste Information der Kopfzeile. Ein
+    Zähler je Art sagte nicht, welcher Agent was tut und wie lange schon.
+  - Springende Nachbarn bei 9 → 10 sind Unruhe ohne Information.
+  - Modell und Modus standen dreimal auf dem Bildschirm.
+  - Die Breite der Leiste hängt vom Seitenpanel und der Seitenleiste ab, nicht nur vom Fenster.
+  - Chips sind Knöpfe in der Statuszeile: ADR-042 hält die Picker aus dem Kopf. Ein Chip ist ein Status mit Sprung
+    zum Task-Panel, kein Picker.
+  - Nicht gewählt:
+    - eine eigene Zeile unter der Kopfzeile (kostet in jeder Session Höhe, auch ohne Tasks);
+    - nur die Pille (sagt nicht, welcher Agent was tut);
+    - „hängt“ nach einer Pause (ein langer Werkzeugaufruf meldet nichts – darum „Seit … keine Aktivität“).
+- **Folgen:**
+  - Contract additiv: `TaskInfo.activity`/`activityAt` (Default `null`), `TASK_ACTIVITY_MAX`. `PROTOCOL_VERSION`
+    bleibt 9, keine Migration.
+  - Neue Bausteine: `src/web/shell/header-tasks/`, `@web/lib/{header-tasks,elapsed}`, `@web/state/task-seen`,
+    `@web/ui/hover-card`.
+  - Fokus-Anfrage des Task-Tabs in `shell/side-panel/state.ts`.
+  - Das Task-Panel zeigt Fehler zuerst und eine Stunde lang.
+  - Tests und E2E, die Modell, Effort, CLI-Version oder die Task-Zähler in der Kopfzeile prüften, prüfen jetzt den
+    Composer bzw. die Chips.

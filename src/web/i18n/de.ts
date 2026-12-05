@@ -80,7 +80,6 @@ export const de: typeof en = {
       workDir: 'Claude arbeitet in',
       workDirHint:
         'Claude ist in diesen Worktree gewechselt. Dateien, Änderungen, Branch und neue Shells folgen ihm.',
-      model: 'Modell',
       modelDefault: 'Standardmodell',
       permissionMode: 'Modus',
       sessionId: 'Session-ID',
@@ -92,7 +91,6 @@ export const de: typeof en = {
         '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
       contextOfWindow: '{used} von {max} ({percent})',
       contextCompactSoon: 'Autocompact in ca. {left}',
-      effort: 'Aufwand',
       cliVersionLabel: 'Claude-Code-Version',
       cliVersionShort: 'CLI {version}',
       cliVersion: 'Claude Code {version}',
@@ -115,7 +113,6 @@ export const de: typeof en = {
     },
     effortLevels: { low: 'niedrig', medium: 'mittel', high: 'hoch', xhigh: 'sehr hoch', max: 'max' },
     badges: {
-      background: 'Hintergrund-Tasks',
       compacting: 'Komprimiert',
       retrying: 'Neuer Versuch',
       queued: { one: '{count} in der Warteschlange', other: '{count} in der Warteschlange' },

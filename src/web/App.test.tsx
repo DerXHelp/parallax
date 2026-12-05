@@ -696,7 +696,7 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
 });
 
 describe('session header (status only, ADR-041/042)', () => {
-  it('shows status (icon + text), queue badge, mode, model and context fill', async () => {
+  it('shows status (icon + text), queue badge, a deviating mode and the context fill – no model (WP-147)', async () => {
     const scenario = start('overview');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'Sample session' });
@@ -718,7 +718,8 @@ describe('session header (status only, ADR-041/042)', () => {
     expect(view.getByText('Working', { selector: '[data-slot="header-status"]' })).toBeTruthy();
     expect(view.getByText('2 queued')).toBeTruthy();
     expect(view.getByText('Plan')).toBeTruthy();
-    expect(view.getByText('claude-opus-5-5')).toBeTruthy();
+    // WP-147: the composer shows and switches the model.
+    expect(view.queryByText('claude-opus-5-5')).toBeNull();
     const meter = view.getByRole('meter', { name: 'Context' });
     expect(meter.getAttribute('aria-valuenow')).toBe('72');
     expect(meter.dataset.level).toBe('warning');
@@ -749,19 +750,20 @@ describe('session header (status only, ADR-041/042)', () => {
     expect(view.getByText('1 expired decision')).toBeTruthy();
   });
 
-  it('shows the Claude Code version of the session, red when older than the SDK expects (R3-01, C.7)', async () => {
+  it('shows the Claude Code version of the session only when older than the SDK expects (R3-01, C.7, WP-147)', async () => {
     const scenario = start('overview');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'Sample session' });
     const version = () => header().querySelector<HTMLElement>('[data-slot="header-cli-version"]');
-    expect(version()?.textContent).toBe('CLI 2.1.300');
-    expect(version()?.dataset.versionStatus).toBe('ok');
+    // A fitting version (2.1.300) is in the session info only.
+    expect(version()).toBeNull();
     act(() => {
       scenario.host.patchSummary(PLAYGROUND_ENTRIES.main, { cliVersion: '2.1.200' });
     });
     await waitFor(() => {
       expect(version()?.dataset.versionStatus).toBe('too_old');
     });
+    expect(version()?.textContent).toContain('CLI 2.1.200');
     // C.7: the SDK expects 2.1.296 (host.state.sdkClaudeCodeVersion); screen readers get the reason.
     expect(
       within(header()).getByText(

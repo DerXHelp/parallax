@@ -6,7 +6,6 @@ import {
   SAMPLE_IDS,
   sampleContextGauge,
   sampleHostState,
-  sampleId,
   sampleProfileSummary,
   sampleSummary,
   sampleTime,
@@ -19,7 +18,8 @@ import { SessionHeader } from './SessionHeader';
 
 /**
  * WP-63 §1.1 (effective effort) and §1.4 (context: fill up to the autocompact, color by the share
- * of the model window, "autocompact soon" as its own symbol) in the session header and the row.
+ * of the model window, "autocompact soon" as its own symbol) in the session header and the row; since
+ * WP-147 the header shows no effort (the composer does).
  */
 
 const KEY = makeSessionKey(LOCAL_HOST_ID, SAMPLE_IDS.entry);
@@ -74,25 +74,23 @@ function renderHeader(): void {
 }
 
 describe('session header (WP-63 §1.1, §1.4)', () => {
-  it('effort: the profile default while the session has none, then its own value', () => {
-    show(sampleSummary({ profileId: PROFILE.id, model: 'claude-opus-5-5', effort: null }));
+  it('WP-147: neither model nor effort in the header – the composer shows and switches them', () => {
+    show(sampleSummary({ profileId: PROFILE.id, model: 'claude-opus-5-5', effort: 'xhigh' }));
     renderHeader();
-    expect(slot('header-effort')?.dataset.effort).toBe('high');
-    expect(slot('header-effort')?.textContent).toBe('·high');
-    act(() => {
-      show(sampleSummary({ profileId: PROFILE.id, model: 'claude-opus-5-5', effort: 'xhigh' }));
-    });
-    expect(slot('header-effort')?.textContent).toBe('·extra high');
-    act(() => {
-      setLanguage('de');
-    });
-    expect(slot('header-effort')?.textContent).toBe('·sehr hoch');
+    expect(slot('header-model')).toBeNull();
+    expect(slot('header-effort')).toBeNull();
+    expect(slot('session-bar')?.textContent).not.toContain('claude-opus-5-5');
   });
 
-  it('no effort anywhere: nothing next to the model', () => {
-    show(sampleSummary({ profileId: sampleId('pf', 9), effort: null }));
+  it('WP-147: the context value keeps the width of "100%" – a new digit moves nothing', () => {
+    show(sampleSummary({ context: sampleContextGauge({ percentage: 9 }) }));
     renderHeader();
-    expect(slot('header-effort')).toBeNull();
+    const value = slot('header-context')?.querySelector<HTMLElement>('[data-slot="gauge-value"]');
+    const [reserve, shown] = [...(value?.children ?? [])];
+    expect(reserve?.textContent).toBe('100%');
+    expect(reserve?.className).toContain('invisible');
+    expect(reserve?.getAttribute('aria-hidden')).toBe('true');
+    expect(shown?.textContent).toMatch(/^\d+%$/);
   });
 
   it('context near the autocompact: percent up to it, warning, the symbol and its text', () => {

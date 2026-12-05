@@ -96,6 +96,11 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   einem eigenen Fenster laufen.
 
 ### Mit einer Session arbeiten
+- **Kopfzeile:** Zustand, Titel, Ordner und Kontext; dazu jeder laufende Subagent und Hintergrundbefehl als Chip mit
+  Namen und Laufzeit. Überfahren zeigt, was er gerade tut („Gerade: Running …“, vor wie vielen Sekunden), Tokens,
+  Fortschritt, „Verlauf“ und „Stoppen“. Ein Klick zeigt ihn im Tab „Aufgaben“. Fehlgeschlagene stehen rot vorn, bis du
+  sie dort gesehen hast. Ist es eng, rücken die übrigen hinter „+N“ oder in eine Zähler-Pille. Der Modus steht nur da,
+  wenn er vom gewohnten abweicht; die Claude-Code-Version nur, wenn sie zu alt ist.
 - **Transkript** kompakt (Schritte gruppiert) oder mit allen Schritten; Diffs jeder Änderung, Ausgaben von Befehlen,
   Karten für Subagenten mit Fortschritt, „Stoppen“ und ihrem Verlauf. Laufende Befehle und Subagenten schickt
   „In den Hintergrund“ (Strg+B) weg, damit Claude weiterarbeitet.
@@ -160,7 +165,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 ### Dateien, Terminal und Konsole
 - **Dateiverweise** im Transkript öffnen die Datei im Seitenpanel: Code mit Syntax-Highlighting, Markdown gerendert,
   Bilder und PDFs; dazu „Im Editor öffnen“, „Im Explorer zeigen“, „Pfad kopieren“. Der Tab „Dateien“ listet alles, was
-  die Session gelesen, geändert oder dir geschickt hat, der Tab „Aufgaben“ To-dos, Hintergrund-Agenten und -Befehle.
+  die Session gelesen, geändert oder dir geschickt hat, der Tab „Aufgaben“ To-dos, Hintergrund-Agenten und -Befehle – mit dem aktuellen Schritt jedes Agenten,
+  fehlgeschlagene zuerst.
 - **Dateien, die Claude dir schickt** (auch HTML-Seiten), stehen als eigene Karte im Transkript, Bilder mit Vorschau.
   Ein Klick öffnet sie im Seitenpanel; HTML erscheint dort als Seite mit ihren Skripten – abgeschottet von Parallax und
   ohne Zugriff auf das Internet –, umschaltbar auf den Quelltext. „Mit Standardprogramm öffnen“ zeigt die ganze Seite
