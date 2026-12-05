@@ -97,8 +97,11 @@ function stateFor(sessionKey: string): SyncState | null {
   return state;
 }
 
+/** WP-152: prefix of the sync marks (the rest of the key is the session key). */
+export const DRAFT_SYNC_STORAGE_PREFIX = `${storageKey('composer', 'draftSync')}.`;
+
 export function draftSyncStorageKey(sessionKey: string): string {
-  return storageKey('composer', 'draftSync', sessionKey);
+  return `${DRAFT_SYNC_STORAGE_PREFIX}${sessionKey}`;
 }
 
 type SyncMark = 'dirty' | 'clean' | null;
@@ -337,6 +340,19 @@ export function useDraftSync(sessionKey: string): void {
   useEffect(() => {
     viewChanged(sessionKey, view);
   }, [sessionKey, view]);
+}
+
+/** WP-152: sessions with a sync state in memory. */
+export function draftSyncSessionKeys(): string[] {
+  return [...states.keys()];
+}
+
+/** WP-152 (R5W-08): forgets the sync state of a removed session (its timer stops, nothing is sent). */
+export function forgetDraftSync(sessionKey: string): void {
+  const state = states.get(sessionKey);
+  if (state === undefined) return;
+  if (state.timer !== null) clearTimeout(state.timer);
+  states.delete(sessionKey);
 }
 
 /** Tests (through `resetDraftStore`): forget every sync state (timers cleared; localStorage stays). */

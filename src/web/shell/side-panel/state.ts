@@ -2,6 +2,7 @@ import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { PathRules } from '@shared/paths';
 import { getSessionPaths } from '@web/state/host-platform';
+import type { SessionStateOwner } from '@web/state/session-cleanup';
 import type { SidePanelTab } from '../requests';
 
 /**
@@ -295,6 +296,33 @@ export function clearSidePanelTaskFocus(sessionKey: string, revision: number): v
     return { taskFocus: rest };
   });
 }
+
+/** Per-session maps of the store that outlive the panel (`mounted` belongs to mounted hosts). */
+const SESSION_MAPS = ['tabs', 'files', 'history', 'subagents', 'returns', 'wide', 'taskFocus'] as const;
+
+/**
+ * WP-152 (R5W-08): a removed session's tab, file, history, subagent, "Wide", task focus and opener
+ * (an element of a session that is gone).
+ */
+export const SIDE_PANEL_SESSION_STATE: SessionStateOwner = {
+  sessionKeys() {
+    const state = store.getState();
+    return new Set([...openers.keys(), ...SESSION_MAPS.flatMap((map) => Object.keys(state[map]))]);
+  },
+  release(sessionKey) {
+    openers.delete(sessionKey);
+    const state = store.getState();
+    if (SESSION_MAPS.every((map) => state[map][sessionKey] === undefined)) return;
+    store.setState((current) => {
+      const next: Partial<SidePanelState> = {};
+      for (const map of SESSION_MAPS) {
+        const { [sessionKey]: _gone, ...rest } = current[map];
+        Object.assign(next, { [map]: rest });
+      }
+      return next;
+    });
+  },
+};
 
 /** Tests: forget everything (the module state is global). */
 export function resetSidePanelState(): void {

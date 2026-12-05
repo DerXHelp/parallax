@@ -7,8 +7,11 @@ import { readStorage, storageKey, writeStorage } from '@web/lib/storage';
  * as long as the strip.
  */
 
+/** WP-152: prefix of the stored state (the rest of the key is the session key). */
+export const STRIP_STORAGE_PREFIX = `${storageKey('tasks', 'strip')}.`;
+
 function keyOf(sessionKey: string): string {
-  return storageKey('tasks', 'strip', sessionKey);
+  return `${STRIP_STORAGE_PREFIX}${sessionKey}`;
 }
 
 export function readStripExpanded(sessionKey: string): boolean {

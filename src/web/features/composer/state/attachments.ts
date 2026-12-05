@@ -286,6 +286,26 @@ export function useAttachments(sessionKey: string): readonly ComposerAttachment[
   return useStore(store, (state) => state.lists[sessionKey] ?? EMPTY);
 }
 
+/** WP-152: sessions with chips. */
+export function attachmentSessionKeys(): string[] {
+  return Object.keys(store.getState().lists);
+}
+
+/** WP-152 (R5W-08): a removed session's chips – uploads aborted, previews released, list gone. */
+export function forgetAttachments(sessionKey: string): void {
+  const list = store.getState().lists[sessionKey];
+  if (list === undefined) return;
+  for (const attachment of list) {
+    controllers.get(attachment.id)?.abort();
+    controllers.delete(attachment.id);
+  }
+  releaseAttachments(list);
+  store.setState((state) => {
+    const { [sessionKey]: _gone, ...lists } = state.lists;
+    return { lists };
+  });
+}
+
 /** Tests and playground: abort every upload, release every preview, forget all chips, reset the decoder. */
 export function resetAttachments(): void {
   for (const controller of controllers.values()) controller.abort();

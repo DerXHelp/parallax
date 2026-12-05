@@ -31,7 +31,7 @@ Session“ (Slot `FilesPanel`) über die Host-Befehle `file.*`/`files.*` und `GE
 
 - Pfade nur über `@shared/paths` (`windowsPathIssue`, `windowsPathsEqual`, `windowsPathKey`); UNC,
   Device und ADS werden nie an den Server geschickt.
-- Inhalte lädt nur `state/file-source` (eigener Server, `GET /api/file`); Markdown rendert der Slot
+- Inhalte lädt nur `state/file-source` (eigener Server, `GET /api/file` über `readSessionFileText` aus `@web/lib/session-file`); Markdown rendert der Slot
   `Markdown` mit `baseDir`, nie Roh-HTML. Eine HTML-Datei läuft nur im Sandbox-Frame auf ihrer eigenen URL
   (`view=html`, eigener Ursprung, CSP ohne Netz), nie im DOM der App.
 - Schweres lädt lazy: `FileLink` (mit Stat-Cache und Aktionen), Viewer, Codeansicht, PDF, Dateien-Panel;

@@ -22,7 +22,7 @@ import { readAgentInput, readAgentResult } from '../lib/tool-input';
 import { ToolResultImages, ToolResultText } from '../renderers/parts';
 import type { ToolBodyProps } from '../renderers/types';
 import { expansionKey } from '../state/expansion';
-import { stopTask } from '../state/tasks';
+import { stopTask } from '@web/state/tasks';
 
 /**
  * Agent card (Plan "Agent: Subagent-Karte mit Status und Laufzeit", F.11, B "Message-Routing"):

@@ -6,7 +6,7 @@ import { showErrorNotice } from '@web/state/notices';
 
 /**
  * Session facts the transcript's file links and task controls need (WP-55): the cwd (relative paths
- * of tool inputs and search hits) and stopping one background task (`session.stopTask`, ADR-149);
+ * of tool inputs and search hits); stopping a task is `stopTask` of `@web/state/tasks` (WP-152);
  * WP-65 §1.5: moving a running Bash call or subagent to the background (`session.backgroundTasks`).
  */
 
@@ -31,25 +31,6 @@ export async function moveToBackground(sessionKey: string, toolUseId: string): P
     return true;
   } catch (error: unknown) {
     showErrorNotice(errorPayloadOf(error), { sessionKey, id: `transcript-background-${toolUseId}` });
-    return false;
-  }
-}
-
-/**
- * Stops one background task. An error shows as a notice – except `TASK_NOT_FOUND`: the task
- * finished meanwhile, which is what the user wanted anyway. Resolves whether the command succeeded.
- */
-export async function stopTask(sessionKey: string, taskId: string): Promise<boolean> {
-  const parsed = parseSessionKey(sessionKey);
-  if (parsed === null) return false;
-  try {
-    await sendCommand(sessionKey, { name: 'session.stopTask', entryId: parsed.entryId, taskId });
-    return true;
-  } catch (error: unknown) {
-    const payload = errorPayloadOf(error);
-    if (payload.code !== 'TASK_NOT_FOUND') {
-      showErrorNotice(payload, { sessionKey, id: `transcript-stop-task-${taskId}` });
-    }
     return false;
   }
 }
