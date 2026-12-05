@@ -345,6 +345,37 @@ describe('FakeHost Phase 3 commands (WP-54)', () => {
     host.dispose();
   });
 
+  it('WP-151: git.branches lists the session branch as current and one in another worktree', () => {
+    const { host, run } = setup({
+      summaries: [sampleSummary({ cwd: 'D:\\work\\sample', gitBranch: 'feature/login' })],
+    });
+    const ack = run({ name: 'git.branches', entryId: ENTRY });
+    expect(ack).toMatchObject({ ok: true, result: { truncated: false } });
+    // Valid by the contract.
+    expect(
+      parseCommandResult('git.branches', ack?.type === 'ack' && ack.ok ? ack.result : null),
+    ).not.toBeNull();
+    expect(ack).toMatchObject({
+      result: {
+        branches: [
+          { name: 'feature/login', current: true, worktreePath: null },
+          { name: 'main', current: false, worktreePath: null },
+          { name: 'feature/search', current: false, worktreePath: null },
+          {
+            name: 'fix/typo',
+            current: false,
+            worktreePath: 'D:\\work\\sample\\.claude\\worktrees\\fix-typo',
+          },
+        ],
+      },
+    });
+    expect(run({ name: 'git.branches', entryId: sampleId('en', 9) })).toMatchObject({
+      ok: false,
+      error: { code: 'ENTRY_NOT_FOUND' },
+    });
+    host.dispose();
+  });
+
   it('session.stopTask reports the task as stopped and drops it from the background tasks', () => {
     const task = { ...sampleSystemItems.task_notification().task, status: 'running', endedAt: null };
     const agent = sampleItems.toolCall({ toolName: 'Agent', toolUseId: 'toolu_agent', task });

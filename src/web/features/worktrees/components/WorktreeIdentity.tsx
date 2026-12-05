@@ -1,6 +1,6 @@
 import { GitBranchIcon } from 'lucide-react';
 import { useT } from '@web/i18n';
-import { portRange } from '../lib/ports';
+import { portRange } from '@web/lib/worktree-ports';
 
 /**
  * The worktree of a session in short (notice, cleanup dialog): "Worktree <branch>", with a port block

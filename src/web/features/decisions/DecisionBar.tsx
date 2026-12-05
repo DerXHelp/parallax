@@ -13,6 +13,7 @@ import { failsBeforeResolving } from './lib/respond';
 import { useResolvedElsewhereNotices } from './lib/use-resolved-notices';
 import {
   clearFreshContextError,
+  openPlanVersion,
   pickDisplayedDecision,
   selectDecision,
   useFreshContextError,
@@ -75,9 +76,11 @@ export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKe
   const decisions = useDecisions(sessionKey);
   const selectedId = useSelectedDecisionId(sessionKey);
   const displayed = pickDisplayedDecision(decisions, selectedId);
-  // WP-151: a plan hit of the search opens the plan tab (the version: WP-151 web package).
+  // WP-151: a plan hit of the search – the plan tab shows its version (`openPlanVersion`) and opens; until
+  // the side panel of the session is mounted the request stays unhandled (the search asks again).
   useShellRequestHandler('openPlan', (request) => {
     if (request.sessionKey !== sessionKey) return false;
+    openPlanVersion(sessionKey, request.version);
     return requestShell({ kind: 'sidePanel', sessionKey, tab: 'plan' });
   });
   const rootRef = useRef<HTMLElement>(null);

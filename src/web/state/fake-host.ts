@@ -13,6 +13,7 @@ import {
   type FileInfo,
   type FileKind,
   type FileStatResult,
+  type GitBranch,
   type HostState,
   type PlanAnnotation,
   type PlanDecision,
@@ -1644,6 +1645,12 @@ export class FakeHost {
         ]);
         return this.ok({ withdrawn: true, text: prompt.text.text });
       }
+      // WP-151: a few sample branches (the playground's branch menu); tests may answer via `onCommand`.
+      case 'git.branches': {
+        const summary = this.summaries.get(cmd.entryId);
+        if (summary === undefined) return { ok: false, error: makeError('ENTRY_NOT_FOUND') };
+        return this.ok({ branches: this.sampleBranches(summary), truncated: false });
+      }
       case 'worktree.list':
         return this.repoRootOf === null
           ? { ok: false, error: makeError('NOT_IMPLEMENTED', { name: cmd.name }) }
@@ -1671,7 +1678,6 @@ export class FakeHost {
       case 'git.commit':
       case 'git.branchCreate':
       case 'git.branchSwitch':
-      case 'git.branches':
       case 'git.push':
       case 'worktree.inspect':
       case 'worktree.remove':
@@ -1683,6 +1689,27 @@ export class FakeHost {
       case 'transcript.loadAround':
         return { ok: false, error: makeError('NOT_IMPLEMENTED', { name: cmd.name satisfies CommandName }) };
     }
+  }
+
+  /**
+   * WP-151: the answer of `git.branches` – the session's branch (current), `main`, `feature/search` and
+   * `fix/typo`, checked out in another worktree of the project.
+   */
+  private sampleBranches(summary: SessionSummary): GitBranch[] {
+    const current = summary.gitBranch ?? 'main';
+    const project = summary.worktree?.repoRoot ?? summary.cwd;
+    const elsewhere = this.paths.join(
+      project,
+      ['.claude', 'worktrees', 'fix-typo'].join(this.paths.separator),
+    );
+    const names = [current, 'main', 'feature/search', 'fix/typo'];
+    return names
+      .filter((name, index) => names.indexOf(name) === index)
+      .map((name) => ({
+        name,
+        current: name === current,
+        worktreePath: name === 'fix/typo' && name !== current ? elsewhere : null,
+      }));
   }
 
   /** WP-141: the open plan decision of a review command, or the error the server sends. */

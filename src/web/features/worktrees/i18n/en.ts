@@ -11,6 +11,16 @@ export const en = {
     branch: 'Worktree {branch}',
     ports: 'ports {from}–{to}',
   },
+  /**
+   * WP-151: the port block as a fact of the session header (`SessionHeader`, shell) – `{variable}` is
+   * `PARALLAX_WORKTREE_PORT`, `{port}` its value (the first port).
+   */
+  ports: {
+    label: 'Worktree ports',
+    range: '{from}–{to}',
+    title: 'Ports {from}–{to} of this worktree',
+    variable: '{variable}={port} – for Claude, the setup and every terminal of this session.',
+  },
   /** Slot `WorktreeNotice` below the pane banners (`SessionSummary.worktreeSetup`). */
   notice: {
     creating: 'Creating the worktree…',
@@ -23,6 +33,9 @@ export const en = {
     createFailedHint: 'The transcript says why. Archive or remove the session and try again.',
     showOutput: 'Show output',
     startAnyway: 'Start anyway',
+    /** WP-151: the server restarted while the worktree was created or its setup ran. */
+    interrupted: 'Setup interrupted (server restarted).',
+    interruptedHint: 'Your first message is kept – start the session to send it.',
   },
   /** Slot `WorktreeCleanup`: archive or remove a session that runs in its own worktree. */
   cleanup: {

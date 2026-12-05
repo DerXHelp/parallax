@@ -107,6 +107,8 @@ export const en = {
     agent: 'Subagent: {target}',
     tool: '{tool}: {target}',
     toolOnly: 'Using {tool}',
+    /** WP-151: the tool waits for a decision (`{target}` = its target, else the tool). */
+    awaiting: 'Waiting for approval: {target}',
   },
   actions: {
     menu: 'Session actions',

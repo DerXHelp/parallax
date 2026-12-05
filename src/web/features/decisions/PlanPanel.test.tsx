@@ -5,6 +5,7 @@ import { makeError } from '@shared/errors';
 import type { ToolCallItem } from '@shared/model';
 import type { Command } from '@shared/protocol';
 import { sampleItems } from '@shared/samples';
+import { requestShell } from '@web/shell/requests';
 import { SidePanelHost } from '@web/shell/side-panel/SidePanelHost';
 import { getSidePanelTab, openSidePanel, resetSidePanelState } from '@web/shell/side-panel/state';
 import type { FakeAck, FakeHost } from '@web/state/fake-host';
@@ -287,6 +288,38 @@ describe('PlanPanel (side panel tab "Plan", WP-56)', () => {
     expect(await within(tab).findByRole('heading', { name: 'Plan v1' })).toBeTruthy();
     // v1 has no previous version: no diff toggle.
     expect(within(tab).queryByRole('radio', { name: /Changes to/ })).toBeNull();
+  });
+
+  it('WP-151: openPlan (a plan hit of the search) opens the tab at that version; a newer version wins later', async () => {
+    const h = start('plan', { open: false });
+    let taken = false;
+    act(() => {
+      taken = requestShell({ kind: 'openPlan', sessionKey: h.key('plan'), version: 1 });
+    });
+    expect(taken).toBe(true);
+    expect(getSidePanelTab(h.key('plan'))).toBe('plan');
+    const tab = await findPanel();
+    expect(await within(tab).findByRole('heading', { name: 'Plan v1' })).toBeTruthy();
+    await waitFor(() => {
+      expect(h.commands('plan.read').map((cmd) => cmd.version)).toContain(1);
+    });
+    // Another session's request is not this bar's.
+    expect(requestShell({ kind: 'openPlan', sessionKey: `${h.key('plan')}x`, version: 2 })).toBe(false);
+    // null keeps the view.
+    act(() => {
+      requestShell({ kind: 'openPlan', sessionKey: h.key('plan'), version: null });
+    });
+    expect(planPanel(tab).dataset.planView).toBe('v1');
+    // The choice learned the newest version (v2) once the list was there: v3 brings back the automatic view.
+    act(() => {
+      askPlanApproval(h.running, DEMO_ENTRIES.plan, {
+        version: 3,
+        text: '# Plan v3',
+        path: DEMO_PLANNING_PATH,
+        decision: 0xa43,
+      });
+    });
+    expect(await within(tab).findByRole('heading', { name: 'Plan v3' })).toBeTruthy();
   });
 
   it('falls back to the plan of the decision when the plan file cannot be loaded', async () => {

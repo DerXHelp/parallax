@@ -7,6 +7,12 @@ export const de: typeof en = {
     branch: 'Worktree {branch}',
     ports: 'Ports {from}–{to}',
   },
+  ports: {
+    label: 'Worktree-Ports',
+    range: '{from}–{to}',
+    title: 'Ports {from}–{to} dieses Worktrees',
+    variable: '{variable}={port} – für Claude, das Setup und jedes Terminal dieser Session.',
+  },
   notice: {
     creating: 'Worktree wird angelegt…',
     setup: 'Der Setup-Befehl des Projekts läuft…',
@@ -19,6 +25,8 @@ export const de: typeof en = {
       'Der Grund steht im Verlauf. Archiviere oder entferne die Session und versuche es erneut.',
     showOutput: 'Ausgabe ansehen',
     startAnyway: 'Trotzdem starten',
+    interrupted: 'Setup unterbrochen (Server neu gestartet).',
+    interruptedHint: 'Deine erste Nachricht ist aufgehoben – starte die Session, um sie zu senden.',
   },
   cleanup: {
     titleArchive: '„{title}“ archivieren?',

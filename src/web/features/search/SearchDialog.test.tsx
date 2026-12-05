@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
-import type { Favorite, HostState } from '@shared/model';
+import type { Favorite, HostState, SessionSummary } from '@shared/model';
 import type { Command, CommandOf } from '@shared/protocol';
 import {
   SAMPLE_IDS,
@@ -100,6 +100,8 @@ async function connect(
     search?: boolean;
     favorites?: Favorite[];
     answer?: (cmd: CommandOf<'search.query'>) => FakeAck;
+    /** WP-151: more sessions (other projects). */
+    extra?: SessionSummary[];
   } = {},
 ): Promise<FakeHost> {
   const transport = createMemoryTransport();
@@ -133,6 +135,7 @@ async function connect(
         archived: true,
         lastActivityAt: sampleTime(20),
       }),
+      ...(options.extra ?? []),
     ],
     onCommand: (cmd) => {
       if (!isQuery(cmd)) return undefined;
@@ -144,7 +147,9 @@ async function connect(
   registerConnection(connection);
   connection.start();
   await expect.poll(() => clientStore.getState().hosts.local?.hostState ?? null).not.toBeNull();
-  await expect.poll(() => selectSummaryEntries(clientStore.getState()).length).toBe(2);
+  await expect
+    .poll(() => selectSummaryEntries(clientStore.getState()).length)
+    .toBe(2 + (options.extra?.length ?? 0));
   return host;
 }
 
@@ -167,7 +172,7 @@ function open(text?: string): boolean {
 }
 
 function input(): HTMLInputElement {
-  return within(screen.getByRole('dialog')).getByRole<HTMLInputElement>('combobox');
+  return within(screen.getByRole('dialog')).getByRole<HTMLInputElement>('combobox', { name: 'Search text' });
 }
 
 describe('search dialog (WP-115)', () => {
@@ -332,5 +337,108 @@ describe('search dialog (WP-115)', () => {
       expect(reveals).toHaveLength(1);
     });
     expect(reveals[0]).toMatchObject({ sessionKey: LOGIN_KEY, itemId: SAMPLE_IDS.messageUuid });
+  });
+});
+
+describe('search dialog (WP-151)', () => {
+  const SHOP = sampleId('en', 3);
+
+  async function pickProject(user: ReturnType<typeof userEvent.setup>, name: RegExp): Promise<void> {
+    const trigger = within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Project' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('option', { name }));
+  }
+
+  it('the project filter asks only with that project and is remembered; "All projects" asks without', async () => {
+    await connect({
+      extra: [
+        sampleSummary({ entryId: SHOP, title: 'Shop', cwd: 'D:\\shop', lastActivityAt: sampleTime(40) }),
+      ],
+    });
+    renderSlot();
+    open('login');
+    await screen.findByRole('dialog');
+    await waitFor(() => {
+      expect(queries).toHaveLength(1);
+    });
+    expect(queries[0]).toMatchObject({ projects: [] });
+    const user = userEvent.setup();
+    const trigger = within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Project' });
+    expect(trigger.textContent).toBe('All projects');
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    // The worktree session (DOCS) belongs to the project of its repository: two projects, newest first.
+    const options = await screen.findAllByRole('option', { name: /All projects|shop|sample/ });
+    expect(options.map((option) => option.textContent)).toEqual(['All projects', 'D:\\shop', 'work\\sample']);
+    await user.click(screen.getByRole('option', { name: 'D:\\shop' }));
+    await waitFor(() => {
+      expect(queries).toHaveLength(2);
+    });
+    expect(queries[1]).toMatchObject({ text: 'login', projects: ['D:\\shop'] });
+
+    // Closing keeps the project (like the text and the switches).
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    open();
+    await screen.findByRole('dialog');
+    await waitFor(() => {
+      expect(queries).toHaveLength(3);
+    });
+    expect(queries[2]).toMatchObject({ projects: ['D:\\shop'] });
+    await pickProject(user, /All projects/);
+    await waitFor(() => {
+      expect(queries).toHaveLength(4);
+    });
+    expect(queries[3]).toMatchObject({ projects: [] });
+  });
+
+  it('a plan hit opens the plan tab at its version (openPlan) instead of the transcript', async () => {
+    await connect({
+      answer: () => ({
+        ok: true,
+        result: {
+          hits: [
+            sampleSearchHit({
+              entryId: LOGIN,
+              kind: 'plan',
+              conversationId: null,
+              itemId: null,
+              planVersion: 2,
+              snippet: 'Plan: the login form',
+              ranges: [[10, 15]],
+            }),
+          ],
+          truncated: false,
+        },
+      }),
+    });
+    renderSlot();
+    const plans: ShellRequestOf<'openPlan'>[] = [];
+    const reveals: ShellRequestOf<'revealItem'>[] = [];
+    cleanups.push(
+      registerShellRequestHandler('openPlan', (request) => {
+        plans.push(request);
+        return true;
+      }),
+      registerShellRequestHandler('revealItem', (request) => {
+        reveals.push(request);
+        return true;
+      }),
+    );
+    open('login');
+    const dialog = await screen.findByRole('dialog');
+    const user = userEvent.setup();
+    const option = await within(dialog).findByRole('option', { name: /Plan/ });
+    expect(option.dataset.kind).toBe('plan');
+    await user.click(option);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(clientStore.getState().selectedSession).toBe(LOGIN_KEY);
+    expect(plans).toEqual([{ kind: 'openPlan', sessionKey: LOGIN_KEY, version: 2 }]);
+    expect(reveals).toEqual([]);
   });
 });

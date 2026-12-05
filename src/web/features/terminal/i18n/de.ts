@@ -76,4 +76,8 @@ export const de: typeof en = {
   view: {
     label: 'Terminal {name}',
   },
+  ports: {
+    chip: 'Ports {from}–{to}',
+    hint: 'Dieser Worktree hat die Ports {from}–{to}; {variable} enthält in jedem Terminal den ersten.',
+  },
 };

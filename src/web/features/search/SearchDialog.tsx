@@ -14,6 +14,7 @@ import { setArchiveView } from '@web/shell/navigation/sidebar-view';
 import { focusSessionInput } from '@web/shell/NewSessionForm';
 import { useNow } from '@web/state/clock';
 import { useFavorite } from '@web/state/favorites';
+import { useHostPathKey } from '@web/state/host-platform';
 import { useSelectedSession, useSummaries } from '@web/state/hooks';
 import { useHostLabels, type HostLabels } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
@@ -21,8 +22,10 @@ import { Badge } from '@web/ui/badge';
 import { CommandInput, commandOptionId, handleCommandKey } from '@web/ui/command-list';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@web/ui/dialog';
 import { Label } from '@web/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@web/ui/select';
 import { Spinner } from '@web/ui/spinner';
 import { Switch } from '@web/ui/switch';
+import { chosenProject, searchProjects, type SearchProject } from './lib/projects';
 import { groupHits, snippetParts, type HitGroup, type HostHit } from './lib/results';
 import { revealSearchHit } from './lib/reveal';
 import {
@@ -39,13 +42,34 @@ import {
  * snippet with the matches marked. The focus stays in the field (combobox): arrows move, Enter or a
  * click opens the session and jumps to the hit (`revealItem`), Esc closes and gives the focus back.
  * Text and switches survive closing (module memory: the next Ctrl+Shift+F continues).
+ * WP-151: a project filter ("All projects" or one project of the sessions; the query goes only to its
+ * computer, `search.query.projects`) and plan hits open the plan tab at their version (`openPlan`).
  */
 
-let remembered: SearchQuery = { text: '', includeArchived: true, includeToolOutput: false };
+const NO_QUERY: SearchQuery = { text: '', includeArchived: true, includeToolOutput: false, project: null };
 
-/** Tests: forget the last text and switches. */
+let remembered: SearchQuery = NO_QUERY;
+
+/** Tests: forget the last text, switches and project. */
 export function resetSearchMemory(): void {
-  remembered = { text: '', includeArchived: true, includeToolOutput: false };
+  remembered = NO_QUERY;
+}
+
+/** Select value of "All projects" (a project's key always contains `|`). */
+const ALL_PROJECTS = 'all';
+
+/** A project in the filter: the favorite's name or the folder's tail, the badge of another computer. */
+function ProjectName({ project, labels }: { project: SearchProject; labels: HostLabels }) {
+  const favorite = useFavorite(project.hostId, project.path);
+  const label = labels.get(project.hostId);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" title={project.path}>
+      <span className="truncate">{favorite?.name ?? pathTail(project.path)}</span>
+      {label === undefined ? null : (
+        <HostBadge name={label.name} color={label.color} availability={label.availability} />
+      )}
+    </span>
+  );
 }
 
 function Snippet({ hit }: { hit: HostHit }) {
@@ -136,9 +160,17 @@ function SearchContent({
   const [delay, setDelay] = useState(0);
   const [active, setActive] = useState(0);
   const hosts = useSearchHosts();
-  const search = useContentSearch(query, hosts, delay);
   const labels = useHostLabels();
   const entries = useSummaries();
+  const pathKey = useHostPathKey();
+  const projects = useMemo(() => searchProjects(entries, hosts, pathKey), [entries, hosts, pathKey]);
+  // A remembered project that is gone (or whose computer no longer searches) reads as "All projects".
+  const project = chosenProject(query.project, projects, pathKey);
+  const search = useContentSearch(
+    { ...query, project: project === null ? null : { hostId: project.hostId, path: project.path } },
+    hosts,
+    delay,
+  );
   const now = useNow(30_000);
   const listId = useId();
   const optionsId = useId();
@@ -222,6 +254,35 @@ function SearchContent({
         aria-label={t('search.options')}
         className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1.5 text-xs"
       >
+        {projects.length === 0 ? null : (
+          <Select
+            value={project?.key ?? ALL_PROJECTS}
+            onValueChange={(value) => {
+              const picked = projects.find((candidate) => candidate.key === value);
+              change(
+                { project: picked === undefined ? null : { hostId: picked.hostId, path: picked.path } },
+                0,
+              );
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={t('search.project.label')}
+              data-option="project"
+              className="max-w-56 min-w-0 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_PROJECTS}>{t('search.project.all')}</SelectItem>
+              {projects.map((candidate) => (
+                <SelectItem key={candidate.key} value={candidate.key}>
+                  <ProjectName project={candidate} labels={labels} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <span className="flex items-center gap-1.5">
           <Switch
             id={`${optionsId}-archived`}
@@ -353,20 +414,27 @@ export default function SearchDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [, select] = useSelectedSession();
-  const chosen = useRef<string | null>(null);
+  /** The hit chosen: its session, and whether the plan tab (not the composer) takes the focus. */
+  const chosen = useRef<{ sessionKey: string; plan: boolean } | null>(null);
   const returnFocus = useReturnFocus(open);
 
   const onChoose = useCallback(
     (hit: HostHit, summary: SessionSummary | undefined) => {
       setArchiveView(summary?.archived === true);
       select(hit.sessionKey);
-      revealSearchHit({
-        kind: 'revealItem',
-        sessionKey: hit.sessionKey,
-        conversationId: hit.hit.conversationId,
-        itemId: hit.hit.itemId,
-      });
-      chosen.current = hit.sessionKey;
+      const plan = hit.hit.kind === 'plan';
+      // WP-151: a plan hit opens the plan tab at its version (the decision bar handles `openPlan`).
+      revealSearchHit(
+        plan
+          ? { kind: 'openPlan', sessionKey: hit.sessionKey, version: hit.hit.planVersion }
+          : {
+              kind: 'revealItem',
+              sessionKey: hit.sessionKey,
+              conversationId: hit.hit.conversationId,
+              itemId: hit.hit.itemId,
+            },
+      );
+      chosen.current = { sessionKey: hit.sessionKey, plan };
       onOpenChange(false);
     },
     [onOpenChange, select],
@@ -374,14 +442,15 @@ export default function SearchDialog({
 
   const onCloseAutoFocus = useCallback(
     (event: Event) => {
-      const sessionKey = chosen.current;
+      const target = chosen.current;
       chosen.current = null;
-      if (sessionKey === null) {
+      if (target === null) {
         returnFocus(event);
         return;
       }
       event.preventDefault();
-      focusSessionInput(sessionKey);
+      // The side panel moves the focus into the plan tab itself once it opens.
+      if (!target.plan) focusSessionInput(target.sessionKey);
     },
     [returnFocus],
   );
