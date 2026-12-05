@@ -8,6 +8,9 @@
  * Every tool is started by its absolute path (`systemTool`), without a shell, with an argument array.
  * The unit's values are quoted by systemd's rules (`"…"` with `\\`/`\"`, `%` → `%%`, `$` → `$$`).
  * Exported for WP-108 (the autostart setting in server mode steers this service).
+ *
+ * WP-146: `install` waits until the server of the data folder answers (`waitForServer`), so the next
+ * command of a script (`parallax setup`, `parallax remote enable`) finds it; exit 1 when it does not.
  */
 import { accessSync, constants } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
@@ -18,6 +21,9 @@ import { fsErrorCode } from '../lib/paths';
 import { spawnHidden, systemTool } from '../lib/process';
 
 export const SYSTEMD_UNIT_NAME = 'parallax.service';
+
+/** WP-146: how long `install` waits for the server of the started service. */
+export const SERVICE_READY_TIMEOUT_MS = 60_000;
 
 /** How long one `systemctl`/`loginctl` call may take. */
 export const SYSTEMCTL_TIMEOUT_MS = 30_000;
@@ -46,6 +52,8 @@ export interface ServiceDeps {
   removeFile?: (file: string) => Promise<void>;
   /** Is `file` an executable program (default: `access(X_OK)`)? */
   isExecutable?: (file: string) => boolean;
+  /** WP-146: after the start, the server of the data folder (polled up to `SERVICE_READY_TIMEOUT_MS`); null = none. */
+  waitForServer?: () => Promise<{ port: number; version: string } | null>;
   out(line: string): void;
 }
 
@@ -267,11 +275,22 @@ export async function installService(options: ServiceUnitOptions, deps: ServiceD
   }
   deps.out(`The service ${SYSTEMD_UNIT_NAME} is enabled and started.`);
   lingerHint(deps, r, await lingerOn(deps, r));
+  let ready = true;
+  if (deps.waitForServer !== undefined) {
+    const running = await deps.waitForServer();
+    ready = running !== null;
+    deps.out(
+      running === null
+        ? `The server did not answer within ${String(SERVICE_READY_TIMEOUT_MS / 1000)} s - ` +
+            `"parallax service status" and "journalctl --user -u ${SYSTEMD_UNIT_NAME}" show why.`
+        : `Parallax ${running.version} answers on port ${String(running.port)}.`,
+    );
+  }
   deps.out(
     'Sign in from another computer over an SSH tunnel: ssh -L 4711:127.0.0.1:<port> <this computer>, ' +
       'then "parallax --print-url" here for the address.',
   );
-  return 0;
+  return ready ? 0 : 1;
 }
 
 /** `parallax service uninstall`: stops and disables the service, removes the unit. Exit code. */

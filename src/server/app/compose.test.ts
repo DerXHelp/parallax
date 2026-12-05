@@ -15,7 +15,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
-import { API_PATHS, attachmentUploadResponseSchema, authCookieName, fileUrl } from '@shared/http';
+import {
+  API_PATHS,
+  attachmentUploadResponseSchema,
+  authCookieName,
+  fileUrl,
+  type LauncherSetupRequestInput,
+} from '@shared/http';
 import {
   sessionFilesFileSchema,
   WINDOWS_HOST_CAPABILITIES,
@@ -32,12 +38,13 @@ import {
   sampleProfileInput,
   sampleSummary,
   sampleTime,
+  sampleToken,
   sampleUpdateRelease,
 } from '@shared/samples';
 import { loadConfig } from '../config';
 import { SESSION_FILES_FILE } from '../files/sessionIndex';
 import { cookieFromSetCookie, makeTempHome, rawRequest } from '../http/testServer';
-import { checkHealth } from '../launcher/client';
+import { checkHealth, requestLauncherSetup } from '../launcher/client';
 import { SERVER_EXIT_CODES } from '../launcher/exitCodes';
 import { readServerLock, serverLockPath } from '../launcher/lockFile';
 import type { ServerShutdown, SignalTarget } from '../launcher/shutdown';
@@ -964,5 +971,42 @@ describe('desktopCapabilities (WP-106, WP-109)', () => {
       const capabilities = await desktopCapabilities({ backend: 'sdk', desktop: 'off' }, never, platform);
       expect(Object.values(capabilities).every((value) => !value)).toBe(true);
     }
+  });
+});
+
+describe('startServer: parallax setup (WP-146)', () => {
+  it('the launcher endpoint applies a setup file into the real stores, once', async () => {
+    const home = await tempHome();
+    const app = path.join(home, 'work', 'app');
+    await mkdir(path.join(app, '.git'), { recursive: true });
+    const { server } = await start(home);
+    const document: LauncherSetupRequestInput['document'] = {
+      schemaVersion: 1,
+      profiles: [{ name: 'Work', color: 'blue', default: true, defaults: { effort: 'high' } }],
+      projects: { [app]: { setup: 'pnpm install --frozen-lockfile', worktreeDefault: true } },
+      favorites: [{ path: app, name: 'App', profile: 'Work' }],
+      settings: { idleSleep: { minutes: 120 }, updates: { check: false } },
+    };
+
+    const first = await requestLauncherSetup(server.port, server.auth.launcherToken, { document });
+    expect(first).toMatchObject({ kind: 'ok', response: { outcome: 'applied', issues: [] } });
+
+    const state = server.manager.hostState();
+    const work = state.profiles.find((profile) => profile.name === 'Work');
+    expect(work).toMatchObject({ isDefault: true, color: 'blue', defaults: { effort: 'high' } });
+    expect(state.settings.favorites).toEqual([
+      { path: app, name: 'App', symbol: 'folder', text: '', color: 'blue', profileId: work?.id, image: null },
+    ]);
+    expect(state.settings.projects[app]).toMatchObject({ worktreeDefault: true });
+    expect(state.settings.idleSleep).toEqual({ enabled: true, minutes: 120 });
+    expect(state.settings.updates.check).toBe(false);
+    expect(existsSync(path.join(home, 'setup.json'))).toBe(true);
+
+    const again = await requestLauncherSetup(server.port, server.auth.launcherToken, { document });
+    expect(again).toMatchObject({ kind: 'ok', response: { outcome: 'already', sameDocument: true } });
+    expect(server.manager.hostState().profiles.filter((profile) => profile.name === 'Work')).toHaveLength(1);
+    // Without the token: refused before anything is read.
+    const foreign = await requestLauncherSetup(server.port, sampleToken(9), { document });
+    expect(foreign.kind).toBe('token_invalid');
   });
 });

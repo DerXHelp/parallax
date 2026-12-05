@@ -19,6 +19,8 @@ describe('launcher command line', () => {
       command: null,
       build: false,
       help: false,
+      version: false,
+      wait: null,
       open: null,
       autostart: false,
       installRoot: null,
@@ -32,6 +34,8 @@ describe('launcher command line', () => {
       command: null,
       build: true,
       help: false,
+      version: false,
+      wait: null,
       open: null,
       autostart: false,
       installRoot: null,
@@ -154,7 +158,11 @@ describe('launcher command line', () => {
       '--server',
       '--key-store=file',
       'service install|uninstall|status',
-      'remote status|enable|disable|cancel',
+      'remote status|disable|cancel',
+      'remote enable [--port <n>] [--bind <ipv4>]',
+      '--version',
+      'status [--wait=<seconds>]',
+      'setup <file.json> [--force] [--check] [--wait=<seconds>]',
       'remote pair [--level control|manage] [--replace]',
       'remote unpair [--stop-work]',
     ]) {
@@ -388,6 +396,67 @@ describe('launcher --server and the subcommands (WP-107)', () => {
     ]) {
       expect(parseLauncherArgs(['remote', ...argv]).serverArgv).toEqual(argv.slice(1));
     }
+  });
+
+  it('WP-146: --version; status, setup and remote with --wait (both forms, 1-600 s)', () => {
+    expect(parseLauncherArgs(['--version'])).toMatchObject({ version: true, command: null, problem: null });
+    expect(parseLauncherArgs(['status'])).toMatchObject({ command: { kind: 'status' }, wait: null });
+    expect(parseLauncherArgs(['status', '--wait=30', `--home=${PX}`])).toMatchObject({
+      command: { kind: 'status' },
+      wait: 30,
+      serverArgv: [`--home=${PX}`],
+    });
+    expect(parseLauncherArgs(['status', '--wait', '600']).wait).toBe(600);
+    expect(parseLauncherArgs(['remote', 'enable', '--wait', '5'])).toMatchObject({
+      command: { kind: 'remote', request: { action: 'enable' } },
+      wait: 5,
+    });
+    for (const bad of ['--wait=0', '--wait=601', '--wait=abc', '--wait']) {
+      expect(parseLauncherArgs(['status', bad]).problem).toMatch(/--wait needs whole seconds from 1 to 600/);
+    }
+    expect(parseLauncherArgs(['status', 'extra']).problem).toMatch(/unexpected argument "extra"/);
+  });
+
+  it('WP-146: setup <file> [--force] [--check]; the file is required, a second one refused', () => {
+    expect(parseLauncherArgs(['setup', 'setup.json'])).toMatchObject({
+      command: { kind: 'setup', file: 'setup.json', force: false, check: false },
+      wait: null,
+      problem: null,
+    });
+    expect(
+      parseLauncherArgs(['setup', '--force', `--home=${PX}`, '--wait=60', 'conf/setup.json', '--check']),
+    ).toMatchObject({
+      command: { kind: 'setup', file: 'conf/setup.json', force: true, check: true },
+      wait: 60,
+      serverArgv: [`--home=${PX}`],
+    });
+    expect(parseLauncherArgs([`--install-root=${APPS}`, 'setup', 'a.json'])).toMatchObject({
+      installRoot: APPS,
+      command: { kind: 'setup', file: 'a.json' },
+    });
+    expect(parseLauncherArgs(['setup']).problem).toMatch(/setup needs the setup file/);
+    expect(parseLauncherArgs(['setup', '--force']).problem).toMatch(/setup needs the setup file/);
+    expect(parseLauncherArgs(['setup', 'a.json', 'b.json']).problem).toMatch(/unexpected argument "b.json"/);
+    expect(parseLauncherArgs(['setup', '--help'])).toMatchObject({ help: true, problem: null });
+  });
+
+  it('WP-146: remote enable --port/--bind set "Share"; elsewhere --port stays a server flag', () => {
+    expect(parseLauncherArgs(['remote', 'enable', '--port', '4714', '--bind=192.168.1.20']).command).toEqual({
+      kind: 'remote',
+      request: { action: 'enable', port: 4714, bindAddress: '192.168.1.20' },
+    });
+    expect(parseLauncherArgs(['remote', 'enable', '--port=4800']).command).toEqual({
+      kind: 'remote',
+      request: { action: 'enable', port: 4800 },
+    });
+    expect(parseLauncherArgs(['remote', 'enable', '--port=80']).problem).toMatch(/needs the port of "Share"/);
+    expect(parseLauncherArgs(['remote', 'enable', '--bind', 'localhost']).problem).toMatch(
+      /needs an IPv4 address/,
+    );
+    expect(parseLauncherArgs(['remote', 'status', '--port=4800'])).toMatchObject({
+      command: { kind: 'remote', request: { action: 'status' } },
+      serverArgv: ['--port=4800'],
+    });
   });
 
   it('serverArgsFor passes --key-store=file on, never the default', () => {

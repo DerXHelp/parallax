@@ -90,6 +90,13 @@ describe('POST /api/launcher/remote (WP-107)', () => {
       name: 'remoteAccess.setPeerLevel',
       level: 'control',
     });
+    // WP-146: port and address of the listener, only when given.
+    expect(launcherRemoteCommand({ action: 'enable', port: 4714, bindAddress: '10.0.0.5' })).toEqual({
+      name: 'multiHost.configure',
+      role: 'share',
+      port: 4714,
+      bindAddress: '10.0.0.5',
+    });
   });
 
   it('without the launcher token: 401, nothing runs; with a cookie: 403', async () => {

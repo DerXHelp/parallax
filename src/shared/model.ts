@@ -958,6 +958,40 @@ export type FolderIcon = z.infer<typeof folderIconSchema>;
 export const folderIconsSchema = z.array(folderIconSchema).max(LIMITS.folderIconsMax).readonly();
 export type FolderIcons = z.infer<typeof folderIconsSchema>;
 
+/**
+ * Long edge of a stored folder picture (WP-128; 256 since WP-146: sharp at every zoom and pixel ratio).
+ * The UI (`web/lib/folder-image.ts`) and `parallax setup` (`server/setup/picture.ts`) scale to it.
+ */
+export const FOLDER_IMAGE_EDGE_PX = 256;
+/** At most this many bytes per stored picture (a 256-px RGBA PNG fits even uncompressed). */
+export const FOLDER_IMAGE_MAX_BYTES = 512 * 1024;
+
+/**
+ * The size a folder picture is stored at (WP-128, shared since WP-146): a larger one shrinks to the long
+ * edge `maxEdge`, aspect ratio kept; a small icon (a 16-px favicon) is enlarged by a whole factor with
+ * hard edges (`pixelated`), so it stays sharp in a tile on a high-density screen.
+ */
+export function folderImageSize(
+  natural: { width: number; height: number },
+  maxEdge: number = FOLDER_IMAGE_EDGE_PX,
+): { size: { width: number; height: number }; pixelated: boolean } {
+  const longEdge = Math.max(natural.width, natural.height);
+  const factor = Math.floor(maxEdge / Math.max(1, longEdge));
+  if (factor >= 2) {
+    return { size: { width: natural.width * factor, height: natural.height * factor }, pixelated: true };
+  }
+  if (longEdge <= maxEdge)
+    return { size: { width: natural.width, height: natural.height }, pixelated: false };
+  const scale = maxEdge / longEdge;
+  return {
+    size: {
+      width: Math.max(1, Math.round(natural.width * scale)),
+      height: Math.max(1, Math.round(natural.height * scale)),
+    },
+    pixelated: false,
+  };
+}
+
 /** Fields without defaults: the base of the patch schema (a patch must never inject defaults). */
 const settingsFields = {
   language: languageSchema,

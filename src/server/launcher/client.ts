@@ -4,7 +4,8 @@
  * one-time code. Plain `node:http` on 127.0.0.1 – no proxy settings, no keep-alive, no Origin or
  * Sec-Fetch-Site header (the server accepts the launcher endpoint only without them).
  *
- * WP-107: `POST /api/launcher/remote` the same way (`parallax remote …`).
+ * WP-107: `POST /api/launcher/remote` the same way (`parallax remote …`); WP-146: `POST
+ * /api/launcher/setup` (`parallax setup <file>`).
  */
 import { request } from 'node:http';
 import { errorPayloadSchema, type ErrorPayload } from '@shared/errors';
@@ -15,10 +16,13 @@ import {
   healthResponseSchema,
   launcherCodeResponseSchema,
   launcherRemoteResponseSchema,
+  launcherSetupResponseSchema,
   type HealthResponse,
   type LauncherCodeResponse,
   type LauncherRemoteRequest,
   type LauncherRemoteResponse,
+  type LauncherSetupRequestInput,
+  type LauncherSetupResponse,
   type LauncherToken,
   type ServerLockFile,
 } from '@shared/http';
@@ -32,6 +36,8 @@ export interface HttpJsonRequest {
   headers?: Readonly<Record<string, string>>;
   body?: string;
   timeoutMs: number;
+  /** WP-146: a larger answer (the list of a setup run); default `MAX_RESPONSE_BYTES`. */
+  maxResponseBytes?: number;
 }
 
 export interface HttpJsonResponse {
@@ -70,7 +76,7 @@ export const nodeHttpJson: HttpJson = (options) =>
         let size = 0;
         res.on('data', (chunk: Buffer) => {
           size += chunk.length;
-          if (size <= MAX_RESPONSE_BYTES) chunks.push(chunk);
+          if (size <= (options.maxResponseBytes ?? MAX_RESPONSE_BYTES)) chunks.push(chunk);
         });
         res.on('end', () => {
           clearTimeout(timer);
@@ -191,6 +197,49 @@ export async function requestLauncherRemote(
     if (res.status === 401) return { kind: 'token_invalid' };
     if (res.status === 200) {
       const parsed = launcherRemoteResponseSchema.safeParse(res.body);
+      return parsed.success ? { kind: 'ok', response: parsed.data } : { kind: 'failed', reason: 'answer' };
+    }
+    const error = errorPayloadSchema.safeParse(res.body);
+    if (error.success) return { kind: 'refused', error: error.data };
+    return { kind: 'failed', reason: `HTTP ${String(res.status)}` };
+  } catch (error) {
+    return { kind: 'failed', reason: errnoCode(error) ?? 'error' };
+  }
+}
+
+/** WP-146: profile checks, pictures and settings – generous, a run takes a few seconds at most. */
+export const LAUNCHER_SETUP_TIMEOUT_MS = 120_000;
+/** WP-146: the answer lists every entry of the file (and removals with `--force`). */
+const SETUP_RESPONSE_MAX_BYTES = 1024 * 1024;
+
+export type LauncherSetupResult =
+  | { kind: 'ok'; response: LauncherSetupResponse }
+  | { kind: 'token_invalid' }
+  /** The server refused the request or a command failed while applying. */
+  | { kind: 'refused'; error: ErrorPayload }
+  | { kind: 'failed'; reason: string };
+
+/** WP-146: `POST /api/launcher/setup` with the token from the lock file (no Origin, no cookie). */
+export async function requestLauncherSetup(
+  port: number,
+  token: LauncherToken,
+  body: LauncherSetupRequestInput,
+  options: { http?: HttpJson; timeoutMs?: number } = {},
+): Promise<LauncherSetupResult> {
+  const http = options.http ?? nodeHttpJson;
+  try {
+    const res = await http({
+      port,
+      method: 'POST',
+      path: API_PATHS.launcherSetup,
+      headers: { authorization: bearerAuthorization(token), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      timeoutMs: options.timeoutMs ?? LAUNCHER_SETUP_TIMEOUT_MS,
+      maxResponseBytes: SETUP_RESPONSE_MAX_BYTES,
+    });
+    if (res.status === 401) return { kind: 'token_invalid' };
+    if (res.status === 200) {
+      const parsed = launcherSetupResponseSchema.safeParse(res.body);
       return parsed.success ? { kind: 'ok', response: parsed.data } : { kind: 'failed', reason: 'answer' };
     }
     const error = errorPayloadSchema.safeParse(res.body);

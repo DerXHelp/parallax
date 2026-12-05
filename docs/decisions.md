@@ -3758,3 +3758,45 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Nicht gewählt: Freigabe-Popups mit `requireInteraction` stehen lassen (Nutzerwahl).
 - **Folgen:** Mehr als drei gleich wichtige Anfragen warten weiter in Chromes Schlange. Der `silent`-Wert eines Popups
   braucht die Autoplay-Antwort vor dem Ton: `primeAudio` fragt sie ab, ohne zu spielen (WP41-01).
+
+## ADR-299 – Server einrichten per Datei, einmal je Datenordner
+- **Datum/WP:** 05.12.2026, WP-146 (`feature/server-einrichtung`), Wunsch des Nutzers vom 05.12.2026; ergänzt
+  ADR-264 (Stufe „Verwalten“) und WP-107 (Server-Modus).
+- **Entscheidung:**
+  - `parallax setup <datei.json>` setzt Profile, Projekte, Favoriten, Ordner-Symbole, die Einstellungen für den
+    Serverbetrieb und die Freigabe. Der Launcher schickt die Datei an den laufenden Server
+    (`POST /api/launcher/setup`, Launcher-Token). Der Server wendet sie mit denselben Befehlen an wie die
+    Einstellungsseite vor Ort.
+  - Einmal je Datenordner: Der Marker `setup.json` hält den Lauf fest, spätere Läufe ändern nichts. `--force` wendet
+    die Datei erneut an; dann ersetzen ihre Listen die vorhandenen ganz. Profile löscht die Einrichtung nie.
+  - Erst die ganze Datei prüfen, dann ändern: Ein Fehler der Prüfung ändert nichts. Das Format ist überall streng, ein
+    unbekannter Schlüssel ist ein Fehler. Beim Anwenden kommt die Freigabe zuerst, weil nur sie an Ursachen scheitern
+    kann, die keine Prüfung sieht (Schlüsselspeicher, belegter Port, fremde Adresse); sie nimmt sich dann selbst
+    zurück. Scheitert ein späterer Schritt, bleibt das Bisherige, und es gibt keinen Marker.
+  - Projekte gleicht die Einrichtung nach den Pfadregeln des Rechners ab, und eine vorhandene Schreibweise gewinnt –
+    wie die Einstellungsseite.
+  - Bilder als PNG bis 2048 × 2048 px und 4 MB. Der Launcher bringt sie auf die gespeicherte Größe, wie die App im
+    Browser (`folderImageSize`, jetzt in `@shared/model`): Größere verkleinert er mit Lanczos-3 im linearen Licht auf
+    vormultipliziertem Alpha, kleine Icons vergrößert er ganzzahlig ohne Glättung. Der eigene PNG-Codec braucht nur
+    `node:zlib`.
+  - Gespeicherte Ordner-Bilder haben höchstens 256 × 256 px und 512 KB statt 128 px und 256 KB (ändert ADR-269), auch
+    beim Hochladen in der App.
+- **Begründung:**
+  - Konfigurationswerkzeuge wie `ansible-pull` rufen bei jedem Lauf denselben Befehl auf. Einmal je Datenordner
+    überschreibt keine Änderung, die danach in der App entstand; Ansible muss nichts vergleichen.
+  - Der Weg über den laufenden Server statt direkt in die Dateien: Die Stores bleiben die einzige Stelle, die
+    schreibt; Prüfung, Migration und Live-Aktualisierung der Fenster gelten unverändert.
+  - Standard-Shell und Freigabe kann ein gekoppelter Rechner nicht setzen. Auf einem Server ohne Desktop bleibt dafür
+    sonst nur der Weg über das Terminal.
+  - Ein strenges Format fängt Tippfehler in Konfigurationsdateien ab, die sonst still ohne Wirkung blieben.
+  - Nicht gewählt:
+    - jeder Lauf gleicht ab: überschreibt Änderungen aus der App und braucht Regeln zum Löschen;
+    - Bilder nur prüfen, nicht skalieren (erster Entwurf): Wunsch des Nutzers, größere Bilder anzugeben.
+    - eine Bildbibliothek als Abhängigkeit (`sharp`, `pngjs`): native Binaries bzw. ein neues Paket für eine kleine,
+      gut abgegrenzte Aufgabe.
+    - 128 px wie bisher: zu wenig für hohe Zoomstufen und Pixeldichten (Nutzer).
+- **Folgen:**
+  - Nach dem ersten Lauf wirkt eine geänderte Einrichtungsdatei erst mit `--force`.
+  - Fenster-Einstellungen (Sprache, Design, Benachrichtigungen, Editor) und der Server-Port gehören nicht in die Datei.
+  - Dazu für Skripte: `parallax --version`, `parallax status [--wait]`, `--wait` für `setup`/`remote`,
+    `remote enable --port/--bind`. `service install` wartet auf seinen Server.

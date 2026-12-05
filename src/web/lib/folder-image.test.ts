@@ -36,18 +36,18 @@ const file = (type = 'image/x-icon', bytes = 100) => new File([new Uint8Array(by
 
 describe('folderImageSize', () => {
   it.each([
-    [{ width: 1024, height: 512 }, { width: 128, height: 64 }, false],
-    [{ width: 128, height: 128 }, { width: 128, height: 128 }, false],
-    [{ width: 100, height: 80 }, { width: 100, height: 80 }, false],
+    [{ width: 1024, height: 512 }, { width: 256, height: 128 }, false],
+    [{ width: 256, height: 256 }, { width: 256, height: 256 }, false],
+    [{ width: 200, height: 160 }, { width: 200, height: 160 }, false],
     // A favicon: enlarged by a whole factor with hard edges.
-    [{ width: 16, height: 16 }, { width: 128, height: 128 }, true],
-    [{ width: 48, height: 32 }, { width: 96, height: 64 }, true],
+    [{ width: 16, height: 16 }, { width: 256, height: 256 }, true],
+    [{ width: 48, height: 32 }, { width: 240, height: 160 }, true],
   ])('%o → %o (pixelated %s)', (natural, size, pixelated) => {
     expect(folderImageSize(natural)).toEqual({ size, pixelated });
   });
 
   it('never above the edge', () => {
-    for (const edge of [1, 7, 33, 63, 64, 65, 127, 129, 4000]) {
+    for (const edge of [1, 7, 33, 63, 64, 65, 127, 129, 255, 257, 4000]) {
       const { size } = folderImageSize({ width: edge, height: Math.max(1, Math.round(edge / 3)) });
       expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(FOLDER_IMAGE_EDGE_PX);
     }
@@ -56,12 +56,12 @@ describe('folderImageSize', () => {
 
 describe('prepareFolderImage', () => {
   it('always a new PNG, scaled, the bitmap released', async () => {
-    const fake = fakeDecoder({ width: 512, height: 256 });
+    const fake = fakeDecoder({ width: 1024, height: 512 });
     const image = await prepareFolderImage(file('image/jpeg'), { decode: fake.decode });
-    expect(image).toMatchObject({ type: 'image/png', width: 128, height: 64 });
+    expect(image).toMatchObject({ type: 'image/png', width: 256, height: 128 });
     expect(fake.encoded).toEqual([
       {
-        size: { width: 128, height: 64 },
+        size: { width: 256, height: 128 },
         step: { type: 'image/png', quality: null },
         options: { pixelated: false },
       },

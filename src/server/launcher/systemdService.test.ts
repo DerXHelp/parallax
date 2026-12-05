@@ -128,6 +128,28 @@ describe('systemd user service (WP-107)', () => {
     expect(linger.out.join('\n')).toMatch(/Lingering is on/);
   });
 
+  it('WP-146 install: waits for the server of the data folder; exit 1 when it does not answer', async () => {
+    const w = world();
+    let waited = 0;
+    w.deps.waitForServer = () => {
+      waited += 1;
+      return Promise.resolve({ port: 4711, version: '1.4.0' });
+    };
+    expect(await installService(OPTIONS, w.deps)).toBe(0);
+    expect(waited).toBe(1);
+    expect(w.out).toContain('Parallax 1.4.0 answers on port 4711.');
+    const silent = world();
+    silent.deps.waitForServer = () => Promise.resolve(null);
+    expect(await installService(OPTIONS, silent.deps)).toBe(1);
+    expect(silent.out.join('\n')).toMatch(
+      /did not answer within 60 s - "parallax service status" and "journalctl --user -u parallax.service"/,
+    );
+    // A failing systemctl never waits.
+    const failing = world({ answers: { [`--user daemon-reload`]: { exitCode: 1 } } });
+    failing.deps.waitForServer = () => Promise.reject(new Error('must not wait'));
+    expect(await installService(OPTIONS, failing.deps)).toBe(1);
+  });
+
   it('install: a failing systemctl ends with exit 1 and its message; Windows is refused', async () => {
     const w = world({
       answers: {
