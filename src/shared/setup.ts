@@ -88,8 +88,8 @@ const folderLookFields = {
   text: z.string().max(LIMITS.favoriteTextChars).default(''),
   color: profileColorSchema.default('blue'),
   /**
-   * A PNG of at most `FOLDER_IMAGE_EDGE_PX` pixels per edge and `FOLDER_IMAGE_MAX_BYTES` – absolute or
-   * relative to the setup file; null = symbol or letters. Parallax checks it, it does not scale it.
+   * A PNG – absolute or relative to the setup file; null = symbol or letters. The launcher brings it to
+   * the stored size (`FOLDER_IMAGE_EDGE_PX`, `server/setup/picture.ts`); on the wire it is that PNG.
    */
   image: pathSchema.nullable().default(null),
 };
@@ -205,6 +205,9 @@ export const setupChangeSchema = z.object({
 });
 export type SetupChange = z.infer<typeof setupChangeSchema>;
 
+/** Longest `field` of a finding: a project key of `LIMITS.pathChars`, JSON-quoted, plus `.shell`. */
+export const SETUP_ISSUE_FIELD_MAX = LIMITS.pathChars * 2 + 64;
+
 /**
  * A finding of the server's check: `error` stops the run before anything changes, `warning` is a hint
  * (a folder that does not exist yet, a broad profile argument). `field` names the place in the file
@@ -213,7 +216,7 @@ export type SetupChange = z.infer<typeof setupChangeSchema>;
  */
 export const setupIssueSchema = z.object({
   level: z.enum(['error', 'warning']),
-  field: z.string().max(200),
+  field: z.string().max(SETUP_ISSUE_FIELD_MAX),
   reason: z.string().max(100),
   issue: errorPayloadSchema.nullable(),
 });

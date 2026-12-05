@@ -1,7 +1,6 @@
-import { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES } from '@shared/model';
+import { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES, folderImageSize } from '@shared/model';
 import {
   decodeAnyImage,
-  fitWithin,
   type DecodedImage,
   type EncodeStep,
   type ImageDecoder,
@@ -17,8 +16,8 @@ import {
  */
 
 /**
- * Long edge of a stored picture (the 28-px tile at a zoom of 200 % and a pixel ratio of 2 needs 112) and
- * its byte limit (PNG; else WebP, which keeps transparency) – shared with `parallax setup` (WP-146).
+ * Long edge of a stored picture (256: the 28-px tile stays sharp at every zoom and pixel ratio) and its
+ * byte limit (PNG; else WebP, which keeps transparency) – shared with `parallax setup` (WP-146).
  */
 export { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES };
 /** Files above this size are not even decoded (memory of a giant photo). */
@@ -45,18 +44,8 @@ export class FolderImageError extends Error {
   }
 }
 
-/** The size of the stored picture, and whether it is drawn with hard edges. */
-export function folderImageSize(
-  natural: Size,
-  maxEdge = FOLDER_IMAGE_EDGE_PX,
-): { size: Size; pixelated: boolean } {
-  const longEdge = Math.max(natural.width, natural.height);
-  const factor = Math.floor(maxEdge / Math.max(1, longEdge));
-  if (factor >= 2) {
-    return { size: { width: natural.width * factor, height: natural.height * factor }, pixelated: true };
-  }
-  return { size: fitWithin(natural, maxEdge), pixelated: false };
-}
+/** The size of the stored picture, and whether it is drawn with hard edges (shared with `parallax setup`). */
+export { folderImageSize };
 
 /** A file that may be a picture: an image type, or none at all (`.ico` sometimes has no type). */
 export function mayBeImage(file: Pick<File, 'type'>): boolean {

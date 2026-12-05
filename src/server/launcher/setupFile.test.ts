@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
-import { FOLDER_IMAGE_MAX_BYTES } from '@shared/model';
 import { POSIX_PATHS } from '@shared/paths';
+import { decodePng, encodePng } from '../lib/png';
+import { prepareFolderPicture } from '../setup/picture';
 import { issuePath, loadSetupFile, readLimited, type ReadLimited } from './setupFile';
 
 const temp = mkdtempSync(path.join(os.tmpdir(), 'parallax-setup-file-'));
@@ -24,6 +26,27 @@ function files(entries: Record<string, string | Buffer>): { read: ReadLimited; a
   return { read, asked };
 }
 
+/** A real PNG of `width` x `height` in one colour. */
+function png(width: number, height: number): Buffer {
+  const data = new Uint8Array(width * height * 4).fill(200);
+  return encodePng({ width, height, data });
+}
+
+/** Just the header of a PNG of that size (the decoder stops before the pixels). */
+function pngHeaderOnly(width: number, height: number): Buffer {
+  const header = Buffer.from(png(1, 1).subarray(0, 33));
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  // A fresh CRC over "IHDR" and its 13 bytes.
+  header.writeUInt32BE(zlib.crc32(header.subarray(16, 29), zlib.crc32(header.subarray(12, 16))), 29);
+  return header;
+}
+
+const prepared = (bytes: Buffer): string => {
+  const result = prepareFolderPicture(bytes);
+  return result.kind === 'ok' ? result.png.toString('base64') : result.kind;
+};
+
 const load = (file: string, fs: ReturnType<typeof files>) =>
   loadSetupFile(file, { cwd: '/home/u', read: fs.read, rules: POSIX_PATHS });
 
@@ -37,10 +60,12 @@ describe('loadSetupFile (WP-146)', () => {
       ],
       folderIcons: [{ path: '/srv/c', image: 'icons/app.png' }],
     };
+    const app = png(1024, 512);
+    const logo = png(16, 16);
     const fs = files({
       '/etc/parallax/setup.json': `\uFEFF${JSON.stringify(doc)}`,
-      '/etc/parallax/icons/app.png': Buffer.from('app-bytes'),
-      '/opt/shared/logo.png': Buffer.from('logo-bytes'),
+      '/etc/parallax/icons/app.png': app,
+      '/opt/shared/logo.png': logo,
     });
     const result = await loadSetupFile('../../etc/parallax/setup.json', {
       cwd: '/home/u',
@@ -53,8 +78,8 @@ describe('loadSetupFile (WP-146)', () => {
       body: {
         document: expect.objectContaining({ schemaVersion: 1 }) as unknown,
         images: {
-          'icons/app.png': Buffer.from('app-bytes').toString('base64'),
-          '/opt/shared/logo.png': Buffer.from('logo-bytes').toString('base64'),
+          'icons/app.png': prepared(app),
+          '/opt/shared/logo.png': prepared(logo),
         },
       },
     });
@@ -62,6 +87,15 @@ describe('loadSetupFile (WP-146)', () => {
       '/etc/parallax/setup.json',
       '/etc/parallax/icons/app.png',
       '/opt/shared/logo.png',
+    ]);
+    // Brought to the stored size: shrunk, or enlarged by a whole factor.
+    const sizes = Object.values(result.kind === 'ok' ? result.body.images : {}).map((image) => {
+      const decoded = decodePng(Buffer.from(image, 'base64'), { maxEdge: 4096 });
+      return decoded.kind === 'ok' ? [decoded.image.width, decoded.image.height] : decoded.kind;
+    });
+    expect(sizes).toEqual([
+      [256, 128],
+      [256, 256],
     ]);
   });
 
@@ -99,7 +133,7 @@ describe('loadSetupFile (WP-146)', () => {
     expect(lines.slice(1).join('\n')).toMatch(/^ {2}projects\["\/srv\/a"\]: Unrecognized key: "setUp"$/m);
   });
 
-  it('pictures that are missing, too large or outside the path rules are named together', async () => {
+  it('pictures that are missing, too large, no PNG or outside the path rules are named together', async () => {
     const doc = {
       schemaVersion: 1,
       favorites: [
@@ -107,18 +141,29 @@ describe('loadSetupFile (WP-146)', () => {
         { path: '/srv/b', image: 'big.png' },
         { path: '/srv/c', image: '/proc/self/environ' },
       ],
+      folderIcons: [
+        { path: '/srv/d', image: 'logo.jpg' },
+        { path: '/srv/e', image: 'wide.png' },
+        { path: '/srv/f', image: 'cut.png' },
+      ],
     };
     const fs = files({
       '/home/u/s.json': JSON.stringify(doc),
-      '/home/u/big.png': Buffer.alloc(FOLDER_IMAGE_MAX_BYTES + 1, 1),
+      '/home/u/big.png': Buffer.alloc(4 * 1024 * 1024 + 1, 1),
+      '/home/u/logo.jpg': Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+      '/home/u/wide.png': pngHeaderOnly(3000, 10),
+      '/home/u/cut.png': png(8, 8).subarray(0, 40),
     });
     expect(await load('s.json', fs)).toEqual({
       kind: 'error',
       lines: [
         'The pictures of /home/u/s.json cannot be read:',
         '  favorites[0].image: the picture /home/u/gone.png is not there.',
-        '  favorites[1].image: the picture /home/u/big.png is larger than 256 KB.',
+        '  favorites[1].image: the picture /home/u/big.png is larger than 4 MB.',
         '  favorites[2].image: the picture path /proc/self/environ is not allowed (pseudo_fs).',
+        '  folderIcons[0].image: the picture /home/u/logo.jpg is no PNG (other formats: convert it first).',
+        '  folderIcons[1].image: the picture /home/u/wide.png has 3000 x 10 px - at most 2048 x 2048 px.',
+        '  folderIcons[2].image: the picture /home/u/cut.png is damaged (truncated).',
       ],
     });
     expect(fs.asked).not.toContain('/proc/self/environ');

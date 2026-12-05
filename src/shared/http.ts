@@ -334,8 +334,11 @@ export const launcherRemoteResponseSchema = z.object({
 });
 export type LauncherRemoteResponse = z.infer<typeof launcherRemoteResponseSchema>;
 
-/** WP-146: body limit of `POST /api/launcher/setup` (the pictures travel as base64). */
-export const LAUNCHER_SETUP_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
+/**
+ * WP-146: body limit of `POST /api/launcher/setup` – the pictures travel as base64, already at the stored
+ * size (a 256-px icon: some 10 to 200 KB).
+ */
+export const LAUNCHER_SETUP_BODY_LIMIT_BYTES = 32 * 1024 * 1024;
 
 /**
  * `POST /api/launcher/setup` body (WP-146, ADR-299): the parsed setup file, the pictures it names

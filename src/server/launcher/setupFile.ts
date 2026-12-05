@@ -1,17 +1,22 @@
 /**
  * WP-146 (ADR-299): reads the setup file of `parallax setup <file>` – JSON (a leading BOM is fine),
  * checked with `setupDocumentSchema`, every finding with its place – and the pictures it names
- * (absolute, or relative to the setup file; at most `FOLDER_IMAGE_MAX_BYTES`), as the body of
- * `POST /api/launcher/setup`. Only regular files are read (`openRegularFile`, never a FIFO or device);
- * the server checks the document and the pictures again.
+ * (absolute, or relative to the setup file; PNG up to `SETUP_PICTURE_INPUT_MAX_EDGE_PX`, brought to the
+ * stored size by `setup/picture.ts`), as the body of `POST /api/launcher/setup`. Only regular files are
+ * read (`openRegularFile`, never a FIFO or device); the server checks the document and the pictures again.
  */
 import path from 'node:path';
 import { LAUNCHER_SETUP_BODY_LIMIT_BYTES } from '@shared/http';
-import { FOLDER_IMAGE_MAX_BYTES } from '@shared/model';
 import type { PathRules } from '@shared/paths';
 import { setupDocumentSchema, type SetupDocument } from '@shared/setup';
 import { openRegularFile } from '../lib/fileRead';
 import { HOST_PATH_RULES, fsErrorCode } from '../lib/paths';
+import {
+  SETUP_PICTURE_INPUT_MAX_BYTES,
+  SETUP_PICTURE_INPUT_MAX_EDGE_PX,
+  prepareFolderPicture,
+  type PreparedPicture,
+} from '../setup/picture';
 import { CommandError } from '../sync/ports';
 
 /** Largest setup file (200 projects with long commands fit). */
@@ -24,7 +29,7 @@ export type ReadLimited = (file: string, maxBytes: number) => Promise<Buffer | '
 
 export interface SetupFileBody {
   document: SetupDocument;
-  /** `image` value as written in the file → the PNG as base64. */
+  /** `image` value as written in the file → the prepared PNG as base64. */
   images: Record<string, string>;
 }
 
@@ -72,11 +77,35 @@ export function issuePath(segments: readonly PropertyKey[]): string {
   return text === '' ? '(top level)' : text;
 }
 
+/** Why a picture cannot be used, in words (after "the picture <path>"). */
+function pictureProblem(problem: Exclude<PreparedPicture, { kind: 'ok' }>): string {
+  switch (problem.kind) {
+    case 'not_png':
+      return 'is no PNG (other formats: convert it first)';
+    case 'damaged':
+      return `is damaged (${problem.reason})`;
+    case 'too_large':
+      return (
+        `has ${String(problem.width)} x ${String(problem.height)} px - at most ` +
+        `${String(SETUP_PICTURE_INPUT_MAX_EDGE_PX)} x ${String(SETUP_PICTURE_INPUT_MAX_EDGE_PX)} px`
+      );
+    case 'too_big':
+      return 'is too large even after scaling';
+  }
+}
+
 export async function loadSetupFile(
   file: string,
-  options: { cwd: string; read?: ReadLimited; rules?: PathRules },
+  options: {
+    cwd: string;
+    read?: ReadLimited;
+    rules?: PathRules;
+    /** Test seam: decode and scale a picture (default `prepareFolderPicture`). */
+    prepare?: (bytes: Uint8Array) => PreparedPicture;
+  },
 ): Promise<SetupFileResult> {
   const read = options.read ?? readLimited;
+  const prepare = options.prepare ?? prepareFolderPicture;
   const rules = options.rules ?? HOST_PATH_RULES;
   const paths = rules.flavor === 'win32' ? path.win32 : path.posix;
   const absolute = paths.resolve(options.cwd, file);
@@ -127,18 +156,22 @@ export async function loadSetupFile(
         problems.push(`  ${field}: the picture path ${target} is not allowed (${issue}).`);
         continue;
       }
+      let picture: Buffer | 'too_big';
       try {
-        const picture = await read(target, FOLDER_IMAGE_MAX_BYTES);
-        if (picture === 'too_big') {
-          problems.push(
-            `  ${field}: the picture ${target} is larger than ${String(FOLDER_IMAGE_MAX_BYTES >> 10)} KB.`,
-          );
-        } else {
-          images[key] = picture.toString('base64');
-        }
+        picture = await read(target, SETUP_PICTURE_INPUT_MAX_BYTES);
       } catch (error) {
         problems.push(`  ${field}: the picture ${target} is ${readProblem(error)}.`);
+        continue;
       }
+      if (picture === 'too_big') {
+        problems.push(
+          `  ${field}: the picture ${target} is larger than ${String(SETUP_PICTURE_INPUT_MAX_BYTES >> 20)} MB.`,
+        );
+        continue;
+      }
+      const prepared = prepare(picture);
+      if (prepared.kind === 'ok') images[key] = prepared.png.toString('base64');
+      else problems.push(`  ${field}: the picture ${target} ${pictureProblem(prepared)}.`);
     }
   }
   if (problems.length > 0) {
@@ -146,7 +179,7 @@ export async function loadSetupFile(
   }
   const body: SetupFileBody = { document, images };
   // Room for force/check and the JSON around it.
-  if (JSON.stringify(body).length + 100 > LAUNCHER_SETUP_BODY_LIMIT_BYTES) {
+  if (Buffer.byteLength(JSON.stringify(body)) + 100 > LAUNCHER_SETUP_BODY_LIMIT_BYTES) {
     return {
       kind: 'error',
       lines: [

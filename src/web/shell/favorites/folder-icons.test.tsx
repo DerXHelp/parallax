@@ -61,7 +61,11 @@ afterEach(() => {
   });
 });
 
-async function open(path: string | null, bar?: boolean, options: FavoritesOptions = LOOKS): Promise<RunningScenario> {
+async function open(
+  path: string | null,
+  bar?: boolean,
+  options: FavoritesOptions = LOOKS,
+): Promise<RunningScenario> {
   const scenario = startScenario('navigation');
   running = scenario;
   giveFavorites(scenario.host, options);
@@ -108,7 +112,10 @@ describe('"Folder icon…" – a look without a favorite', () => {
     await userEvent.setup().click(screen.getByRole('radio', { name: 'Book' }));
     const patch = await saved(scenario);
     expect(patch).toEqual({
-      folderIcons: [TOOLS, expect.objectContaining({ path: 'D:\\work\\docs', symbol: 'book-open', image: null })],
+      folderIcons: [
+        TOOLS,
+        expect.objectContaining({ path: 'D:\\work\\docs', symbol: 'book-open', image: null }),
+      ],
     });
     expect(patch.folderIcons?.[1]).not.toHaveProperty('profileId');
   });
@@ -184,7 +191,7 @@ describe('a picture of its own', () => {
     expect(uploads).toEqual([]);
     const patch = await saved(scenario);
     expect(uploads).toHaveLength(1);
-    expect(uploads[0]).toMatchObject({ hostId: LOCAL_HOST_ID, type: 'image/png', width: 128, height: 128 });
+    expect(uploads[0]).toMatchObject({ hostId: LOCAL_HOST_ID, type: 'image/png', width: 256, height: 256 });
     expect(patch.folderIcons?.at(-1)).toMatchObject({ path: 'D:\\work\\docs', image: PICTURE, text: '' });
   });
 
@@ -220,7 +227,9 @@ describe('a picture of its own', () => {
     });
     expect(screen.getByRole('radio', { name: 'Picture' }).getAttribute('aria-checked')).toBe('true');
     const drop = new Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [png('broken.png')], items: [] } });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: ['Files'], files: [png('broken.png')], items: [] },
+    });
     fireEvent(dialog, drop);
     // Taken by the dialog, not by a drop zone behind it.
     expect(drop.defaultPrevented).toBe(true);

@@ -606,6 +606,15 @@ describe('WP-146: --version, parallax status, parallax setup, --wait', () => {
         { kind: 'refused', error: makeError('REMOTE_KEYSTORE_UNAVAILABLE') },
         /The setup stopped: No key store is usable.*not recorded/,
       ],
+      // Refused before the run: an older server, a body it does not take – nothing changed.
+      [
+        { kind: 'refused', error: makeError('ROUTE_NOT_FOUND', { path: '/api/launcher/setup' }) },
+        /does not know "parallax setup".*Nothing was changed\./,
+      ],
+      [
+        { kind: 'refused', error: makeError('VALIDATION_FAILED', { reason: 'body' }) },
+        /^The server refused the setup: Refused \(VALIDATION_FAILED: body\)\. Nothing was changed\.$/,
+      ],
     ];
     for (const [result, message] of cases) {
       const h = setupHarness({ result });
@@ -682,8 +691,8 @@ describe('WP-146: --version, parallax status, parallax setup, --wait', () => {
       'the path is not allowed (not_absolute)',
     );
     expect(text('too_many', null, 'favorites')).toMatch(/at most 30/);
-    expect(text('image_too_large')).toMatch(/larger than 128 x 128 px/);
-    expect(text('image_file_too_big')).toMatch(/larger than 256 KB/);
+    expect(text('image_too_large')).toMatch(/larger than 256 x 256 px/);
+    expect(text('image_file_too_big')).toMatch(/larger than 512 KB/);
     expect(text('profile', makeError('PROFILE_INVALID', { field: 'executable', reason: 'not_found' }))).toBe(
       'profile check: PROFILE_INVALID (field=executable, reason=not_found)',
     );

@@ -450,10 +450,7 @@ async function setupCli(
       deps.fail(`No answer from the running server (${result.reason}).`);
       return 1;
     case 'refused':
-      deps.fail(
-        `The setup stopped: ${remoteRefusal(result.error)} Parts may be applied already; the setup is not ` +
-          'recorded - fix it and run "parallax setup" again.',
-      );
+      deps.fail(setupRefusalText(result.error));
       return 1;
     case 'ok': {
       const lines = setupLines(result.response, { file, home: config.home, force: command.force });
@@ -509,7 +506,7 @@ export function setupIssueText(issue: SetupIssue): string {
     case 'image_not_png':
       return 'the picture is no PNG';
     case 'image_too_large':
-      return `the picture is larger than ${String(FOLDER_IMAGE_EDGE_PX)} x ${String(FOLDER_IMAGE_EDGE_PX)} px - scale it down first`;
+      return `the picture is larger than ${String(FOLDER_IMAGE_EDGE_PX)} x ${String(FOLDER_IMAGE_EDGE_PX)} px`;
     case 'unknown_profile':
       return 'no profile of that name, neither in the file nor on this computer';
     case 'ambiguous_profile':
@@ -576,6 +573,25 @@ export function setupLines(
 }
 
 /** A refused `parallax remote …` in words (the codes of the settings page). */
+/** A refusal of `POST /api/launcher/setup`: before the run nothing changed, while applying parts may have. */
+export function setupRefusalText(error: ErrorPayload): string {
+  if (error.code === 'ROUTE_NOT_FOUND') {
+    return (
+      'The running server does not know "parallax setup" - it is older than this launcher. Restart it ' +
+      '("parallax service install" or "parallax --server") and try again. Nothing was changed.'
+    );
+  }
+  const beforeRun =
+    error.code === 'PAYLOAD_TOO_LARGE' ||
+    error.code === 'ORIGIN_REJECTED' ||
+    (error.code === 'VALIDATION_FAILED' && error.params.reason === 'body');
+  if (beforeRun) return `The server refused the setup: ${remoteRefusal(error)} Nothing was changed.`;
+  return (
+    `The setup stopped: ${remoteRefusal(error)} Parts may be applied already; the setup is not ` +
+    'recorded - fix it and run "parallax setup" again.'
+  );
+}
+
 export function remoteRefusal(error: ErrorPayload): string {
   const reason = typeof error.params.reason === 'string' ? error.params.reason : null;
   switch (error.code) {

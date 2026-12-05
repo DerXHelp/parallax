@@ -112,6 +112,14 @@ describe('POST /api/launcher/setup (WP-146)', () => {
     });
     const browser = await post(w.app, doc, { cookie: 'parallax_4711=x' });
     expect(browser.statusCode).toBe(403);
+    // Checked before the body is read: broken JSON without the token is 401, not 400.
+    const unread = await w.app.inject({
+      method: 'POST',
+      url: '/api/launcher/setup',
+      headers: { authorization: `Bearer ${sampleToken(7)}`, 'content-type': 'application/json' },
+      payload: '{ not json',
+    });
+    expect(unread.statusCode).toBe(401);
     expect(w.calls).toEqual([]);
     expect(existsSync(setupMarkerPath(w.home))).toBe(false);
   });

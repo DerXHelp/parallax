@@ -308,9 +308,9 @@ test('a picture of its own (ICO, PNG); "Folder icon…" gives a look without a t
     .toMatch(/^[0-9a-f]{64}$/);
   await expect(tiles(page)).toHaveCount(before + 1);
   const tile = page.locator('[data-favorite][aria-label="New session in Pics"]');
-  // The 16-px icon was enlarged by a whole factor (sharp edges), to the 128 px of a stored picture.
-  expect(await pictureWidth(tile)).toBe(128);
-  expect(await pictureWidth(app.row(session.key))).toBe(128);
+  // The 16-px icon was enlarged by a whole factor (sharp edges), to the 256 px of a stored picture.
+  expect(await pictureWidth(tile)).toBe(256);
+  expect(await pictureWidth(app.row(session.key))).toBe(256);
   await page.locator('[data-slot="favorites-bar"]:visible').screenshot({
     path: test.info().outputPath('favorites-bar-picture.png'),
   });
@@ -327,7 +327,7 @@ test('a picture of its own (ICO, PNG); "Folder icon…" gives a look without a t
   await dialog.locator('[data-slot="favorite-mark"]').getByRole('radio', { name: 'Picture' }).click();
   await dialog
     .locator('input[name="favorite-image"]')
-    .setInputFiles({ name: 'docs.png', mimeType: 'image/png', buffer: png(300, 150, [37, 99, 235, 255]) });
+    .setInputFiles({ name: 'docs.png', mimeType: 'image/png', buffer: png(600, 300, [37, 99, 235, 255]) });
   await expect(dialog.locator('[data-slot="favorite-preview"] [data-image="preview"] img')).toBeVisible();
   await dialog.locator('[data-action="favorite-save"]').click();
   await expect(dialog).toBeHidden();
@@ -336,8 +336,8 @@ test('a picture of its own (ICO, PNG); "Folder icon…" gives a look without a t
     .toEqual([docs]);
   await expect(tiles(page)).toHaveCount(before + 1);
   // Scaled to the long edge, the aspect ratio kept.
-  expect(await pictureWidth(app.row(other.key))).toBe(128);
-  expect(await pictureWidth(other.header)).toBe(128);
+  expect(await pictureWidth(app.row(other.key))).toBe(256);
+  expect(await pictureWidth(other.header)).toBe(256);
   await expect(other.header).toContainText(`Folder ${path.basename(docs)}`);
 
   // ---- the look becomes a favorite with the switch ----

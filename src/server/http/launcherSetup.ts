@@ -14,13 +14,14 @@ import {
   LAUNCHER_SETUP_BODY_LIMIT_BYTES,
   launcherSetupRequestSchema,
   launcherSetupResponseSchema,
+  type LauncherSetupResponse,
 } from '@shared/http';
 import { logger as rootLogger } from '../lib/logger';
 import { runSetup, type SetupDeps, type SetupTarget } from '../setup/apply';
 import { CommandError } from '../sync/ports';
 import type { AuthService } from './auth';
 import { launcherContext } from './launcherRemote';
-import { sendError } from './reply';
+import { replyError, sendError } from './reply';
 
 export interface LauncherSetupRouteOptions {
   auth: Pick<AuthService, 'verifyLauncherToken'>;
@@ -33,20 +34,39 @@ export interface LauncherSetupRouteOptions {
   logger?: Logger;
 }
 
+/**
+ * The answer within the contract. A run may have changed things already, so a list that does not fit
+ * must not turn it into an error: the outcome stays, the lists go.
+ */
+function answer(result: LauncherSetupResponse, log: Logger): LauncherSetupResponse {
+  const parsed = launcherSetupResponseSchema.safeParse(result);
+  if (parsed.success) return parsed.data;
+  log.error({ issues: parsed.error.issues.slice(0, 5).map((issue) => issue.path.join('.')) }, 'setup answer');
+  return { ...result, changes: [], issues: [] };
+}
+
 export function registerLauncherSetupRoute(app: FastifyInstance, options: LauncherSetupRouteOptions): void {
   const log = options.logger ?? rootLogger;
   let queue: Promise<unknown> = Promise.resolve();
   app.post(
     API_PATHS.launcherSetup,
-    { bodyLimit: LAUNCHER_SETUP_BODY_LIMIT_BYTES },
+    {
+      bodyLimit: LAUNCHER_SETUP_BODY_LIMIT_BYTES,
+      // Before the body is read: without the token nobody gets the large body limit.
+      onRequest: (request, reply, done) => {
+        if (!options.auth.verifyLauncherToken(request.headers.authorization)) {
+          replyError(reply, makeError('LAUNCHER_TOKEN_INVALID'));
+          return;
+        }
+        // Defense in depth on top of origin.ts: a browser never gets here, not even with its cookie.
+        if (request.headers.cookie !== undefined) {
+          replyError(reply, makeError('ORIGIN_REJECTED', { reason: 'cookie' }));
+          return;
+        }
+        done();
+      },
+    },
     async (request, reply) => {
-      if (!options.auth.verifyLauncherToken(request.headers.authorization)) {
-        return sendError(reply, makeError('LAUNCHER_TOKEN_INVALID'));
-      }
-      // Defense in depth on top of origin.ts: a browser never gets here, not even with its cookie.
-      if (request.headers.cookie !== undefined) {
-        return sendError(reply, makeError('ORIGIN_REJECTED', { reason: 'cookie' }));
-      }
       const body = launcherSetupRequestSchema.safeParse(request.body ?? {});
       if (!body.success) return sendError(reply, makeError('VALIDATION_FAILED', { reason: 'body' }));
       const deps: SetupDeps = {
@@ -61,7 +81,7 @@ export function registerLauncherSetupRoute(app: FastifyInstance, options: Launch
       const run = queue.then(() => runSetup(body.data, deps));
       queue = run.catch(() => undefined);
       try {
-        const result = launcherSetupResponseSchema.parse(await run);
+        const result = answer(await run, log);
         log.info(
           {
             outcome: result.outcome,

@@ -344,16 +344,21 @@ Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmeld
   - `profiles` – wie im Profil-Editor: `name`, `color` (`slate`, `blue`, `green`, `amber`, `red`, `violet`, `pink`,
     `teal`), `default` (höchstens ein Profil), `executable` (absoluter Pfad zu `claude`), `configDir`
     (`CLAUDE_CONFIG_DIR`), `env` (Klartext, `${env:NAME}` erlaubt), `contextWindow`, `args`, `passRawArgs` und
-    `defaults` mit `model`, `permissionMode`, `effort` für „Neue Session“.
+    `defaults` mit `model`, `permissionMode`, `effort` für „Neue Session“. Ein vorhandenes Profil gleichen Namens
+    ersetzt die Datei ganz: Was sie nicht nennt, bekommt seinen Standardwert.
   - `projects` – je Git-Repository wie unter Einstellungen → „Projekte“: `setup`, `teardown`, `shell`, `ports`,
-    `worktreeDefault`. Schlüssel ist die Wurzel des Repositorys, genau wie git sie meldet.
+    `worktreeDefault`. Schlüssel ist die Wurzel des Repositorys; Parallax gleicht sie nach den Pfadregeln des
+    Servers ab, unter Windows ohne Rücksicht auf Groß- und Kleinschreibung und auf `/` oder `\`.
   - `favorites` (höchstens 30, in der Reihenfolge der Leiste) und `folderIcons` (höchstens 100): `path` genau wie das
     Arbeitsverzeichnis einer Session, `name`, `symbol` (die Namen aus dem Auswahlfeld, z. B. `folder`, `code`,
-    `terminal`, `server`, `database`, `store`), `text` (ein, zwei Zeichen statt des Symbols), `color` und `image`.
+    `terminal`, `server`, `database`, `store`; ein unbekannter Name zeigt das Ordnersymbol), `text` (ein, zwei
+    Zeichen statt des Symbols), `color` und `image`.
     Favoriten zusätzlich `profile`: der Name eines Profils aus der Datei oder auf dem Server; ohne gilt das
     Standardprofil.
-  - `image` – ein PNG mit höchstens 128 × 128 Pixeln und 256 KB, relativ zur Einrichtungsdatei oder absolut. Parallax
-    prüft das Bild, skaliert es aber nicht.
+  - `image` – ein PNG bis 2048 × 2048 Pixel und 4 MB, relativ zur Einrichtungsdatei oder absolut. Parallax speichert
+    es wie ein Bild aus der App mit höchstens 256 × 256 Pixeln. Größere Bilder verkleinert es mit einem Lanczos-Filter
+    im linearen Farbraum, so bleiben feine Linien und weiche Ränder erhalten; kleine Icons vergrößert es ohne
+    Weichzeichnen. Andere Formate vorher in PNG umwandeln.
   - `settings` – `idleSleep` (`enabled`, `minutes`), `promptSuggestions`, `remoteControl.newSessions`
     (`follow_claude`, `on`, `off`), `updates` (`check`, `registry`) und `console.defaultShell` (`login`, `bash`,
     `zsh`, `fish`, `pwsh`). Die Standard-Shell kann nur dieser Rechner selbst setzen, ein steuernder Rechner nicht.
@@ -365,12 +370,16 @@ Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmeld
   Profil-Editor, Bilder und Verweise auf Profile. Findet es einen Fehler, ändert es nichts und nennt jede Fundstelle
   (`favorites[1].profile: …`). Warnungen halten nicht auf, etwa ein Ordner, den es noch nicht gibt, oder ein Projekt
   ohne `.git`. `--check` zeigt nur, was sich ändern würde.
+- **Beim Anwenden** richtet Parallax zuerst die Freigabe ein. Scheitert sie (Port belegt, kein Schlüsselspeicher), ist
+  nichts geändert. Scheitert ein späterer Schritt, kann ein Teil schon übernommen sein. Die Einrichtung gilt dann
+  nicht als erledigt, und der nächste Lauf wendet die Datei erneut an.
 - **Einmal je Datenordner:** Ein erfolgreicher Lauf trägt sich in `setup.json` im Datenordner ein. Spätere Läufe ändern
   nichts – auch nicht, was inzwischen in der App geändert wurde – und sagen nur, ob die Datei noch dieselbe ist.
 - **Ergänzen statt ersetzen:** Die Einträge der Datei kommen zu den vorhandenen dazu. Bei gleichem Pfad oder gleichem
   Profilnamen (Groß- und Kleinschreibung egal) gewinnt die Datei.
 - **`--force` für den Notfall:** wendet die Datei erneut an. Dann ersetzen die Listen, die die Datei nennt (`projects`,
-  `favorites`, `folderIcons`), die vorhandenen ganz; Profile löscht Parallax nie.
+  `favorites`, `folderIcons`), die vorhandenen ganz; Profile löscht Parallax nie. `"share": {"enabled": false}`
+  schaltet nur eine eingeschaltete Freigabe ab, nie die Rolle „Andere steuern“.
 - **Exit-Code** 0, wenn die Datei angewandt, geprüft oder schon eingerichtet war, sonst 1. Der Server muss laufen;
   `--wait=<sekunden>` wartet auf einen Dienst, der gerade startet.
 

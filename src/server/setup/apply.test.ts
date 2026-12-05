@@ -2,15 +2,22 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { ProfileId } from '@shared/common';
+import { LIMITS, type ProfileId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import {
   launcherSetupRequestSchema,
+  launcherSetupResponseSchema,
   type LauncherSetupRequest,
   type LauncherSetupRequestInput,
 } from '@shared/http';
-import { settingsPatchSchema, type HostState, type ProfileIssue } from '@shared/model';
-import { POSIX_PATHS } from '@shared/paths';
+import {
+  FOLDER_IMAGE_EDGE_PX,
+  FOLDER_IMAGE_MAX_BYTES,
+  settingsPatchSchema,
+  type HostState,
+  type ProfileIssue,
+} from '@shared/model';
+import { POSIX_PATHS, WIN32_PATHS, type PathRules } from '@shared/paths';
 import type { Command } from '@shared/protocol';
 import {
   sampleBlobId,
@@ -23,7 +30,7 @@ import {
   sampleSettings,
   sampleTime,
 } from '@shared/samples';
-import { setupMarkerFileSchema } from '@shared/setup';
+import { SETUP_ISSUE_FIELD_MAX, setupMarkerFileSchema } from '@shared/setup';
 import { CommandError } from '../sync/ports';
 import { runSetup, setupDocumentHash, type FolderKind, type SetupDeps } from './apply';
 import { setupMarkerPath } from './marker';
@@ -77,6 +84,7 @@ function world(
     folders?: Record<string, FolderKind>;
     validate?: (cmd: Extract<Command, { name: 'profile.validate' }>) => ProfileIssue[];
     fail?: Command['name'];
+    rules?: PathRules;
   } = {},
 ): World {
   const state = sampleHostState({ settings: sampleSettings(), ...p.state });
@@ -86,7 +94,7 @@ function world(
   const deps: SetupDeps = {
     home: p.home ?? freshHome(),
     appVersion: '1.2.3',
-    rules: POSIX_PATHS,
+    rules: p.rules ?? POSIX_PATHS,
     now: () => new Date(sampleTime(60)),
     context: () => ({ clientId: sampleId('cl', 9), cmdId: 'setup', access: 'local' }),
     probe: (folder) => Promise.resolve(p.folders?.[folder] ?? 'dir'),
@@ -200,14 +208,15 @@ describe('runSetup (WP-146)', () => {
     expect(result.outcome).toBe('applied');
     expect(result.appliedAt).toBe(sampleTime(60));
     expect(result.issues).toEqual([]);
+    // "Share" first (it can fail for reasons no check sees), then profiles and settings.
     expect(w.commands.map((cmd) => cmd.name)).toEqual([
       'profile.validate',
       'profile.validate',
+      'multiHost.configure',
       'profile.save',
       'profile.save',
       'profile.setDefault',
       'settings.update',
-      'multiHost.configure',
     ]);
     // "standard" is the built-in "Standard" (case-insensitive) – overwritten, not doubled.
     const saves = w.commands.filter((cmd) => cmd.name === 'profile.save');
@@ -252,7 +261,7 @@ describe('runSetup (WP-146)', () => {
     expect(settings.console.defaultShell).toBe('bash');
     expect(settings.remoteControl).toEqual({ newSessions: 'on' });
     expect(settings.promptSuggestions).toBe(true);
-    expect(w.commands.at(-1)).toEqual({ name: 'multiHost.configure', role: 'share', port: 4714 });
+    expect(w.commands[2]).toEqual({ name: 'multiHost.configure', role: 'share', port: 4714 });
 
     expect(result.changes).toEqual([
       { area: 'profile', key: 'standard', action: 'update' },
@@ -392,8 +401,8 @@ describe('runSetup (WP-146)', () => {
       share: {},
     };
     const images = {
-      'a.png': png(129, 10),
-      'big.png': Buffer.alloc(256 * 1024 + 1, 1).toString('base64'),
+      'a.png': png(FOLDER_IMAGE_EDGE_PX + 1, 10),
+      'big.png': Buffer.alloc(FOLDER_IMAGE_MAX_BYTES + 1, 1).toString('base64'),
       'jpeg.png': Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64'),
     };
     const result = await runSetup(request({ document: doc, images }), w.deps);
@@ -479,6 +488,78 @@ describe('runSetup (WP-146)', () => {
       runSetup(request({ document: { schemaVersion: 1, settings: { promptSuggestions: true } } }), w.deps),
     ).rejects.toBeInstanceOf(CommandError);
     expect(existsSync(setupMarkerPath(w.deps.home))).toBe(false);
+  });
+
+  it('"Share" runs first: refused there, nothing else changes', async () => {
+    const w = world({ fail: 'multiHost.configure' });
+    await expect(
+      runSetup(request({ document: FULL, images: { 'icons/app.png': png(64, 32) } }), w.deps),
+    ).rejects.toBeInstanceOf(CommandError);
+    expect(w.commands.map((cmd) => cmd.name)).toEqual([
+      'profile.validate',
+      'profile.validate',
+      'multiHost.configure',
+    ]);
+    expect(w.blobs).toEqual([]);
+    expect(existsSync(setupMarkerPath(w.deps.home))).toBe(false);
+  });
+
+  it('"Share" off ends only a "Share" that is on – never the role "Control other computers"', async () => {
+    const off = { schemaVersion: 1, share: { enabled: false } };
+    for (const role of ['control', 'off'] as const) {
+      const w = world({ state: { multiHost: { role, port: 4713, bindAddress: '0.0.0.0' } } });
+      const result = await runSetup(request({ document: off }), w.deps);
+      expect(result).toMatchObject({ outcome: 'applied', changes: [] });
+      expect(w.commands).toEqual([]);
+    }
+    const sharing = world({ state: { multiHost: { role: 'share', port: 4713, bindAddress: '0.0.0.0' } } });
+    const result = await runSetup(request({ document: off }), sharing.deps);
+    expect(result.changes).toEqual([{ area: 'share', key: 'off', action: 'set' }]);
+    expect(sharing.commands).toEqual([{ name: 'multiHost.configure', role: 'off' }]);
+  });
+
+  it('projects by the path rules: an existing spelling wins, the same repository twice is refused', async () => {
+    const state = {
+      settings: sampleSettings({ projects: { 'C:\\work\\shop': sampleProjectSettings() } }),
+    };
+    for (const force of [false, true]) {
+      const w = world({ rules: WIN32_PATHS, state });
+      const result = await runSetup(
+        request({ document: { schemaVersion: 1, projects: { 'C:/Work/shop': { ports: true } } }, force }),
+        w.deps,
+      );
+      expect(result.outcome).toBe('applied');
+      expect(result.changes).toEqual([{ area: 'project', key: 'C:\\work\\shop', action: 'update' }]);
+      expect(Object.keys(w.state.settings.projects)).toEqual(['C:\\work\\shop']);
+      expect(w.state.settings.projects['C:\\work\\shop']?.ports).toBe(true);
+    }
+    const twice = await runSetup(
+      request({ document: { schemaVersion: 1, projects: { 'D:\\repo': {}, 'd:/REPO': {} } } }),
+      world({ rules: WIN32_PATHS }).deps,
+    );
+    expect(twice.outcome).toBe('rejected');
+    expect(twice.issues).toContainEqual({
+      level: 'error',
+      field: 'projects["d:/REPO"]',
+      reason: 'duplicate',
+      issue: null,
+    });
+  });
+
+  it('a long project path fits the answer (the answer must never fail after a run)', async () => {
+    // Folders of 40 characters up to the longest path the settings take.
+    const key = `/srv${'/'.padEnd(41, 'x').repeat(24)}`;
+    expect(key.length).toBeLessThanOrEqual(LIMITS.pathChars);
+    expect(key.length).toBeGreaterThan(950);
+    const w = world({ folders: { [key]: 'missing' } });
+    const result = await runSetup(
+      request({ document: { schemaVersion: 1, projects: { [key]: {} } } }),
+      w.deps,
+    );
+    expect(result.outcome).toBe('applied');
+    expect(result.issues[0]).toMatchObject({ level: 'warning', reason: 'missing_folder' });
+    expect(result.issues[0]?.field.length).toBeLessThanOrEqual(SETUP_ISSUE_FIELD_MAX);
+    expect(launcherSetupResponseSchema.safeParse(result).success).toBe(true);
   });
 
   it('a damaged marker counts as not set up', async () => {

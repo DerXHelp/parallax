@@ -36,6 +36,7 @@ import type { PathRules } from '@shared/paths';
 import { commandResultSchemas, type Command } from '@shared/protocol';
 import {
   SETUP_CHANGES_MAX,
+  SETUP_ISSUE_FIELD_MAX,
   SETUP_ISSUES_MAX,
   setupProfileKey,
   type SetupArea,
@@ -135,11 +136,11 @@ class Checker {
   readonly issues: SetupIssue[] = [];
 
   error(field: string, reason: string, issue: ErrorPayload | null = null): void {
-    this.issues.push({ level: 'error', field, reason, issue });
+    this.issues.push({ level: 'error', field: field.slice(0, SETUP_ISSUE_FIELD_MAX), reason, issue });
   }
 
   warning(field: string, reason: string, issue: ErrorPayload | null = null): void {
-    this.issues.push({ level: 'warning', field, reason, issue });
+    this.issues.push({ level: 'warning', field: field.slice(0, SETUP_ISSUE_FIELD_MAX), reason, issue });
   }
 }
 
@@ -170,23 +171,34 @@ function mergeFolderList<T extends { path: string }>(
   return { list, changes };
 }
 
-/** `projects` of the file into the current map, or – with `force` – instead of it. */
+/**
+ * `projects` of the file into the current map, or – with `force` – instead of it. A key is matched by the
+ * host's path rules and an existing spelling wins, like the settings page does (`projectKeyFor`):
+ * `C:/work/shop` of the file updates `C:\work\shop` instead of adding a second key.
+ */
 function mergeProjects(
   current: ProjectSettingsMap,
   incoming: ProjectSettingsMap,
   force: boolean,
+  rules: PathRules,
 ): { map: ProjectSettingsMap; changes: EntryChange[] } {
-  const changes = Object.keys(incoming).map((key): EntryChange => ({
-    key,
-    action: Object.hasOwn(current, key) ? 'update' : 'create',
-  }));
-  if (force) {
-    for (const key of Object.keys(current)) {
-      if (!Object.hasOwn(incoming, key)) changes.push({ key, action: 'remove' });
-    }
-    return { map: { ...incoming }, changes };
+  const existing = (key: string): string | undefined =>
+    Object.hasOwn(current, key)
+      ? key
+      : Object.keys(current).find((other) => rules.key(other) === rules.key(key));
+  const changes: EntryChange[] = [];
+  const matched = new Set<string>();
+  const map: ProjectSettingsMap = force ? {} : { ...current };
+  for (const [key, settings] of Object.entries(incoming)) {
+    const old = existing(key);
+    if (old !== undefined) matched.add(old);
+    changes.push({ key: old ?? key, action: old === undefined ? 'create' : 'update' });
+    map[old ?? key] = settings;
   }
-  return { map: { ...current, ...incoming }, changes };
+  if (force) {
+    for (const key of Object.keys(current)) if (!matched.has(key)) changes.push({ key, action: 'remove' });
+  }
+  return { map, changes };
 }
 
 /** A repository root as git reports it: no trailing separator, no doubled `/` (Linux). */
@@ -396,7 +408,8 @@ function settingsPatch(
     };
   }
   if (s?.console !== undefined) patch.console = { ...current.console, defaultShell: s.console.defaultShell };
-  if (doc.projects !== undefined) patch.projects = mergeProjects(current.projects, doc.projects, force).map;
+  if (doc.projects !== undefined)
+    patch.projects = mergeProjects(current.projects, doc.projects, force, rules).map;
   if (favorites !== null) patch.favorites = mergeFolderList(current.favorites, favorites, force, rules).list;
   if (folderIcons !== null)
     patch.folderIcons = mergeFolderList(current.folderIcons, folderIcons, force, rules).list;
@@ -437,9 +450,15 @@ async function plan(request: LauncherSetupRequest, deps: SetupDeps, ctx: Command
       resolveProfileRef(entry.profile, `favorites[${String(index)}].profile`, doc, state, check),
     );
   }
-  for (const [key, project] of Object.entries(doc.projects ?? {})) {
-    await checkFolder(`projects[${JSON.stringify(key)}]`, key, 'project', rules, probe, check);
-    checkShell(`projects[${JSON.stringify(key)}].shell`, project.shell, rules, check);
+  const projectKeys = Object.keys(doc.projects ?? {});
+  for (const [index, [key, project]] of Object.entries(doc.projects ?? {}).entries()) {
+    const field = `projects[${JSON.stringify(key)}]`;
+    // The same repository twice in other spellings (case on Windows, `/` and `\`).
+    if (projectKeys.findIndex((other) => rules.key(other) === rules.key(key)) !== index) {
+      check.error(field, 'duplicate');
+    }
+    await checkFolder(field, key, 'project', rules, probe, check);
+    checkShell(`${field}.shell`, project.shell, rules, check);
   }
   checkShell('settings.console.defaultShell', doc.settings?.console?.defaultShell ?? null, rules, check);
 
@@ -450,7 +469,7 @@ async function plan(request: LauncherSetupRequest, deps: SetupDeps, ctx: Command
   const folderIcons = doc.folderIcons?.map((entry) => folderLook(entry, blank)) ?? null;
   const patch = settingsPatch(doc, state.settings, force, rules, favorites, folderIcons);
   if (doc.projects !== undefined) {
-    for (const change of mergeProjects(state.settings.projects, doc.projects, force).changes) {
+    for (const change of mergeProjects(state.settings.projects, doc.projects, force, rules).changes) {
       add('project', change.key, change.action);
     }
   }
@@ -481,16 +500,20 @@ async function plan(request: LauncherSetupRequest, deps: SetupDeps, ctx: Command
   let share: Plan['share'] = null;
   if (doc.share !== undefined) {
     const { enabled, port, bindAddress } = doc.share;
-    if (enabled && state.multiHost.role === 'control') {
+    const role = state.multiHost.role;
+    if (enabled && role === 'control') {
       check.error('share.enabled', 'role_conflict', makeError('REMOTE_ROLE_CONFLICT'));
     }
-    share = {
-      name: 'multiHost.configure',
-      role: enabled ? 'share' : 'off',
-      ...(port === undefined ? {} : { port }),
-      ...(bindAddress === undefined ? {} : { bindAddress }),
-    };
-    add('share', enabled ? 'on' : 'off', 'set');
+    // "Off" only ends a "Share" that is on: never the role "Control other computers".
+    if (enabled || role === 'share') {
+      share = {
+        name: 'multiHost.configure',
+        role: enabled ? 'share' : 'off',
+        ...(port === undefined ? {} : { port }),
+        ...(bindAddress === undefined ? {} : { bindAddress }),
+      };
+      add('share', enabled ? 'on' : 'off', 'set');
+    }
   }
 
   return {
@@ -536,6 +559,9 @@ export async function runSetup(
   if (request.check) return response('checked', { changes: steps.changes, issues: steps.issues });
 
   const run = (cmd: Command): Promise<unknown> => deps.target.handleCommand(cmd, ctx);
+  // "Share" first: it is the step that can fail for reasons no check sees (key store, port taken, an
+  // address not on this computer) and undoes itself then – so a failure leaves everything unchanged.
+  if (steps.share !== null) await run(steps.share);
   const blobIds = new Map<string, BlobId>();
   for (const [key, picture] of steps.pictures) {
     blobIds.set(key, deps.blobs.put(picture.bytes, PNG_MEDIA_TYPE, picture.name, picture.size).blobId);
@@ -566,7 +592,6 @@ export async function runSetup(
     folderIcons,
   );
   if (Object.keys(patch).length > 0) await run({ name: 'settings.update', patch });
-  if (steps.share !== null) await run(steps.share);
 
   const appliedAt = (deps.now?.() ?? new Date()).toISOString();
   await writeSetupMarker(deps.home, {
