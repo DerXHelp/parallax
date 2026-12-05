@@ -965,6 +965,8 @@ export type FolderIcons = z.infer<typeof folderIconsSchema>;
 export const FOLDER_IMAGE_EDGE_PX = 256;
 /** At most this many bytes per stored picture (a 256-px RGBA PNG fits even uncompressed). */
 export const FOLDER_IMAGE_MAX_BYTES = 512 * 1024;
+/** Picture files above this size are not even decoded (memory of a giant photo) – UI and `parallax setup`. */
+export const FOLDER_IMAGE_INPUT_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
  * The size a folder picture is stored at (WP-128, shared since WP-146): a larger one shrinks to the long

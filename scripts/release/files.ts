@@ -20,3 +20,18 @@ export function isPrunable(name: string): boolean {
 export function isPrunableFolder(name: string): boolean {
   return /^(?:test|tests|__tests__|\.github|benchmarks?)$/iu.test(name);
 }
+
+/**
+ * ADR-300: folders inside a package that Parallax never loads, relative to the package root – the
+ * encoders of the jSquash codecs (Parallax only decodes; about 8 MB).
+ */
+const PRUNABLE_PACKAGE_PATHS: Readonly<Record<string, readonly string[]>> = {
+  '@jsquash/avif': ['codec/enc'],
+  '@jsquash/jpeg': ['codec/enc'],
+  '@jsquash/webp': ['codec/enc'],
+};
+
+/** The prunable folders of package `name` (`/`-separated, relative to its root). */
+export function prunablePackagePaths(name: string): readonly string[] {
+  return PRUNABLE_PACKAGE_PATHS[name] ?? [];
+}

@@ -3775,10 +3775,10 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     zurück. Scheitert ein späterer Schritt, bleibt das Bisherige, und es gibt keinen Marker.
   - Projekte gleicht die Einrichtung nach den Pfadregeln des Rechners ab, und eine vorhandene Schreibweise gewinnt –
     wie die Einstellungsseite.
-  - Bilder als PNG bis 2048 × 2048 px und 4 MB. Der Launcher bringt sie auf die gespeicherte Größe, wie die App im
-    Browser (`folderImageSize`, jetzt in `@shared/model`): Größere verkleinert er mit Lanczos-3 im linearen Licht auf
-    vormultipliziertem Alpha, kleine Icons vergrößert er ganzzahlig ohne Glättung. Der eigene PNG-Codec braucht nur
-    `node:zlib`.
+  - Bilder in den Formaten der App (Dekodieren: ADR-300). Der Launcher bringt sie auf die gespeicherte Größe, wie
+    die App im Browser (`folderImageSize`, jetzt in `@shared/model`): Größere verkleinert er mit Lanczos-3 im
+    linearen Licht auf vormultipliziertem Alpha, kleine Icons vergrößert er ganzzahlig ohne Glättung. Geschrieben
+    wird PNG mit dem eigenen Codec (`node:zlib`).
   - Gespeicherte Ordner-Bilder haben höchstens 256 × 256 px und 512 KB statt 128 px und 256 KB (ändert ADR-269), auch
     beim Hochladen in der App.
 - **Begründung:**
@@ -3792,11 +3792,59 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Nicht gewählt:
     - jeder Lauf gleicht ab: überschreibt Änderungen aus der App und braucht Regeln zum Löschen;
     - Bilder nur prüfen, nicht skalieren (erster Entwurf): Wunsch des Nutzers, größere Bilder anzugeben.
-    - eine Bildbibliothek als Abhängigkeit (`sharp`, `pngjs`): native Binaries bzw. ein neues Paket für eine kleine,
-      gut abgegrenzte Aufgabe.
+    - nur PNG (erster Stand, bis 2048 px): eine Sonderregel gegenüber der App (Nutzer); ersetzt durch ADR-300.
     - 128 px wie bisher: zu wenig für hohe Zoomstufen und Pixeldichten (Nutzer).
 - **Folgen:**
   - Nach dem ersten Lauf wirkt eine geänderte Einrichtungsdatei erst mit `--force`.
   - Fenster-Einstellungen (Sprache, Design, Benachrichtigungen, Editor) und der Server-Port gehören nicht in die Datei.
   - Dazu für Skripte: `parallax --version`, `parallax status [--wait]`, `--wait` für `setup`/`remote`,
     `remote enable --port/--bind`. `service install` wartet auf seinen Server.
+
+## ADR-300 – Bilder der Einrichtung in allen Formaten der App, dekodiert per WebAssembly
+- **Datum/WP:** 05.12.2026, WP-146 (`feature/server-einrichtung`), Wunsch des Nutzers vom 05.12.2026 („exakt so wie
+  in der GUI mit allen Formaten“); ergänzt ADR-299.
+- **Entscheidung:**
+  - `parallax setup` nimmt jedes Bildformat, das die App im Browser nimmt: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO/CUR
+    und SVG, bis 25 MB (`FOLDER_IMAGE_INPUT_MAX_BYTES`, jetzt in `@shared/model`, dieselbe Grenze wie die App). Das
+    Format zählt nach den Bytes, nie nach dem Dateinamen.
+  - PNG, GIF, BMP und ICO dekodiert eigener Code (`server/lib/{png,gif,bmp,ico}.ts`); JPEG, WebP und AVIF die
+    WebAssembly-Builds von mozjpeg, libwebp und libavif/libaom aus `@jsquash/{jpeg,webp,avif}`; SVG `@resvg/resvg-wasm`
+    (`server/lib/{imageDecode,imageFormats,wasmCodecs}.ts`). Die Decoder ruft Parallax über ihre Emscripten-Fabriken
+    auf, jedes Bild in einer frischen Instanz: Die C-Bibliotheken beenden eine kaputte Datei mit `exit()`, danach ist
+    eine Instanz unbrauchbar (wiederverwendet, lehnt sie gültige Dateien ab und hängt schließlich).
+  - Wie der Browser: das erste Bild einer Animation (bei WebP baut Parallax es als Einzelbild nach, weil der einfache
+    Decoder von libwebp Animationen ablehnt), JPEG nach seiner EXIF-Drehung, ein SVG lädt nichts von außen;
+    für Text bekommt es eine Systemschrift (`lib/systemFonts.ts`: Segoe UI/Arial bzw. DejaVu, Liberation, Noto,
+    Ubuntu). Ein SVG zeichnet resvg gleich in der Zielgröße von `folderImageSize` – scharf wie in der App.
+  - Grenzen vor dem Dekodieren aus dem Kopf jedes Formats: höchstens 16 384 px je Kante und 50 Megapixel; nach dem
+    Dekodieren noch einmal am Ergebnis.
+  - Die WebAssembly-Module lädt der Launcher erst beim ersten Bild ihres Formats aus den Dateien der Pakete
+    (`createRequire`, `WebAssembly.compile`), nie beim Start. Ein Modul, das nicht lädt, meldet die Einrichtung je
+    Bild als „cannot be decoded here“, nicht als kaputtes Bild.
+  - Release: die Encoder der jSquash-Pakete bleiben draußen (`scripts/release/files.ts`, rund 8 MB); `release-pack`
+    prüft, dass die vier `.wasm`-Dateien im Paket liegen. MPL-2.0 ist für `@resvg/resvg-wasm` allein erlaubt
+    (`PACKAGE_NOTICES` in `scripts/release/notices.ts`); `THIRD_PARTY_NOTICES.md` nennt, was die WebAssembly-Dateien
+    enthalten, mit Lizenztexten und Quellen.
+- **Begründung:**
+  - Die App nimmt jedes Format des Browsers. Eine Einrichtungsdatei, die nur PNG nimmt, wäre eine Sonderregel, und
+    man müsste Bilder vorher umwandeln (Nutzer).
+  - WebAssembly statt nativer Bibliotheken: dieselben Dateien unter Windows und Linux, keine Binaries je Plattform,
+    kein Compiler bei der Installation. Die Codecs sind die bewährten C- bzw. Rust-Bibliotheken.
+  - GIF, BMP und ICO sind einfach genug für eigenen Code; ein Paket je Format brächte mehr Abhängigkeiten als
+    Nutzen.
+  - MPL-2.0 ist eine schwache Copyleft-Lizenz je Datei: Parallax liefert resvg-wasm unverändert aus, der Quelltext
+    ist öffentlich, die Hinweise nennen ihn.
+  - Nicht gewählt:
+    - nur PNG (erster Stand): Sonderregel gegenüber der App;
+    - `sharp` (libvips): native Binaries je Plattform, deutlich größer, Lizenz LGPL für libvips;
+    - Chrome headless zum Dekodieren: ein Server ohne Desktop hat oft kein Chrome;
+    - Formate per Paket aus reinem JavaScript (`jpeg-js`, `omggif` …): kein AVIF, mehr Pakete, langsamer.
+- **Folgen:**
+  - Vier neue Laufzeit-Abhängigkeiten (`@jsquash/avif`, `@jsquash/jpeg`, `@jsquash/webp`, `@resvg/resvg-wasm`, dazu
+    `wasm-feature-detect`), rund 4 MB mehr im Release-Paket.
+  - Ein SVG mit Text sieht je nach vorhandener Systemschrift etwas anders aus; ohne passende Schrift bleibt der Text
+    weg, der Rest wird gezeichnet.
+  - AVIF mit Drehung im Container (`irot`/`imir`) wird nicht gedreht; Chrome dreht es.
+  - JPEG im CMYK-Farbraum lehnt die Einrichtung mit einem Hinweis ab (libjpeg liefert dafür kein RGB); die App nimmt
+    es.
+

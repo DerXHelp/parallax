@@ -2,7 +2,8 @@
  * `THIRD_PARTY_NOTICES.md` of a release package (WP-85, docs/wp/WP-83.md §5.1): name, version,
  * license and the license/NOTICE files of every third-party package in the package – the server
  * runtime (`node_modules`) and what Vite bundled into `dist/web` (found via the source maps; CSS and
- * fonts via WEB_ASSET_PACKAGES). Only permissive licenses pass; anything else stops the release.
+ * fonts via WEB_ASSET_PACKAGES). Only permissive licenses pass; anything else stops the release – except
+ * the packages of PACKAGE_NOTICES (ADR-300), which also name what their WebAssembly builds contain.
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -32,6 +33,118 @@ export const ALLOWED_LICENSES: ReadonlySet<string> = new Set([
   'Python-2.0',
   'Unlicense',
 ]);
+
+const BSD_CONDITIONS = [
+  'Redistribution and use in source and binary forms, with or without modification, are permitted',
+  'provided that the following conditions are met:',
+  '',
+  '1. Redistributions of source code must retain the above copyright notice, this list of conditions',
+  '   and the following disclaimer.',
+  '',
+  '2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions',
+  '   and the following disclaimer in the documentation and/or other materials provided with the',
+  '   distribution.',
+];
+const BSD_THIRD_CONDITION = [
+  '',
+  '3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse',
+  '   or promote products derived from this software without specific prior written permission.',
+];
+const BSD_DISCLAIMER = [
+  '',
+  'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED',
+  'WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A',
+  'PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR',
+  'ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT',
+  'LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS',
+  'INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR',
+  'TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF',
+  'ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.',
+];
+
+/** A BSD license text (2 or 3 clauses) below its copyright lines. */
+function bsd(clauses: 2 | 3, copyright: readonly string[]): string {
+  return [
+    ...copyright,
+    '',
+    ...BSD_CONDITIONS,
+    ...(clauses === 3 ? BSD_THIRD_CONDITION : []),
+    ...BSD_DISCLAIMER,
+  ].join('\n');
+}
+
+export interface PackageNotice {
+  /** A license outside ALLOWED_LICENSES that passes for exactly this package. */
+  allow?: string;
+  /** What the package contains beyond its own license (Markdown lines). */
+  lines: readonly string[];
+  /** License texts of what it contains. */
+  texts: readonly LicenseText[];
+}
+
+/**
+ * ADR-300: the WebAssembly decoders of `parallax setup`. Their npm packages carry only the license of the
+ * wrapper (resvg-wasm none at all), so the notice names what the binaries contain (seen in their strings)
+ * and where the source is. MPL-2.0 (weak copyleft, file-based) is allowed for resvg-wasm alone: it is
+ * shipped unchanged, its source is public.
+ */
+export const PACKAGE_NOTICES: ReadonlyMap<string, PackageNotice> = new Map([
+  [
+    '@resvg/resvg-wasm',
+    {
+      allow: 'MPL-2.0',
+      lines: [
+        'Unverändert mitgeliefert. Das WebAssembly-Modul enthält resvg und seine Rust-Abhängigkeiten (u. a.',
+        'usvg, tiny-skia, rustybuzz, ttf-parser) unter MPL-2.0, BSD-3-Clause, MIT, Apache-2.0 und Zlib.',
+        'Lizenztext der MPL-2.0: <https://mozilla.org/MPL/2.0/>. Quelltext: <https://github.com/yisibl/resvg-js>',
+        '(Version 2.6.2) und <https://github.com/linebender/resvg>.',
+      ],
+      texts: [
+        {
+          file: 'tiny-skia (BSD-3-Clause)',
+          text: bsd(3, [
+            'Copyright (c) 2011 Google Inc. All rights reserved.',
+            'Copyright (c) 2020 Yevhenii Reizner',
+          ]),
+        },
+      ],
+    },
+  ],
+  [
+    '@jsquash/avif',
+    {
+      lines: [
+        'Der AVIF-Decoder (`codec/dec/avif_dec.wasm`) enthält libavif 1.0.1, den AV1-Decoder von libaom 3.7.0',
+        'und libyuv. Quelltext: <https://github.com/AOMediaCodec/libavif>, <https://aomedia.googlesource.com/aom>,',
+        '<https://chromium.googlesource.com/libyuv/libyuv>. Für libaom gilt zusätzlich die Patentlizenz der',
+        'Alliance for Open Media: <https://aomedia.org/license/patent-license/>.',
+      ],
+      texts: [
+        { file: 'libavif (BSD-2-Clause)', text: bsd(2, ['Copyright 2019 Joe Drago. All rights reserved.']) },
+        {
+          file: 'libavif, src/obu.c (BSD-2-Clause)',
+          text: bsd(2, ['Copyright © 2018-2019, VideoLAN and dav1d authors. All rights reserved.']),
+        },
+        {
+          file: 'libaom (BSD-2-Clause)',
+          text: bsd(2, ['Copyright (c) 2016, Alliance for Open Media. All rights reserved.']),
+        },
+        {
+          file: 'libyuv (BSD-3-Clause)',
+          text: bsd(3, ['Copyright 2011 The LibYuv Project Authors. All rights reserved.']),
+        },
+      ],
+    },
+  ],
+]);
+
+/** The license of a package passes: allowed by its SPDX expression, or by PACKAGE_NOTICES for it alone. */
+export function isAllowedPackageLicense(name: string, license: string): boolean {
+  return isAllowedLicense(license) || PACKAGE_NOTICES.get(name)?.allow === license;
+}
+
+/** Folders inside a package with license texts of what it bundles (jSquash: `codec/LICENSE.codec.md`). */
+const NESTED_LICENSE_FOLDERS = ['codec'];
 
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[-._][\w.-]*)?$/iu;
 /** `license-checker.js` or `license.d.ts` are code, not texts. */
@@ -140,12 +253,18 @@ export function packageRootsOfSourceMap(mapFile: string, text: string): string[]
 }
 
 export async function readLicenseTexts(dir: string): Promise<LicenseText[]> {
-  const names = (await readdir(dir, { withFileTypes: true }))
-    .filter((entry) => entry.isFile() && isLicenseFileName(entry.name))
-    .map((entry) => entry.name)
-    .sort();
   const texts: LicenseText[] = [];
-  for (const file of names) texts.push({ file, text: (await readFile(path.join(dir, file), 'utf8')).trim() });
+  for (const folder of ['', ...NESTED_LICENSE_FOLDERS]) {
+    const entries = await readdir(path.join(dir, folder), { withFileTypes: true }).catch(() => []);
+    const names = entries
+      .filter((entry) => entry.isFile() && isLicenseFileName(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+    for (const name of names) {
+      const file = folder === '' ? name : `${folder}/${name}`;
+      texts.push({ file, text: (await readFile(path.join(dir, folder, name), 'utf8')).trim() });
+    }
+  }
   return texts;
 }
 
@@ -199,8 +318,13 @@ export function renderNotices(input: NoticesInput): string {
   ];
   for (const item of packages) {
     lines.push(`## ${item.name} ${item.version}`, '', `Lizenz: ${item.license}`, '');
+    const notice = PACKAGE_NOTICES.get(item.name);
     if (item.texts.length === 0) lines.push('Das Paket enthält keine Lizenzdatei.', '');
     for (const text of item.texts) lines.push(`\`${text.file}\`:`, '', fence(text.text), '');
+    if (notice !== undefined) {
+      lines.push(...notice.lines, '');
+      for (const text of notice.texts) lines.push(`${text.file}:`, '', fence(text.text), '');
+    }
   }
   return `${lines.join('\n').trimEnd()}\n`;
 }

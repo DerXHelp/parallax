@@ -42,8 +42,9 @@ import { installCmd, installSh } from '../src/server/install/templates';
 import { HOST_PATH_RULES } from '../src/server/lib/paths';
 import { runFile } from '../src/server/lib/process';
 import { resolveExecutable } from '../src/server/lib/windows';
+import { WASM_RUNTIME_FILES } from '../src/server/lib/wasmCodecs';
 import { storeSchemaHashes } from '../src/server/store/schemas';
-import { isPrunable, isPrunableFolder } from './release/files';
+import { isPrunable, isPrunableFolder, prunablePackagePaths } from './release/files';
 import {
   collectBareImports,
   DYNAMIC_IMPORTS,
@@ -54,7 +55,7 @@ import {
 import { lockedPackage } from './release/lockfile';
 import {
   findPackageDirs,
-  isAllowedLicense,
+  isAllowedPackageLicense,
   packageRootsOfSourceMap,
   readLicenseTexts,
   readPackageInfo,
@@ -211,8 +212,15 @@ async function cleanNodeModules(nodeModules: string): Promise<number> {
       await rm(path.join(nodeModules, entry.name), { recursive: true, force: true });
   }
   let pruned = 0;
-  // Test suites, CI setup, benchmarks in each package root (isPrunableFolder).
+  // Test suites, CI setup, benchmarks in each package root (isPrunableFolder); unused parts (ADR-300).
   for (const dir of await findPackageDirs(nodeModules)) {
+    const { name } = await readPackageInfo(dir, 'server');
+    for (const inner of prunablePackagePaths(name)) {
+      const folder = path.join(dir, ...inner.split('/'));
+      const files = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+      pruned += files.filter((e) => e.isFile()).length;
+      await rm(folder, { recursive: true, force: true });
+    }
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (!entry.isDirectory() || !isPrunableFolder(entry.name)) continue;
       const folder = path.join(dir, entry.name);
@@ -258,7 +266,8 @@ async function collectNotices(stage: string, version: string, sdkVersion: string
   const packages = [];
   const refused: string[] = [];
   for (const info of byKey.values()) {
-    if (!isAllowedLicense(info.license)) refused.push(`${info.name}@${info.version} (${info.license})`);
+    if (!isAllowedPackageLicense(info.name, info.license))
+      refused.push(`${info.name}@${info.version} (${info.license})`);
     packages.push({ ...info, texts: await readLicenseTexts(info.dir) });
   }
   if (refused.length > 0)
@@ -348,6 +357,14 @@ async function main(argv: readonly string[]): Promise<void> {
   });
   const pruned = await cleanNodeModules(path.join(stage, 'node_modules'));
   log(`node_modules: ${String(pruned)} files without runtime use removed (types, source maps, docs, tests)`);
+  // The WebAssembly decoders are read by path (lib/imageDecode.ts): the import guard cannot see them.
+  for (const file of WASM_RUNTIME_FILES) {
+    const found = await stat(path.join(stage, 'node_modules', ...file.split('/'))).then(
+      (info) => info.isFile(),
+      () => false,
+    );
+    if (!found) throw new PackError(`runtime file missing in the package: node_modules/${file}`);
+  }
   for (const file of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'])
     await rm(path.join(stage, file));
 

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isPrunable, isPrunableFolder } from './files';
+import { isPrunable, isPrunableFolder, prunablePackagePaths } from './files';
 import {
   collectBareImports,
   isBareSpecifier,
@@ -14,6 +14,7 @@ import { lockedPackage } from './lockfile';
 import {
   findPackageDirs,
   isAllowedLicense,
+  isAllowedPackageLicense,
   packageRootOf,
   packageRootsOfSourceMap,
   readLicenseTexts,
@@ -197,6 +198,20 @@ describe('notices', () => {
     expect(isAllowedLicense('UNKNOWN')).toBe(false);
   });
 
+  it('MPL-2.0 passes for resvg-wasm alone (ADR-300)', () => {
+    expect(isAllowedPackageLicense('@resvg/resvg-wasm', 'MPL-2.0')).toBe(true);
+    expect(isAllowedPackageLicense('@resvg/resvg-wasm', 'GPL-3.0')).toBe(false);
+    expect(isAllowedPackageLicense('other', 'MPL-2.0')).toBe(false);
+    expect(isAllowedPackageLicense('@jsquash/avif', 'Apache-2.0')).toBe(true);
+  });
+
+  it('leaves out the encoders of the jSquash codecs, nothing of other packages', () => {
+    expect(prunablePackagePaths('@jsquash/avif')).toEqual(['codec/enc']);
+    expect(prunablePackagePaths('@jsquash/jpeg')).toEqual(['codec/enc']);
+    expect(prunablePackagePaths('@resvg/resvg-wasm')).toEqual([]);
+    expect(prunablePackagePaths('fastify')).toEqual([]);
+  });
+
   it('finds package roots in pnpm and flat layouts', () => {
     expect(packageRootOf('C:/r/node_modules/.pnpm/react@19.3.1/node_modules/react/cjs/x.js')).toBe(
       'C:/r/node_modules/.pnpm/react@19.3.1/node_modules/react',
@@ -245,6 +260,14 @@ describe('notices', () => {
       { file: 'LICENSE', text: 'MIT text' },
       { file: 'NOTICE.md', text: 'notice' },
     ]);
+    // The licenses of bundled codecs (jSquash) in `codec/`.
+    await put('node_modules/a/codec/LICENSE.codec.md', 'codec text\n');
+    await put('node_modules/a/codec/dec/LICENSE', 'too deep\n');
+    expect((await readLicenseTexts(path.join(dir, 'node_modules', 'a'))).map((text) => text.file)).toEqual([
+      'LICENSE',
+      'NOTICE.md',
+      'codec/LICENSE.codec.md',
+    ]);
   });
 
   it('renders a German overview with fenced license texts', () => {
@@ -269,5 +292,35 @@ describe('notices', () => {
     expect(text.indexOf('## a 2.0.0')).toBeLessThan(text.indexOf('## b 1.0.0'));
     expect(text).toContain('````text\nhas ``` inside\n````');
     expect(text).toContain('Das Paket enthält keine Lizenzdatei.');
+  });
+
+  it('adds what a WebAssembly package contains, with the license texts', () => {
+    const text = renderNotices({
+      version: '1.0.0',
+      packages: [
+        {
+          name: '@resvg/resvg-wasm',
+          version: '2.6.2',
+          license: 'MPL-2.0',
+          dir: '',
+          parts: new Set(['server']),
+          texts: [],
+        },
+        {
+          name: '@jsquash/avif',
+          version: '2.1.1',
+          license: 'Apache-2.0',
+          dir: '',
+          parts: new Set(['server']),
+          texts: [],
+        },
+      ],
+      sdk: { version: '0.3.322', licenseText: null },
+    });
+    expect(text).toContain('<https://mozilla.org/MPL/2.0/>');
+    expect(text).toContain('tiny-skia (BSD-3-Clause):');
+    expect(text).toContain('libaom (BSD-2-Clause):');
+    expect(text).toContain('Copyright 2019 Joe Drago. All rights reserved.');
+    expect(text).toContain('3. Neither the name of the copyright holder');
   });
 });

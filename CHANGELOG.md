@@ -9,9 +9,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - `/exit` (oder `/quit`) im Eingabefeld archiviert die Session und wechselt zur nächsten in der Seitenleiste; eine
   Worktree-Session fragt vorher, was mit Worktree und Branch passiert (WP-142).
 - `parallax setup <datei.json>` richtet einen Server in einem Schritt ein: Profile, Projekte, Favoriten, Ordner-Icons
-  (auch mit PNG-Bild bis 2048 px, das Parallax selbst verkleinert), Server-Einstellungen und die Freigabe für „Mehrere
-  Rechner“ – einmal je Datenordner, `--check` zeigt vorher, was sich ändert, `--force` wendet die Datei erneut an
-  (WP-146).
+  (auch mit Bild in jedem Format, das die App nimmt – Parallax bringt es selbst auf die passende Größe),
+  Server-Einstellungen und die Freigabe für „Mehrere Rechner“ – einmal je Datenordner, `--check` zeigt vorher, was sich
+  ändert, `--force` wendet die Datei erneut an (WP-146).
 - Für Skripte und Konfigurationswerkzeuge: `parallax --version`, `parallax status [--wait=<sekunden>]`, `--wait` für
   `setup` und `remote`, Port und Adresse der Freigabe per `parallax remote enable --port <n> --bind <ipv4>`;
   `parallax service install` wartet, bis der Server antwortet (WP-146).
