@@ -18,7 +18,7 @@ vi.mock('@web/state/hosts', async (original) => ({
   sendHostCommand: send,
 }));
 
-const QUERY: SearchQuery = { text: 'login', includeArchived: true, includeToolOutput: false };
+const QUERY: SearchQuery = { text: 'login', includeArchived: true, includeToolOutput: false, project: null };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -65,5 +65,36 @@ describe('useContentSearch (WP-115, CR7)', () => {
       await vi.advanceTimersByTimeAsync(10);
     });
     expect(send.mock.calls.map((call: unknown[]) => call[0])).toEqual([LOCAL_HOST_ID, LOCAL_HOST_ID, 'pc-2']);
+  });
+
+  it('WP-151: a project asks only its computer, with its path; all projects ask every computer', async () => {
+    const hosts: readonly HostId[] = [LOCAL_HOST_ID, 'pc-2'];
+    const shop: SearchQuery = { ...QUERY, project: { hostId: 'pc-2', path: '/srv/shop' } };
+    const { result, rerender } = renderHook(
+      ({ query }: { query: SearchQuery }) => useContentSearch(query, hosts, 10),
+      { initialProps: { query: shop } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(send.mock.calls).toEqual([
+      [
+        'pc-2',
+        {
+          name: 'search.query',
+          text: 'login',
+          includeArchived: true,
+          includeToolOutput: false,
+          projects: ['/srv/shop'],
+        },
+      ],
+    ]);
+    expect(result.current.phase).toBe('done');
+    rerender({ query: QUERY });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(send.mock.calls.slice(1).map((call: unknown[]) => call[0])).toEqual([LOCAL_HOST_ID, 'pc-2']);
+    expect(send.mock.calls[1]?.[1]).toMatchObject({ projects: [] });
   });
 });

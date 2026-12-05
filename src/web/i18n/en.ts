@@ -115,6 +115,13 @@ export const en = {
       cliVersion: 'Claude Code {version}',
       cliVersionHint: 'Reported by this session at its last start.',
       cliTooOld: 'Older than the version the Agent SDK expects ({required}) – update Claude Code.',
+      /** WP-151: the port block of a worktree session – `{variable}` is `PARALLAX_WORKTREE_PORT`, `{port}` its value. */
+      ports: {
+        label: 'Worktree ports',
+        range: '{from}–{to}',
+        title: 'Ports {from}–{to} of this worktree',
+        variable: '{variable}={port} – for Claude, the setup and every terminal of this session.',
+      },
     },
     /** Read-only facts of the server in the settings menu (R3-01, R3-02). */
     info: {

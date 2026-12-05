@@ -10,7 +10,6 @@ import {
   teardownExit,
   workLost,
 } from './cleanup';
-import { portRange } from './ports';
 
 /** WP-114: the pure rules of the worktree cleanup. */
 
@@ -64,11 +63,5 @@ describe('needsClose', () => {
     expect(needsClose({ archived: false, status: sampleStatusFacts({ runState: 'external' }) })).toBe(false);
     expect(needsClose({ archived: true, status: sampleStatusFacts({ runState: 'idle' }) })).toBe(false);
     expect(needsClose(null)).toBe(false);
-  });
-});
-
-describe('portRange', () => {
-  it('a block of ten ports', () => {
-    expect(portRange(41000)).toEqual({ from: 41000, to: 41009 });
   });
 });

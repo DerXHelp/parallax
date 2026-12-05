@@ -78,6 +78,13 @@ export async function switchBranch(sessionKey: string, branch: string): Promise<
   await sendCommand(sessionKey, { name: 'git.branchSwitch', entryId: entryOf(sessionKey), branch });
 }
 
+/** WP-151: the local branches of the session's repository, newest commit first (at most LIMITS.gitBranchesMax). */
+export type GitBranchList = CommandResult<'git.branches'>;
+
+export function fetchGitBranches(sessionKey: string): Promise<GitBranchList> {
+  return sendCommand(sessionKey, { name: 'git.branches', entryId: entryOf(sessionKey) });
+}
+
 export async function pushBranch(sessionKey: string): Promise<void> {
   await sendCommand(sessionKey, { name: 'git.push', entryId: entryOf(sessionKey) });
 }

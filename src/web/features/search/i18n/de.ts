@@ -9,6 +9,10 @@ export const de: typeof en = {
   options: 'Suchoptionen',
   includeArchived: 'Archivierte einbeziehen',
   includeToolOutput: 'Werkzeugausgaben',
+  project: {
+    label: 'Projekt',
+    all: 'Alle Projekte',
+  },
   results: 'Treffer',
   hintShort: 'Mindestens {min} Zeichen eingeben.',
   searching: 'Suche läuft…',
@@ -17,7 +21,7 @@ export const de: typeof en = {
   truncated: 'Nur die neuesten {max} Treffer je Rechner – den Text genauer fassen.',
   failed: 'Die Suche auf {host} ist fehlgeschlagen: {error}',
   thisComputer: 'diesem Rechner',
-  hint: '↑↓ wählen · Enter öffnet die Session am Treffer · Esc schließt',
+  hint: '↑↓ wählen · Enter öffnet die Session am Treffer (einen Plan in seinem Tab) · Esc schließt',
   kind: {
     prompt: 'Prompt',
     answer: 'Antwort',

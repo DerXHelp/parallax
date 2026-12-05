@@ -3,6 +3,7 @@ import { LIMITS } from '@shared/common';
 import { sampleGitDiffFile, sampleId, sampleReviewComment, sampleTime } from '@shared/samples';
 import { translate } from '@web/i18n';
 import { anchorOfRows, anchorUpdate, placeComment, placeComments, shownState, sideLines } from './anchor';
+import { canSwitchTo, filterBranches } from './branches';
 import { buildReviewFeedback, commentLocation, FEEDBACK_QUOTE_LINES, sortComments } from './feedback';
 import { patchToRows } from './patch';
 
@@ -187,5 +188,26 @@ describe('buildReviewFeedback (WP-113, ADR-254)', () => {
     expect(text).toContain('   > …');
     expect(buildReviewFeedback([], t)).toBe('');
     expect(commentLocation({ path: 'a.ts', line: 1200, endLine: 1200 })).toBe('a.ts:1200');
+  });
+});
+
+describe('branches (WP-151)', () => {
+  const branches = [
+    { name: 'feature/login', current: true, worktreePath: null },
+    { name: 'main', current: false, worktreePath: null },
+    { name: 'Feature/Docs', current: false, worktreePath: 'D:\\work\\docs' },
+  ];
+
+  it('filters by a case-insensitive part of the name and keeps the order', () => {
+    expect(filterBranches(branches, '  ')).toBe(branches);
+    expect(filterBranches(branches, 'FEAT').map((branch) => branch.name)).toEqual([
+      'feature/login',
+      'Feature/Docs',
+    ]);
+    expect(filterBranches(branches, 'nope')).toEqual([]);
+  });
+
+  it('switches neither to the current branch nor to one checked out in another worktree', () => {
+    expect(branches.map(canSwitchTo)).toEqual([false, true, false]);
   });
 });

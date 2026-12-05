@@ -1,8 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import type { SessionSummary } from '@shared/model';
-import { SAMPLE_IDS, sampleContextGauge, sampleHostState, sampleSummary } from '@shared/samples';
+import {
+  SAMPLE_IDS,
+  sampleContextGauge,
+  sampleHostState,
+  sampleStatusFacts,
+  sampleSummary,
+  sampleTime,
+  sampleWorktreeRef,
+} from '@shared/samples';
 import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { SessionHeader, showsPermissionMode } from './SessionHeader';
@@ -168,5 +176,55 @@ describe('SessionHeader working directory (WP-130, ADR-275)', () => {
       </TooltipProvider>,
     );
     expect(document.querySelector('[data-slot="header-workdir"]')).toBeNull();
+  });
+});
+
+describe('SessionHeader worktree ports and live line (WP-151)', () => {
+  function show(patch: Partial<SessionSummary>): void {
+    clientStore.setState({
+      hosts: {
+        [LOCAL_HOST_ID]: {
+          ...emptyHostRecord(LOCAL_HOST_ID),
+          hostState: sampleHostState(),
+          summaries: { [SAMPLE_IDS.entry]: sampleSummary(patch) },
+        },
+      },
+    });
+    render(
+      <TooltipProvider>
+        <SessionHeader sessionKey={KEY} />
+      </TooltipProvider>,
+    );
+  }
+
+  it('a live worktree with a port block shows its ports as a fixed-width fact', () => {
+    const worktree = sampleWorktreeRef({ portBase: 41020 });
+    show({ cwd: worktree.path, worktree });
+    const ports = document.querySelector<HTMLElement>('[data-slot="header-ports"]');
+    expect(ports?.textContent).toBe('41020–41029');
+    const item = ports?.parentElement;
+    expect(item?.classList.contains('shrink-0')).toBe(true);
+    expect(item?.className).toContain('@xl/bar:flex');
+    expect(item?.querySelector('dt')?.textContent).toBe('Worktree ports');
+  });
+
+  it('no ports without a block or once the worktree is removed', () => {
+    const worktree = sampleWorktreeRef({ portBase: null });
+    show({ cwd: worktree.path, worktree });
+    expect(document.querySelector('[data-slot="header-ports"]')).toBeNull();
+    cleanup();
+    resetClientStore();
+    show({ worktree: sampleWorktreeRef({ removedAt: sampleTime(9) }) });
+    expect(document.querySelector('[data-slot="header-ports"]')).toBeNull();
+  });
+
+  it('a tool that waits for a decision reads "Waiting for approval: …"', () => {
+    show({
+      activity: { kind: 'tool', tool: 'Bash', target: 'pnpm test', awaiting: true },
+      status: sampleStatusFacts({ runState: 'working' }),
+    });
+    expect(document.querySelector('[data-slot="header-line"]')?.textContent).toContain(
+      'Waiting for approval: pnpm test',
+    );
   });
 });

@@ -96,6 +96,12 @@ export const de: typeof en = {
       cliVersion: 'Claude Code {version}',
       cliVersionHint: 'Gemeldet von dieser Session bei ihrem letzten Start.',
       cliTooOld: 'Älter als die Version, die das Agent SDK erwartet ({required}) – aktualisiere Claude Code.',
+      ports: {
+        label: 'Worktree-Ports',
+        range: '{from}–{to}',
+        title: 'Ports {from}–{to} dieses Worktrees',
+        variable: '{variable}={port} – für Claude, das Setup und jedes Terminal dieser Session.',
+      },
     },
     info: {
       title: 'Über diesen Server',

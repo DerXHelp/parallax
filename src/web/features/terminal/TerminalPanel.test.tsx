@@ -2,12 +2,18 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useRef, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeSessionKey } from '@shared/common';
+import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
-import { SAMPLE_IDS, SAMPLE_REMOTE_HOST_ID } from '@shared/samples';
+import {
+  SAMPLE_IDS,
+  SAMPLE_REMOTE_HOST_ID,
+  sampleHostState,
+  sampleSummary,
+  sampleWorktreeRef,
+} from '@shared/samples';
 import { requestTerminalTarget, resetTerminalTargets } from '@web/shell/navigation/session-actions';
 import { installShortcutListener, useEscapeHandler } from '@web/shell/shortcuts';
-import { clientStore, resetClientStore } from '@web/state/store';
+import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { createFakeEngineFactory, type FakeEngine } from './lib/fake-engine';
 import { TerminalEnvironmentContext } from './state/environment';
@@ -622,5 +628,50 @@ describe('TerminalPanel (WP-105)', () => {
     });
     expect(server.socket.url).toBe(remoteTerminalSocketUrl(SAMPLE_REMOTE_HOST_ID));
     expect(server.socket.url).not.toBe(TERMINAL_SOCKET_URL);
+  });
+});
+
+describe('TerminalPanel (WP-151)', () => {
+  function worktreeSession(portBase: number | null): void {
+    const worktree = sampleWorktreeRef({ portBase });
+    clientStore.setState({
+      hosts: {
+        [LOCAL_HOST_ID]: {
+          ...emptyHostRecord(LOCAL_HOST_ID),
+          hostState: sampleHostState(),
+          summaries: { [SAMPLE_IDS.entry]: sampleSummary({ cwd: worktree.path, worktree }) },
+        },
+      },
+    });
+  }
+
+  it('a worktree with a port block names its ports in the tab strip and in the empty state', async () => {
+    worktreeSession(41030);
+    setup((fake) => {
+      fake.items = [sampleTerminalInfo({ terminalId: sampleTerminalId(1), shell: 'cmd' })];
+    });
+    const user = userEvent.setup();
+    await screen.findByRole('tab', { name: 'cmd 1' });
+    const chip = document.querySelector<HTMLElement>('[data-slot="terminal-ports"]');
+    expect(chip?.textContent).toContain('Ports 41030–41039');
+    expect(chip?.textContent).toContain('PARALLAX_WORKTREE_PORT holds the first one');
+    await user.click(screen.getByRole('button', { name: 'Close cmd 1' }));
+    const hint = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-slot="terminal-ports-hint"]');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(hint?.textContent).toBe(
+      'This worktree has the ports 41030–41039; PARALLAX_WORKTREE_PORT holds the first one in every terminal.',
+    );
+  });
+
+  it('no port hint without a block', async () => {
+    worktreeSession(null);
+    setup((fake) => {
+      fake.items = [sampleTerminalInfo({ terminalId: sampleTerminalId(1), shell: 'cmd' })];
+    });
+    await screen.findByRole('tab', { name: 'cmd 1' });
+    expect(document.querySelector('[data-slot="terminal-ports"]')).toBeNull();
   });
 });

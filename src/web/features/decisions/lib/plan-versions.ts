@@ -207,6 +207,11 @@ export interface PlanViewChoice {
   basisVersion: number | null;
   /** Running write when the choice was made: a NEW running write brings back the automatic view. */
   basisLiveItemId: string | null;
+  /**
+   * WP-151: made outside the tab (a plan hit of the search) – the newest version and a running write are
+   * not known yet; the panel fills both in once its version list arrived (`settlePlanBasis`).
+   */
+  basisPending?: true;
 }
 
 /**

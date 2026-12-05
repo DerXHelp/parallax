@@ -65,6 +65,23 @@ describe('sessionLine (WP-65 §1.1)', () => {
     ).toBe(true);
   });
 
+  it('WP-151: a tool that waits for a decision reads "awaiting" – its target, else the tool', () => {
+    const awaiting = (tool: string, target: string | null) =>
+      sessionLine(
+        sampleSummary({ activity: { kind: 'tool', tool, target, awaiting: true } }),
+        'needs-permission',
+      );
+    expect(awaiting('Bash', 'rm x')).toEqual({
+      kind: 'tool',
+      verb: 'awaiting',
+      tool: 'Bash',
+      target: 'rm x',
+      attention: true,
+    });
+    expect(awaiting('WebSearch', null)).toMatchObject({ verb: 'awaiting', target: 'WebSearch' });
+    expect(awaiting('mcp__github__search', null)).toMatchObject({ verb: 'awaiting', target: 'search' });
+  });
+
   it('nothing without activity and summary, for archived and external sessions', () => {
     expect(sessionLine(sampleSummary(), 'idle')).toBeNull();
     expect(sessionLine(sampleSummary({ turnSummary, archived: true }), 'done')).toBeNull();

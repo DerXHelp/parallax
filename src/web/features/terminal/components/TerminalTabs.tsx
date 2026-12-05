@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type DragEvent } from 'react';
 import type { ShellKind } from '@shared/model';
 import { TERMINAL_LIMITS, type TerminalId } from '@shared/terminal';
 import { cn } from '@web/lib/cn';
+import type { PortRange } from '@web/lib/worktree-ports';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -18,6 +19,7 @@ import { SHORT_SHELL_KEYS } from '../lib/shells';
 import type { TerminalController } from '../state/controller';
 import { terminalKind, type TerminalSessionState } from '../state/terminals';
 import { AddTerminalMenu } from './AddTerminalMenu';
+import { TerminalPortsChip } from './TerminalPorts';
 import { TerminalView } from './TerminalView';
 
 export interface TerminalTabsProps {
@@ -27,6 +29,8 @@ export interface TerminalTabsProps {
   /** The shells of the session's computer (WP-104). */
   shells?: readonly ShellKind[];
   onOpen: (shell: ShellKind) => void;
+  /** WP-151: the port block of the session's worktree, shown in the tab strip (null: none). */
+  ports?: PortRange | null;
 }
 
 /** Drag data of a terminal tab (its id). Neither files nor links, so the window's drop guard ignores it. */
@@ -97,9 +101,16 @@ function TabNameInput({
  * (their engines keep the output). A click on a tab also moves the focus into its terminal; arrow
  * keys only switch tabs. A double click, F2 or the tab's context menu renames it (empty = default name);
  * dragging a tab, or "Move left/right" in its context menu, changes the order – both are kept by the
- * server for every window.
+ * server for every window. WP-151: a worktree's port block sits next to "+".
  */
-export function TerminalTabs({ state, controller, defaultShell, shells, onOpen }: TerminalTabsProps) {
+export function TerminalTabs({
+  state,
+  controller,
+  defaultShell,
+  shells,
+  onOpen,
+  ports = null,
+}: TerminalTabsProps) {
   const tt = useTerminalT();
   const { items, activeId, numbers } = state;
   const [editing, setEditing] = useState<TerminalId | null>(null);
@@ -298,6 +309,7 @@ export function TerminalTabs({ state, controller, defaultShell, shells, onOpen }
             );
           })}
         </TabsList>
+        {ports === null ? null : <TerminalPortsChip ports={ports} />}
         <AddTerminalMenu
           defaultShell={defaultShell}
           {...(shells === undefined ? {} : { shells })}

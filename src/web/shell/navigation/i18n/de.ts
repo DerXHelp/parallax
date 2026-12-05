@@ -86,6 +86,7 @@ export const de: typeof en = {
     agent: 'Subagent: {target}',
     tool: '{tool}: {target}',
     toolOnly: 'Nutzt {tool}',
+    awaiting: 'Wartet auf Freigabe: {target}',
   },
   actions: {
     menu: 'Session-Aktionen',
