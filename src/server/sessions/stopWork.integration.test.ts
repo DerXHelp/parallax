@@ -584,6 +584,8 @@ describe('worktrees', () => {
     expect(state.stops).toBe(1);
     await h.waitFor(() => h.summary(entryId).worktreeSetup?.state === 'failed');
     expect(await undelivered(h, entryId)).toEqual(['After setup']);
+    // WP-151: not kept for a restart either.
+    expect(h.stores.registry.get(entryId)?.pendingStart).toBeNull();
     // "Start anyway" starts an empty session.
     await h.cmd({ name: 'session.resume', entryId });
     await h.settle();

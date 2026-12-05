@@ -1,8 +1,8 @@
 /**
  * Git service commands (WP-111; ADR-250, ADR-252, ADR-253): `git.status`, `git.diff`, `git.fileDiff`,
- * `git.commit`, `git.branchCreate`, `git.branchSwitch`, `git.push`, `worktree.list`, `worktree.inspect`,
- * `worktree.remove`. Host-routed (no lifecycle gate: archived and external entries can be read); the
- * handler answers ENTRY_NOT_FOUND itself. Every git call goes through `runner.ts` (absolute `git` on the
+ * `git.commit`, `git.branchCreate`, `git.branchSwitch`, `git.branches` (WP-151), `git.push`,
+ * `worktree.list`, `worktree.inspect`, `worktree.remove`. Host-routed (no lifecycle gate: archived and
+ * external entries can be read); the handler answers ENTRY_NOT_FOUND itself. Every git call goes through `runner.ts` (absolute `git` on the
  * session's PATH, argument arrays, reads hardened) and `repo.ts`.
  *
  * - Every command of an entry runs in its `cwd` (a worktree session: the worktree folder; WP-130: the
@@ -37,6 +37,7 @@ import {
   fileDiffAt,
   headCommit,
   inspectWorktree,
+  listBranches,
   listWorktrees,
   mergeBase,
   push,
@@ -56,6 +57,7 @@ export const GIT_COMMAND_NAMES = [
   'git.commit',
   'git.branchCreate',
   'git.branchSwitch',
+  'git.branches',
   'git.push',
   'worktree.list',
   'worktree.inspect',
@@ -237,6 +239,10 @@ export function createGitCommands(deps?: GitCommandDeps): HostCommandHandler {
         await switchBranch(ctx, entry.cwd, cmd.branch);
         deps.headChanged(cmd.entryId);
         return {} satisfies CommandResult<'git.branchSwitch'>;
+      }
+      case 'git.branches': {
+        const { entry, ctx } = await contextOf(cmd.entryId);
+        return (await listBranches(ctx, entry.cwd)) satisfies CommandResult<'git.branches'>;
       }
       case 'git.push': {
         const { entry, ctx } = await contextOf(cmd.entryId);

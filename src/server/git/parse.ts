@@ -317,6 +317,37 @@ export function parseWorktreeList(text: string, rules: PathRules): GitWorktree[]
   return out;
 }
 
+/** One local branch of `git for-each-ref` (WP-151, `parseBranchList`). */
+export interface BranchRef {
+  /** Short name (`refs/heads/` dropped). */
+  name: string;
+  /** `%(HEAD)`: checked out in the worktree git ran in. */
+  head: boolean;
+  /** `%(worktreepath)` in the host's spelling: the worktree that has it checked out; null = none. */
+  worktreePath: string | null;
+}
+
+/**
+ * WP-151: `git for-each-ref --format=%(refname)%00%(HEAD)%00%(worktreepath)%00 refs/heads` – three
+ * NUL-terminated fields per branch, git's newline after each record starts the next name (a ref name never
+ * holds a control character, a path may hold any). Refs outside `refs/heads/` are skipped.
+ */
+export function parseBranchList(text: string, rules: PathRules): BranchRef[] {
+  const fields = text.split('\0');
+  const out: BranchRef[] = [];
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const ref = (fields[i] ?? '').replace(/^\r?\n/, '');
+    if (!ref.startsWith('refs/heads/') || ref.length === 'refs/heads/'.length) continue;
+    const worktree = fields[i + 2] ?? '';
+    out.push({
+      name: ref.slice('refs/heads/'.length),
+      head: fields[i + 1] === '*',
+      worktreePath: worktree === '' ? null : hostPath(worktree, rules),
+    });
+  }
+  return out;
+}
+
 /** Why a push failed, from git's message (English, `LANGUAGE=en`). */
 export function classifyPushFailure(stderr: string): 'auth' | 'rejected' | 'network' | 'other' {
   const text = stderr.toLowerCase();

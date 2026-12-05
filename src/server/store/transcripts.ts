@@ -3,6 +3,7 @@ import { appendFile, mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Logger } from 'pino';
+import { z } from 'zod';
 import { conversationIdSchema, type ConversationId, type EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import type { TranscriptItem } from '@shared/model';
@@ -20,6 +21,14 @@ import { withFsRetry, type StoreWarningSink } from './jsonStore';
  * persisted op. Buffered single writer per file; loading folds by id (last line wins), sorts by
  * `order`, skips and counts broken lines. Streaming items are never persisted (dropped + counted).
  * A small LRU cache keeps folded conversations, updated on append.
+ *
+ * CR2-10 (WP-151): `readTail` of a conversation that is not cached reads the log from its end in chunks
+ * (`TailCollector`) instead of folding the whole file: the first line of an id seen from the end is its
+ * final state, only items that may belong to the tail are parsed with the schema and kept, the rest is
+ * remembered by id and order. An item of a high order may end long before an older one (a tool call
+ * that runs for an hour), so the scan may stop early only when every order above the tail is known –
+ * that needs the conversation's `lastOrder` (`TranscriptStoreOptions.lastOrder`); without it the scan
+ * reads the whole file (still without holding it). The result never goes into the cache.
  *
  * R1-16: in test/dev mode every appended line is checked against the schema (an invalid line would
  * be written and silently dropped on the next load); a file whose appends keep failing raises one
@@ -55,6 +64,211 @@ export interface TranscriptStoreOptions {
   /** Host warnings (STORE_WRITE_FAILED after repeated append failures). */
   warnings?: StoreWarningSink;
   logger?: Logger;
+  /**
+   * CR2-10: the highest order handed out in a conversation (`Conversation.lastOrder`); null = unknown.
+   * Lets `readTail` stop reading once every order above the tail was seen (see the file comment).
+   */
+  lastOrder?: (entryId: EntryId, conversationId: ConversationId) => number | null;
+}
+
+/** CR2-10: bytes read per step from the end of a log (`readTail`). */
+export const TAIL_CHUNK_BYTES = 64 * 1024;
+
+/** A line as this store writes it: the item id without parsing (ids without escapes only). */
+const UPSERT_ID = /^\{"v":1,"at":"[^"\\]*","op":"upsert","item":\{"id":"([^"\\]*)"/;
+const REMOVE_ID = /^\{"v":1,"at":"[^"\\]*","op":"remove","itemId":"([^"\\]*)"\}$/;
+
+/** What `readTail` needs of a line before deciding to check all of it (zod, unknown keys ignored). */
+const linePeekSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('upsert'), item: z.object({ id: z.string(), order: z.number() }) }),
+  z.object({ op: z.literal('remove'), itemId: z.string() }),
+]);
+
+/**
+ * CR2-10: the tail of a conversation from its log lines, newest line first. The first line of an id is
+ * its final state; its older lines (earlier in the file) are skipped, without parsing when
+ * `UPSERT_ID`/`REMOVE_ID` name the id. Keeps the `limit + 1` live items of the highest orders (the extra
+ * one tells `hasEarlier`); a line that cannot enter them is only remembered (id, order). Broken lines are
+ * skipped and counted like the fold does (a broken final line leaves the id open, so its previous valid
+ * line counts).
+ */
+class TailCollector {
+  private readonly seen = new Set<string>();
+  /** Removed ids whose order is still unknown (the remove line has none; an earlier upsert tells it). */
+  private readonly orderless = new Set<string>();
+  private readonly orders = new Set<number>();
+  private maxOrder = 0;
+  private readonly kept: TranscriptItem[] = [];
+  /** Index of the lowest order in `kept` once it is full. */
+  private low = -1;
+  /** A live item did not fit (or was pushed out). */
+  private more = false;
+  broken = 0;
+
+  constructor(private readonly limit: number) {}
+
+  private get cap(): number {
+    return this.limit + 1;
+  }
+
+  /** An unwritten line (already checked at append). */
+  addLine(line: TranscriptLogLine): void {
+    if (line.op === 'remove') this.remove(line.itemId);
+    else if (this.seen.has(line.item.id)) this.learnOrder(line.item.id, line.item.order);
+    else this.keep(line.item);
+  }
+
+  /** One line of the file. */
+  addText(text: string): void {
+    if (text.trim() === '') return;
+    const named = UPSERT_ID.exec(text) ?? REMOVE_ID.exec(text);
+    const id = named?.[1];
+    if (id !== undefined && this.seen.has(id) && !this.orderless.has(id)) return;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      this.broken += 1;
+      return;
+    }
+    const peek = linePeekSchema.safeParse(raw);
+    if (!peek.success) {
+      this.broken += 1;
+      return;
+    }
+    const line = peek.data;
+    if (line.op === 'remove') {
+      if (this.seen.has(line.itemId)) return;
+    } else if (this.seen.has(line.item.id)) {
+      this.learnOrder(line.item.id, line.item.order);
+      return;
+    } else if (!this.fits(line.item.order)) {
+      // Never part of the tail (`kept` is full and holds higher orders): only its id and order count.
+      this.seen.add(line.item.id);
+      this.note(line.item.order);
+      this.more = true;
+      return;
+    }
+    const checked = transcriptLogLineSchema.safeParse(raw);
+    if (!checked.success) {
+      this.broken += 1;
+      return;
+    }
+    this.addLine(checked.data);
+  }
+
+  /**
+   * True when no earlier line can change the tail: `kept` is full and every order between its lowest
+   * one and `lastOrder` (or the highest order seen) belongs to an id whose final state is known.
+   */
+  complete(lastOrder: number | null): boolean {
+    if (lastOrder === null || this.kept.length < this.cap) return false;
+    const low = this.kept[this.low]?.order ?? 0;
+    const top = Math.max(lastOrder, this.maxOrder);
+    if (top - low > this.orders.size) return false;
+    for (let order = top; order > low; order -= 1) if (!this.orders.has(order)) return false;
+    return true;
+  }
+
+  result(): { items: TranscriptItem[]; hasEarlier: boolean } {
+    const sorted = [...this.kept].sort((a, b) => a.order - b.order);
+    const extra = Math.max(0, sorted.length - this.limit);
+    return { items: sorted.slice(extra), hasEarlier: extra > 0 || this.more };
+  }
+
+  private fits(order: number): boolean {
+    if (this.kept.length < this.cap) return true;
+    const lowest = this.kept[this.low];
+    return lowest === undefined || order > lowest.order;
+  }
+
+  private keep(item: TranscriptItem): void {
+    this.seen.add(item.id);
+    this.note(item.order);
+    if (this.kept.length < this.cap) {
+      this.kept.push(item);
+      if (this.kept.length === this.cap) this.low = this.lowestIndex();
+      return;
+    }
+    this.more = true;
+    if (!this.fits(item.order)) return;
+    this.kept[this.low] = item;
+    this.low = this.lowestIndex();
+  }
+
+  private remove(id: string): void {
+    if (this.seen.has(id)) return;
+    this.seen.add(id);
+    this.orderless.add(id);
+  }
+
+  private learnOrder(id: string, order: number): void {
+    if (this.orderless.delete(id)) this.note(order);
+  }
+
+  private note(order: number): void {
+    this.orders.add(order);
+    if (order > this.maxOrder) this.maxOrder = order;
+  }
+
+  private lowestIndex(): number {
+    let index = 0;
+    this.kept.forEach((item, i) => {
+      if (item.order < (this.kept[index]?.order ?? Number.POSITIVE_INFINITY)) index = i;
+    });
+    return index;
+  }
+}
+
+/**
+ * CR2-10: calls `onLine` for every line of `file` (UTF-8), the last line first, reading TAIL_CHUNK_BYTES
+ * at a time from the end; after each chunk `done()` may end the reading. A missing file has no lines.
+ */
+async function readLinesFromEnd(
+  file: string,
+  onLine: (text: string) => void,
+  done: () => boolean,
+): Promise<void> {
+  let handle;
+  try {
+    handle = await open(file, 'r');
+  } catch (error) {
+    if (fsErrorCode(error) === 'ENOENT') return;
+    throw error;
+  }
+  try {
+    let position = (await handle.stat()).size;
+    const chunk = Buffer.allocUnsafe(TAIL_CHUNK_BYTES);
+    /** The newest unfinished line: its bytes after the chunk read last, in file order. */
+    let parts: Buffer[] = [];
+    while (position > 0) {
+      const size = Math.min(TAIL_CHUNK_BYTES, position);
+      position -= size;
+      const { bytesRead } = await handle.read(chunk, 0, size, position);
+      let end = bytesRead;
+      const last = end > 0 ? chunk.lastIndexOf(0x0a, end - 1) : -1;
+      if (last < 0) {
+        // No line break in this chunk: all of it belongs to the unfinished line.
+        parts.unshift(Buffer.from(chunk.subarray(0, end)));
+        continue;
+      }
+      const finished = Buffer.concat([chunk.subarray(last + 1, end), ...parts]);
+      if (finished.length > 0) onLine(finished.toString('utf8'));
+      parts = [];
+      end = last;
+      while (end > 0) {
+        const nl = chunk.lastIndexOf(0x0a, end - 1);
+        if (nl < 0) break;
+        if (end > nl + 1) onLine(chunk.toString('utf8', nl + 1, end));
+        end = nl;
+      }
+      if (end > 0) parts = [Buffer.from(chunk.subarray(0, end))];
+      if (done()) return;
+    }
+    if (parts.length > 0) onLine(Buffer.concat(parts).toString('utf8'));
+  } finally {
+    await handle.close();
+  }
 }
 
 export interface TranscriptStoreStats {
@@ -267,6 +481,55 @@ export function createTranscriptStore(options: TranscriptStoreOptions): FileTran
     return fold;
   };
 
+  /** `options.lastOrder`, never throwing; null = unknown. */
+  const lastOrderOf = (entryId: EntryId, conversationId: ConversationId): number | null => {
+    try {
+      const order = options.lastOrder?.(entryId, conversationId) ?? null;
+      return order !== null && Number.isSafeInteger(order) && order >= 0 ? order : null;
+    } catch (error) {
+      log.debug({ err: error }, 'transcript: lastOrder unavailable');
+      return null;
+    }
+  };
+
+  /**
+   * CR2-10: the tail of a conversation that is not cached – read from the end of the file inside its
+   * chain (no write runs meanwhile, the unwritten lines are exactly the queued ones, newest last).
+   */
+  const tailFromFile = async (
+    entryId: EntryId,
+    conversationId: ConversationId,
+    file: string,
+    limit: number,
+  ): Promise<{ items: TranscriptItem[]; hasEarlier: boolean }> => {
+    const state = stateFor(file);
+    const run = state.chain.then(async () => {
+      const collector = new TailCollector(limit);
+      for (let i = state.queue.length - 1; i >= 0; i -= 1) {
+        const queued = state.queue[i];
+        if (queued !== undefined) collector.addLine(queued.line);
+      }
+      const lastOrder = lastOrderOf(entryId, conversationId);
+      await readLinesFromEnd(
+        file,
+        (text) => {
+          collector.addText(text);
+        },
+        () => collector.complete(lastOrder),
+      );
+      if (collector.broken > 0) {
+        stats.brokenLines += collector.broken;
+        log.warn({ file: path.basename(file), broken: collector.broken }, 'transcript: skipped broken lines');
+      }
+      return collector.result();
+    });
+    state.chain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+
   /** Folded, sorted items of a conversation (cache, otherwise file + unwritten lines). */
   const sortedItems = async (entryId: EntryId, conversationId: ConversationId): Promise<TranscriptItem[]> => {
     const file = transcriptPath(options.home, entryId, conversationId);
@@ -326,10 +589,15 @@ export function createTranscriptStore(options: TranscriptStoreOptions): FileTran
       scheduleFlush();
     },
     readTail: async (entryId, conversationId, limit) => {
-      const items = await sortedItems(entryId, conversationId);
-      const count = Math.max(0, limit);
-      const start = Math.max(0, items.length - count);
-      return { items: items.slice(start), hasEarlier: start > 0 };
+      const count = Number.isNaN(limit) ? 0 : Math.min(Math.max(0, limit), Number.MAX_SAFE_INTEGER);
+      const file = transcriptPath(options.home, entryId, conversationId);
+      const cached = cache.get(file);
+      // CR2-10: a cached conversation answers from memory, any other one from the end of its file.
+      if (cached === undefined) return tailFromFile(entryId, conversationId, file, count);
+      touchCache(file, cached);
+      cached.sorted ??= [...cached.fold.values()].sort((a, b) => a.order - b.order);
+      const start = Math.max(0, cached.sorted.length - count);
+      return { items: cached.sorted.slice(start), hasEarlier: start > 0 };
     },
     readBefore: async (entryId, conversationId, beforeOrder, limit) => {
       const items = await sortedItems(entryId, conversationId);

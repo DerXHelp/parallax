@@ -90,6 +90,11 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   sauber ginge es mit `StatusFacts.turnActive` (Contract, ADR-159).
 - „Mehrere Rechner“ (Rolle, Kopplung lösen, Schlüssel erneuern, Protokoll) auf einem verwalteten Rechner bearbeiten:
   der Server erlaubt es bei `manage`, die Einstellungsseite zeigt den Abschnitt dort nicht (WP-148 §3).
+- Stufe eines Rechners aus `hello.access` statt `remoteAccess.peer.level` lesen; der Store hält sie bisher nicht
+  (WP-107 §5, WP-149).
+- `updateSettings` schickt `settings.update` an einen anderen Rechner ohne Prüfung `canSendTo` (WP-149).
+- Profil-Entwurf (`profiles/lib/draft.ts`) prüft doppelte Env-Namen und den Hinweis zu `claude.exe` auch für Linux nach
+  den Windows-Regeln (seit WP-104, WP-149).
 - Plan-Datei-Scan steht im Web (`decisions/lib/plan-file.ts`) und im Server (`detailTracker.ts`) – eine gemeinsame
   Regel bräuchte ein Modul in `src/shared`, Nutzen klein (FIX-R5 §3).
 - Englische Texte selten genutzter Features in eigene, nachgeladene Namensräume (Muster WP-67); `de` lädt schon nach.
