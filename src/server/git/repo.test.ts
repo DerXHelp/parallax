@@ -22,6 +22,7 @@ import {
   headCommit,
   inspectWorktree,
   inspectWorktreeLoss,
+  listBranches,
   listWorktrees,
   mergeBase,
   plainFolderChain,
@@ -185,6 +186,71 @@ describe('git repo operations (WP-111, real repositories)', () => {
       code: 'GIT_FAILED',
       params: { op: 'branch_switch' },
     });
+  });
+
+  it('WP-151 listBranches: newest commit first, current here, checked out in another worktree', async () => {
+    const repo = await createTestRepo();
+    const at = (date: string, args: readonly string[], cwd = repo.root) =>
+      repo.runner.ok({
+        cwd,
+        env: { ...repo.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+        args,
+        op: 'status',
+        mode: 'write',
+      });
+    await at('2030-01-01T10:00:00Z', ['commit', '-q', '--allow-empty', '-m', 'main moves']);
+    await at('2030-01-02T10:00:00Z', ['switch', '-q', '-c', 'feature/new']);
+    await at('2030-01-02T10:00:00Z', ['commit', '-q', '--allow-empty', '-m', 'newest']);
+    await repo.git(['switch', '-q', 'main']);
+    await repo.git(['branch', 'old', 'HEAD~1']);
+    const wt = path.join(repo.root, '.claude', 'worktrees', 'side');
+    await repo.git(['worktree', 'add', '-q', '-b', 'side', wt, 'HEAD~1']);
+    await at('2025-12-01T10:00:00Z', ['commit', '-q', '--allow-empty', '-m', 'old side work'], wt);
+
+    const list = await listBranches(repo.ctx, repo.root);
+    expect(list.truncated).toBe(false);
+    expect(list.branches[0]).toEqual({ name: 'feature/new', current: false, worktreePath: null });
+    expect(list.branches[1]).toEqual({ name: 'main', current: true, worktreePath: null });
+    expect(list.branches.find((b) => b.name === 'side')).toEqual({
+      name: 'side',
+      current: false,
+      worktreePath: wt,
+    });
+    expect(list.branches.map((b) => b.name).sort()).toEqual(['feature/new', 'main', 'old', 'side']);
+    // From the linked worktree: `side` is current there, `main` is checked out in the main worktree.
+    const fromSide = await listBranches(repo.ctx, wt);
+    expect(fromSide.branches.find((b) => b.name === 'side')).toEqual({
+      name: 'side',
+      current: true,
+      worktreePath: null,
+    });
+    expect(fromSide.branches.find((b) => b.name === 'main')).toEqual({
+      name: 'main',
+      current: false,
+      worktreePath: repo.root,
+    });
+
+    const outside = await makeTempHome('norepo-');
+    expect((await errorOf(listBranches(repo.ctx, outside))).error).toEqual({
+      code: 'NOT_A_GIT_REPO',
+      params: { path: outside },
+    });
+  });
+
+  it('WP-151 listBranches: at most LIMITS.gitBranchesMax, then truncated; an unborn repository has none', async () => {
+    const repo = await createTestRepo();
+    const head = (await repo.git(['rev-parse', 'HEAD'])).trim();
+    const lines = Array.from(
+      { length: LIMITS.gitBranchesMax + 2 },
+      (_, n) => `${head} refs/heads/b${String(n)}`,
+    );
+    await writeFile(path.join(repo.root, '.git', 'packed-refs'), `${lines.join('\n')}\n`, 'utf8');
+    const list = await listBranches(repo.ctx, repo.root);
+    expect(list.branches).toHaveLength(LIMITS.gitBranchesMax);
+    expect(list.truncated).toBe(true);
+
+    const empty = await createTestRepo({ empty: true });
+    expect(await listBranches(empty.ctx, empty.root)).toEqual({ branches: [], truncated: false });
   });
 
   it('push: without a remote GIT_PUSH_FAILED other; first push sets the upstream; a rejected push', async () => {

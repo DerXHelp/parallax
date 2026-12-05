@@ -21,6 +21,7 @@ import {
   type Conversation,
   type Draft,
   type Entry,
+  type PendingStart,
   type Profile,
   type RateLimitInfo,
   type ReviewComment,
@@ -269,12 +270,28 @@ export function settingsSleepPolicy(settings: () => Settings): SleepPolicy {
 export type EngineTerminal = Pick<TerminalService, 'openClaude' | 'claudeState' | 'remoteEpoch'> &
   Partial<Pick<TerminalService, 'runScript' | 'closeEntry' | 'stopWork'>>;
 
-/** WP-111: a start prompt that waits for the worktree's setup (ADR-251; runtime only, lost on a restart). */
+/**
+ * WP-111: a start prompt that waits for the worktree's setup (ADR-251). WP-151: kept in `Entry.pendingStart`
+ * (`EntryState.setHeldStart`) and restored at the server start (worktrees.ts `restoreHeldStart`).
+ */
 export interface HeldStart {
   text: string;
   attachments: PromptAttachments;
   pastes: readonly string[];
-  clientId: ClientId;
+  /** Who sent it; null after a restart (the command that releases it counts then). */
+  clientId: ClientId | null;
+  /** When it was held (`PendingStart.heldAt`). */
+  heldAt: string;
+}
+
+/** WP-151: what of a held start prompt is stored (`Entry.pendingStart`; the attachments by blob id). */
+export function pendingStartOf(held: HeldStart): PendingStart {
+  return {
+    text: held.text,
+    attachments: held.attachments.refs.map((ref) => ({ blobId: ref.blobId })),
+    pastes: [...held.pastes],
+    heldAt: held.heldAt,
+  };
 }
 
 /** `EngineCore.stopEpoch()` at the arrival of a command, timer … (stopWork.ts). */
@@ -455,8 +472,8 @@ export class EntryState {
   private reviewLoading: Promise<ReviewComment[]> | null = null;
   /** WP-111 (ADR-250/251): creating the worktree / its setup (`summary.worktreeSetup`; runtime only). */
   worktreeSetup: WorktreeSetup | null = null;
-  /** WP-111: the start prompt of `session.create` while the setup runs (or failed). */
-  heldStart: HeldStart | null = null;
+  /** WP-111: the start prompt of `session.create` while the setup runs (or failed); see `heldStart`. */
+  private held: HeldStart | null = null;
   /** WP-111: the HEAD watch of the entry's cwd (a branch switch shows at once). */
   private headWatch: GitHeadWatch | null = null;
   private headWatchStarting = false;
@@ -1024,6 +1041,25 @@ export class EntryState {
     if (isDeepStrictEqual(next, this.worktreeSetup)) return;
     this.worktreeSetup = next;
     this.touch(true);
+  }
+
+  /** WP-111: the start prompt of `session.create` while the worktree's setup runs (or failed); null = none. */
+  get heldStart(): HeldStart | null {
+    return this.held;
+  }
+
+  /** WP-151: holds (or drops) the start prompt; `Entry.pendingStart` keeps it across a restart. */
+  setHeldStart(next: HeldStart | null): void {
+    this.held = next;
+    const pendingStart = next === null ? null : pendingStartOf(next);
+    this.patch((e) => (e.pendingStart === null && pendingStart === null ? e : { ...e, pendingStart }));
+  }
+
+  /** The held start prompt, dropped (also from `Entry.pendingStart`); null = none. */
+  takeHeldStart(): HeldStart | null {
+    const held = this.held;
+    if (held !== null || this.entry.pendingStart !== null) this.setHeldStart(null);
+    return held;
   }
 
   // ---- review comments (WP-111, ADR-254) ----

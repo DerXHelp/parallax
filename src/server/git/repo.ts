@@ -17,7 +17,9 @@ import { appendFile, copyFile, lstat, mkdir, readFile, realpath } from 'node:fs/
 import { LIMITS } from '@shared/common';
 import { makeError } from '@shared/errors';
 import {
+  gitBranchSchema,
   isValidGitRefName,
+  type GitBranch,
   type GitDiffFile,
   type GitDiffScope,
   type GitStatus,
@@ -33,6 +35,7 @@ import {
   classifyPushFailure,
   countPatchLines,
   hostPath,
+  parseBranchList,
   parseRawNumstat,
   parseStatusV2,
   parseWorktreeList,
@@ -595,6 +598,47 @@ export async function switchBranch(ctx: GitContext, cwd: string, name: string): 
   await ctx.runner.ok(
     call(ctx, root, 'branch_switch', 'write', ['switch', name], { timeoutMs: GIT_LONG_TIMEOUT_MS }),
   );
+}
+
+export interface BranchListResult {
+  branches: GitBranch[];
+  /** More than LIMITS.gitBranchesMax local branches. */
+  truncated: boolean;
+}
+
+/**
+ * WP-151 (`git.branches`): the local branches of the repository of `cwd`, newest commit first, at most
+ * LIMITS.gitBranchesMax. `current` = checked out in the worktree of `cwd`; `worktreePath` = checked out
+ * in another worktree (`git switch` refuses it here). `%(worktreepath)` needs git ≥ 2.23. NOT_A_GIT_REPO;
+ * GIT_FAILED {op: 'branch_list'}.
+ */
+export async function listBranches(ctx: GitContext, cwd: string): Promise<BranchListResult> {
+  const root = await requireRoot(ctx, cwd);
+  const max = LIMITS.gitBranchesMax;
+  const result = await ctx.runner.ok(
+    call(ctx, root, 'branch_list', 'read', [
+      'for-each-ref',
+      '--sort=-committerdate',
+      `--count=${String(max + 1)}`,
+      '--format=%(refname)%00%(HEAD)%00%(worktreepath)%00',
+      'refs/heads',
+    ]),
+  );
+  const refs = parseBranchList(result.stdout, ctx.rules);
+  const branches: GitBranch[] = [];
+  let skipped = 0;
+  for (const ref of refs.slice(0, max)) {
+    const elsewhere =
+      ref.head || ref.worktreePath === null || ctx.rules.equal(ref.worktreePath, root)
+        ? null
+        : ref.worktreePath;
+    const branch = gitBranchSchema.safeParse({ name: ref.name, current: ref.head, worktreePath: elsewhere });
+    if (branch.success) branches.push(branch.data);
+    else skipped += 1;
+  }
+  // A name or path beyond the limits of the contract cannot be shown or switched to.
+  if (skipped > 0) logger.warn({ skipped }, 'git.branches: branches beyond the limits skipped');
+  return { branches, truncated: refs.length > max || result.truncated };
 }
 
 /**

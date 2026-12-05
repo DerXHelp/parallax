@@ -140,6 +140,7 @@ import { mergeUsage } from './overview';
 import { cwdLabel } from './summary';
 import { reopenedSinceMark } from './unread';
 import { createUsagePoller } from './usagePoll';
+import { restoreHeldStart } from './worktrees';
 
 export type { SessionManagerOptions, SleepPolicy } from './entryState';
 
@@ -1070,6 +1071,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         log.error({ err: error, entryId: entry.id }, 'transcript tail could not be read at the restart');
       }
     }
+    // WP-151: a start prompt held by an interrupted worktree setup waits again ("Start anyway").
+    await restoreHeldStart(core, s);
     s.touch();
   };
 

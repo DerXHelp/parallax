@@ -1,16 +1,24 @@
 /**
- * search.query / transcript.loadAround (WP-112): which entries reach the search service, and the
- * error codes of the jump to a hit. The worker itself is covered by service.test.ts.
+ * search.query / transcript.loadAround (WP-112): which entries reach the search service (WP-151: the
+ * project filter), and the error codes of the jump to a hit. The worker itself is covered by service.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import type { ClientId, EntryId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { Entry } from '@shared/model';
+import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import { commandResultSchemas, type HostCommand } from '@shared/protocol';
-import { sampleConversation, sampleEntry, sampleId, sampleItems, sampleTime } from '@shared/samples';
+import {
+  sampleConversation,
+  sampleEntry,
+  sampleId,
+  sampleItems,
+  sampleTime,
+  sampleWorktreeRef,
+} from '@shared/samples';
 import { createMemoryStores } from '../sessions/testing/memoryStores';
 import { CommandError, type CommandContext } from '../sync/ports';
-import { createSearchCommands } from './commands';
+import { createSearchCommands, inProjects } from './commands';
 import type { SearchQuery, SearchService } from './service';
 
 const CTX: CommandContext = { clientId: sampleId('cl', 1), cmdId: 'cmd-1' };
@@ -108,6 +116,43 @@ describe('search.query', () => {
         entryIds: [sampleId('en', 1)],
       },
     ]);
+  });
+
+  it('WP-151: projects keep the sessions of these projects (worktree.repoRoot ?? cwd, path rules)', async () => {
+    const repo = 'C:\\Work\\App';
+    const entries = [
+      entry(1, { cwd: 'c:\\work\\app\\' }),
+      entry(2, {
+        cwd: 'C:\\Work\\App\\.claude\\worktrees\\fix',
+        worktree: sampleWorktreeRef({ repoRoot: repo, path: 'C:\\Work\\App\\.claude\\worktrees\\fix' }),
+      }),
+      entry(3, { cwd: 'C:\\Work\\Other' }),
+      entry(4, { cwd: 'C:\\Work\\App\\sub' }),
+    ];
+    const stores = createMemoryStores({ entries });
+    const service = stubService();
+    const handler = createSearchCommands({
+      home: 'unused',
+      registry: stores.registry,
+      transcripts: stores.transcripts,
+      service,
+      rules: WIN32_PATHS,
+    });
+    await handler.handle(search({ projects: [repo] }), CTX);
+    await handler.handle(search({ projects: ['C:\\Work\\Other', 'C:\\Missing'] }), CTX);
+    await handler.handle(search({ projects: [] }), CTX);
+    expect(service.calls.map((c) => c.entryIds)).toEqual([
+      [sampleId('en', 1), sampleId('en', 2)],
+      [sampleId('en', 3)],
+      [1, 2, 3, 4].map((n) => sampleId('en', n)),
+    ]);
+  });
+
+  it('WP-151: inProjects compares POSIX paths exactly', () => {
+    const e = entry(1, { cwd: '/home/u/App', worktree: null });
+    expect(inProjects(e, ['/home/u/App/'], POSIX_PATHS)).toBe(true);
+    expect(inProjects(e, ['/home/u/app'], POSIX_PATHS)).toBe(false);
+    expect(inProjects(e, [], POSIX_PATHS)).toBe(true);
   });
 
   it('close() ends the service', () => {
