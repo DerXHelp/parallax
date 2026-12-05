@@ -67,7 +67,7 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 ### Sessions im Blick
 - **Seitenleiste** nach Projekt gruppiert oder als flache Liste. Je Session: Zustand, was sie gerade tut („Führt aus:
-  Tests ausführen“) oder das Fazit des letzten Turns, Branch und Modell; rechts der Kontext in Prozent bis zum
+  Tests ausführen“, „Wartet auf Freigabe: …“) oder das Fazit des letzten Turns, Branch und Modell; rechts der Kontext in Prozent bis zum
   Autocompact, darunter sein Füllstand als feine Linie. Die Zahl wartender Sessions steht auch im Fenstertitel.
 - **„Wartet“** über der Liste zählt die Sessions, die eine Antwort brauchen; jeder Klick führt zur nächsten (auch mit
   Alt+N). Alt+1…9 wählt die Sessions der Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
@@ -145,14 +145,18 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 - **Zeilenkommentare:** „+“ am Rand oder Zeilen markieren und C drücken; „An Claude senden“ legt alle offenen
   Kommentare als einen Block ins Eingabefeld, wo du ergänzt und sendest. Verschiebt sich der Code, wandern die
   Kommentare mit.
-- **Git-Leiste:** committen (alles oder ausgewählte Dateien), Branch anlegen oder wechseln, pushen mit der Zahl der
+- **Git-Leiste:** committen (alles oder ausgewählte Dateien), Branch anlegen oder aus der Liste der Branches wechseln
+  (Tippen filtert; ein Branch, der in einem anderen Worktree ausgecheckt ist, bleibt gesperrt), pushen mit der Zahl der
   offenen Commits. Fehlt Git eine Anmeldung, bietet Parallax „Im Terminal pushen“ an.
 
 ### Worktrees (optional)
 - **„Neue Session“ → „In eigenem Worktree“:** neuer Branch von einer Basis oder ein vorhandener Worktree. Der Ordner
   liegt wie bei `claude --worktree` unter `<repo>\.claude\worktrees\`; Parallax trägt ihn nur lokal in
   `.git/info/exclude` ein und kopiert Dateien aus `.worktreeinclude` (z. B. `.env`) hinüber.
-- In der Seitenleiste stehen Worktree-Sessions unter ihrem Repository, mit Worktree-Symbol am Branch.
+- In der Seitenleiste stehen Worktree-Sessions unter ihrem Repository, mit Worktree-Symbol am Branch. Hat der Worktree
+  einen Portbereich, zeigen Kopfzeile und Terminal-Tab ihn an.
+- **Neustart während des Setups:** Startet der Server neu, während der Setup-Befehl läuft, bleibt die erste Nachricht
+  erhalten; „Setup unterbrochen“ bietet dann „Trotzdem starten“ an.
 - **Aufräumen:** Beim Archivieren oder Entfernen prüft Parallax ungesicherte Dateien und nicht gepushte Commits und
   fragt: „Worktree behalten“, „Worktree löschen, Branch behalten“ oder „Worktree und Branch löschen“.
 - Je Projekt lassen sich ein Setup- und ein Teardown-Befehl und ein Portbereich einstellen
@@ -181,7 +185,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 ### Suche
 - **Strg+Umschalt+F** durchsucht die Inhalte aller Sessions: Prompts, Antworten, Titel, Fazits und Pläne, auf Wunsch
-  ohne Archiv oder mit Werkzeugausgaben. Enter öffnet die Session an der Fundstelle. Strg+K bietet „In Inhalten
+  nur in einem Projekt, ohne Archiv oder mit Werkzeugausgaben. Enter öffnet die Session an der Fundstelle, einen
+  Plan-Treffer im Tab „Plan“ bei seiner Version. Strg+K bietet „In Inhalten
   suchen“ für den eingegebenen Text an.
 
 ### Benachrichtigungen
@@ -462,7 +467,12 @@ Rechner, mit dessen Claude Code, Profilen und Ordnern. **Ab Werk ist das aus.**
   „Andere steuern“ → „Rechner hinzufügen…“ und Adresse, Port, Code und Anzeigenamen eintragen.
 - **Arbeiten:** Die Sessions des anderen Rechners tragen ein farbiges Rechner-Badge; „Gruppieren nach“ ordnet nach
   Rechner und/oder Verzeichnis. „Neue Session“ fragt zuerst nach dem Rechner. Benachrichtigungen erscheinen dort, wo
-  zuletzt gearbeitet wurde, ein Klick öffnet die Session. Editor und Explorer öffnen nur Dateien eigener Sessions.
+  zuletzt gearbeitet wurde, ein Klick öffnet die Session; hat ein Fenster sie schon gemeldet, bleibt die Meldung des
+  steuernden Rechners still. Editor und Explorer öffnen nur Dateien eigener Sessions.
+- **Verwalten:** Mit der Stufe „Verwalten“ wählt die Einstellungsseite oben den Rechner. Dann bearbeitest du dort seine
+  Sessions-, Projekt- und Server-Einstellungen, seine Profile und seine Updates. Editor, Konsole und „Aus Datei
+  installieren“ gibt es nur auf dem Rechner selbst. Hast du ein Profil noch nicht gespeichert, fragt die Seite vor dem
+  Wechsel.
 - **Gültigkeit:** Eine Kopplung endet 90 Tage nach dem Koppeln, außerdem nach 30 Tagen ohne Verbindung. Beide Rechner
   zeigen, bis wann sie gilt, und erinnern in den letzten sieben Tagen. Danach – und nach jedem Aufheben – braucht es einen
   neuen Code. Ein Neustart, ein Update oder eine neue IP-Adresse brauchen keinen. Jede Kopplung bekommt auf beiden Seiten

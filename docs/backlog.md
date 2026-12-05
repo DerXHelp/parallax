@@ -13,7 +13,7 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 
 ## 1. Terminiert
 - **cross-spawn ≥ 7.1.1 ab 13.12.2026:** Update, Audit-Ausnahme (ADR-268) entfernen, danach Release. Erst damit kommen
-  WP-143 bis WP-147 auf die produktiven Instanzen.
+  WP-143 bis WP-152 auf die produktiven Instanzen.
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
@@ -30,7 +30,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **`opusplan` und `modelPicker`** auf dem Rechner, auf dem der Fehler auffiel (WP-73).
 - **Im Alltag beobachten, live nicht geprüft:** Titel nach `/clear` (WP-143), Kopfzeile mit Task-Chips (WP-147), Strg+B,
   „Zurückholen“, Seitenfrage während eines Werkzeugs, MCP-Aktionen (WP-69…71), Modell in der Fußzeile (WP-74),
-  Übersetzungen von `peer_message_hold` an echten Daten (WP-95).
+  Übersetzungen von `peer_message_hold` an echten Daten (WP-95); stiller Wächter-Toast mit zwei echten Rechnern
+  (WP-150), Profile und Updates eines verwalteten Rechners (WP-149).
 - **Optional:** Elicitation mit einem echten MCP-Server, Formular und URL (WP-112 §4, WP-117); fremder
   `parallax:`-Schlüssel, fremde `Parallax.lnk`, getrenntes Netzlaufwerk im Ordner-Browser (CODE-REVIEW-2-S2); WP61-01
   und WP61-03 erneut (CODE-REVIEW-3-S).
@@ -45,23 +46,7 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   Kopfzeile zeigt den laufenden Workflow seit WP-147 als Chip. Eine eigene Karte (Phasen, Agenten, Fortschritt) lohnt
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
-## 4. In Arbeit (`feature/backlog`, Plan `docs/wp/WP-148.md`)
-- **Profile und Einstellungen eines anderen Rechners bearbeiten** (WP-75 §8, A5; WP-107 §5) – WP-149.
-- **Kleine Lücken** – WP-151:
-  - Suche: Projektfilter; Plan-Treffer öffnen das Plan-Panel bei ihrer Version (WP-115 §5).
-  - Branch-Auswahl über einen Befehl `git.branches` (WP-113 §5, WP-117).
-  - Ports eines Worktrees in Kopfzeile und Terminal, nicht nur im Setup-Banner (WP-114 §5).
-  - Ein gehaltener Start-Prompt übersteht einen Neustart des Servers mitten im Worktree-Setup (WP-111 §6, WP-117).
-  - Live-Zeile bei offener Entscheidung: „Wartet auf Freigabe: …“ statt des Werkzeug-Verbs (Rest von WP-68 §3.5; das
-    Werkzeug nennt die Zeile seit WP-71).
-- **Aufräumen** – WP-152:
-  - Zustand je Session aufräumen, wenn eine Session verschwindet (R5W-08, FIX-R5 §3).
-  - Doppelte Helfer: `stopTask` (dreimal), eigener `/api/file`-Leser in `decisions` (FIX-R5 §3, FIX-R5-F4).
-  - „ResizeObserver loop completed with undelivered notifications“ beim Öffnen des Seitenpanels (WP-147).
-  - Importkosten der Web-Tests, Default-Timeout im Projekt `web` (FLAKES).
-  - Transkript-Enden ohne Volllesen (CR2-10, CODE-REVIEW-2-S1).
-
-## 5. Weitere Notizen (klein, nicht priorisiert)
+## 4. Weitere Notizen (klein, nicht priorisiert)
 - Rechnerweite `NPM_CONFIG_*`/`PNPM_HOME` in Sessions erhalten (Firmen-Mirror)? Heute nur über `${env:NAME}` im Profil
   (WP-11).
 - `DecisionStore.hasPlan(entryId, version)` (nur `stat`), damit `plan.list` nach einem Neustart keine Plantexte liest
@@ -95,6 +80,11 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - `updateSettings` schickt `settings.update` an einen anderen Rechner ohne Prüfung `canSendTo` (WP-149).
 - Profil-Entwurf (`profiles/lib/draft.ts`) prüft doppelte Env-Namen und den Hinweis zu `claude.exe` auch für Linux nach
   den Windows-Regeln (seit WP-104, WP-149).
+- Ein nach einem Neustart wiederhergestellter Start-Prompt zeigt immer „Setup unterbrochen“, auch wenn das Setup vorher
+  schon gescheitert war (`Entry.pendingStart` hält keinen Exit-Code, WP-151s).
+- `readTail` mit `MAX_SAFE_INTEGER` (`sessions/external.ts`, `sideQuestions.ts`) liest weiter die ganze Datei; der
+  Contract nennt keine engere Grenze (WP-151s).
+- Nicht Prettier-sauber, schon vor WP-151: `worktrees/WorktreeNotice.test.tsx`, `lib/activity{,.test}.ts`.
 - Plan-Datei-Scan steht im Web (`decisions/lib/plan-file.ts`) und im Server (`detailTracker.ts`) – eine gemeinsame
   Regel bräuchte ein Modul in `src/shared`, Nutzen klein (FIX-R5 §3).
 - Englische Texte selten genutzter Features in eigene, nachgeladene Namensräume (Muster WP-67); `de` lädt schon nach.
