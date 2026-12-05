@@ -1,8 +1,8 @@
 /**
  * WP-146 (ADR-299): reads the setup file of `parallax setup <file>` – JSON (a leading BOM is fine),
  * checked with `setupDocumentSchema`, every finding with its place – and the pictures it names
- * (absolute, or relative to the setup file; PNG up to `SETUP_PICTURE_INPUT_MAX_EDGE_PX`, brought to the
- * stored size by `setup/picture.ts`), as the body of `POST /api/launcher/setup`. Only regular files are
+ * (absolute, or relative to the setup file; every format the UI takes, brought to the stored size by
+ * `setup/picture.ts`), as the body of `POST /api/launcher/setup`. Only regular files are
  * read (`openRegularFile`, never a FIFO or device); the server checks the document and the pictures again.
  */
 import path from 'node:path';
@@ -14,6 +14,7 @@ import { HOST_PATH_RULES, fsErrorCode } from '../lib/paths';
 import {
   SETUP_PICTURE_INPUT_MAX_BYTES,
   SETUP_PICTURE_INPUT_MAX_EDGE_PX,
+  SETUP_PICTURE_INPUT_MAX_PIXELS,
   prepareFolderPicture,
   type PreparedPicture,
 } from '../setup/picture';
@@ -80,14 +81,17 @@ export function issuePath(segments: readonly PropertyKey[]): string {
 /** Why a picture cannot be used, in words (after "the picture <path>"). */
 function pictureProblem(problem: Exclude<PreparedPicture, { kind: 'ok' }>): string {
   switch (problem.kind) {
-    case 'not_png':
-      return 'is no PNG (other formats: convert it first)';
+    case 'unknown_format':
+      return 'is in no format Parallax reads (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG)';
+    case 'unsupported':
+      return 'is a CMYK JPEG, which Parallax cannot convert - save it in RGB or as PNG';
     case 'damaged':
       return `is damaged (${problem.reason})`;
     case 'too_large':
       return (
         `has ${String(problem.width)} x ${String(problem.height)} px - at most ` +
-        `${String(SETUP_PICTURE_INPUT_MAX_EDGE_PX)} x ${String(SETUP_PICTURE_INPUT_MAX_EDGE_PX)} px`
+        `${String(SETUP_PICTURE_INPUT_MAX_EDGE_PX)} px per edge and ` +
+        `${String(SETUP_PICTURE_INPUT_MAX_PIXELS / 1_000_000)} megapixels`
       );
     case 'too_big':
       return 'is too large even after scaling';
@@ -101,7 +105,7 @@ export async function loadSetupFile(
     read?: ReadLimited;
     rules?: PathRules;
     /** Test seam: decode and scale a picture (default `prepareFolderPicture`). */
-    prepare?: (bytes: Uint8Array) => PreparedPicture;
+    prepare?: (bytes: Uint8Array) => Promise<PreparedPicture>;
   },
 ): Promise<SetupFileResult> {
   const read = options.read ?? readLimited;
@@ -169,7 +173,15 @@ export async function loadSetupFile(
         );
         continue;
       }
-      const prepared = prepare(picture);
+      let prepared: PreparedPicture;
+      try {
+        prepared = await prepare(picture);
+      } catch (error) {
+        // A decoder that does not load (a broken installation), not the picture.
+        const reason = error instanceof Error ? error.message : String(error);
+        problems.push(`  ${field}: the picture ${target} cannot be decoded here (${reason}).`);
+        continue;
+      }
       if (prepared.kind === 'ok') images[key] = prepared.png.toString('base64');
       else problems.push(`  ${field}: the picture ${target} ${pictureProblem(prepared)}.`);
     }

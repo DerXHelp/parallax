@@ -88,8 +88,9 @@ const folderLookFields = {
   text: z.string().max(LIMITS.favoriteTextChars).default(''),
   color: profileColorSchema.default('blue'),
   /**
-   * A PNG – absolute or relative to the setup file; null = symbol or letters. The launcher brings it to
-   * the stored size (`FOLDER_IMAGE_EDGE_PX`, `server/setup/picture.ts`); on the wire it is that PNG.
+   * A picture in any format the UI takes – absolute or relative to the setup file; null = symbol or
+   * letters. The launcher decodes it and brings it to the stored size (`FOLDER_IMAGE_EDGE_PX`,
+   * `server/setup/picture.ts`, ADR-300); on the wire it is that PNG.
    */
   image: pathSchema.nullable().default(null),
 };

@@ -82,7 +82,8 @@ export function resizeRgba(image: RgbaImage, width: number, height: number): Rgb
   const across = taps(sourceWidth, width);
   const down = taps(sourceHeight, height);
   // Pass 1, across: every source row → `width` premultiplied linear pixels.
-  const middle = new Float64Array(width * sourceHeight * 4);
+  // Float32 is precise enough here and halves the buffer of a tall photo.
+  const middle = new Float32Array(width * sourceHeight * 4);
   const line = new Float64Array(sourceWidth * 4);
   for (let y = 0; y < sourceHeight; y += 1) {
     for (let x = 0; x < sourceWidth; x += 1) {

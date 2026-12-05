@@ -42,8 +42,8 @@ function pngHeaderOnly(width: number, height: number): Buffer {
   return header;
 }
 
-const prepared = (bytes: Buffer): string => {
-  const result = prepareFolderPicture(bytes);
+const prepared = async (bytes: Buffer): Promise<string> => {
+  const result = await prepareFolderPicture(bytes);
   return result.kind === 'ok' ? result.png.toString('base64') : result.kind;
 };
 
@@ -78,8 +78,8 @@ describe('loadSetupFile (WP-146)', () => {
       body: {
         document: expect.objectContaining({ schemaVersion: 1 }) as unknown,
         images: {
-          'icons/app.png': prepared(app),
-          '/opt/shared/logo.png': prepared(logo),
+          'icons/app.png': await prepared(app),
+          '/opt/shared/logo.png': await prepared(logo),
         },
       },
     });
@@ -133,7 +133,7 @@ describe('loadSetupFile (WP-146)', () => {
     expect(lines.slice(1).join('\n')).toMatch(/^ {2}projects\["\/srv\/a"\]: Unrecognized key: "setUp"$/m);
   });
 
-  it('pictures that are missing, too large, no PNG or outside the path rules are named together', async () => {
+  it('pictures that are missing, too large, in no known format or outside the path rules are named together', async () => {
     const doc = {
       schemaVersion: 1,
       favorites: [
@@ -142,31 +142,70 @@ describe('loadSetupFile (WP-146)', () => {
         { path: '/srv/c', image: '/proc/self/environ' },
       ],
       folderIcons: [
-        { path: '/srv/d', image: 'logo.jpg' },
+        { path: '/srv/d', image: 'notes.txt' },
         { path: '/srv/e', image: 'wide.png' },
         { path: '/srv/f', image: 'cut.png' },
+        { path: '/srv/g', image: 'logo.jpg' },
       ],
     };
     const fs = files({
       '/home/u/s.json': JSON.stringify(doc),
-      '/home/u/big.png': Buffer.alloc(4 * 1024 * 1024 + 1, 1),
-      '/home/u/logo.jpg': Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
-      '/home/u/wide.png': pngHeaderOnly(3000, 10),
+      '/home/u/big.png': Buffer.alloc(25 * 1024 * 1024 + 1, 1),
+      '/home/u/notes.txt': 'just text',
+      '/home/u/wide.png': pngHeaderOnly(20_000, 10),
       '/home/u/cut.png': png(8, 8).subarray(0, 40),
+      '/home/u/logo.jpg': Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]),
     });
     expect(await load('s.json', fs)).toEqual({
       kind: 'error',
       lines: [
         'The pictures of /home/u/s.json cannot be read:',
         '  favorites[0].image: the picture /home/u/gone.png is not there.',
-        '  favorites[1].image: the picture /home/u/big.png is larger than 4 MB.',
+        '  favorites[1].image: the picture /home/u/big.png is larger than 25 MB.',
         '  favorites[2].image: the picture path /proc/self/environ is not allowed (pseudo_fs).',
-        '  folderIcons[0].image: the picture /home/u/logo.jpg is no PNG (other formats: convert it first).',
-        '  folderIcons[1].image: the picture /home/u/wide.png has 3000 x 10 px - at most 2048 x 2048 px.',
+        '  folderIcons[0].image: the picture /home/u/notes.txt is in no format Parallax reads (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG).',
+        '  folderIcons[1].image: the picture /home/u/wide.png has 20000 x 10 px - at most 16384 px per edge and 50 megapixels.',
         '  folderIcons[2].image: the picture /home/u/cut.png is damaged (truncated).',
+        '  folderIcons[3].image: the picture /home/u/logo.jpg is damaged (header).',
       ],
     });
     expect(fs.asked).not.toContain('/proc/self/environ');
+  });
+
+  it('a CMYK JPEG is named with what to do', async () => {
+    const doc = { schemaVersion: 1, folderIcons: [{ path: '/srv/a', image: 'print.jpg' }] };
+    const fs = files({ '/home/u/s.json': JSON.stringify(doc), '/home/u/print.jpg': png(2, 2) });
+    const result = await loadSetupFile('s.json', {
+      cwd: '/home/u',
+      read: fs.read,
+      rules: POSIX_PATHS,
+      prepare: () => Promise.resolve({ kind: 'unsupported', reason: 'cmyk_jpeg' }),
+    });
+    expect(result).toEqual({
+      kind: 'error',
+      lines: [
+        'The pictures of /home/u/s.json cannot be read:',
+        '  folderIcons[0].image: the picture /home/u/print.jpg is a CMYK JPEG, which Parallax cannot convert - save it in RGB or as PNG.',
+      ],
+    });
+  });
+
+  it('a decoder that fails to load is named for the picture, not thrown', async () => {
+    const doc = { schemaVersion: 1, folderIcons: [{ path: '/srv/a', image: 'a.jpg' }] };
+    const fs = files({ '/home/u/s.json': JSON.stringify(doc), '/home/u/a.jpg': png(2, 2) });
+    const result = await loadSetupFile('s.json', {
+      cwd: '/home/u',
+      read: fs.read,
+      rules: POSIX_PATHS,
+      prepare: () => Promise.reject(new Error('wasm missing')),
+    });
+    expect(result).toEqual({
+      kind: 'error',
+      lines: [
+        'The pictures of /home/u/s.json cannot be read:',
+        '  folderIcons[0].image: the picture /home/u/a.jpg cannot be decoded here (wasm missing).',
+      ],
+    });
   });
 
   it('issuePath: names, indexes and keys that are no names', () => {

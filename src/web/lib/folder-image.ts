@@ -1,4 +1,9 @@
-import { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES, folderImageSize } from '@shared/model';
+import {
+  FOLDER_IMAGE_EDGE_PX,
+  FOLDER_IMAGE_INPUT_MAX_BYTES,
+  FOLDER_IMAGE_MAX_BYTES,
+  folderImageSize,
+} from '@shared/model';
 import {
   decodeAnyImage,
   type DecodedImage,
@@ -20,8 +25,8 @@ import {
  * byte limit (PNG; else WebP, which keeps transparency) – shared with `parallax setup` (WP-146).
  */
 export { FOLDER_IMAGE_EDGE_PX, FOLDER_IMAGE_MAX_BYTES };
-/** Files above this size are not even decoded (memory of a giant photo). */
-export const FOLDER_IMAGE_INPUT_MAX_BYTES = 25 * 1024 * 1024;
+/** Files above this size are not even decoded (shared with `parallax setup`). */
+export { FOLDER_IMAGE_INPUT_MAX_BYTES };
 
 export const FOLDER_IMAGE_STEPS: readonly EncodeStep[] = [
   { type: 'image/png', quality: null },

@@ -355,10 +355,12 @@ Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmeld
     Zeichen statt des Symbols), `color` und `image`.
     Favoriten zusätzlich `profile`: der Name eines Profils aus der Datei oder auf dem Server; ohne gilt das
     Standardprofil.
-  - `image` – ein PNG bis 2048 × 2048 Pixel und 4 MB, relativ zur Einrichtungsdatei oder absolut. Parallax speichert
-    es wie ein Bild aus der App mit höchstens 256 × 256 Pixeln. Größere Bilder verkleinert es mit einem Lanczos-Filter
-    im linearen Farbraum, so bleiben feine Linien und weiche Ränder erhalten; kleine Icons vergrößert es ohne
-    Weichzeichnen. Andere Formate vorher in PNG umwandeln.
+  - `image` – ein Bild in jedem Format, das auch die App nimmt (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG), bis 25 MB,
+    relativ zur Einrichtungsdatei oder absolut. Parallax speichert es wie ein Bild aus der App mit höchstens
+    256 × 256 Pixeln. Größere Bilder verkleinert es mit einem Lanczos-Filter im linearen Farbraum, so bleiben feine
+    Linien und weiche Ränder erhalten; kleine Icons vergrößert es ohne Weichzeichnen, ein SVG zeichnet es gleich in
+    der Zielgröße. Wie im Browser zählt bei Animationen das erste Bild und bei Fotos die EXIF-Drehung. Nur
+    JPEGs im CMYK-Farbraum (aus der Druckvorstufe) vorher in RGB speichern.
   - `settings` – `idleSleep` (`enabled`, `minutes`), `promptSuggestions`, `remoteControl.newSessions`
     (`follow_claude`, `on`, `off`), `updates` (`check`, `registry`) und `console.defaultShell` (`login`, `bash`,
     `zsh`, `fish`, `pwsh`). Die Standard-Shell kann nur dieser Rechner selbst setzen, ein steuernder Rechner nicht.

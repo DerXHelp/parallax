@@ -17,6 +17,12 @@ export interface RgbaImage {
   data: Uint8Array;
 }
 
+/** The largest picture a decoder takes – checked from the header, before pixels are allocated. */
+export interface ImageLimits {
+  maxEdge: number;
+  maxPixels: number;
+}
+
 export type PngDecodeResult =
   | { kind: 'ok'; image: RgbaImage }
   | { kind: 'not_png' }
@@ -234,7 +240,7 @@ function chunkCrc(type: Uint8Array, data: Uint8Array): number {
   return crc32(data, crc32(type));
 }
 
-function decodeChunks(bytes: Uint8Array, maxEdge: number): PngDecodeResult {
+function decodeChunks(bytes: Uint8Array, limits: ImageLimits): PngDecodeResult {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let header: Header | null = null;
   let palette: Uint8Array | null = null;
@@ -255,8 +261,9 @@ function decodeChunks(bytes: Uint8Array, maxEdge: number): PngDecodeResult {
     if (header === null) {
       if (name !== 'IHDR') throw new Damaged('header');
       header = readHeader(dataView, data);
-      if (header.width > maxEdge || header.height > maxEdge)
-        return { kind: 'too_large', width: header.width, height: header.height };
+      const { width, height } = header;
+      if (width > limits.maxEdge || height > limits.maxEdge || width * height > limits.maxPixels)
+        return { kind: 'too_large', width, height };
       continue;
     }
     switch (name) {
@@ -302,13 +309,19 @@ function decodeChunks(bytes: Uint8Array, maxEdge: number): PngDecodeResult {
   return { kind: 'ok', image: { width: header.width, height: header.height, data: out } };
 }
 
-/** Decodes a PNG into 8-bit RGBA; `maxEdge` is checked before anything is inflated. */
-export function decodePng(bytes: Uint8Array, options: { maxEdge: number }): PngDecodeResult {
+/** Decodes a PNG into 8-bit RGBA; the limits are checked before anything is inflated. */
+export function decodePng(
+  bytes: Uint8Array,
+  options: { maxEdge: number; maxPixels?: number },
+): PngDecodeResult {
   if (bytes.length < SIGNATURE.length || SIGNATURE.some((byte, i) => bytes[i] !== byte)) {
     return { kind: 'not_png' };
   }
   try {
-    return decodeChunks(bytes, options.maxEdge);
+    return decodeChunks(bytes, {
+      maxEdge: options.maxEdge,
+      maxPixels: options.maxPixels ?? options.maxEdge * options.maxEdge,
+    });
   } catch (error) {
     if (error instanceof Damaged) return { kind: 'damaged', reason: error.message };
     throw error;
