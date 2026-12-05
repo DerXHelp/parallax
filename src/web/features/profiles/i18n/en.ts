@@ -66,8 +66,12 @@ export const en = {
     color: 'Color',
     executable: 'Program',
     executableAuto: 'Automatic – the claude installed on this computer',
+    /** WP-149: the profiles of another computer. */
+    executableAutoRemote: 'Automatic – the claude installed on {name}',
     executablePath: 'Fixed path',
     executablePathLabel: 'Path to claude.exe',
+    /** WP-149: the profiles of a Linux computer. */
+    executablePathLabelPosix: 'Path to claude',
     executablePlaceholder: 'C:\\Users\\me\\.local\\bin\\claude.exe',
     /** WP-104: the example on a Linux computer. */
     executablePlaceholderPosix: '/home/me/.local/bin/claude',
@@ -81,11 +85,15 @@ export const en = {
       'Claude Code sets the folder up itself: even “Test profile” creates .claude.json and a backups folder in it if they are missing.',
     configDirWarning: {
       one: '{count} session uses this profile. With a different config folder it can no longer be resumed.',
-      other: '{count} sessions use this profile. With a different config folder they can no longer be resumed.',
+      other:
+        '{count} sessions use this profile. With a different config folder they can no longer be resumed.',
     },
     env: 'Environment variables',
     envHint:
       'Values may reference a variable of this computer with {reference}. Values of secret names – with a part such as KEY, TOKEN, SECRET, PASSWORD or CREDENTIALS – are hidden.',
+    /** WP-149: the profiles of another computer – its variables count. */
+    envHintRemote:
+      'Values may reference a variable of {name} with {reference}. Values of secret names – with a part such as KEY, TOKEN, SECRET, PASSWORD or CREDENTIALS – are hidden.',
     envEmpty: 'No variables.',
     envName: 'Name',
     envValue: 'Value',

@@ -12,7 +12,13 @@ import type {
 import { IDLE_PROFILE_LOGIN } from '@shared/model';
 import { WIN32_PATHS, type PathRules } from '@shared/paths';
 import type { Command } from '@shared/protocol';
-import { sampleClaudeInstallStatus, sampleHostState, sampleId, sampleProfile, sampleTime } from '@shared/samples';
+import {
+  sampleClaudeInstallStatus,
+  sampleHostState,
+  sampleId,
+  sampleProfile,
+  sampleTime,
+} from '@shared/samples';
 import { startNewSessionDemo, type NewSessionDemo } from '@web/shell/new-session/demo-host';
 import type { FakeAck, FakeHost } from '@web/state/fake-host';
 
@@ -26,9 +32,30 @@ import type { FakeAck, FakeHost } from '@web/state/fake-host';
 
 // ---- profiles (profile.*) ----
 
-const BLOCKED = new Set(['-p', '--print', '-r', '--resume', '-c', '--continue', '--output-format', '--session-id']);
-const WITH_VALUE = new Set(['--model', '--permission-mode', '--settings', '--append-system-prompt', '--mcp-config']);
-const MULTI = new Set(['--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--plugin-dir']);
+const BLOCKED = new Set([
+  '-p',
+  '--print',
+  '-r',
+  '--resume',
+  '-c',
+  '--continue',
+  '--output-format',
+  '--session-id',
+]);
+const WITH_VALUE = new Set([
+  '--model',
+  '--permission-mode',
+  '--settings',
+  '--append-system-prompt',
+  '--mcp-config',
+]);
+const MULTI = new Set([
+  '--add-dir',
+  '--allowedTools',
+  '--allowed-tools',
+  '--disallowedTools',
+  '--plugin-dir',
+]);
 const BYPASS = new Set(['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions']);
 /** `${env:NAME}` references this demo machine resolves. */
 const MACHINE_ENV = new Set(['USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATH', 'HOME']);
@@ -102,7 +129,10 @@ export function demoProfileIssues(profile: Checkable, rules: PathRules = WIN32_P
     }
   }
   if (profile.configDir !== null && rules.issue(profile.configDir) !== null) {
-    errors.push({ level: 'error', issue: makeError('PROFILE_INVALID', { field: 'configDir', reason: 'unsafe' }) });
+    errors.push({
+      level: 'error',
+      issue: makeError('PROFILE_INVALID', { field: 'configDir', reason: 'unsafe' }),
+    });
   }
   for (const [key, value] of Object.entries(profile.env)) {
     for (const match of value.matchAll(/\$\{env:([^}]+)\}/g)) {
@@ -125,6 +155,8 @@ export interface FakeProfileServerOptions {
   testResults?: Readonly<Partial<Record<ProfileId, ClaudeInstallStatus>>>;
   /** Extra findings per profile that the check cannot produce (e.g. a vanished executable). */
   extraIssues?: Readonly<Partial<Record<ProfileId, ProfileIssue[]>>>;
+  /** Paths of the demo host (WP-149: a Linux computer checks with POSIX rules); default Windows. */
+  rules?: PathRules;
 }
 
 /** In-memory profile store answering `profile.*`. */
@@ -143,7 +175,10 @@ export class FakeProfileServer {
   }
 
   issuesOf(profile: Profile): ProfileIssue[] {
-    return [...(this.options.extraIssues?.[profile.id] ?? []), ...demoProfileIssues(profile)];
+    return [
+      ...(this.options.extraIssues?.[profile.id] ?? []),
+      ...demoProfileIssues(profile, this.options.rules),
+    ];
   }
 
   summaries(): ProfileSummary[] {
@@ -169,7 +204,11 @@ export class FakeProfileServer {
 
   hostState(base: HostState): HostState {
     const defaultProfile = this.profiles.find((profile) => profile.isDefault) ?? this.profiles[0];
-    return { ...base, profiles: this.summaries(), defaultProfileId: defaultProfile?.id ?? STANDARD_PROFILE_ID };
+    return {
+      ...base,
+      profiles: this.summaries(),
+      defaultProfileId: defaultProfile?.id ?? STANDARD_PROFILE_ID,
+    };
   }
 
   /** Answers `profile.*`; anything else (undefined) goes on to the folder tree / FakeHost default. */
@@ -184,9 +223,9 @@ export class FakeProfileServer {
         };
       }
       case 'profile.validate':
-        return { ok: true, result: { issues: demoProfileIssues(cmd.profile) } };
+        return { ok: true, result: { issues: demoProfileIssues(cmd.profile, this.options.rules) } };
       case 'profile.save': {
-        const issues = demoProfileIssues(cmd.profile);
+        const issues = demoProfileIssues(cmd.profile, this.options.rules);
         const count = issues.filter((finding) => finding.level === 'error').length;
         if (count > 0) return { ok: false, error: makeError('PROFILE_INVALID', { count }) };
         const saved = this.save(cmd.profile);
@@ -200,14 +239,18 @@ export class FakeProfileServer {
         if (this.issuesOf(profile).some((finding) => finding.level === 'error')) {
           return { ok: false, error: makeError('PROFILE_INVALID', { count: 1 }) };
         }
-        this.profiles = this.profiles.map((candidate) => ({ ...candidate, isDefault: candidate.id === cmd.profileId }));
+        this.profiles = this.profiles.map((candidate) => ({
+          ...candidate,
+          isDefault: candidate.id === cmd.profileId,
+        }));
         this.publish(host);
         return { ok: true, result: {} };
       }
       case 'profile.delete': {
         const profile = this.find(cmd.profileId);
         if (profile === undefined) return this.notFound(cmd.profileId);
-        if (profile.builtin) return { ok: false, error: makeError('PROFILE_NOT_DELETABLE', { profileId: profile.id }) };
+        if (profile.builtin)
+          return { ok: false, error: makeError('PROFILE_NOT_DELETABLE', { profileId: profile.id }) };
         const count = this.entryCounts[profile.id] ?? 0;
         if (count > 0) return { ok: false, error: makeError('PROFILE_IN_USE', { count }) };
         this.profiles = this.profiles.filter((candidate) => candidate.id !== profile.id);
@@ -221,7 +264,9 @@ export class FakeProfileServer {
         const profile = this.find(cmd.profileId);
         if (profile === undefined) return this.notFound(cmd.profileId);
         const claude = {
-          ...(this.options.testResults?.[profile.id] ?? this.claude[profile.id] ?? sampleClaudeInstallStatus()),
+          ...(this.options.testResults?.[profile.id] ??
+            this.claude[profile.id] ??
+            sampleClaudeInstallStatus()),
           checkedAt: sampleTime(5),
         };
         this.claude[profile.id] = claude;
@@ -260,7 +305,10 @@ export class FakeProfileServer {
       createdAt: existing?.createdAt ?? sampleTime(9),
       updatedAt: sampleTime(10),
     };
-    this.profiles = existing === undefined ? [...this.profiles, saved] : this.profiles.map((p) => (p.id === saved.id ? saved : p));
+    this.profiles =
+      existing === undefined
+        ? [...this.profiles, saved]
+        : this.profiles.map((p) => (p.id === saved.id ? saved : p));
     return saved;
   }
 
@@ -302,7 +350,10 @@ export function demoProfiles(): Profile[] {
       color: 'violet',
       isDefault: false,
       builtin: false,
-      env: { ANTHROPIC_BASE_URL: 'https://gateway.example.invalid', ANTHROPIC_AUTH_TOKEN: '${env:GATEWAY_TOKEN}' },
+      env: {
+        ANTHROPIC_BASE_URL: 'https://gateway.example.invalid',
+        ANTHROPIC_AUTH_TOKEN: '${env:GATEWAY_TOKEN}',
+      },
       contextWindow: 400_000,
       args: ['--dangerously-skip-permissions', '--verbose', '--add-dir'],
       passRawArgs: true,

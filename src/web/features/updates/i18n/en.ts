@@ -62,6 +62,8 @@ export const en = {
     license: 'License',
     thirdParty: 'Third-party notices',
     links: 'About this version',
+    /** WP-149: the section shows another computer (its package, notes and licenses never reach this window). */
+    remoteOnly: 'Install from file, release notes and licenses are only available on {name} itself.',
   },
   status: {
     idle: 'Parallax is up to date.',
@@ -100,6 +102,12 @@ export const en = {
     applyConfirm: 'Restart now',
     rollbackConfirm: 'Go back',
     restarting: 'Restarting…',
+    /** WP-149: the switch of another computer. */
+    applyTitleRemote: 'Restart Parallax on {name} now?',
+    rollbackTitleRemote: 'Take {name} back to Parallax {version}?',
+    descriptionRemote:
+      'Parallax on {name} switches to {version} and restarts. Every Claude session on {name} is stopped; this window reconnects to it by itself and the sessions can be resumed.',
+    notConnectedRemote: 'Not connected to {name}.',
   },
   /** Dialog "What's new" (CHANGELOG.md sections, rendered as Markdown). */
   whatsNew: {

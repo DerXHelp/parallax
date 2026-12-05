@@ -3,8 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID } from '@shared/common';
 import { makeError } from '@shared/errors';
-import type { HostState, UpdateState } from '@shared/model';
-import { SAMPLE_UPDATE_STATES, sampleUpdateRelease, sampleUpdateState } from '@shared/samples';
+import type { HostState, SessionSummary, UpdateState } from '@shared/model';
+import {
+  SAMPLE_REMOTE_HOST_ID,
+  SAMPLE_UPDATE_STATES,
+  sampleId,
+  sampleRemoteAccessState,
+  sampleRemoteHost,
+  sampleRemotePeer,
+  sampleStatusFacts,
+  sampleSummary,
+  sampleUpdateRelease,
+  sampleUpdateState,
+} from '@shared/samples';
 import { setLanguage } from '@web/i18n';
 import { FeatureSlotsProvider, type FeatureSlots } from '@web/shell/slots';
 import type { FakeHostOptions } from '@web/state/fake-host';
@@ -22,8 +33,12 @@ import { UpdatesSettings } from './UpdatesSettings';
 vi.setConfig({ testTimeout: 30_000 });
 
 let running: UpdatesHost | null = null;
+/** WP-149: the managed computer next to `running` (this computer). */
+let managed: UpdatesHost | null = null;
 
 afterEach(() => {
+  managed?.stop();
+  managed = null;
   running?.stop();
   running = null;
   act(() => {
@@ -564,5 +579,152 @@ describe('UpdatesSettings: dialogs and checkout', () => {
     expect(screen.getByRole('button', { name: 'Zurück zu 1.0.0-rc.4' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Automatisch nach Updates suchen' })).toBeTruthy();
     expect(statusLine()).toBe('Parallax ist aktuell.');
+  });
+});
+
+describe('WP-149: the updates of a managed computer', () => {
+  /** A local working session – never part of the other computer's restart. */
+  const LOCAL_WORK: SessionSummary = sampleSummary({
+    entryId: sampleId('en', 891),
+    title: 'Local work',
+    status: sampleStatusFacts({ runState: 'working' }),
+  });
+
+  /** This computer (idle, lists computer B) and computer B with `update`, coupled at `level`. */
+  async function startManaged(
+    update: UpdateState,
+    options: { level?: 'control' | 'manage'; summaries?: SessionSummary[] } = {},
+  ): Promise<{ local: UpdatesHost; remote: UpdatesHost }> {
+    const local = await start(SAMPLE_UPDATE_STATES.idle, {
+      hostState: { remoteHosts: [sampleRemoteHost()] },
+      summaries: [LOCAL_WORK],
+    });
+    const remote = startUpdatesHost({
+      hostId: SAMPLE_REMOTE_HOST_ID,
+      hostState: updateHostState(update, {
+        platform: 'linux',
+        serverVersion: '0.9.0',
+        app: { version: '0.9.0', buildId: '0.9.0+b2c3d4e', packaged: true },
+        remoteAccess: sampleRemoteAccessState({
+          peer: sampleRemotePeer({ level: options.level ?? 'manage' }),
+        }),
+      }),
+      summaries: options.summaries,
+    });
+    managed = remote;
+    await waitFor(() => {
+      expect(clientStore.getState().hosts[SAMPLE_REMOTE_HOST_ID]?.hostState ?? null).not.toBeNull();
+    });
+    return { local, remote };
+  }
+
+  function renderManaged() {
+    return render(
+      <FeatureSlotsProvider slots={SLOTS}>
+        <TooltipProvider>
+          <UpdatesSettings hostId={SAMPLE_REMOTE_HOST_ID} />
+        </TooltipProvider>
+      </FeatureSlotsProvider>,
+    );
+  }
+
+  function updateCommands(host: UpdatesHost): string[] {
+    return host.host.commands.flatMap((cmd) =>
+      cmd.name.startsWith('update.') || cmd.name === 'settings.update' ? [cmd.name] : [],
+    );
+  }
+
+  it('shows its version and status; check, update and its settings go to that computer only', async () => {
+    const { local, remote } = await startManaged(SAMPLE_UPDATE_STATES.available);
+    const user = userEvent.setup();
+    renderManaged();
+    expect(await screen.findByText('Parallax 0.9.0')).toBeTruthy();
+    expect(section().dataset.host).toBe(SAMPLE_REMOTE_HOST_ID);
+    expect(statusLine()).toBe('Parallax 1.0.1 is available.');
+    // No upload, no release notes, no licenses: those reach only this computer's server.
+    expect(actions()).toEqual({ 'update-prepare': true, 'update-check': true });
+    expect(section().querySelector('[data-slot="update-file-input"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'What’s new in 1.0.1' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'License' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'What’s new' })).toBeNull();
+    expect(
+      screen.getByText(
+        'Install from file, release notes and licenses are only available on Computer B itself.',
+      ),
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Check now' }));
+    await user.click(screen.getByRole('button', { name: 'Update now' }));
+    await user.click(screen.getByRole('switch', { name: 'Check for updates automatically' }));
+    await waitFor(() => {
+      expect(updateCommands(remote)).toEqual(['update.check', 'update.prepare', 'settings.update']);
+    });
+    expect(remote.host.commands).toContainEqual({ name: 'update.prepare', version: '1.0.1' });
+    expect(remote.host.commands).toContainEqual({
+      name: 'settings.update',
+      patch: { updates: { check: false, registry: null } },
+    });
+    expect(updateCommands(local)).toEqual([]);
+  });
+
+  it('"Restart now" names the computer and lists its sessions; update.apply goes there', async () => {
+    const { local, remote } = await startManaged(SAMPLE_UPDATE_STATES.ready, {
+      summaries: restartSessions(),
+    });
+    const user = userEvent.setup();
+    renderManaged();
+    await user.click(await screen.findByRole('button', { name: 'Restart now' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Restart Parallax on Computer B now?' });
+    expect(within(dialog).getByText(/Every Claude session on Computer B is stopped/)).toBeTruthy();
+    expect(within(dialog).getByText('Refactor the parser')).toBeTruthy();
+    expect(within(dialog).queryByText('Local work')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Restart now' }));
+    expect(remote.host.updateSwitches).toEqual([
+      { name: 'update.apply', version: '1.0.1', acceptDataLoss: false },
+    ]);
+    expect(local.host.updateSwitches).toEqual([]);
+  });
+
+  it('"Back to <p>" takes that computer back', async () => {
+    const { local, remote } = await startManaged(SAMPLE_UPDATE_STATES.previous);
+    const user = userEvent.setup();
+    renderManaged();
+    await user.click(await screen.findByRole('button', { name: 'Back to 1.0.0-rc.4' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Take Computer B back to Parallax 1.0.0-rc.4?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Go back' }));
+    expect(remote.host.updateSwitches).toEqual([
+      { name: 'update.rollback', version: '1.0.0-rc.4', acceptDataLoss: false },
+    ]);
+    expect(local.host.updateSwitches).toEqual([]);
+  });
+
+  it('below the level "Manage" nothing leaves the window (REMOTE_NOT_ALLOWED)', async () => {
+    const { remote } = await startManaged(SAMPLE_UPDATE_STATES.idle, { level: 'control' });
+    const user = userEvent.setup();
+    renderManaged();
+    await user.click(await screen.findByRole('button', { name: 'Check now' }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('That did not work.')).toBeTruthy();
+    expect(updateCommands(remote)).toEqual([]);
+  });
+
+  it('is translated (German)', async () => {
+    await startManaged(SAMPLE_UPDATE_STATES.ready);
+    act(() => {
+      setLanguage('de');
+    });
+    const user = userEvent.setup();
+    renderManaged();
+    expect(
+      await screen.findByText(
+        'Aus Datei installieren, Versionshinweise und Lizenzen gibt es nur auf Computer B selbst.',
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Neu starten' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Parallax auf Computer B jetzt neu starten?' }),
+    ).toBeTruthy();
   });
 });

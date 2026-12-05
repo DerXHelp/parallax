@@ -22,7 +22,12 @@ import { FakeAudioContext } from '@web/notifications/testing';
 import { requestShell, type SettingsSection } from '@web/shell/requests';
 import { SettingsMenu } from '@web/shell/SettingsMenu';
 import { ShellEffects } from '@web/shell/ShellEffects';
-import { FeatureSlotsProvider, type FeatureSlots, type ProfilesSettingsSlotProps } from '@web/shell/slots';
+import {
+  FeatureSlotsProvider,
+  type FeatureSlots,
+  type ProfilesSettingsSlotProps,
+  type UpdatesSettingsSlotProps,
+} from '@web/shell/slots';
 import { createHostConnection, registerConnection, unregisterConnection } from '@web/state/connection';
 import { FakeHost } from '@web/state/fake-host';
 import { getHookDisplay } from '@web/state/hook-display';
@@ -1005,15 +1010,17 @@ describe('WP-107: the settings of a managed computer (Verwalten-Ansicht, WP-76 Â
     expect(options.map((option) => option.textContent)).toEqual(['This computer', 'Computer B (managed)']);
     await user.click(screen.getByRole('option', { name: 'Computer B (managed)' }));
     // Only the stored settings of that computer (no window, notification, editor or console sections;
-    // WP-110: its projects).
+    // WP-110: its projects; WP-149: its profiles and updates).
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Sessions',
       'Projects',
+      'Profiles',
       'Server',
+      'Updates',
       'About',
     ]);
-    expect(document.querySelector('[data-slot="settings-host-hint"]')?.textContent).toContain(
-      'Settings of Computer B',
+    expect(document.querySelector('[data-slot="settings-host-hint"]')?.textContent).toBe(
+      'Settings, profiles and updates of Computer B: every change is saved there.',
     );
     const field = screen.getByRole('textbox', { name: 'Port' });
     expect((field as HTMLInputElement).value).toBe('6000');
@@ -1028,6 +1035,85 @@ describe('WP-107: the settings of a managed computer (Verwalten-Ansicht, WP-76 Â
     act(() => {
       requestShell({ kind: 'settings', section: 'general' });
     });
+    expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('This computer');
+    expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  /** Chooses a computer in the page's computer choice. */
+  async function chooseComputer(user: ReturnType<typeof userEvent.setup>, name: string) {
+    const choice = await screen.findByRole('combobox', { name: 'Computer' });
+    choice.focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('option', { name }));
+  }
+
+  function HostProfiles({ hostId }: ProfilesSettingsSlotProps) {
+    return <p data-testid="profiles-host">{hostId ?? 'absent'}</p>;
+  }
+
+  function HostUpdates({ hostId }: UpdatesSettingsSlotProps) {
+    return <p data-testid="updates-host">{hostId ?? 'absent'}</p>;
+  }
+
+  it('WP-149: profiles and updates of that computer â€“ the slots get its hostId', async () => {
+    await connectManaged('manage');
+    const user = userEvent.setup();
+    renderPage('profiles', { ProfilesSettings: HostProfiles, UpdatesSettings: HostUpdates });
+    expect(screen.getByTestId('profiles-host').textContent).toBe(LOCAL_HOST_ID);
+    await chooseComputer(user, 'Computer B (managed)');
+    expect(screen.getByRole('tab', { name: 'Profiles' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('profiles-host').textContent).toBe(SAMPLE_REMOTE_HOST_ID);
+    await user.click(screen.getByRole('tab', { name: 'Updates' }));
+    expect(screen.getByTestId('updates-host').textContent).toBe(SAMPLE_REMOTE_HOST_ID);
+  });
+
+  it('WP-149: switching the computer with an unsaved profile draft asks first', async () => {
+    await connectManaged('manage');
+    const user = userEvent.setup();
+    const { dialog } = renderPage('profiles', DRAFT_SLOTS);
+    await user.type(draftField(), 'x');
+    await chooseComputer(user, 'Computer B (managed)');
+    const question = await waitFor(() => {
+      const element = dialog.querySelector<HTMLElement>('[data-slot="settings-switch-confirm"]');
+      if (element === null) throw new Error('no question');
+      return element;
+    });
+    expect(question.textContent).toContain('Discard the unsaved profile changes?');
+    expect(question.textContent).toContain('Switching to another computer discards them.');
+    // The question takes the focus once the menu closed (R4W-24: the harmless choice).
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    });
+    // Not switched while asking; "Keep editing" keeps the computer and the draft.
+    expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('This computer');
+    await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(dialog.querySelector('[data-slot="settings-switch-confirm"]')).toBeNull();
+    expect(draftField().value).toBe('x');
+    expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('This computer');
+
+    await chooseComputer(user, 'Computer B (managed)');
+    await user.click(await within(dialog).findByRole('button', { name: 'Discard and switch' }));
+    expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('Computer B (managed)');
+    // The editor of that computer starts fresh â€“ nothing left to ask about.
+    expect(draftField().value).toBe('');
+    expect(profilesTab().getAttribute('data-unsaved')).toBeNull();
+    await chooseComputer(user, 'This computer');
+    expect(dialog.querySelector('[data-slot="settings-switch-confirm"]')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('This computer');
+  });
+
+  it('WP-149: a request for a section only this computer has asks before a draft over there goes', async () => {
+    await connectManaged('manage');
+    const user = userEvent.setup();
+    const { dialog } = renderPage('profiles', DRAFT_SLOTS);
+    await chooseComputer(user, 'Computer B (managed)');
+    await user.type(draftField(), 'x');
+    act(() => {
+      requestShell({ kind: 'settings', section: 'general' });
+    });
+    expect(dialog.querySelector('[data-slot="settings-switch-confirm"]')).not.toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('Computer B (managed)');
+    await user.click(within(dialog).getByRole('button', { name: 'Discard and switch' }));
     expect(screen.getByRole('combobox', { name: 'Computer' }).textContent).toContain('This computer');
     expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
   });

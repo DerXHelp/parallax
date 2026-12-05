@@ -2,12 +2,34 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STANDARD_PROFILE_ID } from '@shared/common';
-import { sampleClaudeInstallStatus } from '@shared/samples';
+import type { Profile } from '@shared/model';
+import { POSIX_PATHS } from '@shared/paths';
+import type { Command } from '@shared/protocol';
+import {
+  SAMPLE_REMOTE_HOST_ID,
+  sampleClaudeInstallStatus,
+  sampleHostState,
+  sampleProfile,
+  sampleRemoteAccessState,
+  sampleRemoteHost,
+  sampleRemotePeer,
+} from '@shared/samples';
 import { setLanguage } from '@web/i18n';
-import { resetClientStore } from '@web/state/store';
+import { registerShellRequestHandler, type ShellRequestOf } from '@web/shell/requests';
+import { createHostConnection, registerConnection, unregisterConnection } from '@web/state/connection';
+import { FakeHost } from '@web/state/fake-host';
+import { clientStore, resetClientStore } from '@web/state/store';
+import { createMemoryTransport } from '@web/state/transport';
 import { TooltipProvider } from '@web/ui/tooltip';
 import type { ProfileSelection } from './components/ProfileList';
-import { DEMO_PROFILE_IDS, demoProfiles, startProfilesDemo, type ProfilesDemo } from './lib/demo-host';
+import {
+  DEMO_PROFILE_IDS,
+  FakeProfileServer,
+  demoProfiles,
+  startProfilesDemo,
+  type FakeProfileServerOptions,
+  type ProfilesDemo,
+} from './lib/demo-host';
 import { ProfilesSettings } from './ProfilesSettings';
 
 // A long form with live checks (400 ms debounce): seconds in a full `pnpm test`, more under parallel
@@ -15,8 +37,12 @@ import { ProfilesSettings } from './ProfilesSettings';
 vi.setConfig({ testTimeout: 60_000 });
 
 let demo: ProfilesDemo | null = null;
+/** WP-149: the managed computer next to `demo` (this computer). */
+let remote: { host: FakeHost; stop: () => void } | null = null;
 
 afterEach(() => {
+  remote?.stop();
+  remote = null;
   demo?.stop();
   demo = null;
   resetClientStore();
@@ -399,7 +425,9 @@ describe('ProfilesSettings – editor', () => {
     const form = await editor(work);
     for (const text of ['Color', 'Program']) {
       const label = within(form).getByText(text, { selector: 'span' });
-      expect(within(form).getByRole('radiogroup', { name: text }).getAttribute('aria-labelledby')).toBe(label.id);
+      expect(within(form).getByRole('radiogroup', { name: text }).getAttribute('aria-labelledby')).toBe(
+        label.id,
+      );
     }
     for (const label of form.querySelectorAll('label')) {
       const target = label.getAttribute('for');
@@ -442,5 +470,216 @@ describe('ProfilesSettings – editor', () => {
       within(form).getByText('Nicht löschbar: 2 Sessions nutzen dieses Profil (archivierte zählen mit).'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Neues Profil' })).toBeTruthy();
+  });
+});
+
+describe('WP-149: the profiles of a managed computer', () => {
+  const lab = DEMO_PROFILE_IDS.work;
+
+  /** Computer B runs Linux: Standard plus "Lab" (config folder in its home, one session). */
+  function labProfiles(): Profile[] {
+    return [
+      sampleProfile(),
+      sampleProfile({
+        id: lab,
+        name: 'Lab',
+        color: 'teal',
+        isDefault: false,
+        builtin: false,
+        configDir: '/home/user/.claude-lab',
+      }),
+    ];
+  }
+
+  /**
+   * This computer (the demo profiles, lists computer B) and computer B with its own profile server
+   * (POSIX rules), coupled at `level`.
+   */
+  async function mountManaged(
+    options: { level?: 'control' | 'manage'; server?: Partial<FakeProfileServerOptions> } = {},
+  ) {
+    demo = startProfilesDemo({ immediate: true, hostState: { remoteHosts: [sampleRemoteHost()] } });
+    const server = new FakeProfileServer({
+      profiles: labProfiles(),
+      entryCounts: { [lab]: 1 },
+      rules: POSIX_PATHS,
+      ...options.server,
+    });
+    const transport = createMemoryTransport();
+    const host = new FakeHost({
+      transport,
+      serverInstanceId: crypto.randomUUID(),
+      hostState: server.hostState(
+        sampleHostState({
+          platform: 'linux',
+          remoteAccess: sampleRemoteAccessState({
+            peer: sampleRemotePeer({ level: options.level ?? 'manage' }),
+          }),
+        }),
+      ),
+      onCommand: (cmd, fake) => server.handle(cmd, fake),
+    });
+    const connection = createHostConnection({
+      hostId: SAMPLE_REMOTE_HOST_ID,
+      createTransport: () => transport,
+      reload: () => undefined,
+      scheduleFrame: (callback: () => void) => {
+        callback();
+      },
+    });
+    registerConnection(connection);
+    connection.start();
+    remote = {
+      host,
+      stop: () => {
+        unregisterConnection(SAMPLE_REMOTE_HOST_ID);
+        host.dispose();
+      },
+    };
+    await waitFor(() => {
+      expect(clientStore.getState().hosts[SAMPLE_REMOTE_HOST_ID]?.hostState ?? null).not.toBeNull();
+    });
+    return { local: demo, host, server, user: userEvent.setup() };
+  }
+
+  function profileCommands(commands: readonly Command[]): Command[] {
+    return commands.filter((cmd) => cmd.name.startsWith('profile.') || cmd.name.startsWith('fs.'));
+  }
+
+  it('list, editor and every command belong to that computer; its path rules apply', async () => {
+    const { local, host, user } = await mountManaged();
+    render(
+      <TooltipProvider>
+        <ProfilesSettings hostId={SAMPLE_REMOTE_HOST_ID} />
+      </TooltipProvider>,
+    );
+    const list = await screen.findByRole('list', { name: 'Profiles' });
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((row) => row.getAttribute('data-profile-row')),
+    ).toEqual([STANDARD_PROFILE_ID, lab]);
+    expect(document.querySelector('[data-slot="profiles-settings"]')?.getAttribute('data-host')).toBe(
+      SAMPLE_REMOTE_HOST_ID,
+    );
+    await user.click(within(list).getByRole('button', { name: /^Lab/ }));
+    const form = await editor(lab);
+    const field = within(form).getByLabelText<HTMLInputElement>('Config folder (CLAUDE_CONFIG_DIR)');
+    expect(field.value).toBe('/home/user/.claude-lab');
+    // Linux compares exactly: another case is another folder – the warning shows (on Windows it would not).
+    await user.clear(field);
+    await user.type(field, '/home/user/.Claude-lab');
+    expect(form.querySelector('[data-slot="config-dir-warning"]')).not.toBeNull();
+    // The live check runs over there.
+    await waitFor(() => {
+      expect(host.commands).toContainEqual(expect.objectContaining({ name: 'profile.validate' }));
+    });
+    // The examples of its platform.
+    expect(within(form).getByText('Automatic – the claude installed on Computer B')).toBeTruthy();
+    expect(within(form).getByText(/^Values may reference a variable of Computer B with/)).toBeTruthy();
+    await user.click(within(form).getByRole('radio', { name: 'Fixed path' }));
+    expect(within(form).getByLabelText<HTMLInputElement>('Path to claude').placeholder).toBe(
+      '/home/me/.local/bin/claude',
+    );
+    await user.click(within(form).getByRole('radio', { name: /^Automatic/ }));
+    // The folder browser lists that computer's folders, starting in the (POSIX) folder.
+    await user.click(within(form).getByRole('button', { name: 'Browse…' }));
+    const browser = await screen.findByRole('dialog', { name: 'Choose a folder' });
+    await waitFor(() => {
+      expect(host.commands).toContainEqual(
+        expect.objectContaining({ name: 'fs.listDirectory', path: '/home/user/.Claude-lab' }),
+      );
+    });
+    await user.click(within(browser).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Profile “Lab” saved.')).toBeTruthy();
+    const labForm = await editor(lab);
+    await user.click(within(labForm).getByRole('button', { name: 'Make default' }));
+    await user.click(within(labForm).getByRole('button', { name: 'Test profile' }));
+    await waitFor(() => {
+      expect(labForm.querySelector('[data-slot="profile-test-result"]')).not.toBeNull();
+    });
+    const names = profileCommands(host.commands).map((cmd) => cmd.name);
+    for (const name of [
+      'profile.get',
+      'profile.validate',
+      'profile.save',
+      'profile.setDefault',
+      'profile.test',
+    ]) {
+      expect(names).toContain(name);
+    }
+    expect(profileCommands(local.host.commands)).toEqual([]);
+  });
+
+  it('"Sign in" asks the shell to sign in on that computer', async () => {
+    const { user } = await mountManaged({
+      server: {
+        testResults: {
+          [lab]: sampleClaudeInstallStatus({
+            auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null },
+          }),
+        },
+      },
+    });
+    const requests: ShellRequestOf<'login'>[] = [];
+    const unregister = registerShellRequestHandler('login', (request) => {
+      requests.push(request);
+      return true;
+    });
+    try {
+      render(
+        <TooltipProvider>
+          <ProfilesSettings hostId={SAMPLE_REMOTE_HOST_ID} initialSelection={{ kind: 'profile', id: lab }} />
+        </TooltipProvider>,
+      );
+      const form = await editor(lab);
+      await user.click(within(form).getByRole('button', { name: 'Test profile' }));
+      await user.click(await within(form).findByRole('button', { name: 'Sign in' }));
+      expect(requests).toEqual([
+        expect.objectContaining({ kind: 'login', profileId: lab, hostId: SAMPLE_REMOTE_HOST_ID }),
+      ]);
+    } finally {
+      unregister();
+    }
+  });
+
+  it('below the level "Manage" nothing leaves the window (REMOTE_NOT_ALLOWED)', async () => {
+    const { host } = await mountManaged({ level: 'control' });
+    render(
+      <TooltipProvider>
+        <ProfilesSettings hostId={SAMPLE_REMOTE_HOST_ID} />
+      </TooltipProvider>,
+    );
+    expect(await screen.findByText('The profile could not be loaded.')).toBeTruthy();
+    expect(profileCommands(host.commands)).toEqual([]);
+  });
+
+  it('another computer starts fresh: no selection, draft or notice of the previous one', async () => {
+    const { user } = await mountManaged();
+    const onDirtyChange = vi.fn();
+    const { rerender } = render(
+      <TooltipProvider>
+        <ProfilesSettings initialSelection={{ kind: 'profile', id: work }} onDirtyChange={onDirtyChange} />
+      </TooltipProvider>,
+    );
+    const form = await editor(work);
+    await user.type(within(form).getByLabelText('Name'), ' 2');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    rerender(
+      <TooltipProvider>
+        <ProfilesSettings
+          hostId={SAMPLE_REMOTE_HOST_ID}
+          initialSelection={{ kind: 'profile', id: work }}
+          onDirtyChange={onDirtyChange}
+        />
+      </TooltipProvider>,
+    );
+    // The same id names "Lab" over there: loaded from that computer, not the draft of "Work".
+    const labForm = await editor(lab);
+    await waitFor(() => {
+      expect(within(labForm).getByLabelText<HTMLInputElement>('Name').value).toBe('Lab');
+    });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });

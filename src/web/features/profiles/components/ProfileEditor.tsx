@@ -15,8 +15,7 @@ import { FolderBrowser } from '@web/shell/new-session/FolderBrowser';
 import { issueCounts } from '@web/shell/new-session/profile-issues';
 import { ProfileIssueText } from '@web/shell/new-session/profile-status';
 import { errorPayloadOf } from '@web/state/connection';
-import { useHostPaths } from '@web/state/host-platform';
-import { sendCommand } from '@web/state/hooks';
+import { sendHostCommand } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
@@ -40,6 +39,7 @@ import {
   type BuiltInput,
   type ProfileDraft,
 } from '../lib/draft';
+import { useProfileHostId, useProfileHostName, useProfileHostPaths } from '../state/profile-host';
 import { ArgList } from './ArgList';
 import { ColorPicker } from './ColorPicker';
 import { EnvTable } from './EnvTable';
@@ -67,7 +67,8 @@ export interface ProfileEditorEvents {
 /**
  * Loads the complete profile (`profile.get` – the host state never contains env values) and shows
  * the form. Mounted anew per profile and after every save (key), so the form starts from the
- * server's state.
+ * server's state. WP-149: every command of the editor goes to the profiles' computer
+ * (`useProfileHostId`).
  */
 export function SavedProfileEditor({
   profileId,
@@ -79,6 +80,7 @@ export function SavedProfileEditor({
   events: ProfileEditorEvents;
 }) {
   const { t, tError } = useI18n();
+  const hostId = useProfileHostId();
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<
     | { profile: Profile; draft: ProfileDraft; issues: ProfileIssue[]; entryCount: number }
@@ -87,7 +89,7 @@ export function SavedProfileEditor({
   >(null);
   useEffect(() => {
     let cancelled = false;
-    sendCommand(null, { name: 'profile.get', profileId }).then(
+    sendHostCommand(hostId, { name: 'profile.get', profileId }).then(
       (result) => {
         if (!cancelled) setLoaded({ ...result, draft: draftFromProfile(result.profile) });
       },
@@ -98,7 +100,7 @@ export function SavedProfileEditor({
     return () => {
       cancelled = true;
     };
-  }, [profileId, attempt]);
+  }, [hostId, profileId, attempt]);
 
   if (loaded === null) {
     return (
@@ -206,8 +208,10 @@ function ProfileForm({
   events: ProfileEditorEvents;
 }) {
   const { t, tError, format } = useI18n();
-  // Profiles live on this computer (the settings page); WP-104: its paths decide examples and comparisons.
-  const rules = useHostPaths();
+  // WP-104/149: the paths of the profiles' computer decide examples, comparisons and finding details.
+  const hostId = useProfileHostId();
+  const rules = useProfileHostPaths();
+  const hostName = useProfileHostName();
   const ids = {
     name: useId(),
     nameNotes: useId(),
@@ -297,7 +301,7 @@ function ProfileForm({
     const argRowIds = built.argRowIds;
     const seq = ++validateSeq.current;
     setChecking(true);
-    sendCommand(null, { name: 'profile.validate', profile: input }).then(
+    sendHostCommand(hostId, { name: 'profile.validate', profile: input }).then(
       (result) => {
         if (seq !== validateSeq.current) return;
         validatedKey.current = key;
@@ -334,7 +338,7 @@ function ProfileForm({
     setBusy('save');
     setActionError(null);
     try {
-      const result = await sendCommand(null, { name: 'profile.save', profile: input });
+      const result = await sendHostCommand(hostId, { name: 'profile.save', profile: input });
       events.onSaved(result.profileId, input.name);
     } catch (caught) {
       const error = errorPayloadOf(caught);
@@ -436,7 +440,11 @@ function ProfileForm({
         {placed.general.length === 0 ? null : (
           <div className="grid gap-1">
             {placed.general.map((finding, index) => (
-              <ProfileIssueText key={`${finding.issue.code}-${String(index)}`} finding={finding} />
+              <ProfileIssueText
+                key={`${finding.issue.code}-${String(index)}`}
+                finding={finding}
+                flavor={rules.flavor}
+              />
             ))}
           </div>
         )}
@@ -490,7 +498,9 @@ function ProfileForm({
             <div className="flex items-center gap-2">
               <RadioGroupItem value="auto" id={`${ids.executable}-auto`} />
               <Label htmlFor={`${ids.executable}-auto`} className="font-normal">
-                {t('profiles.fields.executableAuto')}
+                {hostName === null
+                  ? t('profiles.fields.executableAuto')
+                  : t('profiles.fields.executableAutoRemote', { name: hostName })}
               </Label>
             </div>
             <div className="flex items-center gap-2">
@@ -506,7 +516,11 @@ function ProfileForm({
               value={draft.executablePath}
               spellCheck={false}
               autoComplete="off"
-              aria-label={t('profiles.fields.executablePathLabel')}
+              aria-label={t(
+                rules.flavor === 'win32'
+                  ? 'profiles.fields.executablePathLabel'
+                  : 'profiles.fields.executablePathLabelPosix',
+              )}
               placeholder={t(
                 rules.flavor === 'win32'
                   ? 'profiles.fields.executablePlaceholder'
@@ -545,6 +559,7 @@ function ProfileForm({
               }}
             />
             <FolderBrowser
+              hostId={hostId}
               initialPath={draft.configDir.trim() === '' ? null : draft.configDir}
               onSelect={(path) => {
                 patch({ configDir: path });
@@ -584,7 +599,9 @@ function ProfileForm({
             {t('profiles.fields.env')}
           </span>
           <p id={ids.envHint} className="text-muted-foreground text-2xs">
-            {t('profiles.fields.envHint', { reference: '${env:NAME}' })}
+            {hostName === null
+              ? t('profiles.fields.envHint', { reference: '${env:NAME}' })
+              : t('profiles.fields.envHintRemote', { reference: '${env:NAME}', name: hostName })}
           </p>
           <EnvTable
             rows={draft.env}
@@ -743,7 +760,7 @@ function ProfileForm({
                 disabled={busy !== null}
                 onClick={() => {
                   void run('delete', async () => {
-                    await sendCommand(null, { name: 'profile.delete', profileId });
+                    await sendHostCommand(hostId, { name: 'profile.delete', profileId });
                     setConfirmDelete(false);
                     events.onDeleted(summary?.name ?? draft.name);
                   });
@@ -800,7 +817,7 @@ function ProfileForm({
                 disabled={busy !== null || isDefault || savedErrors > 0}
                 onClick={() => {
                   void run('default', async () => {
-                    await sendCommand(null, { name: 'profile.setDefault', profileId });
+                    await sendHostCommand(hostId, { name: 'profile.setDefault', profileId });
                     events.onDefaultSet(summary?.name ?? draft.name);
                   });
                 }}
@@ -815,7 +832,7 @@ function ProfileForm({
                 onClick={() => {
                   void run('test', async () => {
                     setTestResult(null);
-                    const result = await sendCommand(null, { name: 'profile.test', profileId });
+                    const result = await sendHostCommand(hostId, { name: 'profile.test', profileId });
                     setTestResult(result.claude);
                   });
                 }}

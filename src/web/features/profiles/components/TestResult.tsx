@@ -3,6 +3,7 @@ import type { ClaudeInstallStatus } from '@shared/model';
 import { useI18n, type TranslationKey } from '@web/i18n';
 import { LoginButton, needsSignIn } from '@web/shell/login/LoginButton';
 import { ProfileStatus } from '@web/shell/new-session/profile-status';
+import { useProfileHostId } from '../state/profile-host';
 
 const LOGIN_KEYS: Readonly<Record<ClaudeInstallStatus['auth']['state'], TranslationKey>> = {
   logged_in: 'profiles.test.loggedIn',
@@ -15,7 +16,7 @@ const LOGIN_KEYS: Readonly<Record<ClaudeInstallStatus['auth']['state'], Translat
  * Result of "Test profile" (`profile.test` → `claude --version` + `claude auth status` with this
  * profile's environment): version, program, sign-in (method, plan), time of the check. Never an
  * e-mail or organization (F.17 – the server does not send them). WP-70: not signed in → "Sign in"
- * (a saved profile only, `profileId`).
+ * (a saved profile only, `profileId`) – WP-149: on the profiles' computer.
  */
 export function TestResult({
   claude,
@@ -25,6 +26,7 @@ export function TestResult({
   profileId?: ProfileId | null;
 }) {
   const { t, tError, format } = useI18n();
+  const hostId = useProfileHostId();
   const login =
     claude.auth.state === 'logged_in' && claude.auth.method !== null
       ? t('profiles.test.loggedInVia', { method: claude.auth.method })
@@ -69,7 +71,7 @@ export function TestResult({
       </dl>
       {claude.error === null ? null : <p className="text-destructive">{tError(claude.error)}</p>}
       {profileId !== null && needsSignIn(claude) ? (
-        <LoginButton profileId={profileId} className="justify-self-start" />
+        <LoginButton profileId={profileId} hostId={hostId} className="justify-self-start" />
       ) : null}
     </div>
   );

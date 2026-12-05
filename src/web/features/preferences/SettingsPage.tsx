@@ -44,10 +44,18 @@ const PAGE_SECTIONS: readonly PageSection[] = SETTINGS_SECTIONS;
 /**
  * WP-107 (WP-76 §B.13): the sections for another computer at the level "Manage" – its stored
  * settings without the ones of this window (language, theme, notifications) and of programs on its
- * desktop (editor, console; never remotely). Profiles and updates follow with a host-aware slot.
- * WP-110: `projects` – the settings per project are stored on that computer (setup runs there).
+ * desktop (editor, console; never remotely). WP-110: `projects` – the settings per project are
+ * stored on that computer (setup runs there). WP-149: its profiles and updates (the slots take the
+ * `hostId`). Not its "Several computers" section (the coupling is edited on each side itself).
  */
-const REMOTE_SECTIONS: readonly PageSection[] = ['sessions', 'projects', 'server', 'about'];
+const REMOTE_SECTIONS: readonly PageSection[] = [
+  'sessions',
+  'projects',
+  'profiles',
+  'server',
+  'updates',
+  'about',
+];
 
 function sectionsFor(hostId: HostId): readonly PageSection[] {
   return hostId === LOCAL_HOST_ID ? PAGE_SECTIONS : REMOTE_SECTIONS;
@@ -71,30 +79,45 @@ function isSection(value: string): value is PageSection {
   return PAGE_SECTIONS.some((section) => section === value);
 }
 
+/**
+ * The inline question while the profile editor holds unsaved changes (R4W-01): before the page
+ * closes, or (WP-149) before it shows another computer – `section` is where the page goes then.
+ */
+type DiscardQuestion = { kind: 'close' } | { kind: 'host'; hostId: HostId; section: PageSection | null };
+
 function focusedElement(): HTMLElement | null {
   return document.activeElement instanceof HTMLElement && document.activeElement !== document.body
     ? document.activeElement
     : null;
 }
 
-/** Section "Profiles": the profile list and editor of WP-36 (slot `ProfilesSettings`). */
-function ProfilesSection({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
+/**
+ * Section "Profiles": the profile list and editor of WP-36 (slot `ProfilesSettings`). WP-149: of the
+ * chosen computer; a new computer mounts the editor anew (no draft or selection of the previous one).
+ */
+function ProfilesSection({
+  hostId,
+  onDirtyChange,
+}: {
+  hostId: HostId;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const t = useT();
   const { ProfilesSettings } = useFeatureSlots();
   if (ProfilesSettings === DEFAULT_FEATURE_SLOTS.ProfilesSettings) {
     return <p className="text-muted-foreground text-xs">{t('preferences.profiles.unavailable')}</p>;
   }
-  return <ProfilesSettings onDirtyChange={onDirtyChange} />;
+  return <ProfilesSettings key={hostId} hostId={hostId} onDirtyChange={onDirtyChange} />;
 }
 
-/** Section "Updates" (WP-87): the `UpdatesSettings` slot of features/updates. */
-function UpdatesSection() {
+/** Section "Updates" (WP-87): the `UpdatesSettings` slot of features/updates (WP-149: of the chosen computer). */
+function UpdatesSection({ hostId }: { hostId: HostId }) {
   const t = useT();
   const { UpdatesSettings } = useFeatureSlots();
   if (UpdatesSettings === DEFAULT_FEATURE_SLOTS.UpdatesSettings) {
     return <p className="text-muted-foreground text-xs">{t('preferences.updates.unavailable')}</p>;
   }
-  return <UpdatesSettings />;
+  return <UpdatesSettings key={hostId} hostId={hostId} />;
 }
 
 function SectionContent({
@@ -127,13 +150,13 @@ function SectionContent({
       // WP-110 (ADR-251): settings per project (settings.projects; WP-114).
       return <ProjectsSection editor={editor} hostState={hostState} hostId={hostId} />;
     case 'profiles':
-      return <ProfilesSection onDirtyChange={onProfilesDirtyChange} />;
+      return <ProfilesSection hostId={hostId} onDirtyChange={onProfilesDirtyChange} />;
     case 'server':
       return <ServerSection editor={editor} hostState={hostState} />;
     case 'multiHost':
       return <MultiHostSection hostState={hostState} />;
     case 'updates':
-      return <UpdatesSection />;
+      return <UpdatesSection hostId={hostId} />;
     case 'about':
       return <AboutSection hostState={hostState} />;
   }
@@ -142,18 +165,23 @@ function SectionContent({
 /**
  * WP-107: which computer the page edits – shown only when another computer may be managed
  * (`useManagedHosts`, the level "Manage"). Display only: the other computer's hub checks again.
+ * WP-149: `onChange` returns true while the page asks first – then the question takes the focus
+ * once the menu closed (`onAsked`), instead of the menu handing it back to its trigger.
  */
 function HostChoice({
   hostId,
   managed,
   onChange,
+  onAsked,
 }: {
   hostId: HostId;
   managed: readonly RemoteHost[];
-  onChange: (hostId: HostId) => void;
+  onChange: (hostId: HostId) => boolean;
+  onAsked: () => void;
 }) {
   const t = useT();
   const id = useId();
+  const asking = useRef(false);
   const other = managed.find((host) => host.hostId === hostId) ?? null;
   return (
     <div data-slot="settings-host" className="grid gap-1 border-b px-5 py-2.5">
@@ -164,13 +192,20 @@ function HostChoice({
         <Select
           value={hostId}
           onValueChange={(value) => {
-            onChange(managed.some((host) => host.hostId === value) ? value : LOCAL_HOST_ID);
+            asking.current = onChange(managed.some((host) => host.hostId === value) ? value : LOCAL_HOST_ID);
           }}
         >
           <SelectTrigger id={id} data-action="settings-host" className="w-60 justify-between">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent
+            onCloseAutoFocus={(event) => {
+              if (!asking.current) return;
+              asking.current = false;
+              event.preventDefault();
+              onAsked();
+            }}
+          >
             <SelectItem value={LOCAL_HOST_ID}>{t('preferences.manage.thisComputer')}</SelectItem>
             {managed.map((host) => (
               <SelectItem key={host.hostId} value={host.hostId}>
@@ -203,7 +238,8 @@ function HostChoice({
  *
  * WP-107 (Verwalten-Ansicht): with a computer at the level "Manage" the page can edit that
  * computer's settings instead (`settings.update` over its connection); a section it does not offer
- * there brings the page back to this computer.
+ * there brings the page back to this computer. WP-149: also its profiles and updates; switching the
+ * computer while the profile editor holds unsaved changes asks inline first, like closing.
  */
 export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
   const { t, tError } = useI18n();
@@ -211,11 +247,12 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
   // The profile editor is mounted on its first visit and then kept (forceMount + hidden).
   const [profilesKept, setProfilesKept] = useState(current === 'profiles');
   const [profilesDirty, setProfilesDirty] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
+  const [question, setQuestion] = useState<DiscardQuestion | null>(null);
   const [refocus, setRefocus] = useState(0);
   const askedFrom = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const profilesPanelRef = useRef<HTMLDivElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
   const managed = useManagedHosts();
   const [target, setTarget] = useState<HostId>(LOCAL_HOST_ID);
   // A computer whose level went down (or that was removed) falls back to this one.
@@ -229,10 +266,43 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
   // `/settings` …), so it returns the focus to where it was when the page opened.
   const [returnFocus] = useState(focusedElement);
 
-  const showSection = (next: PageSection) => {
-    if (!sectionsFor(hostId).includes(next)) setTarget(LOCAL_HOST_ID);
+  const openSection = (next: PageSection) => {
     setCurrent(next);
     if (next === 'profiles') setProfilesKept(true);
+  };
+
+  /** Shows another computer (and a section there); its profile editor starts fresh. */
+  const switchHost = (next: HostId, nextSection: PageSection | null) => {
+    setQuestion(null);
+    if (next !== hostId) setProfilesDirty(false);
+    setTarget(next);
+    if (nextSection !== null) openSection(nextSection);
+  };
+
+  /**
+   * WP-149: another computer – at once, or after asking while the profile editor holds unsaved
+   * changes (its draft belongs to the computer shown now). True = the page asks first.
+   */
+  const changeHost = (next: HostId, nextSection: PageSection | null): boolean => {
+    if (next === hostId) {
+      if (nextSection !== null) openSection(nextSection);
+      return false;
+    }
+    if (profilesDirty) {
+      setQuestion({ kind: 'host', hostId: next, section: nextSection });
+      return true;
+    }
+    switchHost(next, nextSection);
+    return false;
+  };
+
+  const showSection = (next: PageSection) => {
+    // A section the other computer does not offer brings the page back to this computer.
+    if (!sectionsFor(hostId).includes(next)) {
+      changeHost(LOCAL_HOST_ID, next);
+      return;
+    }
+    openSection(next);
   };
 
   // A changed `section` from the host (a request while open) switches the section, no remount.
@@ -254,13 +324,13 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
       return;
     }
     askedFrom.current = focusedElement();
-    setConfirmClose(true);
+    setQuestion({ kind: 'close' });
   };
 
   /** "Keep editing": back to the profile editor – to the field the user left, else its tab. */
   const keepEditing = () => {
-    setConfirmClose(false);
-    showSection('profiles');
+    setQuestion(null);
+    openSection('profiles');
     setRefocus((value) => value + 1);
   };
 
@@ -288,7 +358,7 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
         className="flex h-[min(85vh,42rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
         onEscapeKeyDown={(event) => {
           // Esc while asking = "Keep editing" (the question goes away, the page stays).
-          if (!confirmClose) return;
+          if (question === null) return;
           event.preventDefault();
           keepEditing();
         }}
@@ -302,16 +372,29 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
           <DialogTitle className="text-base">{t('preferences.title')}</DialogTitle>
           <DialogDescription>{t('preferences.description')}</DialogDescription>
         </DialogHeader>
-        {managed.length === 0 ? null : <HostChoice hostId={hostId} managed={managed} onChange={setTarget} />}
-        {confirmClose ? (
+        {managed.length === 0 ? null : (
+          <HostChoice
+            hostId={hostId}
+            managed={managed}
+            onChange={(next) => {
+              askedFrom.current = focusedElement();
+              return changeHost(next, null);
+            }}
+            onAsked={() => {
+              keepRef.current?.focus();
+            }}
+          />
+        )}
+        {question === null ? null : (
           <div className="border-b px-5 py-2.5">
             <Alert
               tone="warning"
-              data-slot="settings-close-confirm"
+              data-slot={question.kind === 'close' ? 'settings-close-confirm' : 'settings-switch-confirm'}
               title={t('preferences.closeConfirm.title')}
               actions={
                 <>
                   <Button
+                    ref={keepRef}
                     size="sm"
                     variant="outline"
                     data-action="settings-keep-editing"
@@ -321,16 +404,31 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
                   >
                     {t('preferences.closeConfirm.keep')}
                   </Button>
-                  <Button size="sm" variant="ghost" data-action="settings-discard-close" onClick={onClose}>
-                    {t('preferences.closeConfirm.discard')}
-                  </Button>
+                  {question.kind === 'close' ? (
+                    <Button size="sm" variant="ghost" data-action="settings-discard-close" onClick={onClose}>
+                      {t('preferences.closeConfirm.discard')}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-action="settings-discard-switch"
+                      onClick={() => {
+                        switchHost(question.hostId, question.section);
+                      }}
+                    >
+                      {t('preferences.closeConfirm.discardSwitch')}
+                    </Button>
+                  )}
                 </>
               }
             >
-              {t('preferences.closeConfirm.description')}
+              {question.kind === 'close'
+                ? t('preferences.closeConfirm.description')
+                : t('preferences.closeConfirm.switchDescription')}
             </Alert>
           </div>
-        ) : null}
+        )}
         {editor.error === null ? null : (
           <div className="border-b px-5 py-2.5">
             <Alert
