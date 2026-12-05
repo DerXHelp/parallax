@@ -180,6 +180,7 @@ describe('live line with an open decision (WP-71, rest of WP-68)', () => {
       kind: 'tool',
       tool: 'Bash',
       target: 'Create fake-dir and list the folder',
+      awaiting: true,
     });
   });
 });

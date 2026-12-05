@@ -180,6 +180,7 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
       worktree: null,
       baseSha: null,
       workDir: null,
+      pendingStart: null,
     } satisfies Entry);
   });
 

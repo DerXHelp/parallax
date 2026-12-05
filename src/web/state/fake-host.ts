@@ -1671,6 +1671,7 @@ export class FakeHost {
       case 'git.commit':
       case 'git.branchCreate':
       case 'git.branchSwitch':
+      case 'git.branches':
       case 'git.push':
       case 'worktree.inspect':
       case 'worktree.remove':

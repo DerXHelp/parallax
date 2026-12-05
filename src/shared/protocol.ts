@@ -41,6 +41,7 @@ import {
   fsListingSchema,
   gitDiffFileSchema,
   gitDiffScopeSchema,
+  gitBranchSchema,
   gitRefNameSchema,
   gitShaSchema,
   gitStatusSchema,
@@ -902,6 +903,11 @@ export const commandSchema = z.discriminatedUnion('name', [
   }),
   /** Only without conflicts (GIT_FAILED {op: 'branch_switch'} otherwise). */
   z.object({ name: z.literal('git.branchSwitch'), entryId: entryIdSchema, branch: gitRefNameSchema }),
+  /**
+   * WP-151: the local branches of the entry's repository (branch menu), newest commit first, at most
+   * LIMITS.gitBranchesMax. GIT_FAILED {op: 'branch_list'}; NOT_A_GIT_REPO.
+   */
+  z.object({ name: z.literal('git.branches'), entryId: entryIdSchema }),
   /** Without an upstream `-u origin <branch>`. GIT_PUSH_FAILED {reason}. */
   z.object({ name: z.literal('git.push'), entryId: entryIdSchema }),
   /** Worktrees of the repository of `cwd` ("New session" → existing worktree). */
@@ -967,6 +973,11 @@ export const commandSchema = z.discriminatedUnion('name', [
     text: z.string().trim().min(LIMITS.searchTextMin).max(LIMITS.searchTextMax),
     includeArchived: z.boolean().default(true),
     includeToolOutput: z.boolean().default(false),
+    /**
+     * WP-151: only sessions of these projects – a project is `worktree.repoRoot ?? cwd` of an entry,
+     * compared by the host's path rules; empty = all projects.
+     */
+    projects: z.array(z.string().min(1).max(LIMITS.pathChars)).max(LIMITS.searchProjectsMax).default([]),
   }),
   /**
    * Items around one item of a conversation (jump to a search hit): the item and up to `around` items
@@ -1042,6 +1053,7 @@ export const HOST_COMMAND_NAMES = [
   'git.commit',
   'git.branchCreate',
   'git.branchSwitch',
+  'git.branches',
   'git.push',
   'worktree.list',
   'worktree.inspect',
@@ -1130,6 +1142,7 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'git.commit',
   'git.branchCreate',
   'git.branchSwitch',
+  'git.branches',
   'git.push',
   'worktree.list',
   'worktree.inspect',
@@ -1362,6 +1375,11 @@ export const commandResultSchemas = {
   'git.commit': z.object({ sha: gitShaSchema }),
   'git.branchCreate': z.object({}),
   'git.branchSwitch': z.object({}),
+  'git.branches': z.object({
+    branches: z.array(gitBranchSchema).max(LIMITS.gitBranchesMax),
+    /** More than LIMITS.gitBranchesMax local branches. */
+    truncated: z.boolean(),
+  }),
   'git.push': z.object({}),
   /** `repoRoot` null = `cwd` is in no repository (then `worktrees` is empty). */
   'worktree.list': z.object({ repoRoot: z.string().nullable(), worktrees: z.array(gitWorktreeSchema) }),
@@ -1419,6 +1437,12 @@ export const notifySchema = z.object({
      * unasked is); null for every other kind and from older servers.
      */
     body: z.string().max(LIMITS.notificationBodyChars).nullable().default(null),
+    /**
+     * WP-150 (ADR-122 for watcher toasts): a window already got this notification and plays its sound –
+     * the toast of a watching computer (`delivery: 'system'` to a controlling server) stays silent.
+     * false from older servers.
+     */
+    windowNotified: z.boolean().default(false),
   }),
 });
 export type Notification = z.infer<typeof notifySchema>['notification'];

@@ -4,6 +4,7 @@ import type { DecisionId } from '@shared/common';
 import type { Decision } from '@shared/model';
 import { useT, type t as translateFn } from '@web/i18n';
 import { findDecisionBar, useDecisionFocusHandler } from '@web/shell/decision-focus';
+import { requestShell, useShellRequestHandler } from '@web/shell/requests';
 import { useDecisions } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
 import { DecisionView } from './components/DecisionView';
@@ -74,6 +75,11 @@ export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKe
   const decisions = useDecisions(sessionKey);
   const selectedId = useSelectedDecisionId(sessionKey);
   const displayed = pickDisplayedDecision(decisions, selectedId);
+  // WP-151: a plan hit of the search opens the plan tab (the version: WP-151 web package).
+  useShellRequestHandler('openPlan', (request) => {
+    if (request.sessionKey !== sessionKey) return false;
+    return requestShell({ kind: 'sidePanel', sessionKey, tab: 'plan' });
+  });
   const rootRef = useRef<HTMLElement>(null);
   /** The user is working inside the bar (pointer/keys there, focus not moved elsewhere). */
   const interacting = useRef(false);

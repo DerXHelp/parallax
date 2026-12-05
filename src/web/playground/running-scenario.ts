@@ -71,7 +71,7 @@ export function runningData(now: number, settings: Settings): NavigationData {
     if (summary.entryId === RUNNING_DEMO_ENTRIES.working) {
       return {
         ...summary,
-        activity: { kind: 'tool' as const, tool: 'Bash', target: 'pnpm test --filter api' },
+        activity: { kind: 'tool' as const, tool: 'Bash', target: 'pnpm test --filter api', awaiting: false },
         runningTasks: RUNNING_DEMO_TASKS.working,
         status: { ...summary.status, runState: 'working' as const, backgroundTasks: 3 },
       };

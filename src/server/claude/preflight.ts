@@ -21,7 +21,7 @@ import type { FsOps } from '../lib/fs';
 import { errnoCode, runFile, type RunFileFn } from '../lib/process';
 import { parseRegValues, regKeyQuery, regQuery, type RegKeyQuery, type RegQuery } from '../lib/registry';
 import { getEnvVar, nodeFsProbe, resolveExecutable, type FsProbe } from '../lib/windows';
-import { isNewerThanTested } from './cliProfile';
+import { isNewerThanTested } from '@shared/version';
 import type { ClaudeIntegrationImpl } from './integration';
 import { PROFILES_FILE, profilesOf, readProfilesFile, type ProfilesFileRead } from './profileStore';
 import { compareVersions } from './resolveClaude';

@@ -83,15 +83,15 @@ describe('session line in the sidebar row (WP-65 §1.1)', () => {
     const scenario = await startShell();
     const key = NAVIGATION_SESSION_KEYS.auth;
     expect(rowLine(key)).toBeNull();
-    patch(scenario, { activity: { kind: 'tool', tool: 'Write', target: 'handy.txt' } });
+    patch(scenario, { activity: { kind: 'tool', tool: 'Write', target: 'handy.txt', awaiting: false } });
     await waitFor(() => {
       expect(rowLine(key)?.textContent).toBe('Writing handy.txt');
     });
-    patch(scenario, { activity: { kind: 'tool', tool: 'Bash', target: 'pnpm test' } });
+    patch(scenario, { activity: { kind: 'tool', tool: 'Bash', target: 'pnpm test', awaiting: false } });
     await waitFor(() => {
       expect(rowLine(key)?.textContent).toBe('Running: pnpm test');
     });
-    patch(scenario, { activity: { kind: 'tool', tool: 'mcp__github__search', target: null } });
+    patch(scenario, { activity: { kind: 'tool', tool: 'mcp__github__search', target: null, awaiting: false } });
     await waitFor(() => {
       expect(rowLine(key)?.textContent).toBe('Using search · MCP github');
     });
@@ -125,7 +125,7 @@ describe('session line in the sidebar row (WP-65 §1.1)', () => {
     act(() => {
       setLanguage('de');
     });
-    patch(scenario, { activity: { kind: 'tool', tool: 'Read', target: 'notes.md' } });
+    patch(scenario, { activity: { kind: 'tool', tool: 'Read', target: 'notes.md', awaiting: false } });
     await waitFor(() => {
       expect(rowLine(key)?.textContent).toBe('Liest notes.md');
     });

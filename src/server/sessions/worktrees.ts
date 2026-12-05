@@ -476,7 +476,7 @@ function failSetup(
   terminalId: string | null,
   error: ErrorPayload | null,
 ): void {
-  s.setWorktreeSetup({ state: 'failed', exitCode, terminalId });
+  s.setWorktreeSetup({ state: 'failed', exitCode, terminalId, interrupted: false });
   if (error !== null) s.addSystemError(error);
 }
 
@@ -493,7 +493,7 @@ export async function finishSessionWorktree(
   const { ref } = plan;
   const ctx: repo.GitContext = { runner: engineGitRunner(), env: plan.env, rules: HOST_PATH_RULES };
   try {
-    s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null });
+    s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null, interrupted: false });
     try {
       await repo.ensureExcluded(ctx, ref.repoRoot, repo.WORKTREES_DIR.join('/'));
     } catch (error) {
@@ -548,7 +548,7 @@ async function runSetup(
     failSetup(s, null, null, started.error);
     return;
   }
-  s.setWorktreeSetup({ state: 'setup', exitCode: null, terminalId: started.terminalId });
+  s.setWorktreeSetup({ state: 'setup', exitCode: null, terminalId: started.terminalId, interrupted: false });
   const code = await started.exit;
   if (s.removed || s.worktreeSetup?.state !== 'setup') return;
   if (code === 0) {

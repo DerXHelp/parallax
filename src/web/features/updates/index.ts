@@ -1,5 +1,5 @@
 import { createElement, lazy, memo, Suspense } from 'react';
-import type { FeatureSlots, NoSlotProps, UpdateNoticeSlotProps } from '@web/shell/slots';
+import type { FeatureSlots, NoSlotProps, UpdateNoticeSlotProps, UpdatesSettingsSlotProps } from '@web/shell/slots';
 import { useHostState } from '@web/state/hooks';
 import { hasUpdateBanner, updateNotice } from './lib/update-state';
 
@@ -28,7 +28,7 @@ const UpdateBannerSlot = memo(function UpdateBannerSlot(props: NoSlotProps) {
 });
 
 /** No fallback: the settings page is a fixed-size dialog, the section fills once its chunk is there. */
-const UpdatesSettingsSlot = memo(function UpdatesSettingsSlot(props: NoSlotProps) {
+const UpdatesSettingsSlot = memo(function UpdatesSettingsSlot(props: UpdatesSettingsSlotProps) {
   return createElement(Suspense, { fallback: null }, createElement(LazyUpdatesSettings, props));
 });
 

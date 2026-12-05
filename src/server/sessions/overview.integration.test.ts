@@ -166,7 +166,12 @@ describe('live activity and turn summary (§1.1)', () => {
     expect(h.summary(entryId).activity).toEqual({ kind: 'thinking' });
     h.timers.advance(2_000);
     await h.settle();
-    expect(h.summary(entryId).activity).toEqual({ kind: 'tool', tool: 'Bash', target: 'Run the test suite' });
+    expect(h.summary(entryId).activity).toEqual({
+      kind: 'tool',
+      tool: 'Bash',
+      target: 'Run the test suite',
+      awaiting: false,
+    });
   });
 });
 

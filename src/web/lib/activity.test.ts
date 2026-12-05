@@ -44,7 +44,7 @@ describe('sessionLine (WP-65 §1.1)', () => {
       attention: false,
     });
     expect(
-      sessionLine(sampleSummary({ activity: { kind: 'tool', tool: 'Write', target: 'handy.txt' }, turnSummary }), 'working'),
+      sessionLine(sampleSummary({ activity: { kind: 'tool', tool: 'Write', target: 'handy.txt', awaiting: false }, turnSummary }), 'working'),
     ).toEqual({ kind: 'tool', verb: 'write', tool: 'Write', target: 'handy.txt', attention: false });
     expect(sessionLine(sampleSummary({ activity: { kind: 'thinking' } }), 'working')).toEqual({
       kind: 'thinking',
@@ -61,7 +61,7 @@ describe('sessionLine (WP-65 §1.1)', () => {
     expect(sessionLine(sampleSummary({ turnSummary: { ...turnSummary, needsAction: true } }), 'done')?.attention).toBe(true);
     expect(sessionLine(sampleSummary({ turnSummary }), 'error')?.attention).toBe(true);
     expect(
-      sessionLine(sampleSummary({ activity: { kind: 'tool', tool: 'Bash', target: 'rm x' } }), 'needs-permission')?.attention,
+      sessionLine(sampleSummary({ activity: { kind: 'tool', tool: 'Bash', target: 'rm x', awaiting: false } }), 'needs-permission')?.attention,
     ).toBe(true);
   });
 

@@ -130,7 +130,7 @@ function rows(now: number): Row[] {
       extra: {
         gitBranch: 'feature/paypal-express',
         permissionMode: 'acceptEdits',
-        activity: { kind: 'tool', tool: 'Bash', target: 'Tests ausführen' },
+        activity: { kind: 'tool', tool: 'Bash', target: 'Tests ausführen', awaiting: false },
       },
     },
     {
@@ -150,7 +150,7 @@ function rows(now: number): Row[] {
       extra: {
         gitBranch: 'perf/hero-images',
         permissionMode: 'default',
-        activity: { kind: 'tool', tool: 'Bash', target: 'Produktionsbuild erstellen' },
+        activity: { kind: 'tool', tool: 'Bash', target: 'Produktionsbuild erstellen', awaiting: false },
       },
     },
     {

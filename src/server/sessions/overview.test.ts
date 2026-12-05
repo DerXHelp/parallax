@@ -71,7 +71,7 @@ describe('ActivityTracker', () => {
         tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'pending' }),
       ),
     ).toBe(true);
-    expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'ls' });
+    expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'ls', awaiting: false });
     // Same call again (status pending → running): no change.
     expect(
       t.apply(
@@ -87,7 +87,7 @@ describe('ActivityTracker', () => {
         tool({ toolUseId: 'b', order: 2, toolName: 'Bash', input: { command: 'ls' }, status: 'background' }),
       ),
     ).toBe(true);
-    expect(t.current()).toEqual({ kind: 'tool', tool: 'Read', target: 'a.md' });
+    expect(t.current()).toEqual({ kind: 'tool', tool: 'Read', target: 'a.md', awaiting: false });
     expect(t.setSentence('Reading the notes')).toBe(true);
     expect(t.current()).toEqual({ kind: 'claude', text: 'Reading the notes' });
     t.reset();
@@ -100,17 +100,17 @@ describe('ActivityTracker', () => {
     expect(t.apply(tool({ ...bash, status: 'pending' }))).toBe(true);
     // pending → awaiting_decision: still the activity, no fallback to "thinking".
     expect(t.apply(tool({ ...bash, status: 'awaiting_decision' }))).toBe(true);
-    expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'pnpm test' });
+    expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'pnpm test', awaiting: true });
     // A newer running tool does not hide the one that waits.
     expect(
       t.apply(
         tool({ toolUseId: 'r', order: 2, toolName: 'Read', input: { file_path: 'a.md' }, status: 'running' }),
       ),
     ).toBe(true);
-    expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'pnpm test' });
+    expect(t.current()).toEqual({ kind: 'tool', tool: 'Bash', target: 'pnpm test', awaiting: true });
     // Approved: it runs like the others – the newest wins again.
     expect(t.apply(tool({ ...bash, status: 'running' }))).toBe(true);
-    expect(t.current()).toEqual({ kind: 'tool', tool: 'Read', target: 'a.md' });
+    expect(t.current()).toEqual({ kind: 'tool', tool: 'Read', target: 'a.md', awaiting: false });
     // Denied: out.
     expect(t.apply(tool({ ...bash, status: 'denied' }))).toBe(true);
     expect(t.apply(tool({ toolUseId: 'r', order: 2, toolName: 'Read', status: 'done' }))).toBe(true);

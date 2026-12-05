@@ -14,7 +14,7 @@ import type { FakeAck } from '@web/state/fake-host';
 const SNIPPET_LEAD = 80;
 
 type Query = Extract<Command, { name: 'search.query' }>;
-type Base = Omit<SearchHit, 'snippet' | 'ranges'>;
+type Base = Omit<SearchHit, 'snippet' | 'ranges' | 'planVersion'>;
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -71,7 +71,7 @@ export function showcaseSearch(
   const hits: SearchHit[] = [];
   const add = (base: Base, text: string) => {
     const found = snippetOf(text, pattern);
-    if (found !== null) hits.push({ ...base, ...found });
+    if (found !== null) hits.push({ ...base, planVersion: null, ...found });
   };
   for (const summary of summaries) {
     if (summary.archived && !cmd.includeArchived) continue;

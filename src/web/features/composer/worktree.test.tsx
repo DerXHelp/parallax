@@ -51,7 +51,7 @@ describe('composer while the worktree is prepared (WP-114)', () => {
     const user = userEvent.setup();
     act(() => {
       h.host.patchSummary(entryId, {
-        worktreeSetup: { state: 'creating', exitCode: null, terminalId: null },
+        worktreeSetup: { state: 'creating', exitCode: null, terminalId: null, interrupted: false },
       });
     });
     await waitFor(() => {
@@ -66,7 +66,7 @@ describe('composer while the worktree is prepared (WP-114)', () => {
     expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(true);
 
     act(() => {
-      h.host.patchSummary(entryId, { worktreeSetup: { state: 'setup', exitCode: null, terminalId: null } });
+      h.host.patchSummary(entryId, { worktreeSetup: { state: 'setup', exitCode: null, terminalId: null, interrupted: false } });
     });
     await waitFor(() => {
       expect(setupHint()?.textContent).toBe(
@@ -75,7 +75,7 @@ describe('composer while the worktree is prepared (WP-114)', () => {
     });
 
     act(() => {
-      h.host.patchSummary(entryId, { worktreeSetup: { state: 'failed', exitCode: 1, terminalId: null } });
+      h.host.patchSummary(entryId, { worktreeSetup: { state: 'failed', exitCode: 1, terminalId: null, interrupted: false } });
     });
     await waitFor(() => {
       expect(setupHint()).toBeNull();

@@ -108,6 +108,7 @@ describe('search service', () => {
           [25, 30],
         ],
         at: sampleTime(2),
+        planVersion: null,
       },
       {
         entryId: a.id,
@@ -117,6 +118,7 @@ describe('search service', () => {
         snippet: 'Fix the LOGIN form',
         ranges: [[8, 13]],
         at: sampleTime(1),
+        planVersion: null,
       },
     ]);
     for (const hit of r.hits) expect(searchHitSchema.parse(hit)).toEqual(hit);

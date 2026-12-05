@@ -217,7 +217,7 @@ describe('sample factories satisfy their schemas', () => {
         samples.sampleSummary({
           worktree: samples.sampleWorktreeRef(),
           baseSha: samples.sampleSha(1),
-          worktreeSetup: { state: 'setup', exitCode: null, terminalId: null },
+          worktreeSetup: { state: 'setup', exitCode: null, terminalId: null, interrupted: false },
         }),
     ],
     ['reviewComment', reviewCommentSchema, () => samples.sampleReviewComment()],

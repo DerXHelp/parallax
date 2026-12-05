@@ -331,6 +331,7 @@ async function createSession(
     worktree,
     baseSha,
     workDir: null,
+    pendingStart: null,
   };
   const s = engine.createEntry(entry, promptTitle);
   // CR1: the entry carries the port block now (and git has branch and folder) – reservations end.
@@ -338,7 +339,7 @@ async function createSession(
   s.followClaudeDefault = newSessions === 'follow_claude';
   if (plan?.create === true) {
     // WP-111 (ADR-251): the worktree is finished (and set up) now; the first prompt waits for it.
-    s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null });
+    s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null, interrupted: false });
     if (prompt !== undefined && held !== null) {
       const start: HeldStart = { text: prompt.text, attachments: held, pastes, clientId };
       if (core.stopEpoch() === arrival.since) s.heldStart = start;

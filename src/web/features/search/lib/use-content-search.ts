@@ -109,7 +109,7 @@ export function useContentSearch(
     };
     const timer = setTimeout(() => {
       for (const hostId of stableHosts) {
-        sendHostCommand(hostId, { name: 'search.query', text, includeArchived, includeToolOutput }).then(
+        sendHostCommand(hostId, { name: 'search.query', text, includeArchived, includeToolOutput, projects: [] }).then(
           (result) => {
             record(hostId, { state: 'done', hits: result.hits, truncated: result.truncated });
           },

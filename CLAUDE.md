@@ -321,6 +321,8 @@ COMMIT: <hash> <Betreff>
   `docs/sdk-findings.md` > `docs/plan.md`.
 - `docs/plan.md` – abgestimmter Plan (bei Widersprüchen gilt „Änderungen nach kritischem Review“).
 - `docs/progress.md` – WP-Tabelle, Contract-Changelog, offene Fragen, nächste Schritte.
+- `docs/backlog.md` – **die eine Liste** aller offenen Follow-ups, Prüfungen und zurückgestellten Ideen (WP-148).
+  Neue offene Punkte (auch „FOLLOW-UPS“ aus Berichten) trägt der Koordinator dort ein; Erledigtes wird gelöscht.
 - `docs/decisions.md` – ADRs (nur anhängen). `docs/architecture.md` – Architektur: Module,
   Datenfluss, Source of Truth, Sync-Protokoll, Item- und Statusmodell (seit WP-02 gefüllt).
 - `docs/wp/WP-xx.md` – Auftrag und Ergebnis je Arbeitspaket. `docs/sdk-findings.md` (WP-01).

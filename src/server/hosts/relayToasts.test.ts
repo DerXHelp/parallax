@@ -36,6 +36,7 @@ function notification(p: Partial<Notification> = {}): Notification {
     body: null,
     delivery: 'system',
     at: sampleTime(),
+    windowNotified: false,
     ...p,
   };
 }
@@ -199,6 +200,14 @@ describe('createRelayToasts (WP-81, ADR-211)', () => {
     r.relay.notify(HOST, notification({ kind: 'done' }));
     await r.idle();
     expect(r.shown).toMatchObject([{ title: 'Auth service – done', silent: true }]);
+  });
+
+  it('WP-150: silent when a window of the sharing computer got the notification (it plays the sound)', async () => {
+    const r = rig();
+    r.relay.notify(HOST, notification({ windowNotified: true }));
+    r.relay.notify(HOST, notification({ entryId: ENTRY_2 }));
+    await r.idle();
+    expect(r.shown).toMatchObject([{ silent: true }, { silent: false }]);
   });
 
   it('only system deliveries of computers in the list; an empty title falls back to the computer name', async () => {

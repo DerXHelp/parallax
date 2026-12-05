@@ -288,6 +288,7 @@ describe('hosts service: status', () => {
       body: null,
       delivery: 'system' as const,
       at: '2026-11-18T10:00:00.000Z',
+      windowNotified: false,
     };
     b.hub.notify(relayId, notification);
     b.hub.clearNotification('en_00000000000000000000000000000001');

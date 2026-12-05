@@ -6,7 +6,7 @@ import { npmRegistryUrlSchema, type HostState, type UpdateState } from '@shared/
 import type { CommandOf } from '@shared/protocol';
 import { useI18n } from '@web/i18n';
 import { formatFileSize } from '@web/lib/bytes';
-import type { NoSlotProps } from '@web/shell/slots';
+import type { UpdatesSettingsSlotProps } from '@web/shell/slots';
 import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand, useConnectionStatus, useHostState } from '@web/state/hooks';
@@ -617,7 +617,7 @@ function LinksBlock({
  * (`unsupported`, `app.packaged` false) shows "development build – updates via git" and "What's new"
  * only. Errors of the section show in it; the dialogs show their own.
  */
-export const UpdatesSettings = memo(function UpdatesSettings(_props: NoSlotProps) {
+export const UpdatesSettings = memo(function UpdatesSettings(_props: UpdatesSettingsSlotProps) {
   const { t } = useI18n();
   const hostState = useHostState();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);

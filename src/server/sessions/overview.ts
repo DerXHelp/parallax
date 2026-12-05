@@ -167,7 +167,7 @@ export class ActivityTracker {
     }
     return newest === null
       ? { kind: 'thinking' }
-      : { kind: 'tool', tool: newest.tool, target: newest.target };
+      : { kind: 'tool', tool: newest.tool, target: newest.target, awaiting: newest.awaiting };
   }
 }
 

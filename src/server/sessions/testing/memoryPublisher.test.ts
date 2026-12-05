@@ -58,6 +58,7 @@ describe('createMemoryPublisher', () => {
       body: null,
       delivery: 'in_app',
       at: '2026-10-15T08:00:00.000Z',
+      windowNotified: false,
     });
     expect(pub.notifications).toHaveLength(1);
     pub.setPresence([

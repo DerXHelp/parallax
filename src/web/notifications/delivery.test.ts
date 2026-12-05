@@ -72,6 +72,7 @@ function notification(
     body: null,
     delivery,
     at: sampleTime(),
+    windowNotified: false,
     hostId: LOCAL_HOST_ID,
     sessionKey: makeSessionKey(LOCAL_HOST_ID, entryId),
   };

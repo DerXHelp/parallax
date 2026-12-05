@@ -78,6 +78,7 @@ const search = (p: Partial<Extract<HostCommand, { name: 'search.query' }>> = {})
   text: 'needle',
   includeArchived: true,
   includeToolOutput: false,
+  projects: [],
   ...p,
 });
 

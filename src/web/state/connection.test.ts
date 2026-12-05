@@ -568,6 +568,7 @@ describe('presence and notifications', () => {
         body: null,
         delivery: 'in_app',
         at: sampleTime(),
+        windowNotified: false,
       },
     });
     expect(store.getState().notifications).toMatchObject([{ id: 'n1', sessionKey: KEY, hostId: 'local' }]);

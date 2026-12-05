@@ -224,6 +224,7 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
       case 'git.commit':
       case 'git.branchCreate':
       case 'git.branchSwitch':
+      case 'git.branches':
       case 'git.push':
       case 'worktree.list':
       case 'worktree.inspect':
