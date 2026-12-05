@@ -94,3 +94,35 @@ test('Ctrl+Shift+F finds a turn of another session; Enter opens it and marks the
     .poll(() => revealedRows(page))
     .toContainEqual(expect.stringContaining(`Echo: please remember ${WORD}`));
 });
+
+test('WP-151: the project filter searches only the sessions of one project', async ({
+  app,
+  server,
+  page,
+}) => {
+  const word = 'wombat-compass-4421';
+  const first = await app.newSession(await server.makeProject('filter-alpha'));
+  await first.send(`alpha knows ${word}`);
+  await expect(first.assistantText(`Echo: alpha knows ${word}`)).toBeVisible();
+  await first.expectStatus('idle');
+  const second = await app.newSession(await server.makeProject('filter-beta'));
+  await second.send(`beta knows ${word}`);
+  await expect(second.assistantText(`Echo: beta knows ${word}`)).toBeVisible();
+  await second.expectStatus('idle');
+
+  await page.keyboard.press('Control+Shift+F');
+  const dialog = page.locator('[data-slot="search-dialog"]');
+  const input = dialog.locator('[data-slot="search-input"]');
+  await input.fill(word);
+  await expect(dialog.locator('[data-slot="search-results"] > [role="group"]')).toHaveCount(2);
+
+  await dialog.locator('[data-option="project"]').click();
+  await page.getByRole('option', { name: 'filter-alpha' }).click();
+  // The menu closes with a short animation; an Escape before its end would close only the menu.
+  await expect(page.locator('[data-slot="select-content"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-slot="search-results"] > [role="group"]')).toHaveCount(1);
+  await expect(dialog.locator(`[role="group"][data-session="${first.key}"]`)).toHaveCount(1);
+  await expect(input).toHaveValue(word);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
