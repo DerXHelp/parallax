@@ -12,12 +12,14 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Jede Zeile nennt die Quelle (WP oder Dokument), damit die Einzelheiten auffindbar bleiben.
 
 ## 1. Terminiert
-- **minimatch ≥ 11.0.10 ab 15.12.2026:** GHSA-3924-r96c-gp9w (niedrig, Laufzeit über `@fastify/static`). Bis dahin ist
-  der wöchentliche `audit.yml` rot (DEPS-2026-12 §3).
+- **minimatch ≥ 11.0.10, fällig:** GHSA-3924-r96c-gp9w (niedrig, Laufzeit über `@fastify/static`). 11.0.10 ist vom
+  30.11.2026 und nach der 4-Tage-Regel (ADR-307) schon zulässig; bis zum Update ist der wöchentliche `audit.yml` rot
+  (DEPS-2026-12 §3).
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
-- **Nächster Lauf der Abhängigkeiten** nach `docs/wp/DEPS-2026-11.md` §1 (Regel: nur Versionen älter als 14 Tage).
+- **Nächster Lauf der Abhängigkeiten** nach `docs/wp/DEPS-2026-11.md` §1 (Regel seit ADR-307: nur Versionen älter als
+  4 Tage, pnpm prüft selbst).
 - **Ubuntu 26.04, `systemd-creds --user`:** ein kleiner CI-Job prüft es in einem 26.04-Container mit systemd; bis dahin
   gilt der Datei-Rückfall `--key-store=file` (WP-101 §3, ADR-246 ff.).
 

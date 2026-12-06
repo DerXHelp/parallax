@@ -6,7 +6,7 @@
 #   smoke   - each archive on its platform (windows-latest, ubuntu-24.04) under the minimum Node and Node 26
 #             (FakeBackend, temp home and user folders)
 #   publish - the draft becomes public; a failure before leaves at most a draft
-# Actions are pinned by commit SHA (version as comment), updated only when older than 14 days.
+# Actions are pinned by commit SHA (version as comment), updated only when older than 4 days.
 name: Release
 
 on:

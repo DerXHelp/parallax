@@ -5,8 +5,13 @@
 #
 # Deliberately NOT overridden, the secure pnpm defaults stay active:
 #   strictDepBuilds: true       -> install fails if an unapproved package wants to run a build script
-#   minimumReleaseAge: 1440     -> only versions that are at least one day old are resolved
 #   blockExoticSubdeps: true    -> transitive deps must come from the registry (no git/tarball URLs)
+
+# Only versions older than 4 days (ADR-307; minutes). Set explicitly, so minimumReleaseAgeStrict is on:
+# pnpm refuses younger versions instead of adding them to minimumReleaseAgeExclude, and every install
+# (also --frozen-lockfile) checks the locked versions (ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION).
+# A security fix the user lets in earlier goes to minimumReleaseAgeExclude as `name@version`.
+minimumReleaseAge: 5760
 
 # Platform binaries of @anthropic-ai/claude-agent-sdk (~270 MB each) are never installed,
 # Parallax uses the installed `claude` CLI (pathToClaudeCodeExecutable).

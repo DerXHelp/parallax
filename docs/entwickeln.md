@@ -40,8 +40,9 @@ die Skripte selbst in [`scripts/README.md`](../scripts/README.md).
   per `PARALLAX_DEV_WEB_PORT`.
 - Die Plattform-Binaries des Agent SDK (~270 MB) installiert pnpm nicht (`ignoredOptionalDependencies` in
   `pnpm-workspace.yaml`). Install-Skripte darf nur `esbuild` ausführen (`allowBuilds`); die pnpm-Vorgaben
-  `strictDepBuilds`, `minimumReleaseAge` und `blockExoticSubdeps` bleiben aktiv. Neue Versionen von Abhängigkeiten
-  nur, wenn sie älter als 14 Tage sind (`CLAUDE.md`, „Abhängigkeiten“).
+  `strictDepBuilds` und `blockExoticSubdeps` bleiben aktiv. Neue Versionen von Abhängigkeiten nur, wenn sie älter als
+  4 Tage sind: `minimumReleaseAge: 5760` in `pnpm-workspace.yaml`, pnpm prüft das bei jedem Install (`CLAUDE.md`,
+  „Abhängigkeiten“).
 - Unter Linux prüft `bash scripts/linux/run.sh -- <befehl>` einen Befehl im Container `parallax-linux:24.04`.
 
 ## Aus dem Klon starten

@@ -1,7 +1,8 @@
 # Version updates (WP-85, docs/wp/WP-83.md §6.1): monthly, one grouped PR per ecosystem, only versions
-# older than 14 days (cooldown = the project's 14-day rule). PRs are never merged on GitHub: the
-# coordinator takes them into the current feature branch, checks the lockfile entries against the
-# registry time and merges to main the usual way. Security updates stay off (they would skip the wait).
+# older than 4 days (cooldown = the project's 4-day rule, ADR-307). PRs are never merged on GitHub: the
+# coordinator takes them into the current feature branch (pnpm checks every lockfile entry against
+# minimumReleaseAge in pnpm-workspace.yaml) and merges to main the usual way. Security updates stay off
+# (they would skip the wait).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,7 +11,7 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      default-days: 14
+      default-days: 4
     groups:
       npm:
         patterns: ['*']
@@ -36,7 +37,7 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      default-days: 14
+      default-days: 4
     groups:
       actions:
         patterns: ['*']

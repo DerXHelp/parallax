@@ -3983,3 +3983,35 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   beim Überfahren öffnet, lädt zum Fehlklick ein, und ein gestoppter Agent ist verloren.
 - **Folgen:** Stoppen braucht zwei gezielte Klicks. Die Stopp-Logik (`stopTask` aus `@web/state/tasks`) nutzen nur noch
   das Panel und „Alle stoppen“.
+
+## ADR-307 – Mindestalter 4 statt 14 Tage, von pnpm durchgesetzt (ändert ADR-221 und ADR-257)
+- **Datum/WP:** 07.12.2026, Entscheidung des Nutzers.
+- **Entscheidung:**
+  - Neue Versionen von Abhängigkeiten (npm, GitHub Actions, Agent SDK) nur, wenn sie älter als **4 Tage** sind.
+  - `pnpm-workspace.yaml` setzt `minimumReleaseAge: 5760` ausdrücklich. Damit ist `minimumReleaseAgeStrict` an: pnpm
+    verweigert jüngere Versionen bei `add`/`update`, statt sie still unter `minimumReleaseAgeExclude` einzutragen, und
+    jeder `pnpm install` (auch `--frozen-lockfile` in CI und Release) prüft alle Einträge im Lockfile
+    (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). Der Zusatz `--config.minimumReleaseAge=20160` und die Gegenprobe des
+    Lockfiles per Skript entfallen.
+  - Dependabot: `cooldown` 4 Tage für npm und Actions.
+  - Sicherheits-Fixes mit Schwere hoch oder kritisch vor Ablauf der 4 Tage weiter nur nach Entscheidung des Nutzers im
+    Einzelfall; ein freigegebener Fix steht als `name@version` unter `minimumReleaseAgeExclude` (mit ADR) und wird nach
+    Ablauf der 4 Tage wieder entfernt.
+  - Ausgenommen bleiben wie bisher das installierte `claude` und das CLI-Profil (`/claude-update`).
+- **Begründung:**
+  - Die Regel schützt vor frisch veröffentlichten, verseuchten Versionen (gekaperte Konten, sich selbst verbreitende
+    Würmer). Solche Versionen wurden bisher binnen Stunden bis etwa zwei Tagen entdeckt und zurückgezogen. 4 Tage decken
+    das samt dem 72-Stunden-Fenster ab, in dem npm-Pakete zurückgezogen werden können, und schließen auch über ein
+    Wochenende mindestens zwei Arbeitstage ein.
+  - Darüber hinaus bringt jeder Tag kaum mehr Schutz: Was länger unentdeckt bleibt, bleibt meist viel länger unentdeckt.
+    Die Kosten wachsen dagegen mit: wartende Sicherheits-Fixes und Audit-Ausnahmen (ADR-268, ADR-303), ein Agent SDK weit
+    hinter dem `claude`, das sich selbst aktualisiert.
+  - Gegen die Verbreitung über Install-Skripte schützen weiter `allowBuilds` (nur esbuild) und `strictDepBuilds`, dazu
+    `blockExoticSubdeps`, der feste Lockfile und Actions per Commit-SHA.
+  - Fest in der Konfiguration greift die Regel bei jedem Befehl und jedem Install, nicht nur bei einem Lauf mit dem
+    richtigen Zusatz. WP-00 hatte `minimumReleaseAge` bewusst nicht gesetzt, weil das die Strenge einschaltet; genau die
+    ist hier gewollt, und der bisherige Zusatz auf der Befehlszeile schaltete sie ebenfalls ein.
+- **Folgen:**
+  - Ein `pnpm install` braucht für die Prüfung die Registry (bei Offline-Betrieb die zwischengespeicherten Metadaten).
+  - Ein Dependabot-PR mit einer zu jungen transitiven Version fällt in der CI auf, statt erst beim Übernehmen.
+  - minimatch 11.0.10 (30.11.2026) ist damit schon zulässig (Backlog).
