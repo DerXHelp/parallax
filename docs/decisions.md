@@ -3904,3 +3904,19 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Contract additiv (`notify.notification.windowNotified`, Default `false`); das Web wertet das Feld nicht aus.
   - Weitere additive Felder für WP-149…152 in `docs/wp/WP-148.md` §4.
   - Die Abschnitte in `docs/wp/*` bleiben als Geschichte; offen ist, was in `docs/backlog.md` steht.
+
+## ADR-303 – cross-spawn 7.1.2 vor Ablauf der 14 Tage
+- **Datum/WP:** 06.12.2026, Release 2.4.0, `docs/wp/DEPS-2026-12.md` §3. Entscheidung des Nutzers nach der Regel für
+  Sicherheits-Fixes (ADR-257): „cross-spawn jetzt vorziehen“. Löst ADR-268 ab.
+- **Entscheidung:** `cross-spawn` geht von 7.0.6 auf 7.1.2 (vom 29.11.2026). Damit sind drei Lücken behoben:
+  GHSA-ghv9-86vm-4v8m (kritisch), GHSA-m6qr-m48x-3xhh und GHSA-w3gc-668g-rf8f (beide hoch). Die Audit-Ausnahme aus
+  ADR-268 entfällt, `pnpm-workspace.yaml` hat kein `auditConfig` mehr.
+- **Begründung:**
+  - Alle drei Lücken stecken im Release-Paket, sind in Parallax aber nicht erreichbar.
+  - Die Release-CI (`pnpm audit --prod --audit-level high`) hielt 2.4.0 an den zwei hohen Lücken auf. Zur Wahl standen
+    eine erweiterte Ausnahme, ein Release erst am 13.12. und das vorgezogene Update. Der Nutzer wählte das Update.
+  - Der Fix war 8 Tage alt, und 7.1.2 bringt kein neues Paket mit.
+- **Folgen:**
+  - Die Release-CI ist ohne Ausnahme grün. Der wöchentliche Audit bleibt bis zum Update von `minimatch` (ab 15.12.2026,
+    niedrig) rot.
+  - Die 14-Tage-Regel gilt sonst unverändert.
