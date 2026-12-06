@@ -1,7 +1,7 @@
 # Known vulnerabilities in all dependencies (WP-85, docs/wp/WP-83.md §6.1): weekly and by hand.
 # pnpm reads its own lockfile completely - the Dependabot alerts miss parts of the pnpm 12 lockfile.
-# A finding fails the run and GitHub mails the owner. High/critical before the 14-day wait: the user
-# decides case by case.
+# A finding fails the run and GitHub mails the owner. High/critical before the 4-day wait (ADR-307): the
+# user decides case by case.
 name: Audit
 
 on:

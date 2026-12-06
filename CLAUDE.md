@@ -182,17 +182,18 @@ Abhängigkeit, Contract-Änderung) im Bericht unter
 durch den Koordinator ändern (mit Eintrag im Contract-Changelog). Nichts außerhalb der eigenen
 Besitz-Pfade ändern.
 
-## Abhängigkeiten (Nutzer 17.11.2026, ADR-221, ADR-257)
-- **Nur Versionen, die älter als 14 Tage sind** (npm und GitHub Actions): `pnpm update
-  --config.minimumReleaseAge=20160`, danach jeden neuen Eintrag unter `packages:` im Lockfile gegen die Registry-Zeit
-  prüfen (`docs/wp/DEPS-2026-11.md`). Actions per Commit-SHA mit der Version als Kommentar.
-- **Agent SDK (seit 26.11.2026, ADR-257):** auch für `@anthropic-ai/claude-agent-sdk` nur Versionen älter als 14 Tage
-  (`pnpm view @anthropic-ai/claude-agent-sdk time`); das Upgrade selbst läuft nach `docs/sdk-upgrade.md`. Die Regel gilt
-  nur für Parallax: das installierte `claude` aktualisiert sich weiter selbst, und das CLI-Profil (`/claude-update`)
-  ist ausgenommen.
+## Abhängigkeiten (Nutzer 17.11.2026 und 07.12.2026, ADR-221, ADR-257, ADR-307)
+- **Nur Versionen, die älter als 4 Tage sind** (npm und GitHub Actions). pnpm setzt das selbst durch:
+  `minimumReleaseAge: 5760` in `pnpm-workspace.yaml` (ausdrücklich gesetzt, daher strict). `pnpm add`/`update`
+  verweigern jüngere Versionen, und jeder `pnpm install` (auch `--frozen-lockfile`, CI, Release) prüft alle Einträge im
+  Lockfile. Nie per `--config.minimumReleaseAge…` abschwächen. Actions per Commit-SHA mit der Version als Kommentar.
+- **Agent SDK (ADR-257):** dieselbe Regel für `@anthropic-ai/claude-agent-sdk`; das Upgrade selbst läuft nach
+  `docs/sdk-upgrade.md`. Die Regel gilt nur für Parallax: das installierte `claude` aktualisiert sich weiter selbst, und
+  das CLI-Profil (`/claude-update`) ist ausgenommen.
 - **Sicherheits-Fixes:** Bei einer CVE mit Schwere **hoch oder kritisch** entscheidet der Nutzer im Einzelfall, ob der
-  Fix vor Ablauf der 14 Tage kommt; vorlegen: Paket, Schwere, Pfad (Laufzeit oder nur Entwicklung), Alter des Fixes.
-  Sonst wartet der Fix 14 Tage.
+  Fix vor Ablauf der 4 Tage kommt; vorlegen: Paket, Schwere, Pfad (Laufzeit oder nur Entwicklung), Alter des Fixes.
+  Freigegeben: `name@version` unter `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` (mit ADR), nach Ablauf der
+  4 Tage wieder entfernen. Sonst wartet der Fix 4 Tage.
 - Dependabot-PRs nie auf GitHub mergen: in den laufenden Feature-Branch übernehmen und den üblichen Weg gehen.
   `pnpm audit` läuft wöchentlich (`.github/workflows/audit.yml`) und vor jedem Release.
 

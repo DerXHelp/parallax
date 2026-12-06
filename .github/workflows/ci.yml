@@ -4,7 +4,7 @@
 #   ubuntu-26.04  - the same in the test image of the repo (scripts/linux/Dockerfile, UBUNTU=26.04, user ubuntu)
 #   systemd-creds - prepares the key store of the server mode (WP-101 §3): `systemd-creds --user` in a 26.04
 #                   container with systemd; reported only, it never fails the run (continue-on-error)
-# Actions are pinned by commit SHA (version as comment), updated only when older than 14 days.
+# Actions are pinned by commit SHA (version as comment), updated only when older than 4 days.
 name: CI
 
 on:
