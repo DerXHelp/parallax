@@ -1,15 +1,101 @@
-import type { TaskRow } from '@shared/tasks';
-import { FAILED_TASK_VISIBLE_MS, isFailedTask } from '@web/lib/header-tasks';
+import type { TaskKind, TaskRow } from '@shared/tasks';
+import { isFailedTask } from '@web/lib/header-tasks';
 
 /**
  * Panel helpers of the task rows (WP-55, ADR-149/150), pure. The rows themselves – and the running
  * count the header shares – are `@shared/tasks` (CR3-02, WP-71: one model for panel, header and sidebar).
+ * WP-154 (ADR-305): no time windows any more – the panel keeps every task of the conversation and
+ * filters them by status and kind.
  */
 
 /** Stop rule shared with the header's task card (WP-147): `@web/lib/task-rows`. */
 export { TASK_STOP_BASH, canStopTask } from '@web/lib/task-rows';
-/** Finished tasks stay visible (greyed out) this long. */
-export const RECENT_TASK_MS = 10 * 60_000;
+
+/** Status of a row for the filter: running, failed (the CLI's `failed`) or done (any other end). */
+export type TaskState = 'running' | 'failed' | 'done';
+export type TaskStatusFilter = 'all' | TaskState;
+/** Kind filter: null = every kind. */
+export type TaskKindFilter = TaskKind | null;
+
+export interface TaskFilter {
+  status: TaskStatusFilter;
+  kind: TaskKindFilter;
+}
+
+export const TASK_STATUS_FILTERS: readonly TaskStatusFilter[] = ['all', 'running', 'failed', 'done'];
+/** Order of the kind chips. */
+export const TASK_KINDS: readonly TaskKind[] = ['agent', 'bash', 'workflow', 'other'];
+
+export function isTaskStatusFilter(value: string): value is TaskStatusFilter {
+  return (TASK_STATUS_FILTERS as readonly string[]).includes(value);
+}
+
+export function isTaskKind(value: string): value is TaskKind {
+  return (TASK_KINDS as readonly string[]).includes(value);
+}
+
+export function taskState(row: TaskRow): TaskState {
+  if (row.running) return 'running';
+  return isFailedTask(row) ? 'failed' : 'done';
+}
+
+function matchesStatus(row: TaskRow, status: TaskStatusFilter): boolean {
+  return status === 'all' || taskState(row) === status;
+}
+
+function matchesKind(row: TaskRow, kind: TaskKindFilter): boolean {
+  return kind === null || row.kind === kind;
+}
+
+/** The rows the filter lets through, in the order of `buildTaskRows` (running first, then latest end first). */
+export function filterTaskRows(rows: readonly TaskRow[], filter: TaskFilter): TaskRow[] {
+  return rows.filter((row) => matchesStatus(row, filter.status) && matchesKind(row, filter.kind));
+}
+
+export interface TaskFacets {
+  /** Rows per status chip – within the chosen kind. */
+  status: Readonly<Record<TaskStatusFilter, number>>;
+  /** Rows per kind chip – within the chosen status. */
+  kind: Readonly<Record<TaskKind, number>>;
+  /** The kinds the conversation has at all (chip order). */
+  kinds: readonly TaskKind[];
+}
+
+/** The counts of the filter chips: each group counts within the other group's choice. */
+export function taskFacets(rows: readonly TaskRow[], filter: TaskFilter): TaskFacets {
+  const status: Record<TaskStatusFilter, number> = { all: 0, running: 0, failed: 0, done: 0 };
+  const kind: Record<TaskKind, number> = { agent: 0, bash: 0, workflow: 0, other: 0 };
+  const present = new Set<TaskKind>();
+  for (const row of rows) {
+    present.add(row.kind);
+    if (matchesKind(row, filter.kind)) {
+      status.all += 1;
+      status[taskState(row)] += 1;
+    }
+    if (matchesStatus(row, filter.status)) kind[row.kind] += 1;
+  }
+  return { status, kind, kinds: TASK_KINDS.filter((value) => present.has(value)) };
+}
+
+function comparable(text: string): string {
+  return text
+    .replace(/[\s.…:]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * The summary only repeats the description – the CLI sends the description as the summary of a shell
+ * (WP-154) – and adds nothing to the card.
+ */
+export function summaryRepeatsTitle(row: TaskRow): boolean {
+  return row.summary !== null && comparable(row.summary) === comparable(row.description);
+}
+
+/** The command adds nothing: it is the description (a shell without one). */
+export function commandRepeatsTitle(row: TaskRow): boolean {
+  return row.command !== null && comparable(row.command) === comparable(row.description);
+}
 
 function startOf(row: TaskRow): number {
   const ms = row.startedAt === null ? Number.NaN : Date.parse(row.startedAt);
@@ -19,33 +105,6 @@ function startOf(row: TaskRow): number {
 function endOf(row: TaskRow): number {
   const ms = row.endedAt === null ? Number.NaN : Date.parse(row.endedAt);
   return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
-}
-
-/**
- * The rows of the panel: running rows, the rows that finished within `RECENT_TASK_MS` before `now`
- * and failed rows within `FAILED_TASK_VISIBLE_MS` (as long as the header may show them, WP-147). Failed
- * rows come first (latest end first), then the running and the other finished ones in the order of
- * `buildTaskRows`.
- */
-export function visibleTaskRows(rows: readonly TaskRow[], now: number): TaskRow[] {
-  const failed: TaskRow[] = [];
-  const rest: TaskRow[] = [];
-  for (const row of rows) {
-    if (isFailedTask(row)) {
-      // Without an end time the failure is fresh (the notification is the end).
-      if (row.endedAt === null || endOf(row) >= now - FAILED_TASK_VISIBLE_MS) failed.push(row);
-    } else if (row.running || endOf(row) >= now - RECENT_TASK_MS) {
-      rest.push(row);
-    }
-  }
-  failed.sort((a, b) => endKey(b) - endKey(a));
-  return [...failed, ...rest];
-}
-
-/** Sort key of a failed row: its end, a failure without an end time counts as now (first). */
-function endKey(row: TaskRow): number {
-  const ms = endOf(row);
-  return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
 }
 
 /** Runtime of a finished task in ms (usage, else end − start), null when unknown. */

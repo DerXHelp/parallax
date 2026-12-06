@@ -13,6 +13,7 @@ import {
   buildTaskRows,
   countRunningTasks,
   isLiveToolStatus,
+  isInterruptedTask,
   isTaskSourceItem,
   isToolCallTaskLive,
   runningTaskCount,
@@ -22,6 +23,7 @@ import {
   summarizeRunningTasks,
   taskKind,
   taskSourceItems,
+  TASK_COMMAND_MAX,
   type TaskRow,
 } from './tasks';
 
@@ -181,14 +183,106 @@ describe('buildTaskRows', () => {
       parentToolUseId: agent.toolUseId,
     });
     expect(ids(buildTaskRows([agent, backgrounded], [background('agent')]))).toEqual(['agent:run', 'bg:run']);
-    // The main agent's long foreground shell stays (the server can stop it).
-    const main = toolWith(
-      info('main', { taskType: 'local_bash', isBackgrounded: false, startedAt: sampleTime(3) }),
-      {
-        status: 'running',
-      },
+  });
+
+  it("WP-154: the main agent's foreground shells are steps of the turn, not tasks – running, failed or done", () => {
+    const shell = (taskId: string, patch: Partial<TaskInfo>, status: ToolCallItem['status']) =>
+      toolWith(info(taskId, { taskType: 'local_bash', isBackgrounded: false, ...patch }), { status });
+    const agent = toolWith(info('agent', { startedAt: sampleTime(1) }));
+    const rows = buildTaskRows(
+      [
+        agent,
+        shell('running', { startedAt: sampleTime(2) }, 'running'),
+        // A command that exits non-zero: the CLI reports the task as failed, the summary is the description.
+        shell('failed', { status: 'failed', summary: 'Task failed', endedAt: sampleTime(3) }, 'error'),
+        shell('done', { status: 'completed', endedAt: sampleTime(4) }, 'done'),
+      ],
+      [background('agent')],
     );
-    expect(ids(buildTaskRows([agent, main], [background('agent')]))).toEqual(['agent:run', 'main:run']);
+    expect(ids(rows)).toEqual(['agent:run']);
+    expect(countRunningTasks([agent, shell('x', {}, 'running')], [background('agent')])).toBe(1);
+  });
+
+  it('WP-154: a foreground shell moved to the background (task update, tool state, server list) is a task', () => {
+    const started = info('moved', {
+      taskType: 'local_bash',
+      isBackgrounded: false,
+      startedAt: sampleTime(2),
+    });
+    // The CLI's task update says so (the tool call carries the merged task).
+    expect(
+      ids(buildTaskRows([toolWith({ ...started, isBackgrounded: true }, { status: 'running' })], [])),
+    ).toEqual(['moved:run']);
+    // The tool call is in the background state (result with `backgroundTaskId`).
+    expect(ids(buildTaskRows([toolWith(started, { status: 'background' })], []))).toEqual(['moved:run']);
+    // The server lists it.
+    expect(
+      ids(
+        buildTaskRows(
+          [toolWith(started, { status: 'running' })],
+          [background('moved', { taskType: 'local_bash' })],
+        ),
+      ),
+    ).toEqual(['moved:run']);
+    // History has no `isBackgrounded` – a notified task without a type is never taken for a foreground shell.
+    expect(
+      ids(
+        buildTaskRows(
+          [notification(info('old', { taskType: null, isBackgrounded: false, status: 'completed' }))],
+          [],
+        ),
+      ),
+    ).toEqual(['old:completed']);
+  });
+
+  it('WP-154: a task cut off while open (tool call interrupted) is finished, sorted by its start', () => {
+    const cut = toolWith(info('cut', { taskType: 'local_bash', startedAt: sampleTime(30) }), {
+      status: 'interrupted',
+    });
+    const rows = buildTaskRows(
+      [cut, notification(info('old', { status: 'completed', endedAt: sampleTime(20) }))],
+      [],
+    );
+    expect(ids(rows)).toEqual(['cut:running', 'old:completed']);
+    expect(rows.map((row) => isInterruptedTask(row))).toEqual([true, false]);
+    expect(isInterruptedTask({ running: true, status: 'running' })).toBe(false);
+  });
+
+  it('WP-154: a shell from the CLI history (no task type) is a shell row, never a hidden foreground one', () => {
+    const task = info('hist', {
+      taskType: null,
+      isBackgrounded: false,
+      status: 'completed',
+      endedAt: sampleTime(9),
+    });
+    const rows = buildTaskRows([toolWith(task, { toolName: 'Bash', status: 'done' })], []);
+    expect(rows.map((row) => [row.taskId, row.kind, row.taskType])).toEqual([['hist', 'bash', 'local_bash']]);
+  });
+
+  it('WP-154: a row knows its transcript item (the tool call before a notification) and a shell its command', () => {
+    const task = info('bg', { taskType: 'local_bash', startedAt: sampleTime(2) });
+    const call = toolWith(task, { input: { command: 'pnpm test --run', description: 'Run the tests' } });
+    const [row] = buildTaskRows(
+      [call, notification({ ...task, status: 'completed', endedAt: sampleTime(9) })],
+      [],
+    );
+    expect(row?.itemId).toBe('tool:bg');
+    expect(row?.command).toBe('pnpm test --run');
+    // Only a notification: its item; only the server's list: none.
+    const [noted] = buildTaskRows(
+      [notification(info('n', { status: 'completed', endedAt: sampleTime(9) }))],
+      [],
+    );
+    expect(noted?.itemId).toBe('note:n');
+    expect(noted?.command).toBeNull();
+    expect(buildTaskRows([], [background('listed')])[0]?.itemId).toBeNull();
+    // Agents have no command; long commands are capped.
+    expect(buildTaskRows([toolWith(info('a'), { input: { command: 'x' } })], [])[0]?.command).toBeNull();
+    const long = buildTaskRows(
+      [toolWith(task, { input: { command: 'y'.repeat(TASK_COMMAND_MAX + 50) } })],
+      [],
+    );
+    expect(long[0]?.command).toHaveLength(TASK_COMMAND_MAX);
   });
 
   it('leaves out ambient background tasks; empty input gives no rows', () => {

@@ -19,8 +19,9 @@ import {
  *
  * One model for the task panel, the counter of the header's "Tasks" button (CR3-02, ADR-158) and,
  * since WP-71, the server's `SessionSummary.runningTasks` (sidebar): all count the running rows of
- * `buildTaskRows(…)`. Left out: ambient background tasks. Left out as part of their agent: a
- * subagent's foreground shell (`local_bash`, `isBackgrounded: false`, WP61-06). Running – and so
+ * `buildTaskRows(…)`. Left out: ambient background tasks and every foreground shell (`local_bash`,
+ * `isBackgrounded: false` – the CLI reports each Bash/PowerShell call of a turn as a task; it is a step of
+ * the turn, shown in the transcript: WP61-06 for subagents, WP-154 for the main agent). Running – and so
  * stoppable – only what the server's `session.stopTask` accepts: a listed background task or a tool
  * call `running`/`background` (CR3-07; `pending` has not started).
  */
@@ -50,7 +51,18 @@ export interface TaskRow {
   activity: string | null;
   /** WP-147: last progress report of the CLI (ISO), null = none yet. */
   activityAt: string | null;
+  /**
+   * WP-154: the transcript item the task belongs to – its tool call, else its notification; null = only
+   * the server's background list knows it.
+   */
+  itemId: string | null;
+  /** WP-154: the command of a shell task (Bash/PowerShell input, capped), null = unknown or no shell. */
+  command: string | null;
 }
+
+/** WP-154: longest command a row carries (the panel shows one line, the tooltip the rest). */
+export const TASK_COMMAND_MAX = 2000;
+const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell']);
 
 export function taskKind(taskType: string | null): TaskKind {
   switch (taskType) {
@@ -92,11 +104,23 @@ export function isToolCallTaskLive(item: Pick<ToolCallItem, 'status' | 'task'>):
   return item.task !== null && isLiveToolStatus(item.status) && taskOpen(item.task);
 }
 
-function fromInfo(task: TaskInfo, live: boolean): TaskRow {
+/**
+ * `fallbackType`: the type its tool call implies when the task has none – history knows no task types
+ * (WP-12), a Bash/PowerShell call there is still a shell (WP-154). Only for the row: the foreground
+ * rule reads the task's own type.
+ */
+function fromInfo(
+  task: TaskInfo,
+  live: boolean,
+  itemId: string,
+  command: string | null = null,
+  fallbackType: string | null = null,
+): TaskRow {
+  const taskType = task.taskType ?? fallbackType;
   return {
     taskId: task.taskId,
-    kind: taskKind(task.taskType),
-    taskType: task.taskType,
+    kind: taskKind(taskType),
+    taskType,
     description: task.description,
     subagentType: task.subagentType,
     status: task.status,
@@ -108,7 +132,19 @@ function fromInfo(task: TaskInfo, live: boolean): TaskRow {
     outputFile: nonEmpty(task.outputFile),
     activity: nonEmpty(task.activity),
     activityAt: task.activityAt,
+    itemId,
+    command,
   };
+}
+
+/** WP-154: the command of a Bash/PowerShell tool call (capped), null for other tools. */
+function shellCommand(item: ToolCallItem): string | null {
+  if (!SHELL_TOOLS.has(item.toolName)) return null;
+  const input = item.input;
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  const command = input.command;
+  if (typeof command !== 'string' || command.trim() === '') return null;
+  return command.length > TASK_COMMAND_MAX ? `${command.slice(0, TASK_COMMAND_MAX - 1)}…` : command;
 }
 
 /** WP-147: the activity reported last (by `activityAt`); a source without a time never wins over one with it. */
@@ -139,6 +175,9 @@ function merge(current: TaskRow, next: TaskRow): TaskRow {
     summary: next.summary ?? current.summary,
     outputFile: next.outputFile ?? current.outputFile,
     ...latestActivity(current, next),
+    // The tool call that started the task is its place in the transcript (it comes first).
+    itemId: current.itemId ?? next.itemId,
+    command: current.command ?? next.command,
   };
 }
 
@@ -165,38 +204,69 @@ function endOf(row: TaskRow): number {
   return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
 }
 
-/** A subagent's shell in the foreground: it runs inside the agent's turn (WP61-06). */
-function isSubagentForegroundShell(item: TranscriptItem, task: TaskInfo): boolean {
-  return item.parentToolUseId !== null && taskKind(task.taskType) === 'bash' && !task.isBackgrounded;
+/** Sort key of a finished row: its end, else its start (a task cut off without an end, WP-154). */
+function finishedKey(row: TaskRow): number {
+  const end = endOf(row);
+  if (Number.isFinite(end)) return end;
+  const start = startOf(row);
+  return Number.isFinite(start) ? start : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * WP-154: the task ended without saying how – its source stopped while it was open (process exit,
+ * restart: the tool call turned `interrupted`, the task kept its open status).
+ */
+export function isInterruptedTask(row: Pick<TaskRow, 'running' | 'status'>): boolean {
+  return !row.running && OPEN_STATUSES.has(row.status);
+}
+
+/**
+ * A shell in the foreground: a step of its turn (main agent or subagent), not a task of its own – the
+ * CLI reports every Bash/PowerShell call as `local_bash` with `isBackgrounded: false` (WP61-06, WP-154).
+ */
+function isForegroundShell(task: TaskInfo): boolean {
+  return taskKind(task.taskType) === 'bash' && !task.isBackgrounded;
 }
 
 /**
  * All task rows: running ones first (oldest start first), then finished ones (latest end first).
- * Ambient background tasks (no user activity) and subagents' foreground shells are left out.
+ * Ambient background tasks (no user activity) and foreground shells are left out – unless any source
+ * says the shell runs in the background (moved there, listed by the server).
  */
 export function buildTaskRows(
   sources: readonly TranscriptItem[],
   background: readonly BackgroundTask[],
 ): TaskRow[] {
   const rows = new Map<string, TaskRow>();
-  /** Foreground shells of subagents – unless any source says the task runs in the background. */
-  const nested = new Set<string>();
+  /** Foreground shells – unless any source says the task runs in the background. */
+  const foreground = new Set<string>();
   const backgrounded = new Set<string>();
   const put = (row: TaskRow) => {
     const current = rows.get(row.taskId);
     rows.set(row.taskId, current === undefined ? row : merge(current, row));
   };
-  const note = (item: TranscriptItem, task: TaskInfo) => {
-    if (isSubagentForegroundShell(item, task)) nested.add(task.taskId);
+  const note = (task: TaskInfo) => {
+    if (isForegroundShell(task)) foreground.add(task.taskId);
     if (task.isBackgrounded) backgrounded.add(task.taskId);
   };
   for (const item of sources) {
     if (item.kind === 'tool_call' && item.task !== null) {
-      note(item, item.task);
-      put(fromInfo(item.task, isLiveToolStatus(item.status)));
+      note(item.task);
+      // A tool call in the background state runs in the background, whatever its task says.
+      if (item.status === 'background') backgrounded.add(item.task.taskId);
+      const shell = SHELL_TOOLS.has(item.toolName);
+      put(
+        fromInfo(
+          item.task,
+          isLiveToolStatus(item.status),
+          item.id,
+          shellCommand(item),
+          shell ? 'local_bash' : null,
+        ),
+      );
     } else if (item.kind === 'system' && item.event === 'task_notification') {
-      note(item, item.task);
-      put(fromInfo(item.task, true));
+      note(item.task);
+      put(fromInfo(item.task, true, item.id));
     }
   }
   const ambient = new Set<string>();
@@ -224,6 +294,8 @@ export function buildTaskRows(
         outputFile: null,
         activity: null,
         activityAt: null,
+        itemId: null,
+        command: null,
       });
     } else {
       rows.set(task.taskId, {
@@ -239,10 +311,10 @@ export function buildTaskRows(
     }
   }
   const all = [...rows.values()].filter(
-    (row) => !ambient.has(row.taskId) && !(nested.has(row.taskId) && !backgrounded.has(row.taskId)),
+    (row) => !ambient.has(row.taskId) && !(foreground.has(row.taskId) && !backgrounded.has(row.taskId)),
   );
   const running = all.filter((row) => row.running).sort((a, b) => startOf(a) - startOf(b));
-  const finished = all.filter((row) => !row.running).sort((a, b) => endOf(b) - endOf(a));
+  const finished = all.filter((row) => !row.running).sort((a, b) => finishedKey(b) - finishedKey(a));
   return [...running, ...finished];
 }
 

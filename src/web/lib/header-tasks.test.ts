@@ -29,6 +29,8 @@ function row(taskId: string, patch: Partial<TaskRow> = {}): TaskRow {
     outputFile: null,
     activity: null,
     activityAt: null,
+    itemId: null,
+    command: null,
     ...patch,
   };
 }

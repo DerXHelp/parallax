@@ -15,6 +15,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Den Knopf gibt es nun auch bei Sessions anderer Rechner und auf Servern ohne Desktop (WP-153).
 - „+“ in der Terminal-Leiste startet sofort ein weiteres Terminal mit der Standard-Shell; der Pfeil daneben bietet die
   anderen Shells an (WP-153).
+- Der Tab „Aufgaben“ zeigt nur noch Agenten und Hintergrund-Befehle; Befehle, die Claude direkt im Turn ausführt,
+  stehen nur im Transkript und erscheinen nicht mehr als (rote) Tasks in Panel, Kopfzeile und Seitenleiste (WP-154).
+- Der Tab „Aufgaben“ behält alle Tasks der Unterhaltung statt sie nach 10 Minuten auszublenden: oben, was läuft,
+  darunter die beendeten (einklappbar, fehlgeschlagene rot an ihrer Stelle). Filter nach Status und Art mit Anzahl;
+  jede Karte springt zu ihrer Stelle im Transkript und zeigt bei Shells den Befehl (WP-154).
 
 ## [2.4.0] – 2026-12-06
 
