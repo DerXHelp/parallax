@@ -72,14 +72,20 @@ test('the facts never run over the buttons; the folder and the chips give way be
         message: `a task is shown at ${String(width)} px`,
       })
       .toBeGreaterThan(0);
-    const boxes = await measure(page);
+    // The chips re-measure in the animation frame after the resize (WP-152): wait for the layout to settle
+    // instead of measuring once right after the resize.
+    let boxes = await measure(page);
+    await expect
+      .poll(
+        async () => {
+          boxes = await measure(page);
+          return boxes.titleCut <= 2 || (boxes.pathWidth < 48 && boxes.chips === 0);
+        },
+        { message: `the folder and the chip give way before the title at ${String(width)} px` },
+      )
+      .toBe(true);
     const at = `at ${String(width)} px: ${JSON.stringify(boxes)}`;
     expect(boxes.factsRight, at).toBeLessThanOrEqual(boxes.headerRight + 0.5);
     expect(boxes.factsLeft, at).toBeGreaterThanOrEqual(boxes.headerLeft);
-    // Title cut → the folder is (nearly) gone and the chip went into the pill.
-    if (boxes.titleCut > 2) {
-      expect(boxes.pathWidth, at).toBeLessThan(48);
-      expect(boxes.chips, at).toBe(0);
-    }
   }
 });
