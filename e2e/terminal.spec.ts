@@ -2,7 +2,8 @@
  * WP-99 (ADR-239): the embedded terminal against the server build with the FakeBackend – its echo
  * shell (`terminal/fakePty.ts`) stands in for ConPTY. Alt+T opens the tab, input reaches the shell
  * over `/api/terminal/ws`, a reload replays the scrollback, a second terminal opens, `exit` shows the
- * exit bar, and Alt+T leads back to the message field.
+ * exit bar, and Alt+T leads back to the message field. WP-153: "+" starts the default shell at once (its
+ * chevron the others), Alt+Shift+T one more terminal; at the limit "+" is disabled.
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
@@ -69,11 +70,11 @@ test('Alt+T opens a terminal; input, replay after a reload, a second terminal, e
   await expect(panelAgain.locator('[data-slot="terminal-tab"]')).toHaveCount(1);
   await expect(activeRows(again.pane)).toContainText('px-e2e-42');
 
-  // A second terminal from "+" (PowerShell, Linux bash). Under Linux both prompts are `$ `: wait for
-  // the new terminal itself (another id, running, its own prompt) before typing into it.
+  // A second terminal from the chevron next to "+" (PowerShell, Linux bash). Under Linux both prompts
+  // are `$ `: wait for the new terminal itself (another id, running, its own prompt) before typing into it.
   const active = panelAgain.locator('[data-slot="terminal-view"][data-active="true"]');
   const firstId = (await active.getAttribute('data-terminal-id')) ?? '';
-  await panelAgain.locator('[data-slot="terminal-add"]').click();
+  await panelAgain.locator('[data-slot="terminal-add-menu"]').click();
   await page.getByRole('menu').locator(`[data-choice="${SHELLS.second}"]`).click();
   await expect(panelAgain.locator('[data-slot="terminal-tab"]')).toHaveCount(2);
   await expect(active).not.toHaveAttribute('data-terminal-id', firstId);
@@ -92,4 +93,15 @@ test('Alt+T opens a terminal; input, replay after a reload, a second terminal, e
     'data-state',
     'exited',
   );
+
+  // WP-153: "+" starts the default shell at once and focuses it; Alt+Shift+T from inside the terminal one
+  // more – the fourth, so "+" is disabled at the limit.
+  const add = panelAgain.locator('[data-slot="terminal-add"]');
+  await add.click();
+  await expect(panelAgain.locator('[data-slot="terminal-tab"]')).toHaveCount(3);
+  await expect(active).toHaveAttribute('data-state', 'running');
+  await expect(active.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Alt+Shift+T');
+  await expect(panelAgain.locator('[data-slot="terminal-tab"]')).toHaveCount(4);
+  await expect(add).toBeDisabled();
 });

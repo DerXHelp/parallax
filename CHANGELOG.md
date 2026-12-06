@@ -5,6 +5,17 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Neu
+- Alt+Umschalt+T öffnet ein weiteres Terminal mit der Standard-Shell, auch aus einem Terminal heraus; Alt+T startet die
+  Standard-Shell, wenn alle Terminals der Session geschlossen sind (WP-153).
+
+### Geändert
+- Der Terminal-Knopf in der Kopfzeile blendet jetzt den Terminal-Tab im Seitenpanel ein und aus und startet dort die
+  Standard-Shell. Shells als eigenes Fenster stehen in seinem Pfeil-Menü unter „Als Fenster öffnen“ (Alt+K wie bisher).
+  Den Knopf gibt es nun auch bei Sessions anderer Rechner und auf Servern ohne Desktop (WP-153).
+- „+“ in der Terminal-Leiste startet sofort ein weiteres Terminal mit der Standard-Shell; der Pfeil daneben bietet die
+  anderen Shells an (WP-153).
+
 ## [2.4.0] – 2026-12-06
 
 ### Neu

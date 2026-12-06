@@ -8,8 +8,10 @@ import { effectiveShell } from '@web/lib/shells';
 import { worktreePorts } from '@web/lib/worktree-ports';
 import { useSessionPaths } from '@web/state/host-platform';
 import {
+  clearTerminalOpenRequest,
   clearTerminalTarget,
   useSessionShells,
+  useTerminalOpenRequest,
   useTerminalTarget,
 } from '@web/shell/navigation/session-actions';
 import { useSummarySelector } from '@web/state/hooks';
@@ -37,6 +39,8 @@ import { useTerminalSession } from './state/terminals';
  * terminal requested by the shell (`useTerminalTarget`: the claude terminal of "Continue in terminal")
  * becomes active and takes the focus once it is in the list. WP-151: a worktree session with a port block
  * names its ports (`PARALLAX_WORKTREE_PORT` reaches every terminal) in the tab strip and the empty state.
+ * WP-153: a start requested by the shell (`useTerminalOpenRequest`: `ensure` from the header and Alt+T, `new`
+ * from Alt+Shift+T and the header's menu) goes to the controller, which replaces the automatic first terminal.
  */
 export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
   const tt = useTerminalT();
@@ -84,6 +88,16 @@ export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
     controller.select(target.terminalId);
     controller.focusActive();
   }, [targetListed, controller, target, sessionKey]);
+  // WP-153: a start the shell asked for (header, Alt+T, Alt+Shift+T) – the controller waits for its list and
+  // clears the request once it decided it (unmounted before that, the next mount takes it).
+  const openRequest = useTerminalOpenRequest(sessionKey);
+  useEffect(() => {
+    if (controller === null || openRequest === null) return;
+    const { token } = openRequest;
+    controller.requestOpen(openRequest.shell, openRequest.mode, () => {
+      clearTerminalOpenRequest(sessionKey, token);
+    });
+  }, [controller, openRequest, sessionKey]);
 
   const open = (shell: ShellKind) => {
     controller?.open(shell);

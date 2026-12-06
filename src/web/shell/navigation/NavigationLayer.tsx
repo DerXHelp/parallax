@@ -14,7 +14,14 @@ import { useQuickAsk } from './quick-ask';
 import { QuickSwitcher } from './QuickSwitcher';
 import { closeRemoveDialog, useRemoveDialog } from './remove-session';
 import { renamePlaceFor, startRename } from './rename';
-import { OPEN_SHELL_KEYS, OPEN_TERMINAL_KEYS, openShellIn, openTerminalPanel } from './session-actions';
+import {
+  NEW_TERMINAL_KEYS,
+  OPEN_SHELL_KEYS,
+  OPEN_TERMINAL_KEYS,
+  openNewTerminal,
+  openShellIn,
+  openTerminalPanel,
+} from './session-actions';
 
 /*
  * The dialogs behind a menu entry open rarely: lazy chunks, not part of the start chunk (WP-63,
@@ -185,6 +192,20 @@ export function NavigationLayer() {
         return true;
       }
       openTerminalPanel(key);
+      return true;
+    },
+  });
+  useShortcut({
+    id: 'navigation.newTerminal',
+    keys: NEW_TERMINAL_KEYS,
+    description: 'navigation.shortcuts.newTerminal',
+    allowInInputs: true,
+    run: (event) => {
+      // WP-153: one more terminal with the default shell – for the focused row's or the selected session.
+      const row = event.target instanceof Element ? event.target.closest('[data-session-row]') : null;
+      const key = row?.getAttribute('data-session-row') ?? getSelectedSession();
+      if (key === null || !selectTerminalAvailable(clientStore.getState(), key)) return false;
+      openNewTerminal(key);
       return true;
     },
   });

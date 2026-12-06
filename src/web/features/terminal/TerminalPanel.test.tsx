@@ -11,7 +11,12 @@ import {
   sampleSummary,
   sampleWorktreeRef,
 } from '@shared/samples';
-import { requestTerminalTarget, resetTerminalTargets } from '@web/shell/navigation/session-actions';
+import {
+  requestTerminalOpen,
+  requestTerminalTarget,
+  resetTerminalOpenRequests,
+  resetTerminalTargets,
+} from '@web/shell/navigation/session-actions';
 import { installShortcutListener, useEscapeHandler } from '@web/shell/shortcuts';
 import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
@@ -35,6 +40,7 @@ vi.setConfig({ testTimeout: 30_000 });
 afterEach(() => {
   resetTerminalStores();
   resetTerminalTargets();
+  resetTerminalOpenRequests();
   resetClientStore();
 });
 
@@ -139,7 +145,7 @@ describe('TerminalPanel (WP-99b)', () => {
     expect(server.sentOfType('open')[0]?.shell).toBe('gitbash');
   });
 
-  it('"+" lists the default shell first and opens the chosen one as the active terminal', async () => {
+  it('"+" opens the default shell at once; its chevron lists the default first and opens the chosen one', async () => {
     clientStore.setState((state) => ({
       localSettings: {
         ...state.localSettings,
@@ -151,7 +157,16 @@ describe('TerminalPanel (WP-99b)', () => {
     expect(await screen.findByRole('tab', { name: 'PowerShell 1' })).toBeTruthy();
     expect(server.sentOfType('open')[0]?.shell).toBe('powershell');
 
-    await user.click(screen.getByRole('button', { name: 'New terminal' }));
+    // WP-153: "+" is the default shell, no menu.
+    const group = screen.getByRole('group', { name: 'New terminal' });
+    await user.click(within(group).getByRole('button', { name: 'New terminal: PowerShell' }));
+    const second = await screen.findByRole('tab', { name: 'PowerShell 2' });
+    await waitFor(() => {
+      expect(second.getAttribute('aria-selected')).toBe('true');
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    await user.click(within(group).getByRole('button', { name: 'Choose shell' }));
     const menu = await screen.findByRole('menu');
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((item) => item.getAttribute('data-choice'))).toEqual(['powershell', 'cmd', 'gitbash']);
@@ -162,12 +177,16 @@ describe('TerminalPanel (WP-99b)', () => {
     await waitFor(() => {
       expect(tab.getAttribute('aria-selected')).toBe('true');
     });
-    expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['powershell', 'cmd']);
-    // WP-109 (CI): the focus is in the new terminal, not back on "+".
+    expect(server.sentOfType('open').map((message) => message.shell)).toEqual([
+      'powershell',
+      'powershell',
+      'cmd',
+    ]);
+    // WP-109 (CI): the focus is in the new terminal, not back on the chevron.
     await waitFor(() => {
       expect(document.activeElement).toBe(activeView().querySelector('.xterm-helper-textarea'));
     });
-    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'New terminal' }));
+    expect(document.activeElement).not.toBe(within(group).getByRole('button', { name: 'Choose shell' }));
   });
 
   it('shows the exit bar of an exited terminal: Restart opens the same shell again, Close removes it', async () => {
@@ -673,5 +692,104 @@ describe('TerminalPanel (WP-151)', () => {
     });
     await screen.findByRole('tab', { name: 'cmd 1' });
     expect(document.querySelector('[data-slot="terminal-ports"]')).toBeNull();
+  });
+});
+
+describe('TerminalPanel (WP-153)', () => {
+  it('a start requested before the first list replaces the automatic terminal – never two', async () => {
+    requestTerminalOpen(TERMINAL_SESSION_KEY, 'new', 'gitbash');
+    const { server } = setup();
+    expect(await screen.findByRole('tab', { name: 'Git Bash 1' })).toBeTruthy();
+    expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['gitbash']);
+  });
+
+  it('"ensure" opens nothing while terminals exist, and the default shell in the empty state', async () => {
+    requestTerminalOpen(TERMINAL_SESSION_KEY, 'ensure');
+    const { server } = setup((fake) => {
+      fake.items = [sampleTerminalInfo({ terminalId: sampleTerminalId(1), shell: 'powershell' })];
+    });
+    const user = userEvent.setup();
+    await screen.findByRole('tab', { name: 'PowerShell 1' });
+    expect(server.sentOfType('open')).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Close PowerShell 1' }));
+    expect(await screen.findByText('No terminal open')).toBeTruthy();
+    act(() => {
+      requestTerminalOpen(TERMINAL_SESSION_KEY, 'ensure');
+    });
+    expect(await screen.findByRole('tab', { name: 'cmd 1' })).toBeTruthy();
+    expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['cmd']);
+  });
+
+  it('"new" opens one more terminal (the default shell) and makes it active', async () => {
+    const { server } = setup((fake) => {
+      fake.items = [sampleTerminalInfo({ terminalId: sampleTerminalId(1), shell: 'cmd' })];
+    });
+    await screen.findByRole('tab', { name: 'cmd 1' });
+    act(() => {
+      requestTerminalOpen(TERMINAL_SESSION_KEY, 'new');
+    });
+    const tab = await screen.findByRole('tab', { name: 'cmd 2' });
+    await waitFor(() => {
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+    });
+    expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['cmd']);
+  });
+
+  it('a request outlives a panel that closed before the first list; the next mount takes it', async () => {
+    requestTerminalOpen(TERMINAL_SESSION_KEY, 'new', 'gitbash');
+    const { server, view, wrap } = setup();
+    // Unmounted before the socket opened (a microtask): the request stays for the next mount.
+    view.unmount();
+    expect(server.sentOfType('open')).toEqual([]);
+    render(wrap(<TerminalPanel sessionKey={TERMINAL_SESSION_KEY} />));
+    expect(await screen.findByRole('tab', { name: 'Git Bash 1' })).toBeTruthy();
+    expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['gitbash']);
+  });
+
+  it('a request while reconnecting waits for the fresh list', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { server } = setup((fake) => {
+      fake.items = [sampleTerminalInfo({ terminalId: sampleTerminalId(1), shell: 'powershell' })];
+    });
+    await screen.findByRole('tab', { name: 'PowerShell 1' });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => {
+        server.socket.serverClose(1006);
+      });
+      expect(await screen.findByText('Connection to the terminal lost – reconnecting…')).toBeTruthy();
+      // The server lost its terminals meanwhile (a restart); the old list still shows one.
+      server.items = [];
+      act(() => {
+        requestTerminalOpen(TERMINAL_SESSION_KEY, 'ensure');
+      });
+      expect(server.sentOfType('open')).toEqual([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      await waitFor(() => {
+        expect(server.sockets).toHaveLength(2);
+        expect(server.socket.sentOfType('open').map((message) => message.shell)).toEqual(['cmd']);
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('at the limit "new" shows TERMINAL_LIMIT_REACHED inline and "+" is disabled', async () => {
+    const { server } = setup((fake) => {
+      fake.items = [1, 2, 3, 4].map((n) => sampleTerminalInfo({ terminalId: sampleTerminalId(n), shell: 'cmd' }));
+    });
+    await screen.findByRole('tab', { name: 'cmd 4' });
+    const add = screen.getByRole('button', { name: 'At most 4 terminals per session' });
+    expect(add).toHaveProperty('disabled', true);
+    act(() => {
+      requestTerminalOpen(TERMINAL_SESSION_KEY, 'new');
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Too many terminals are open. Close one first.');
+    expect(server.sentOfType('open')).toEqual([]);
   });
 });

@@ -11,8 +11,7 @@ import { cliVersionStatus, knownVersion } from '@web/lib/version';
 import { worktreePorts, WORKTREE_PORT_ENV } from '@web/lib/worktree-ports';
 import { useFavorite } from '@web/state/favorites';
 import { useDisplayStatus, useHostState, useSummary } from '@web/state/hooks';
-import { useSessionCapabilities } from '@web/state/host-platform';
-import { sessionAllows, useHostLabels } from '@web/state/hosts';
+import { useHostLabels } from '@web/state/hosts';
 import { Badge } from '@web/ui/badge';
 import { Gauge } from '@web/ui/gauge';
 import { StatusIcon } from '@web/ui/status-icon';
@@ -22,7 +21,7 @@ import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { HeaderPanelButtons, HeaderPanelMenuItems, useCompactHeader } from './header-panels';
 import { HeaderTasks } from './header-tasks/HeaderTasks';
 import { HostBadge } from './hosts/HostBadge';
-import { ConsoleButton } from './navigation/ConsoleButton';
+import { ConsoleButton, useConsoleAccess } from './navigation/ConsoleButton';
 import { RenameField } from './navigation/RenameField';
 import { PathTail } from './navigation/PathTail';
 import { showsRemoteInHeader } from './navigation/remote-control';
@@ -191,8 +190,8 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
   useRenameHeader(sessionKey);
   const editing = useRenaming(sessionKey, 'header');
   const [compact, barRef] = useCompactHeader();
-  // WP-104: the shell button only where the session's computer opens shell windows.
-  const shellWindow = useSessionCapabilities(sessionKey).shellWindow;
+  // WP-153: the console button where the session's computer has a terminal or opens shell windows (WP-104).
+  const consoleAccess = useConsoleAccess(sessionKey);
   // WP-65 §1.1: the sidebar's session line, after the badges while the bar is wide enough.
   const line = summary === null || status === null ? null : sessionLine(summary, status.kind);
   const lineText = useSessionLineText(line);
@@ -385,7 +384,7 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
         {showsRemoteInHeader(summary.remoteControl) ? (
           <RemoteControlMenu sessionKey={sessionKey} summary={summary} />
         ) : null}
-        {compact || !shellWindow || !sessionAllows(sessionKey, 'session.openShell') ? null : (
+        {compact || (!consoleAccess.terminal && !consoleAccess.windows) ? null : (
           <ConsoleButton sessionKey={sessionKey} summary={summary} />
         )}
         {compact ? null : <HeaderPanelButtons sessionKey={sessionKey} />}

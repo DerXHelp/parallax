@@ -259,7 +259,7 @@ describe('shells of a Linux computer (WP-105)', () => {
   it('the header offers the detected shells, asked once; a missing shell is named in the notice', async () => {
     const fake = await start({ linux: true });
     const user = userEvent.setup();
-    const group = screen.getByRole('group', { name: 'Shell in the project folder' });
+    const group = screen.getByRole('group', { name: 'Terminal and shells' });
     await user.click(within(group).getByRole('button', { name: 'Choose shell' }));
     await waitFor(() => {
       expect(
@@ -278,7 +278,7 @@ describe('shells of a Linux computer (WP-105)', () => {
     // pointer grace area of a submenu needs real geometry (happy-dom has none).
     const menu = await openSessionMenu(user);
     act(() => {
-      within(menu).getByRole('menuitem', { name: 'Open shell in folder' }).focus();
+      within(menu).getByRole('menuitem', { name: 'Open shell as window' }).focus();
     });
     await user.keyboard('{ArrowRight}');
     await screen.findByRole('menuitem', { name: 'Zsh' });
