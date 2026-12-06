@@ -5,8 +5,8 @@ import { focusSidePanelTask, openSidePanel } from '../side-panel/state';
 
 /**
  * WP-147: what the task chips of the session header do – show a task in the task panel (the tab
- * scrolls to it and highlights it), open an agent's transcript. Stopping is `stopTask` of
- * `@web/state/tasks` (WP-152), shared with the task panel and the agent card.
+ * scrolls to it and highlights it), open an agent's transcript. No stopping here (WP-155): that is the
+ * task panel's "…" menu of the task (`stopTask` of `@web/state/tasks`).
  */
 
 /** Opens the task tab of the session's side panel (without a host the panel state changes directly). */

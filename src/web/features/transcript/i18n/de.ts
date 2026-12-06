@@ -214,9 +214,6 @@ export const de: typeof en = {
     tokens: '{count} Tokens',
     toolUses: { one: '{count} Werkzeugaufruf', other: '{count} Werkzeugaufrufe' },
     model: 'Modell {model}',
-    stop: 'Stoppen',
-    stopLabel: 'Agent „{title}“ stoppen',
-    stopping: 'Wird gestoppt…',
     output: 'Ausgabedatei:',
   },
   question: {

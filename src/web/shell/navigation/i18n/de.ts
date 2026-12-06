@@ -368,7 +368,5 @@ export const de: typeof en = {
     toolUses: { one: '{count} Werkzeugaufruf', other: '{count} Werkzeugaufrufe' },
     transcript: 'Verlauf',
     transcriptLabel: 'Verlauf von „{name}“ öffnen',
-    stop: 'Stoppen',
-    stopLabel: '„{name}“ stoppen',
   },
 };

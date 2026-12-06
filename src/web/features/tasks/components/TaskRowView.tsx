@@ -5,6 +5,7 @@ import {
   LayersIcon,
   LoaderCircleIcon,
   LocateFixedIcon,
+  MoreHorizontalIcon,
   ScrollTextIcon,
   SquareIcon,
   SquareTerminalIcon,
@@ -24,6 +25,12 @@ import { useFeatureSlots } from '@web/shell/slots';
 import { useNow } from '@web/state/clock';
 import { useSessionPaths } from '@web/state/host-platform';
 import { Button } from '@web/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@web/ui/dropdown-menu';
 import { IconButton } from '@web/ui/icon-button';
 import { Spinner } from '@web/ui/spinner';
 import { canStopTask, commandRepeatsTitle, finishedDuration, summaryRepeatsTitle } from '../lib/rows';
@@ -131,7 +138,8 @@ function Summary({ text }: { text: string }) {
 
 /**
  * One task of the panel (WP-55; WP-147 layout; WP-154): the description over the full width (up to two
- * lines) with "Show in transcript", "Transcript" (agents) and "Stop" as symbols, the command of a shell,
+ * lines) with "Show in transcript" and "Transcript" (agents) as symbols and – while it runs – a "…" menu
+ * with "Stop" (WP-155: never a direct click on the card), the command of a shell,
  * then kind, agent type, runtime, tokens and tool uses with the status and end time of a finished task,
  * what a running task does right now, the summary (not when it only repeats the description) and the
  * output file (`FileLink`, no `verify` – the CLI named it). A failed task has a red frame and status.
@@ -258,19 +266,35 @@ export const TaskRowView = memo(function TaskRowView({
           </IconButton>
         ) : null}
         {canStopTask(row) ? (
-          <IconButton
-            size="icon-xs"
-            variant="ghost"
-            data-slot="task-stop"
-            disabled={stopping || disabled}
-            label={t('tasks.row.stopLabel', { description: title })}
-            className="text-muted-foreground -my-0.5"
-            onClick={() => {
-              onStop(row);
-            }}
-          >
-            {stopping ? <Spinner label={t('tasks.row.stopping')} /> : <SquareIcon aria-hidden />}
-          </IconButton>
+          // WP-155: Stop is rarely wanted – behind "…", never a direct click on the card.
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                size="icon-xs"
+                variant="ghost"
+                data-slot="task-menu"
+                disabled={stopping}
+                label={t('tasks.row.moreLabel', { description: title })}
+                className="text-muted-foreground -my-0.5"
+              >
+                {stopping ? <Spinner label={t('tasks.row.stopping')} /> : <MoreHorizontalIcon aria-hidden />}
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="destructive"
+                data-slot="task-stop"
+                disabled={disabled}
+                aria-label={t('tasks.row.stopLabel', { description: title })}
+                onSelect={() => {
+                  onStop(row);
+                }}
+              >
+                <SquareIcon aria-hidden />
+                {t('tasks.row.stop')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
       </div>
       {command === null ? null : (

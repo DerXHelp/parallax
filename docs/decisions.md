@@ -3971,3 +3971,15 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - `TaskRow` hat neu `itemId` und `command` (berechnet, nicht auf dem Draht, kein Persistenz-Schema).
   - Einen hängenden Vordergrund-Befehl beendet nur der Stopp des Turns oder „In den Hintergrund“. Danach hat er einen
     eigenen Stopp im Panel.
+
+## ADR-306 – Einen Task stoppt man nur über „…“ im Task-Panel (Nachtrag zu ADR-149, ADR-301, ADR-305)
+- **Datum/WP:** 06.12.2026, WP-155 (`feature/task-stop-menu`), Wunsch des Nutzers.
+- **Entscheidung:**
+  - „Stoppen“ für einen einzelnen Task gibt es nur noch im Menü „…“ seiner Karte im Task-Panel.
+  - Auf der Karte selbst, in der Detailkarte eines Chips der Kopfzeile und in der Agent-Karte des Transkripts gibt es
+    keinen Stopp-Knopf mehr.
+  - „Alle stoppen“ (mit Rückfrage) und der Stopp des Turns im Eingabefeld bleiben.
+- **Begründung:** Der Nutzer stoppt einzelne Tasks praktisch nie. Ein direkter Knopf, zumal auf einer Karte, die schon
+  beim Überfahren öffnet, lädt zum Fehlklick ein, und ein gestoppter Agent ist verloren.
+- **Folgen:** Stoppen braucht zwei gezielte Klicks. Die Stopp-Logik (`stopTask` aus `@web/state/tasks`) nutzen nur noch
+  das Panel und „Alle stoppen“.

@@ -225,8 +225,8 @@ describe('HeaderTasks (WP-147)', () => {
     expect(focus.result.current).toEqual({ taskId: 'task_notes', revision: 1 });
   });
 
-  it('hover: the details card with the current step, its time and the actions; Stop sends stopTask', async () => {
-    const scenario = await start();
+  it('hover: the details card with the current step, its time and "Transcript" – no Stop (WP-155)', async () => {
+    await start();
     const user = userEvent.setup();
     await user.hover(chip('task_review'));
     const card = await screen.findByText('Running pnpm vitest run src/server/sync');
@@ -239,12 +239,8 @@ describe('HeaderTasks (WP-147)', () => {
     expect(view.getByText(/^\d+ sec ago$/)).toBeTruthy();
     expect(view.getByText('Read 4 of 7 test files')).toBeTruthy();
     expect(view.getByRole('button', { name: 'Open the transcript of “Review the sync tests”' })).toBeTruthy();
-    await user.click(view.getByRole('button', { name: 'Stop “Review the sync tests”' }));
-    await waitFor(() => {
-      expect(
-        scenario.host.commands.flatMap((cmd) => (cmd.name === 'session.stopTask' ? [cmd.taskId] : [])),
-      ).toEqual(['task_review']);
-    });
+    // A stray click on a card that opens on hover must not end a task: Stop is in the task panel.
+    expect(view.queryByRole('button', { name: /^Stop/ })).toBeNull();
   });
 
   it('what does not fit goes behind "+N" – a list of all tasks with "Open the task panel"', async () => {

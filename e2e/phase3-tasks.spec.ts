@@ -56,10 +56,13 @@ test('background agent: the panel shows its summary; "Stop" ends it as stopped',
   await expect(session.sidePanel).toHaveAttribute('data-tab', 'tasks');
   await expect(session.panelTab('subagent')).toHaveCount(0);
 
-  await row.locator('[data-slot="task-stop"]').click();
+  // WP-155: Stop is in the task's "…" menu, not on the card.
+  await expect(row.locator('[data-slot="task-stop"]')).toHaveCount(0);
+  await row.locator('[data-slot="task-menu"]').click();
+  await app.page.getByRole('menuitem', { name: /^Stop “/ }).click();
   await expect(row).toHaveAttribute('data-state', 'finished');
   await expect(row.locator('[data-slot="task-status"]')).toContainText('Stopped');
-  await expect(row.locator('[data-slot="task-stop"]')).toHaveCount(0);
+  await expect(row.locator('[data-slot="task-menu"]')).toHaveCount(0);
   await session.expectStatus('idle');
   await expect(chip).toHaveCount(0);
 });
@@ -83,7 +86,8 @@ test("the composer's Stop ends the turn; the background agent keeps running", as
   await expect(row).toHaveAttribute('data-state', 'running');
   await expect(session.header.locator('[data-slot="header-task"]')).toHaveCount(1);
   // Ending the agent leaves nothing running behind.
-  await row.locator('[data-slot="task-stop"]').click();
+  await row.locator('[data-slot="task-menu"]').click();
+  await app.page.getByRole('menuitem', { name: /^Stop “/ }).click();
   await expect(row).toHaveAttribute('data-state', 'finished');
   await session.expectStatus('idle');
 });

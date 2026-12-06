@@ -79,6 +79,22 @@ function row(taskId: string): HTMLElement {
   return element;
 }
 
+/** WP-155: the "…" menu of a running task – Stop lives there, never directly on the card. */
+function menuButton(taskId: string): HTMLElement | null {
+  return within(row(taskId)).queryByRole('button', { name: /^More actions for “/ });
+}
+
+async function stopFromMenu(user: ReturnType<typeof userEvent.setup>, taskId: string, name: string) {
+  const trigger = await waitFor(() => {
+    const found = menuButton(taskId);
+    if (found === null) throw new Error(`no menu on ${taskId}`);
+    return found;
+  });
+  await user.click(trigger);
+  await user.click(await screen.findByRole('menuitem', { name: `Stop “${name}”` }));
+  return trigger;
+}
+
 function stopCommands(scenario: RunningScenario): string[] {
   return scenario.host.commands.flatMap((cmd) => (cmd.name === 'session.stopTask' ? [cmd.taskId] : []));
 }
@@ -136,12 +152,14 @@ describe('TasksPanel', () => {
     expect(row('task_failed').className).toContain('border-destructive/45');
     expect(row('task_failed').dataset.failed).toBe('true');
     expect(within(row('task_failed')).getByText(/^Failed at /)).toBeTruthy();
-    expect(within(row('task_failed')).queryByRole('button', { name: /^Stop “/ })).toBeNull();
+    expect(menuButton('task_failed')).toBeNull();
     // WP-154: a summary that only repeats the description is left out.
     expect(row('task_old').querySelector('[data-slot="task-summary"]')).toBeNull();
-    // Every running task can be stopped – Bash too (TASK_STOP_BASH).
+    // Every running task can be stopped – Bash too (TASK_STOP_BASH) –, but only from its "…" menu
+    // (WP-155): no Stop button on the card.
     for (const id of ['task_agent', 'task_bash', 'task_deploy']) {
-      expect(within(row(id)).getByRole('button', { name: /^Stop “/ })).toBeTruthy();
+      expect(menuButton(id)).toBeTruthy();
+      expect(within(row(id)).queryByRole('button', { name: /^Stop “/ })).toBeNull();
     }
   });
 
@@ -249,7 +267,7 @@ describe('TasksPanel', () => {
       expect(rows()).toEqual(['task_cut:finished']);
     });
     expect(row('task_cut').querySelector('[data-slot="task-status"]')?.textContent).toBe('Interrupted');
-    expect(within(row('task_cut')).queryByRole('button', { name: /^Stop “/ })).toBeNull();
+    expect(menuButton('task_cut')).toBeNull();
   });
 
   it('WP-154: a long summary starts folded – "Show more" unfolds it', async () => {
@@ -333,15 +351,12 @@ describe('TasksPanel', () => {
     expect(rows()).toHaveLength(3);
   });
 
-  it('Stop stops one task (session.stopTask); the row turns finished', async () => {
+  it('Stop in the "…" menu stops one task (session.stopTask); the row turns finished', async () => {
     const user = userEvent.setup();
     const scenario = startTasksScenario(mixedTaskSession(Date.now()));
     running = scenario;
     renderPanel();
-    const stop = await within(await waitFor(() => row('task_agent'))).findByRole('button', {
-      name: 'Stop “Review the sync tests”',
-    });
-    await user.click(stop);
+    await stopFromMenu(user, 'task_agent', 'Review the sync tests');
     await waitFor(() => {
       expect(rows()).toContain('task_agent:finished');
     });
@@ -389,10 +404,8 @@ describe('TasksPanel', () => {
     await waitFor(() => {
       expect(rows()).toContain('task_bash:running');
     });
-    expect(within(row('task_bash')).queryByRole('button', { name: /^Stop “/ })).toBeNull();
-    expect(
-      within(row('task_agent')).getByRole('button', { name: 'Stop “Review the sync tests”' }),
-    ).toBeTruthy();
+    expect(menuButton('task_bash')).toBeNull();
+    expect(menuButton('task_agent')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Stop all' }));
     const confirmBox = document.querySelector<HTMLElement>('[data-slot="tasks-stop-all-confirm"]');
     expect(confirmBox?.textContent).toContain('Stop all 2 running tasks?');
@@ -414,15 +427,12 @@ describe('TasksPanel', () => {
     scenario.host.failNext('session.stopTask', makeError('TASK_NOT_FOUND', { taskId: 'task_bash' }));
     scenario.host.failNext('session.stopTask', makeError('INTERNAL_ERROR'));
     renderPanel();
-    const stop = await within(await waitFor(() => row('task_bash'))).findByRole('button', {
-      name: 'Stop “Watch the tests”',
-    });
-    await user.click(stop);
+    const trigger = await stopFromMenu(user, 'task_bash', 'Watch the tests');
     await waitFor(() => {
-      expect(stop).toHaveProperty('disabled', false);
+      expect(trigger).toHaveProperty('disabled', false);
     });
     expect(clientStore.getState().notices).toEqual([]);
-    await user.click(stop);
+    await stopFromMenu(user, 'task_bash', 'Watch the tests');
     await waitFor(() => {
       expect(
         clientStore

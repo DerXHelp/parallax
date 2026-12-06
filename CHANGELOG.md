@@ -20,6 +20,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Der Tab „Aufgaben“ behält alle Tasks der Unterhaltung statt sie nach 10 Minuten auszublenden: oben, was läuft,
   darunter die beendeten (einklappbar, fehlgeschlagene rot an ihrer Stelle). Filter nach Status und Art mit Anzahl;
   jede Karte springt zu ihrer Stelle im Transkript und zeigt bei Shells den Befehl (WP-154).
+- Einen einzelnen Task stoppst du nur noch über „…“ an seiner Karte im Tab „Aufgaben“; die Stopp-Knöpfe direkt auf den
+  Karten, in der Detailkarte der Kopfzeile und an Subagenten im Transkript sind weg, damit nichts aus Versehen endet
+  (WP-155).
 
 ## [2.4.0] – 2026-12-06
 
