@@ -12,8 +12,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Jede Zeile nennt die Quelle (WP oder Dokument), damit die Einzelheiten auffindbar bleiben.
 
 ## 1. Terminiert
-- **cross-spawn ≥ 7.1.1 ab 13.12.2026:** Update, Audit-Ausnahme (ADR-268) entfernen, danach Release. Erst damit kommen
-  WP-143 bis WP-152 auf die produktiven Instanzen.
+- **minimatch ≥ 11.0.10 ab 15.12.2026:** GHSA-3924-r96c-gp9w (niedrig, Laufzeit über `@fastify/static`). Bis dahin ist
+  der wöchentliche `audit.yml` rot (DEPS-2026-12 §3).
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).

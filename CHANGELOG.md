@@ -49,6 +49,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   mehr (WP-150).
 - Gelöschte Sessions hinterlassen keine Entwürfe, Pastes und Anhänge mehr im Browser-Speicher (WP-152).
 
+### Sicherheit
+- Drei bekannte Lücken (kritisch/hoch) in `cross-spawn`, das `@modelcontextprotocol/sdk` mitbringt, sind geschlossen:
+  `cross-spawn` 7.1.2; in Parallax waren sie nicht erreichbar (DEPS-2026-12 §3).
+
 ## [2.3.0] – 2026-12-03
 
 ### Neu
