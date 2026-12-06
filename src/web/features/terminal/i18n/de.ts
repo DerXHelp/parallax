@@ -44,7 +44,12 @@ export const de: typeof en = {
     moveRight: 'Nach rechts verschieben',
   },
   add: {
+    /** Accessible name of the split button "+" with its chevron. */
     label: 'Neues Terminal',
+    /** WP-153: "+" starts the default shell at once (`{shell}` = `shells.*`). */
+    open: 'Neues Terminal: {shell}',
+    /** WP-153: the chevron next to "+" (every shell). */
+    choose: 'Shell wählen',
     default: 'Standard',
     limit: 'Höchstens {max} Terminals je Session',
   },

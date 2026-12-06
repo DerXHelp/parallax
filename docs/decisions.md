@@ -3920,3 +3920,30 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Die Release-CI ist ohne Ausnahme grün. Der wöchentliche Audit bleibt bis zum Update von `minimatch` (ab 15.12.2026,
     niedrig) rot.
   - Die 14-Tage-Regel gilt sonst unverändert.
+
+## ADR-304 – Terminal im Seitenpanel ist der Hauptweg der Konsole (Nachtrag zu ADR-238/239)
+- **Datum/WP:** 06.12.2026, WP-153 (`feature/terminal-zugang`), Wunsch und Entscheidungen des Nutzers.
+- **Entscheidung:**
+  - Der Konsolen-Knopf der Kopfzeile schaltet mit seinem Hauptklick den Terminal-Tab des Seitenpanels ein und aus
+    (`aria-pressed` wie die Panel-Knöpfe). Ohne Terminal startet das Panel die Standard-Shell.
+  - Sein Pfeil-Menü bietet „Neues Terminal im Panel“ mit jeder Shell, „Als Fenster öffnen ▸“ (Fenster wie in ADR-238)
+    und die Konsolen-Einstellungen.
+  - Der Knopf erscheint, sobald ein Terminal oder ein Shell-Fenster möglich ist. Fehlt beides, gibt es keinen Knopf.
+    Ohne Pseudokonsole öffnet der Hauptklick wie bisher ein Fenster.
+  - Alt+T öffnet das Terminal und fokussiert es wie bisher, aus dem Terminal führt es zurück ins Eingabefeld. Neu: Im
+    Leerzustand startet Alt+T die Standard-Shell.
+  - Neu ist Alt+Umschalt+T: Es öffnet immer ein weiteres Terminal mit der Standard-Shell. Alt+K öffnet weiter ein
+    Fenster.
+  - „+“ der Terminal-Leiste ist ein Split-Knopf: Der Klick startet die Standard-Shell, der Pfeil bietet die übrigen
+    Shells an.
+  - In den Session-Menüs steht „Terminal im Panel“ vor „Shell als Fenster öffnen“ (vorher „Shell im Ordner öffnen“).
+- **Begründung:**
+  - Der Hauptklick auf das Fenster stammt aus der Zeit vor dem eingebetteten Terminal. Der Nutzer arbeitet meist im
+    Terminal-Tab.
+  - Andere Werkzeuge (VS Code, JetBrains, Zed, Cursor 3, Werkzeuge für parallele Agenten) trennen „zeigen/ausblenden“
+    von „neues Terminal“ und bieten „+“ als Split-Knopf an. Cursor 3 hat beides vermischt und musste es wieder trennen.
+- **Folgen:**
+  - Keine Contract-Änderung. Die Anfrage an das Panel läuft im Web über einen Store in
+    `shell/navigation/session-actions.tsx` (`requestTerminalOpen`). Eine Anfrage vor der ersten Terminal-Liste ersetzt
+    das automatische erste Terminal.
+  - Ein Zähler laufender Shells am Knopf ist zurückgestellt; er bräuchte die Anzahl in der Session-Übersicht.

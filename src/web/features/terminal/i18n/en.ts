@@ -61,7 +61,12 @@ export const en = {
     moveRight: 'Move right',
   },
   add: {
+    /** Accessible name of the split button "+" with its chevron. */
     label: 'New terminal',
+    /** WP-153: "+" starts the default shell at once (`{shell}` = `shells.*`). */
+    open: 'New terminal: {shell}',
+    /** WP-153: the chevron next to "+" (every shell). */
+    choose: 'Choose shell',
     default: 'Default',
     limit: 'At most {max} terminals per session',
   },

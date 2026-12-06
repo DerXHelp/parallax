@@ -651,7 +651,7 @@ export const en = {
   console: {
     defaultShell: 'Default shell',
     defaultShellHint:
-      'Opens with the terminal button in the session header and with Alt+K. The session menu offers every shell.',
+      'Starts in the terminal tab of the side panel (terminal button in the session header, Alt+T) and as a window with Alt+K. The arrow next to the terminal button offers every shell.',
     shells: {
       cmd: 'Command Prompt (cmd)',
       powershell: 'Windows PowerShell',

@@ -177,9 +177,11 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   im Browser. Veröffentlichte Seiten zeigen ihren Link.
 - **Befunde eines Code-Reviews** stehen als Karte im Transkript: Schwere, Kurzfassung, Datei mit Zeile zum Anklicken und
   der Fehlerfall – nach Korrekturen auch, was behoben wurde.
-- **Tab „Terminal“** (Alt+T): cmd, PowerShell oder Git Bash, unter Linux die Login-Shell, bash, zsh oder fish – bis zu
-  vier je Session, im Ordner der Session. Die Shells laufen weiter, wenn das Panel schließt.
-- **„Shell im Ordner öffnen“** (Alt+K) startet die Shell als eigenes Fenster.
+- **Tab „Terminal“**: cmd, PowerShell oder Git Bash, unter Linux die Login-Shell, bash, zsh oder fish – bis zu vier je
+  Session, im Ordner der Session. Der Terminal-Knopf in der Kopfzeile (Alt+T) blendet den Tab ein und aus und startet
+  beim ersten Mal die Standard-Shell aus Einstellungen → „Konsole“. „+“ bzw. Alt+Umschalt+T öffnet ein weiteres
+  Terminal; der Pfeil daneben bietet die anderen Shells an. Die Shells laufen weiter, wenn das Panel schließt.
+- **„Als Fenster öffnen“** im Pfeil-Menü des Terminal-Knopfs (Alt+K) startet die Shell als eigenes Fenster.
 - **„In externer Konsole öffnen“** übergibt eine Session an `claude` in einem Konsolenfenster, **„Im Terminal
   fortsetzen“** an den Terminal-Tab; Parallax holt sie zurück, sobald `claude` dort endet.
 
@@ -220,6 +222,7 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 | Umschalt+Tab | Nächster Berechtigungsmodus (im Nachrichtenfeld) |
 | Strg+B | Laufende Befehle und Subagenten in den Hintergrund |
 | Alt+T / Alt+K | Terminal im Seitenpanel / Shell im Ordner als Fenster |
+| Alt+Umschalt+T | Neues Terminal mit der Standard-Shell |
 | Alt+B | Seitenleiste ein- oder ausklappen |
 | F2 | Session umbenennen |
 | Strg+Plus / Strg+Minus / Strg+0 | Zoom |

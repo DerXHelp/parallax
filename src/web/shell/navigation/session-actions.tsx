@@ -75,7 +75,7 @@ import {
 import { editFavorite, editFolderIcon } from '../favorites/favorite-requests';
 import { openNewSession } from '../NewSessionDialog';
 import { requestShell } from '../requests';
-import { openSidePanel } from '../side-panel/state';
+import { closeSidePanel, getSidePanelTab, openSidePanel } from '../side-panel/state';
 import { shortcutKeyLabels } from '../shortcuts';
 import { sessionFocusTarget } from './focus';
 import { isHandoffPending, openExternalConsole, trackHandoff } from './handoff';
@@ -170,8 +170,8 @@ export const SIDEBAR_ACTIONS: readonly SessionActionSlot[] = [
   'unread',
   'openWindow',
   'openFolder',
-  'openShell',
   'openTerminal',
+  'openShell',
   'newSessionHere',
   'favorite',
   'folderIcon',
@@ -204,8 +204,8 @@ export const HEADER_ACTIONS: readonly SessionActionSlot[] = [
   'separator',
   'openWindow',
   'openFolder',
-  'openShell',
   'openTerminal',
+  'openShell',
   'openExternal',
   'openInTerminal',
   'copyConsoleCommand',
@@ -451,6 +451,9 @@ export function openShellIn(
 /** WP-99: "Terminal in panel" – opens the terminal tab of the side panel (help `?`, menu hint). */
 export const OPEN_TERMINAL_KEYS = 'Alt+T';
 
+/** WP-153: one more terminal with the default shell in the side panel (help `?`, menu hint). */
+export const NEW_TERMINAL_KEYS = 'Alt+Shift+T';
+
 /** Frames to wait for the terminal view (its lazy chunk loads on the first open). */
 const TERMINAL_FOCUS_FRAMES = 300;
 
@@ -481,14 +484,91 @@ export function focusSessionTerminal(sessionKey: string, frames = TERMINAL_FOCUS
 
 /**
  * "Terminal in panel" (WP-99, ADR-239): the side panel at the tab `terminal`, focus in the active
- * terminal. Only for sessions of this computer whose server has a pseudo console
- * (`selectTerminalAvailable`); a no-op otherwise.
+ * terminal. Only for sessions whose computer has a pseudo console (`selectTerminalAvailable`); a no-op
+ * otherwise. WP-153: the panel makes sure a terminal runs (`ensure`) – after the user closed every
+ * terminal, opening it again starts the default shell instead of the empty state.
  */
 export function openTerminalPanel(sessionKey: string): void {
   if (!selectTerminalAvailable(clientStore.getState(), sessionKey)) return;
+  requestTerminalOpen(sessionKey, 'ensure');
   if (!requestShell({ kind: 'sidePanel', sessionKey, tab: 'terminal' }))
     openSidePanel(sessionKey, 'terminal');
   focusSessionTerminal(sessionKey);
+}
+
+/**
+ * WP-153: the terminal button of the header – opens the terminal tab (like `openTerminalPanel`) or, when
+ * it shows, closes the panel (like the panel buttons, `toggleSidePanel` of `header-panels.tsx`, which
+ * imports this module).
+ */
+export function toggleTerminalPanel(sessionKey: string): void {
+  if (getSidePanelTab(sessionKey) !== 'terminal') {
+    openTerminalPanel(sessionKey);
+    return;
+  }
+  if (!requestShell({ kind: 'sidePanel', sessionKey, tab: null })) closeSidePanel(sessionKey);
+}
+
+/**
+ * WP-153: one more terminal in the session's panel – `shell` or the default shell (Alt+Shift+T, the
+ * header's menu). Opens the tab when it is closed; the panel shows the limit inline.
+ */
+export function openNewTerminal(sessionKey: string, shell: ShellKind | null = null): void {
+  if (!selectTerminalAvailable(clientStore.getState(), sessionKey)) return;
+  requestTerminalOpen(sessionKey, 'new', shell);
+  openTerminalPanel(sessionKey);
+}
+
+// ---- WP-153: a terminal the panel should start (a request of the header, Alt+T, Alt+Shift+T) ----
+
+/** `ensure`: start one only when the session has none; `new`: always one more. */
+export type TerminalOpenMode = 'ensure' | 'new';
+
+/** A start the session's terminal panel should make; `shell` null = the default shell of the settings. */
+export interface TerminalOpenRequest {
+  mode: TerminalOpenMode;
+  shell: ShellKind | null;
+  token: number;
+}
+
+const terminalOpenStore = createStore<{ requests: Readonly<Partial<Record<string, TerminalOpenRequest>>> }>(
+  () => ({ requests: {} }),
+);
+let openTokens = 0;
+
+/**
+ * Asks the session's terminal panel to start a terminal – now when it is mounted, else when it mounts
+ * (the request then replaces its automatic first terminal). `ensure` never replaces a pending request:
+ * any pending start already gives the session a terminal.
+ */
+export function requestTerminalOpen(
+  sessionKey: string,
+  mode: TerminalOpenMode,
+  shell: ShellKind | null = null,
+): void {
+  if (mode === 'ensure' && terminalOpenStore.getState().requests[sessionKey] !== undefined) return;
+  const request: TerminalOpenRequest = { mode, shell, token: ++openTokens };
+  terminalOpenStore.setState((state) => ({ requests: { ...state.requests, [sessionKey]: request } }));
+}
+
+/** The pending start of a session's terminal panel (null = none). */
+export function useTerminalOpenRequest(sessionKey: string): TerminalOpenRequest | null {
+  return useStore(terminalOpenStore, (state) => state.requests[sessionKey] ?? null);
+}
+
+/** The panel took the request `token` (a newer request stays). */
+export function clearTerminalOpenRequest(sessionKey: string, token: number): void {
+  terminalOpenStore.setState((state) => {
+    if (state.requests[sessionKey]?.token !== token) return state;
+    return {
+      requests: Object.fromEntries(Object.entries(state.requests).filter(([key]) => key !== sessionKey)),
+    };
+  });
+}
+
+/** Tests: forget every start request. */
+export function resetTerminalOpenRequests(): void {
+  terminalOpenStore.setState({ requests: {} });
 }
 
 // ---- WP-105: a terminal the panel should show (the claude terminal of "Continue in terminal") ----

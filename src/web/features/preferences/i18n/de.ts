@@ -629,7 +629,7 @@ export const de: typeof en = {
   console: {
     defaultShell: 'Standard-Shell',
     defaultShellHint:
-      'Öffnet sich mit dem Terminal-Knopf in der Kopfzeile der Session und mit Alt+K. Das Session-Menü bietet jede Shell an.',
+      'Startet im Terminal-Tab des Seitenpanels (Terminal-Knopf in der Kopfzeile der Session, Alt+T) und als Fenster mit Alt+K. Der Pfeil neben dem Terminal-Knopf bietet jede Shell an.',
     shells: {
       cmd: 'Eingabeaufforderung (cmd)',
       powershell: 'Windows PowerShell',

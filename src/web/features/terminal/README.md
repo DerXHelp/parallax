@@ -18,6 +18,10 @@ WP-105:
 - Ein Ziel der Shell (`useTerminalTarget`, gesetzt von „Im Terminal fortsetzen“ und „Terminal mit claude zeigen“) wird
   aktiv und fokussiert, sobald das Terminal in der Liste steht.
 
+WP-153 (ADR-304): Eine Start-Anfrage der Shell (`useTerminalOpenRequest`: `ensure` vom Kopfzeilen-Knopf und Alt+T, `new`
+von Alt+Umschalt+T und dem Pfeil-Menü der Kopfzeile) geht an `controller.requestOpen`. Alt+Umschalt+T kommt auch aus dem
+Terminal zur App (`lib/keys.ts`).
+
 ## Exporte
 
 | Datei | Export | Zweck |
@@ -31,7 +35,7 @@ WP-105:
 | --- | --- |
 | `TerminalPanel.tsx` | Ein Socket je montiertem Panel (`state/controller.ts`), Zustände: verbinden, nicht verfügbar (`TERMINAL_UNAVAILABLE`), endgültig gescheitert (4404/4426), Leiste, „wird gestartet“, Leerzustand; Serverfehler inline (`Alert role="alert"`, `tError`) |
 | `components/TerminalTabs.tsx` | Leiste der Terminals („cmd 1“, × schließt) mit „+“, darunter alle Ansichten (nur die aktive sichtbar). Klick auf einen Tab fokussiert das Terminal, Pfeiltasten wechseln nur. Doppelklick, F2 oder Kontextmenü benennen um (`rename`), Ziehen oder „Nach links/rechts“ verschieben (`move`); Name und Reihenfolge hält der Server. WP-151: neben „+“ der Port-Block eines Worktrees (`TerminalPortsChip`) |
-| `components/AddTerminalMenu.tsx` | „+“: Shells, Standard der Einstellungen zuerst; an der Grenze sind die Shells deaktiviert, ein Hinweis nennt die Grenze |
+| `components/AddTerminalMenu.tsx` | WP-153: Split-Knopf – „+“ startet die Standard-Shell der Einstellungen sofort, der Pfeil bietet alle Shells (Standard zuerst); an der Grenze sind beide deaktiviert, Name von „+“ und ein Hinweis im Menü nennen die Grenze |
 | `components/TerminalView.tsx` | Ein Terminal: Engine im Host, Kontextmenü (Kopieren, Einfügen, Alles auswählen, Leeren, Screenreader-Modus, Neu starten, Schließen), Exit-Leiste; Esc-Handler (Esc bleibt im Terminal) |
 | `components/ExitBar.tsx` | „Beendet mit Code n“ (bzw. „konnte nicht gestartet werden“), Neu starten, Schließen |
 | `components/TerminalEmpty.tsx` | Nach dem Schließen aller Terminals: ein Knopf je Shell; WP-151 im Worktree mit Port-Block der Satz zu den Ports (`TerminalPortsHint`) |
@@ -44,7 +48,7 @@ WP-105:
 | `lib/size.ts`, `lib/shells.ts` | Größe in den Protokollgrenzen; Shell-Texte und Reihenfolge |
 | `state/socket.ts` | `TerminalConnection`: hello, zod für jeden Text-Frame (Unbekanntes gezählt und ignoriert), binäre Frames je Kanal, Reconnect mit `backoffDelay`, Re-Attach; austauschbare Socket-Fabrik |
 | `state/terminals.ts` | Zustand-Store je `sessionKey` (Liste, aktives Terminal, Verfügbarkeit, letzter Fehler, Tab-Nummern), Screenreader-Modus (localStorage) |
-| `state/controller.ts` | Ein montiertes Panel: Verbindung ↔ Store, automatisches erstes Terminal (einmal je Mount), open/close/restart |
+| `state/controller.ts` | Ein montiertes Panel: Verbindung ↔ Store, automatisches erstes Terminal (einmal je Mount), open/close/restart; WP-153 `requestOpen(shell, mode)` – vor der ersten Liste ersetzt die Anfrage das automatische Terminal, `ensure` nur ohne Terminal, `new` immer eines mehr (an der Grenze `TERMINAL_LIMIT_REACHED` inline) |
 | `state/view.ts` | `TerminalViewRuntime`: Engine öffnen, attach mit eingepasster Größe, Ausgabe schreiben, Resize (100 ms entprellt), Theme |
 | `state/environment.ts` | `TerminalEnvironment` (Engine, Socket-URL je Host, Socket, Zwischenablage, Schrift) als Kontext – Tests setzen Fakes |
 | `testing.ts` | `FakeTerminalServer`, `FakeTerminalSocket`, `fakeTerminalEnvironment`, Beispiel-Terminals |
@@ -54,7 +58,8 @@ WP-105:
 
 - `terminal-panel` (Wurzel), `terminal-view` mit `data-active="true"` für das aktive Terminal (Alt+T der Shell fokussiert
   dessen `.xterm-helper-textarea`), `data-terminal-id`, `data-state` (`running`/`exited`).
-- `terminal-tab` (`data-terminal-id`), `terminal-tab-close`, `terminal-add` (Menüpunkte `data-choice=<shell>`),
+- `terminal-tab` (`data-terminal-id`), `terminal-tab-close`, `terminal-add-group` mit `terminal-add` (Standard-Shell,
+  `data-shell`) und `terminal-add-menu` (Menüpunkte `data-choice=<shell>`),
   `terminal-empty` (Knöpfe `data-shell=<shell>`), `terminal-exit-bar`, `terminal-error`, `terminal-unavailable`,
   `terminal-failed`, `terminal-connecting`, `terminal-starting`, `terminal-reconnecting`, `terminal-screen`,
   `terminal-host`.

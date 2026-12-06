@@ -7,6 +7,7 @@ import {
   type TerminalInfo,
   type TerminalServerMessage,
 } from '@shared/terminal';
+import type { TerminalOpenMode } from '@web/shell/navigation/session-actions';
 import { DEFAULT_TERMINAL_SIZE, type TerminalSize } from '../lib/size';
 import {
   TerminalConnection,
@@ -29,6 +30,9 @@ import { assignNumbers, pickActive, resetConnection, terminalStore, type Termina
  *   the shell named by `TerminalInfo.shell`).
  * - Views register with `attachView`; the registration survives a stop/start (a new connection
  *   attaches them again).
+ * - WP-153: `requestOpen` – a start the shell asked for (header, Alt+T, Alt+Shift+T). Before the first list
+ *   it waits and replaces the automatic first terminal (never two); `ensure` opens only without
+ *   terminals, `new` always one more (at the limit the error shows inline).
  */
 
 export interface TerminalControllerOptions {
@@ -50,6 +54,8 @@ export class TerminalController {
   private readonly detachers = new Map<TerminalId, () => void>();
   private defaultShell: ShellKind = DEFAULT_CONSOLE_SETTINGS.defaultShell;
   private autoOpenChecked = false;
+  /** WP-153: a requested start waiting for the terminal list (see `requestOpen`). */
+  private queued: { shell: ShellKind; mode: TerminalOpenMode } | null = null;
   private sequence = 0;
   private lastSize: TerminalSize = DEFAULT_TERMINAL_SIZE;
 
@@ -111,6 +117,37 @@ export class TerminalController {
     if (!sent) return false;
     this.store.setState({ pending: [...state.pending, { requestId, shell }], error: null });
     return true;
+  }
+
+  /**
+   * WP-153: a start the shell asked for. `ensure` opens `shell` only when the entry has no terminal (and
+   * none is starting), `new` always opens one – at the limit the error `TERMINAL_LIMIT_REACHED` shows
+   * instead. Before the list of this connection arrived (or while it is not ready) the request waits and
+   * then takes the place of the automatic first terminal; a later request replaces a waiting one.
+   */
+  requestOpen(shell: ShellKind, mode: TerminalOpenMode): void {
+    const state = this.store.getState();
+    if (!this.autoOpenChecked || !state.loaded || this.connection?.isReady !== true) {
+      this.queued = { shell, mode };
+      return;
+    }
+    this.runRequest(shell, mode);
+  }
+
+  private runRequest(shell: ShellKind, mode: TerminalOpenMode): void {
+    const state = this.store.getState();
+    if (state.available !== true) return;
+    if (mode === 'ensure') {
+      if (state.items.length === 0 && state.pending.length === 0) this.open(shell);
+      return;
+    }
+    if (state.items.length + state.pending.length >= state.limits.perEntry) {
+      this.store.setState({
+        error: makeError('TERMINAL_LIMIT_REACHED', { scope: 'entry', max: state.limits.perEntry }),
+      });
+      return;
+    }
+    this.open(shell);
   }
 
   /** Ends the shell (if running) and removes the terminal. */
@@ -238,11 +275,20 @@ export class TerminalController {
           exitReasons,
           numbers: assignNumbers(state.numbers, message.items),
         });
-        if (!this.autoOpenChecked) {
-          this.autoOpenChecked = true;
-          if (state.available === true && message.items.length === 0 && state.pending.length === 0) {
-            this.open(this.defaultShell);
-          }
+        const first = !this.autoOpenChecked;
+        this.autoOpenChecked = true;
+        // WP-153: a requested start takes the place of the automatic first terminal.
+        const queued = this.queued;
+        this.queued = null;
+        if (queued !== null) {
+          this.runRequest(queued.shell, queued.mode);
+        } else if (
+          first &&
+          state.available === true &&
+          message.items.length === 0 &&
+          state.pending.length === 0
+        ) {
+          this.open(this.defaultShell);
         }
         break;
       }

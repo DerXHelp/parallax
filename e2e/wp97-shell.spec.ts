@@ -1,8 +1,10 @@
 /**
- * WP-97 (ADR-238): "Open shell in folder" against the server build with the FakeBackend – the
- * header button, its chevron menu, the submenu of the "…" menu and Alt+K reach the server's
+ * WP-97 (ADR-238): "Open shell as window" against the server build with the FakeBackend – the "Open as
+ * window" submenu of the header's chevron, the submenu of the "…" menu and Alt+K reach the server's
  * `session.openShell`, whose recording launcher only logs `session.openShell (fake): <exe> <args>`
  * (no window opens). Git Bash is left out: whether Git for Windows exists depends on the machine.
+ * WP-153 (ADR-304): the header's icon shows and hides the terminal tab (the FakeBackend has a pseudo
+ * console – its echo shell).
  */
 import { logMessages } from './support/files';
 import { expect, test } from './support/fixtures';
@@ -27,7 +29,7 @@ async function shellLines(server: Parameters<typeof logMessages>[0]): Promise<st
   return (await logMessages(server)).filter((line) => line.startsWith('session.openShell (fake): '));
 }
 
-test('header button, chevron menu, "…" submenu and Alt+K open the shell (logged with the FakeBackend)', async ({
+test('header icon toggles the terminal tab; chevron, "…" submenu and Alt+K open shell windows (logged)', async ({
   app,
   server,
   page,
@@ -35,14 +37,25 @@ test('header button, chevron menu, "…" submenu and Alt+K open the shell (logge
   const project = await server.makeProject('wp97');
   const session = await app.newSession(project);
   const group = session.pane.locator('[data-slot="console-button"]');
+  const panel = session.pane.locator('[data-slot="terminal-panel"]');
 
-  // The icon: the default shell (cmd, Linux the login shell).
-  await group.locator(`[data-shell="${SHELLS.standard.kind}"]`).click();
-  await expect.poll(async () => (await shellLines(server)).at(-1) ?? '').toMatch(SHELLS.standard.logged);
+  // The icon: the terminal tab with the default shell (cmd, Linux the login shell), again: closed.
+  const icon = group.locator(`[data-target="panel"][data-shell="${SHELLS.standard.kind}"]`);
+  await icon.click();
+  await expect(panel).toBeVisible();
+  await expect(icon).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('[data-slot="terminal-tab"]')).toHaveCount(1);
+  await icon.click();
+  await expect(panel).toBeHidden();
+  await expect(icon).toHaveAttribute('aria-pressed', 'false');
+  expect(await shellLines(server)).toEqual([]);
 
-  // The chevron: PowerShell (Linux bash).
+  // The chevron: "Open as window" → PowerShell (Linux bash), by keyboard.
   await group.locator('[data-slot="console-button-menu"]').click();
-  await page.getByRole('menu').locator(`[data-choice="${SHELLS.other.kind}"]`).click();
+  await page.getByRole('menu').locator('[data-choice="window"]').focus();
+  await page.keyboard.press('ArrowRight');
+  const windows = page.locator('[data-slot="dropdown-menu-sub-content"]');
+  await windows.locator(`[data-choice="${SHELLS.other.kind}"]`).click();
   await expect.poll(async () => (await shellLines(server)).at(-1) ?? '').toMatch(SHELLS.other.logged);
 
   // The "…" menu: the submenu by keyboard.
@@ -51,10 +64,11 @@ test('header button, chevron menu, "…" submenu and Alt+K open the shell (logge
   await page.keyboard.press('ArrowRight');
   const sub = page.locator('[data-slot="dropdown-menu-sub-content"]');
   await sub.locator(`[data-choice="${SHELLS.standard.kind}"]`).click();
-  await expect.poll(async () => (await shellLines(server)).length).toBe(3);
+  await expect.poll(async () => (await shellLines(server)).at(-1) ?? '').toMatch(SHELLS.standard.logged);
+  await expect.poll(async () => (await shellLines(server)).length).toBe(2);
 
   // Alt+K in the composer: the default shell of the selected session.
   await session.composer.click();
   await page.keyboard.press('Alt+K');
-  await expect.poll(async () => (await shellLines(server)).length).toBe(4);
+  await expect.poll(async () => (await shellLines(server)).length).toBe(3);
 });

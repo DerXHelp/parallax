@@ -139,8 +139,8 @@ export const en = {
     /** WP-70: sign in from Parallax (at sign-in errors); the output style of the project. */
     signIn: 'Sign in',
     outputStyle: 'Output style…',
-    /** WP-97: cmd, PowerShell or Git Bash as a window in the session's folder. */
-    openShell: 'Open shell in folder',
+    /** WP-97: cmd, PowerShell or Git Bash as a window in the session's folder (WP-153: "as window"). */
+    openShell: 'Open shell as window',
     openTerminal: 'Terminal in panel',
     /** WP-104: "Open folder" on a Linux computer (its file manager, not Explorer). */
     openFolderFileManager: 'Open folder in file manager',
@@ -148,7 +148,7 @@ export const en = {
     markUnread: 'Mark as unread',
     markRead: 'Mark as read',
   },
-  /** WP-97: the shells of "Open shell in folder" and the header button. */
+  /** WP-97: the shells of "Open shell as window" and the header button (WP-153: terminal in the panel first). */
   shells: {
     cmd: 'Command Prompt (cmd)',
     powershell: 'PowerShell',
@@ -160,9 +160,16 @@ export const en = {
     fish: 'fish',
     pwsh: 'PowerShell 7',
     default: 'Default',
+    /** The header button without a pseudo console: the default shell as a window. */
     open: 'Open {shell} in the project folder',
+    /** WP-153: the header button – shows or hides the terminal tab (`{shell}` = the default shell). */
+    terminal: 'Terminal in panel ({shell})',
+    /** WP-153: the first part of the chevron menu – one more terminal in the side panel. */
+    newTerminal: 'New terminal in panel',
+    /** WP-153: submenu of the chevron menu – the shells as windows. */
+    asWindow: 'Open as window',
     choose: 'Choose shell',
-    group: 'Shell in the project folder',
+    group: 'Terminal and shells',
     settings: 'Console settings…',
     /** WP-105: SHELL_NOT_FOUND of a Linux shell (`{shell}` = the shell's menu text). */
     missing: '{shell} is not installed on this computer.',
@@ -256,8 +263,9 @@ export const en = {
     nextWaiting: 'Next session waiting for you',
     rename: 'Rename the selected session',
     toggleSidebar: 'Collapse or expand the sidebar',
-    openShell: 'Open the default shell in the folder of the selected session',
+    openShell: 'Open the default shell as a window in the folder of the selected session',
     openTerminal: 'Terminal in the side panel; in the terminal: back to the message field',
+    newTerminal: 'New terminal with the default shell in the side panel',
   },
   conversations: {
     title: 'Earlier conversations',
