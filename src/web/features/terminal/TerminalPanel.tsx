@@ -88,13 +88,16 @@ export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
     controller.select(target.terminalId);
     controller.focusActive();
   }, [targetListed, controller, target, sessionKey]);
-  // WP-153: a start the shell asked for (header, Alt+T, Alt+Shift+T) – the controller waits for its list.
+  // WP-153: a start the shell asked for (header, Alt+T, Alt+Shift+T) – the controller waits for its list and
+  // clears the request once it decided it (unmounted before that, the next mount takes it).
   const openRequest = useTerminalOpenRequest(sessionKey);
   useEffect(() => {
     if (controller === null || openRequest === null) return;
-    clearTerminalOpenRequest(sessionKey, openRequest.token);
-    controller.requestOpen(openRequest.shell ?? defaultShell, openRequest.mode);
-  }, [controller, openRequest, sessionKey, defaultShell]);
+    const { token } = openRequest;
+    controller.requestOpen(openRequest.shell, openRequest.mode, () => {
+      clearTerminalOpenRequest(sessionKey, token);
+    });
+  }, [controller, openRequest, sessionKey]);
 
   const open = (shell: ShellKind) => {
     controller?.open(shell);

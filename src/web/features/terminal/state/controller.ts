@@ -42,6 +42,13 @@ export interface TerminalControllerOptions {
   createSocket?: TerminalSocketFactory;
 }
 
+/** WP-153: a start request waiting for the terminal list (`requestOpen`). */
+interface QueuedOpen {
+  shell: ShellKind | null;
+  mode: TerminalOpenMode;
+  onTaken: (() => void) | undefined;
+}
+
 let controllers = 0;
 
 export class TerminalController {
@@ -54,8 +61,10 @@ export class TerminalController {
   private readonly detachers = new Map<TerminalId, () => void>();
   private defaultShell: ShellKind = DEFAULT_CONSOLE_SETTINGS.defaultShell;
   private autoOpenChecked = false;
+  /** WP-153: the terminal list of the current connection arrived (false again while reconnecting). */
+  private listCurrent = false;
   /** WP-153: a requested start waiting for the terminal list (see `requestOpen`). */
-  private queued: { shell: ShellKind; mode: TerminalOpenMode } | null = null;
+  private queued: QueuedOpen | null = null;
   private sequence = 0;
   private lastSize: TerminalSize = DEFAULT_TERMINAL_SIZE;
 
@@ -77,6 +86,7 @@ export class TerminalController {
     if (this.connection !== null) return;
     resetConnection(this.store, this.id);
     this.autoOpenChecked = false;
+    this.listCurrent = false;
     const connection = new TerminalConnection({
       entryId: this.options.entryId,
       url: this.options.url,
@@ -120,25 +130,29 @@ export class TerminalController {
   }
 
   /**
-   * WP-153: a start the shell asked for. `ensure` opens `shell` only when the entry has no terminal (and
+   * WP-153: a start the shell asked for. `ensure` opens a shell only when the entry has no terminal (and
    * none is starting), `new` always opens one – at the limit the error `TERMINAL_LIMIT_REACHED` shows
-   * instead. Before the list of this connection arrived (or while it is not ready) the request waits and
-   * then takes the place of the automatic first terminal; a later request replaces a waiting one.
+   * instead. `shell` null = the default shell when the request runs. Until the terminal list of the current
+   * connection arrived (first connect, reconnect) the request waits and then takes the place of the automatic
+   * first terminal; a later request replaces a waiting one. `onTaken` runs once the request was decided
+   * (the caller then clears it) – a controller stopped before that leaves it to the next mount.
    */
-  requestOpen(shell: ShellKind, mode: TerminalOpenMode): void {
-    const state = this.store.getState();
-    if (!this.autoOpenChecked || !state.loaded || this.connection?.isReady !== true) {
-      this.queued = { shell, mode };
+  requestOpen(shell: ShellKind | null, mode: TerminalOpenMode, onTaken?: () => void): void {
+    const request: QueuedOpen = { shell, mode, onTaken };
+    if (!this.listCurrent || this.connection?.isReady !== true) {
+      this.queued = request;
       return;
     }
-    this.runRequest(shell, mode);
+    this.runRequest(request);
   }
 
-  private runRequest(shell: ShellKind, mode: TerminalOpenMode): void {
+  private runRequest({ shell, mode, onTaken }: QueuedOpen): void {
+    onTaken?.();
     const state = this.store.getState();
     if (state.available !== true) return;
+    const chosen = shell ?? this.defaultShell;
     if (mode === 'ensure') {
-      if (state.items.length === 0 && state.pending.length === 0) this.open(shell);
+      if (state.items.length === 0 && state.pending.length === 0) this.open(chosen);
       return;
     }
     if (state.items.length + state.pending.length >= state.limits.perEntry) {
@@ -147,7 +161,7 @@ export class TerminalController {
       });
       return;
     }
-    this.open(shell);
+    this.open(chosen);
   }
 
   /** Ends the shell (if running) and removes the terminal. */
@@ -242,6 +256,8 @@ export class TerminalController {
   }
 
   private handleStatus(status: TerminalConnectionStatus, closeCode: number | null): void {
+    // WP-153: until the next `terminals`, a request waits instead of reading the list of the lost connection.
+    if (status !== 'open') this.listCurrent = false;
     if (status === 'failed') {
       this.store.setState({ connection: status, failure: closeCode, pending: [] });
     } else if (status === 'reconnecting') {
@@ -277,11 +293,12 @@ export class TerminalController {
         });
         const first = !this.autoOpenChecked;
         this.autoOpenChecked = true;
+        this.listCurrent = true;
         // WP-153: a requested start takes the place of the automatic first terminal.
         const queued = this.queued;
         this.queued = null;
         if (queued !== null) {
-          this.runRequest(queued.shell, queued.mode);
+          this.runRequest(queued);
         } else if (
           first &&
           state.available === true &&

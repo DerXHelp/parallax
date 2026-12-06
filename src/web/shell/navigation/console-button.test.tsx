@@ -13,7 +13,7 @@ import { getSidePanelTab } from '../side-panel/state';
 import { FeatureSlotsProvider, type FeatureSlots } from '../slots';
 import { installShortcutListener } from '../shortcuts';
 import { resetRename } from './rename';
-import { resetTerminalOpenRequests, useTerminalOpenRequest } from './session-actions';
+import { resetTerminalOpenRequests, showSessionTerminal, useTerminalOpenRequest } from './session-actions';
 import { resetSidebarView } from './sidebar-view';
 
 /**
@@ -335,6 +335,17 @@ describe('terminal button (WP-99, WP-153)', () => {
     });
     // `new` is not replaced by the `ensure` of opening the panel.
     expect(openRequest()).toBe('new:default');
+  });
+
+  it('"Show terminal with claude" opens the tab without a start request', async () => {
+    await start({ terminal: true });
+    act(() => {
+      showSessionTerminal(SESSION, `tm_${'c'.repeat(32)}`);
+    });
+    await waitFor(() => {
+      expect(getSidePanelTab(SESSION)).toBe('terminal');
+    });
+    expect(openRequest()).toBe('');
   });
 
   it('the "…" menu has "Terminal in panel" with Alt+T, before "Open shell as window"', async () => {

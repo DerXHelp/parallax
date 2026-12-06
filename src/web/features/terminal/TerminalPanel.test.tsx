@@ -736,6 +736,48 @@ describe('TerminalPanel (WP-153)', () => {
     expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['cmd']);
   });
 
+  it('a request outlives a panel that closed before the first list; the next mount takes it', async () => {
+    requestTerminalOpen(TERMINAL_SESSION_KEY, 'new', 'gitbash');
+    const { server, view, wrap } = setup();
+    // Unmounted before the socket opened (a microtask): the request stays for the next mount.
+    view.unmount();
+    expect(server.sentOfType('open')).toEqual([]);
+    render(wrap(<TerminalPanel sessionKey={TERMINAL_SESSION_KEY} />));
+    expect(await screen.findByRole('tab', { name: 'Git Bash 1' })).toBeTruthy();
+    expect(server.sentOfType('open').map((message) => message.shell)).toEqual(['gitbash']);
+  });
+
+  it('a request while reconnecting waits for the fresh list', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { server } = setup((fake) => {
+      fake.items = [sampleTerminalInfo({ terminalId: sampleTerminalId(1), shell: 'powershell' })];
+    });
+    await screen.findByRole('tab', { name: 'PowerShell 1' });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => {
+        server.socket.serverClose(1006);
+      });
+      expect(await screen.findByText('Connection to the terminal lost – reconnecting…')).toBeTruthy();
+      // The server lost its terminals meanwhile (a restart); the old list still shows one.
+      server.items = [];
+      act(() => {
+        requestTerminalOpen(TERMINAL_SESSION_KEY, 'ensure');
+      });
+      expect(server.sentOfType('open')).toEqual([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      await waitFor(() => {
+        expect(server.sockets).toHaveLength(2);
+        expect(server.socket.sentOfType('open').map((message) => message.shell)).toEqual(['cmd']);
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('at the limit "new" shows TERMINAL_LIMIT_REACHED inline and "+" is disabled', async () => {
     const { server } = setup((fake) => {
       fake.items = [1, 2, 3, 4].map((n) => sampleTerminalInfo({ terminalId: sampleTerminalId(n), shell: 'cmd' }));

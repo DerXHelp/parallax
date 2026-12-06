@@ -491,6 +491,11 @@ export function focusSessionTerminal(sessionKey: string, frames = TERMINAL_FOCUS
 export function openTerminalPanel(sessionKey: string): void {
   if (!selectTerminalAvailable(clientStore.getState(), sessionKey)) return;
   requestTerminalOpen(sessionKey, 'ensure');
+  showTerminalTab(sessionKey);
+}
+
+/** The terminal tab of the session's side panel, focus in its active terminal (no start request). */
+function showTerminalTab(sessionKey: string): void {
   if (!requestShell({ kind: 'sidePanel', sessionKey, tab: 'terminal' }))
     openSidePanel(sessionKey, 'terminal');
   focusSessionTerminal(sessionKey);
@@ -614,10 +619,13 @@ export function resetTerminalTargets(): void {
   terminalTargetStore.setState({ targets: {} });
 }
 
-/** The terminal panel of the session at `terminalId` ("Show terminal with claude"). */
+/**
+ * The terminal panel of the session at `terminalId` ("Show terminal with claude"). WP-153: without a start
+ * request – the panel may still have an empty list when the claude terminal is not pushed yet (relay).
+ */
 export function showSessionTerminal(sessionKey: string, terminalId: TerminalId): void {
   requestTerminalTarget(sessionKey, terminalId);
-  openTerminalPanel(sessionKey);
+  if (selectTerminalAvailable(clientStore.getState(), sessionKey)) showTerminalTab(sessionKey);
 }
 
 /**
