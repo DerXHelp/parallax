@@ -209,6 +209,30 @@ describe('FileLink (WP-54, L15)', () => {
     ]);
   });
 
+  it('a file that is no text (PDF): no editor in the menu, Ctrl+click opens the viewer', async () => {
+    const user = userEvent.setup();
+    renderLink(<FileLink sessionKey={FILES_SESSION_KEY} path={FAKE_FILE_PATHS.pdf} verify />);
+    await flushStats();
+    const link = screen.getByRole('button');
+    expect(link.getAttribute('data-kind')).toBe('pdf');
+    fireEvent.contextMenu(link);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Open in viewer',
+      'Show in Explorer',
+      'Open with default program',
+      'Copy path',
+    ]);
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Control>}');
+    await user.click(link);
+    await user.keyboard('{/Control}');
+    expect(opened).toEqual([
+      { kind: 'openFile', sessionKey: FILES_SESSION_KEY, path: FAKE_FILE_PATHS.pdf, line: null, col: null },
+    ]);
+    expect(running.host.fileOpens).toEqual([]);
+  });
+
   it('context menu: Explorer and default program via file.open; a failure becomes an error notice', async () => {
     const user = userEvent.setup();
     renderLink(<FileLink sessionKey={FILES_SESSION_KEY} path={FAKE_FILE_PATHS.pdf} line={4} />);

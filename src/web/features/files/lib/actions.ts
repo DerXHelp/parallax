@@ -16,6 +16,7 @@ import {
 import type { PathRules } from '@shared/paths';
 import type { TranslationKey } from '@web/i18n';
 import { copyText } from '@web/lib/clipboard';
+import { VIEWER_IMAGE_EXTENSIONS } from '@web/lib/media-types';
 // Programs may only be started on the machine of the local host (ADR-144) – the shell's rule.
 import { isLocalSession } from '@web/shell/navigation/session-actions';
 import { requestShell } from '@web/shell/requests';
@@ -50,6 +51,70 @@ export interface FileHost {
 
 function hostOf(sessionKey: string): FileHost {
   return { rules: getSessionPaths(sessionKey), capabilities: getSessionCapabilities(sessionKey) };
+}
+
+/**
+ * Endings of files that are never text, besides the viewer's raster pictures: PDF, office documents,
+ * archives, programs, audio/video, fonts. Only a guess while the kind is unknown (no stat).
+ */
+const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+  'zip',
+  '7z',
+  'rar',
+  'gz',
+  'tgz',
+  'xz',
+  'bz2',
+  'exe',
+  'dll',
+  'msi',
+  'so',
+  'mp3',
+  'mp4',
+  'wav',
+  'ogg',
+  'webm',
+  'mov',
+  'avi',
+  'mkv',
+  'woff',
+  'woff2',
+  'ttf',
+  'otf',
+]);
+
+/**
+ * Whether "Open in editor" makes sense: text and Markdown, and SVG (an image, but text). Never a
+ * folder, a PDF, a raster image or a binary file – an editor shows those as garbage. While the kind
+ * is unknown the ending decides (rules of the session's host).
+ */
+export function opensInEditor(path: string, kind: FileKind | null, rules: PathRules): boolean {
+  const extension = rules.extension(path);
+  switch (kind) {
+    case 'text':
+    case 'markdown':
+      return true;
+    case 'image':
+      return extension === 'svg';
+    case 'pdf':
+    case 'binary':
+    case 'directory':
+      return false;
+    case null:
+      return (
+        extension === 'svg' || !(VIEWER_IMAGE_EXTENSIONS.has(extension) || BINARY_EXTENSIONS.has(extension))
+      );
+  }
 }
 
 /** Shows the file in the viewer tab of the session's side panel; false when no host took it. */
@@ -113,8 +178,9 @@ export interface FileActionOptions extends FileTarget {
 /**
  * The action list of a file for menus (FileLink, Files panel, viewer header): editor/Explorer/
  * default program only on the local host; the default program only for the allow-listed
- * extensions; editor and default program never for a folder. WP-104: only what the host's desktop
- * has (`capabilities`); on a Linux host "Show in file manager" instead of Explorer.
+ * extensions; editor only for text (`opensInEditor`), default program never for a folder. WP-104:
+ * only what the host's desktop has (`capabilities`); on a Linux host "Show in file manager" instead
+ * of Explorer.
  */
 export function fileActions(options: FileActionOptions): FileAction[] {
   const { path, kind = null, viewer = true } = options;
@@ -124,6 +190,7 @@ export function fileActions(options: FileActionOptions): FileAction[] {
   const editor = local && capabilities.editor;
   const fileManager = local && capabilities.fileManager;
   const folder = kind === 'directory';
+  const editable = editor && opensInEditor(path, kind, rules);
   const actions: FileAction[] = [];
   if (viewer) {
     actions.push({
@@ -135,7 +202,7 @@ export function fileActions(options: FileActionOptions): FileAction[] {
       },
     });
   }
-  if (editor && !folder) {
+  if (editable) {
     actions.push({
       id: 'editor',
       label: 'files.actions.editor',
@@ -178,10 +245,15 @@ export function fileActions(options: FileActionOptions): FileAction[] {
 
 /**
  * Primary click on a reference: viewer; Ctrl/Cmd+click (or the middle button) opens the editor on
- * the local host – on a remote host (or a host without an editor, WP-104) it falls back to the viewer.
+ * the local host – on a remote host (or a host without an editor, WP-104) and for a file that is not
+ * text (`opensInEditor`: `kind` from stat, else the ending) it falls back to the viewer.
  */
-export function activateFile(target: FileTarget, editor: boolean): void {
-  const canEdit = isLocalSession(target.sessionKey) && getSessionCapabilities(target.sessionKey).editor;
+export function activateFile(target: FileTarget, editor: boolean, kind: FileKind | null = null): void {
+  const { sessionKey, path } = target;
+  const canEdit =
+    isLocalSession(sessionKey) &&
+    getSessionCapabilities(sessionKey).editor &&
+    opensInEditor(path, kind, getSessionPaths(sessionKey));
   if (editor && canEdit) void openExternally(target, 'editor');
   else openInViewer(target);
 }

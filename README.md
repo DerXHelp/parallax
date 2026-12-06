@@ -169,9 +169,9 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 ### Dateien, Terminal und Konsole
 - **Dateiverweise** im Transkript öffnen die Datei im Seitenpanel: Code mit Syntax-Highlighting, Markdown gerendert,
-  Bilder und PDFs; dazu „Im Editor öffnen“, „Im Explorer zeigen“, „Pfad kopieren“. Der Tab „Dateien“ listet alles, was
-  die Session gelesen, geändert oder dir geschickt hat, der Tab „Aufgaben“ To-dos, Agenten und Hintergrund-Befehle der
-  ganzen Unterhaltung: oben, was läuft (mit dem aktuellen Schritt jedes Agenten), darunter die beendeten, einklappbar.
+  Bilder und PDFs; dazu „Im Editor öffnen“ (bei Textdateien), „Im Explorer zeigen“, „Pfad kopieren“. Der Tab „Dateien“
+  listet alles, was die Session gelesen, geändert oder dir geschickt hat, der Tab „Aufgaben“ To-dos, Agenten und
+  Hintergrund-Befehle der ganzen Unterhaltung: oben, was läuft (mit dem aktuellen Schritt jedes Agenten), darunter die beendeten, einklappbar.
   Filter nach Status (laufend, Fehler, fertig) und Art; jede Karte springt per Klick an ihre Stelle im Transkript.
   Befehle, die Claude direkt im Turn ausführt, stehen nur im Transkript.
 - **Dateien, die Claude dir schickt** (auch HTML-Seiten), stehen als eigene Karte im Transkript, Bilder mit Vorschau.
