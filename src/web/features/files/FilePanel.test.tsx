@@ -183,6 +183,14 @@ describe('FilePanel (WP-54, ADR-142/143)', () => {
         col: null,
       },
     ]);
+    // A PDF is no text: the header offers no editor.
+    const header = document.querySelector<HTMLElement>('[data-slot="file-panel-header"]');
+    if (header === null) throw new Error('header missing');
+    expect(
+      within(header)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Refresh', 'Show in Explorer', 'Open with default program', 'Copy path']);
   });
 
   it('WP-129 HTML: the page in a sandboxed frame of the html view, "Source" shows the code', async () => {
@@ -252,7 +260,7 @@ describe('FilePanel (WP-54, ADR-142/143)', () => {
     expect(screen.queryByRole('radio', { name: 'Rendered' })).toBeNull();
   });
 
-  it('binary file and folder: no preview, the actions instead', async () => {
+  it('binary file and folder: no preview, the actions instead (no editor)', async () => {
     const view = renderPanel(FAKE_FILE_PATHS.binary);
     expect(await screen.findByText('No preview for this file.')).toBeTruthy();
     const noPreview = document.querySelector<HTMLElement>('[data-slot="file-no-preview"]');
@@ -261,7 +269,7 @@ describe('FilePanel (WP-54, ADR-142/143)', () => {
       within(noPreview)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Open in editor', 'Show in Explorer', 'Copy path']);
+    ).toEqual(['Show in Explorer', 'Copy path']);
     view.unmount();
     renderPanel(FAKE_FILE_PATHS.folder);
     expect(await screen.findByText('This is a folder.')).toBeTruthy();

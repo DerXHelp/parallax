@@ -24,6 +24,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Karten, in der Detailkarte der Kopfzeile und an Subagenten im Transkript sind weg, damit nichts aus Versehen endet
   (WP-155).
 
+### Behoben
+- „Im Editor öffnen“ gibt es nur noch für Textdateien: PDFs, Bilder und andere Binärdateien öffnen nicht mehr sinnlos im
+  Editor; Strg- oder Mittelklick auf einen solchen Verweis zeigt sie im Viewer (fix/editor-nur-textdateien).
+
 ## [2.4.0] – 2026-12-06
 
 ### Neu

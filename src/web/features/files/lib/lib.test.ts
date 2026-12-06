@@ -3,7 +3,7 @@ import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import { SAMPLE_IDS, sampleHostState, sampleItems, sampleSystemItems, sampleTime } from '@shared/samples';
 import { clientStore, resetClientStore, updateHost } from '@web/state/store';
-import { fileActions } from './actions';
+import { fileActions, opensInEditor } from './actions';
 import { columnOffset } from './columns';
 import { fileToolIndex, toolFilePath } from './file-tools';
 import { fileName, parentPath, relativeToRoot } from './paths';
@@ -98,7 +98,7 @@ describe('files lib/file-tools', () => {
 
 describe('files lib/actions', () => {
   it('local host: viewer, editor, Explorer, default program (allowed extension), copy', () => {
-    expect(fileActions({ sessionKey: KEY, path: 'D:\\a.pdf' }).map((action) => action.id)).toEqual([
+    expect(fileActions({ sessionKey: KEY, path: 'D:\\a.md' }).map((action) => action.id)).toEqual([
       'viewer',
       'editor',
       'explorer',
@@ -106,11 +106,43 @@ describe('files lib/actions', () => {
       'copy',
     ]);
     expect(
-      fileActions({ sessionKey: KEY, path: 'D:\\a.exe', viewer: false }).map((action) => action.id),
+      fileActions({ sessionKey: KEY, path: 'D:\\a.ts', viewer: false }).map((action) => action.id),
     ).toEqual(['editor', 'explorer', 'copy']);
+    // No editor for a file that is no text: by its kind, or by its ending while the kind is unknown.
+    expect(fileActions({ sessionKey: KEY, path: 'D:\\a.pdf' }).map((action) => action.id)).toEqual([
+      'viewer',
+      'explorer',
+      'default',
+      'copy',
+    ]);
+    expect(
+      fileActions({ sessionKey: KEY, path: 'D:\\a.dat', kind: 'binary', viewer: false }).map(
+        (action) => action.id,
+      ),
+    ).toEqual(['explorer', 'copy']);
     expect(
       fileActions({ sessionKey: KEY, path: 'D:\\dir', kind: 'directory' }).map((action) => action.id),
     ).toEqual(['viewer', 'explorer', 'copy']);
+  });
+
+  it('opensInEditor: text, Markdown and SVG; never PDF, raster images, binary files, folders', () => {
+    expect(opensInEditor('D:\\a.txt', 'text', WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\a.pdf', 'text', WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\a.md', 'markdown', WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\a.SVG', 'image', WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\a.png', 'image', WIN32_PATHS)).toBe(false);
+    expect(opensInEditor('D:\\a.pdf', 'pdf', WIN32_PATHS)).toBe(false);
+    expect(opensInEditor('D:\\a.txt', 'binary', WIN32_PATHS)).toBe(false);
+    expect(opensInEditor('D:\\src', 'directory', WIN32_PATHS)).toBe(false);
+    // Unknown kind: the ending decides.
+    expect(opensInEditor('D:\\a.ts', null, WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\Makefile', null, WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\a.svg', null, WIN32_PATHS)).toBe(true);
+    expect(opensInEditor('D:\\a.PDF', null, WIN32_PATHS)).toBe(false);
+    expect(opensInEditor('D:\\a.jpeg', null, WIN32_PATHS)).toBe(false);
+    expect(opensInEditor('D:\\a.docx', null, WIN32_PATHS)).toBe(false);
+    expect(opensInEditor('/home/a/x.zip', null, POSIX_PATHS)).toBe(false);
+    expect(opensInEditor('/home/a/x.json', null, POSIX_PATHS)).toBe(true);
   });
 
   it('remote host: viewer and copy only; unsafe paths: nothing', () => {
@@ -185,7 +217,7 @@ describe('Linux hosts (WP-104)', () => {
 
   it('actions follow the host: a Linux desktop shows "file manager" instead of Explorer', () => {
     updateHost(clientStore, LOCAL_HOST_ID, () => ({ hostState: LINUX }));
-    const actions = fileActions({ sessionKey: KEY, path: '/home/a/x.pdf' });
+    const actions = fileActions({ sessionKey: KEY, path: '/home/a/x.md' });
     expect(actions.map((action) => [action.id, action.label])).toEqual([
       ['viewer', 'files.actions.viewer'],
       ['editor', 'files.actions.editor'],
@@ -196,7 +228,7 @@ describe('Linux hosts (WP-104)', () => {
     // Explicit host data wins over the store (components pass it from hooks).
     const windows = { rules: WIN32_PATHS, capabilities: { ...LINUX.capabilities, fileManager: false } };
     expect(
-      fileActions({ sessionKey: KEY, path: 'D:\\a.pdf', host: windows }).map((action) => action.id),
+      fileActions({ sessionKey: KEY, path: 'D:\\a.md', host: windows }).map((action) => action.id),
     ).toEqual(['viewer', 'editor', 'default', 'copy']);
   });
 });

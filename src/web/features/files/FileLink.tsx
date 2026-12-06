@@ -19,8 +19,8 @@ import { useFileStat, type StatEntry } from './state/stat-cache';
  * causes a command.
  * With `verify` the reference becomes a link only after `file.statMany` answered `ok: true`
  * (batching cache, state/stat-cache.ts); a refused path (`PATH_NOT_ALLOWED`) says so in a tooltip.
- * Click → viewer (shell request `openFile`), Ctrl/Cmd+click or middle click → editor (local host),
- * right click → the actions (lib/actions.ts). The slot in index.ts loads this module lazily and
+ * Click → viewer (shell request `openFile`), Ctrl/Cmd+click or middle click → editor (local host,
+ * text files only – else the viewer), right click → the actions (lib/actions.ts). The slot in index.ts loads this module lazily and
  * shows the plain text (components/PlainReference.tsx) meanwhile.
  */
 
@@ -76,12 +76,12 @@ export const FileLink = memo(function FileLink({
 
   const onClick = (event: MouseEvent) => {
     event.preventDefault();
-    activateFile(target, event.ctrlKey || event.metaKey);
+    activateFile(target, event.ctrlKey || event.metaKey, kind);
   };
   const onAuxClick = (event: MouseEvent) => {
     if (event.button !== 1) return;
     event.preventDefault();
-    activateFile(target, true);
+    activateFile(target, true, kind);
   };
   const onMouseDown = (event: MouseEvent) => {
     // No auto-scroll cursor on a middle click (it opens the editor instead).
