@@ -39,6 +39,8 @@ export const de: typeof en = {
   },
   row: {
     stopLabel: '„{description}“ stoppen',
+    moreLabel: 'Weitere Aktionen für „{description}“',
+    stop: 'Stoppen',
     stopping: 'Wird gestoppt…',
     runtime: 'Laufzeit {duration}',
     tokens: '{count} Tokens',

@@ -1,16 +1,15 @@
-import { BotIcon, ScrollTextIcon, SquareIcon } from 'lucide-react';
-import { memo, useState } from 'react';
+import { BotIcon, ScrollTextIcon } from 'lucide-react';
+import { memo } from 'react';
 import type { TaskInfo } from '@shared/model';
-import { useI18n, useT } from '@web/i18n';
+import { useI18n } from '@web/i18n';
 import { shortPath } from '@web/lib/path-display';
-import { isLiveToolStatus, isToolCallTaskLive } from '@web/lib/task-rows';
+import { isLiveToolStatus } from '@web/lib/task-rows';
 import { requestShell } from '@web/shell/requests';
 import { useSidePanelHostMounted } from '@web/shell/side-panel/state';
 import { useNow } from '@web/state/clock';
 import { useChildItemIds } from '@web/state/hooks';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
-import { Spinner } from '@web/ui/spinner';
 import { BackgroundButton } from '../components/BackgroundButton';
 import { Disclosure } from '../components/Disclosure';
 import { ToolFileLink } from '../components/ToolFileLink';
@@ -22,18 +21,18 @@ import { readAgentInput, readAgentResult } from '../lib/tool-input';
 import { ToolResultImages, ToolResultText } from '../renderers/parts';
 import type { ToolBodyProps } from '../renderers/types';
 import { expansionKey } from '../state/expansion';
-import { stopTask } from '@web/state/tasks';
 
 /**
  * Agent card (Plan "Agent: Subagent-Karte mit Status und Laufzeit", F.11, B "Message-Routing"):
  * title, type, status, runtime, usage and the subagent's own items – grouped by
  * `parentToolUseId` (`useChildItemIds`), collapsed in Phase 1. The tool status already follows
  * the task (completed → done, failed → error, stopped/killed → interrupted, WP-12).
- * WP-55: "Stop" while the task runs (`session.stopTask`; the composer's Stop ends only the turn,
- * F4), the output file as a `FileLink`, the progress summary (`task_progress.summary`, F5).
+ * WP-55: the output file as a `FileLink`, the progress summary (`task_progress.summary`, F5). WP-155:
+ * no "Stop" on the card (a stray click must not end a task) – it is in the task panel's "…" menu of the
+ * task; the composer's Stop ends only the turn (F4).
  * WP-69: "Open transcript" once the agent id is known (`agentIdOf`) – the agent's whole transcript
  * in the side panel tab "Agent" (request `openSubagent`; only with a side panel host). A read-only
- * transcript (the subagent panel itself) shows neither Stop nor "Background".
+ * transcript (the subagent panel itself) shows no "Background".
  */
 
 function finishedDuration(task: TaskInfo | null): number | null {
@@ -54,48 +53,6 @@ function LiveRuntime({ since }: { since: string }) {
     <span className="tabular-nums">
       {t('transcript.agent.runtime', { duration: format.duration(Math.max(0, now - start)) })}
     </span>
-  );
-}
-
-/** Stops the agent's task; stays busy until the task ends (the card then drops the button). */
-function StopAgentButton({
-  sessionKey,
-  taskId,
-  title,
-}: {
-  sessionKey: string;
-  taskId: string;
-  title: string;
-}) {
-  const t = useT();
-  const [stopping, setStopping] = useState(false);
-  const onStop = () => {
-    setStopping(true);
-    stopTask(sessionKey, taskId).then(
-      (ok) => {
-        if (!ok) setStopping(false);
-      },
-      () => {
-        setStopping(false);
-      },
-    );
-  };
-  return (
-    <Button
-      size="sm"
-      variant="outline"
-      data-slot="agent-stop"
-      disabled={stopping}
-      aria-label={t('transcript.agent.stopLabel', { title })}
-      onClick={onStop}
-    >
-      {stopping ? (
-        <Spinner className="size-3" label={t('transcript.agent.stopping')} />
-      ) : (
-        <SquareIcon aria-hidden className="size-3" />
-      )}
-      {t('transcript.agent.stop')}
-    </Button>
   );
 }
 
@@ -164,7 +121,7 @@ export const AgentCard = memo(function AgentCard({ item, sessionKey }: ToolBodyP
   const taskDescription = task === null || task.description === '' ? null : task.description;
   const title = input?.description ?? taskDescription ?? item.toolName;
   const type = input?.subagent_type ?? task?.subagentType ?? null;
-  // `pending` has not started: no live runtime, no Stop – the server would refuse it (CR3-07).
+  // `pending` has not started: no live runtime (CR3-07).
   const running = isLiveToolStatus(item.status);
   const startedAt = task?.startedAt ?? null;
   const duration = finishedDuration(task);
@@ -172,8 +129,6 @@ export const AgentCard = memo(function AgentCard({ item, sessionKey }: ToolBodyP
   const summary = task?.summary ?? null;
   const model = result?.resolvedModel ?? null;
   const outputFile = task?.outputFile ?? null;
-  // The task panel's rule (`@web/lib/task-rows`): what `session.stopTask` takes.
-  const stoppable = !readOnly && task !== null && isToolCallTaskLive(item);
   const agentId = hostMounted ? agentIdOf(item) : null;
   return (
     <div
@@ -212,7 +167,6 @@ export const AgentCard = memo(function AgentCard({ item, sessionKey }: ToolBodyP
         {agentId === null ? null : (
           <OpenTranscriptButton sessionKey={sessionKey} agentId={agentId} title={title} subagentType={type} />
         )}
-        {stoppable ? <StopAgentButton sessionKey={sessionKey} taskId={task.taskId} title={title} /> : null}
       </div>
       {summary === null || summary === '' ? null : (
         <p data-slot="agent-summary" className="text-ui break-words whitespace-pre-wrap">

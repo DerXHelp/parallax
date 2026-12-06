@@ -1,23 +1,21 @@
-import { CircleXIcon, ClockIcon, LoaderCircleIcon, ScrollTextIcon, SquareIcon } from 'lucide-react';
-import { Fragment, useState, type ReactNode } from 'react';
+import { CircleXIcon, ClockIcon, LoaderCircleIcon, ScrollTextIcon } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
 import type { TaskRow } from '@shared/tasks';
 import { useI18n } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { elapsedClock, roundedElapsed } from '@web/lib/elapsed';
 import { taskName, taskQuietFor, type HeaderTask } from '@web/lib/header-tasks';
-import { canStopTask } from '@web/lib/task-rows';
 import { useNow } from '@web/state/clock';
-import { stopTask } from '@web/state/tasks';
 import { Button } from '@web/ui/button';
-import { Spinner } from '@web/ui/spinner';
 import { TASK_KIND_ICON } from '../running-tasks';
 import { openTaskTranscript } from './actions';
 
 /**
  * WP-147: the details card of a header task chip (hover or focus): name and runtime, agent type,
  * tokens and tool uses, what the agent does right now with the time of its last report ("no activity
- * for 3 min" as a warning, TASK_QUIET_MS), the progress summary – and "Transcript" (agents) and "Stop"
- * (running tasks). Ticks once per second while open.
+ * for 3 min" as a warning, TASK_QUIET_MS), the progress summary – and "Transcript" (agents). No "Stop"
+ * (WP-155): the card opens on hover, a stray click must not end a task – Stop is in the task panel's
+ * "…" menu of the task. Ticks once per second while open.
  */
 export function TaskDetails({ sessionKey, task }: { sessionKey: string; task: HeaderTask }) {
   const { t, format } = useI18n();
@@ -89,25 +87,13 @@ export function TaskDetails({ sessionKey, task }: { sessionKey: string; task: He
         </p>
       )}
       {row.summary === null ? null : <p className="pl-5 break-words whitespace-pre-wrap">{row.summary}</p>}
-      <TaskActions sessionKey={sessionKey} row={row} name={name} stoppable={!failed && canStopTask(row)} />
+      <TaskActions sessionKey={sessionKey} row={row} name={name} />
     </div>
   );
 }
 
-function TaskActions({
-  sessionKey,
-  row,
-  name,
-  stoppable,
-}: {
-  sessionKey: string;
-  row: TaskRow;
-  name: string;
-  /** Running and stoppable like in the task panel (`canStopTask`, `TASK_STOP_BASH`). */
-  stoppable: boolean;
-}) {
+function TaskActions({ sessionKey, row, name }: { sessionKey: string; row: TaskRow; name: string }) {
   const { t } = useI18n();
-  const [stopping, setStopping] = useState(false);
   const buttons: ReactNode[] = [];
   if (row.kind === 'agent' && row.taskId !== '') {
     buttons.push(
@@ -123,27 +109,6 @@ function TaskActions({
       >
         <ScrollTextIcon aria-hidden className="size-3" />
         {t('navigation.headerTasks.transcript')}
-      </Button>,
-    );
-  }
-  if (stoppable) {
-    buttons.push(
-      <Button
-        key="stop"
-        size="sm"
-        variant="outline"
-        data-slot="header-task-stop"
-        disabled={stopping}
-        aria-label={t('navigation.headerTasks.stopLabel', { name })}
-        onClick={() => {
-          setStopping(true);
-          void stopTask(sessionKey, row.taskId).finally(() => {
-            setStopping(false);
-          });
-        }}
-      >
-        {stopping ? <Spinner className="size-3" /> : <SquareIcon aria-hidden className="size-3" />}
-        {t('navigation.headerTasks.stop')}
       </Button>,
     );
   }

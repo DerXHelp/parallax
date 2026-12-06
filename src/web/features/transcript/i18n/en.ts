@@ -160,7 +160,8 @@ export const en = {
     /** WP-65 §1.5: running Bash call / subagent → background task. */
     background: 'Move to background',
     backgroundLabel: 'Move “{title}” to the background',
-    backgroundHint: 'Keeps running as a background task while Claude continues (Ctrl+B: everything that runs)',
+    backgroundHint:
+      'Keeps running as a background task while Claude continues (Ctrl+B: everything that runs)',
     goToDecision: 'Go to decision',
     waitingForDecision: 'Waiting for your decision in the decision bar.',
     decisionExpired: 'Expired – continue in the decision bar.',
@@ -230,9 +231,6 @@ export const en = {
     tokens: '{count} tokens',
     toolUses: { one: '{count} tool use', other: '{count} tool uses' },
     model: 'Model {model}',
-    stop: 'Stop',
-    stopLabel: 'Stop the agent “{title}”',
-    stopping: 'Stopping…',
     output: 'Output file:',
   },
   question: {

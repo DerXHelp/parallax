@@ -61,7 +61,9 @@ describe('Agent card – open transcript (WP-69)', () => {
     );
     const user = userEvent.setup();
     render(<AgentCard item={runningAgent()} sessionKey={KEY} />);
-    await user.click(screen.getByRole('button', { name: 'Open the transcript of the agent “Explore the project”' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Open the transcript of the agent “Explore the project”' }),
+    );
     expect(requests).toEqual([
       {
         kind: 'openSubagent',
@@ -71,9 +73,9 @@ describe('Agent card – open transcript (WP-69)', () => {
         subagentType: 'Explore',
       },
     ]);
-    // The session transcript keeps its actions.
-    expect(screen.getByRole('button', { name: 'Stop the agent “Explore the project”' })).toBeTruthy();
+    // The session transcript keeps "Background"; Stop is only in the task panel's "…" menu (WP-155).
     expect(screen.getByRole('button', { name: 'Move “Explore the project” to the background' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Stop/ })).toBeNull();
   });
 
   it('no button without a host or without an agent id; German label', () => {
@@ -90,7 +92,9 @@ describe('Agent card – open transcript (WP-69)', () => {
       setLanguage('de');
     });
     render(<AgentCard item={runningAgent()} sessionKey={KEY} />);
-    expect(screen.getByRole('button', { name: 'Verlauf des Agenten „Explore the project“ öffnen' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Verlauf des Agenten „Explore the project“ öffnen' }),
+    ).toBeTruthy();
   });
 
   it('read-only (the subagent panel): neither Stop nor "Background"', () => {

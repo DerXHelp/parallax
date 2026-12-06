@@ -427,7 +427,5 @@ export const en = {
     toolUses: { one: '{count} tool use', other: '{count} tool uses' },
     transcript: 'Transcript',
     transcriptLabel: 'Open the transcript of “{name}”',
-    stop: 'Stop',
-    stopLabel: 'Stop “{name}”',
   },
 };

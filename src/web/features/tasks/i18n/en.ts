@@ -43,6 +43,9 @@ export const en = {
   },
   row: {
     stopLabel: 'Stop “{description}”',
+    /** WP-155: the "…" menu of a running task (Stop lives there). */
+    moreLabel: 'More actions for “{description}”',
+    stop: 'Stop',
     stopping: 'Stopping…',
     runtime: 'Runtime {duration}',
     tokens: '{count} tokens',

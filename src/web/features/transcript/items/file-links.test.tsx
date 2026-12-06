@@ -1,25 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
-import { makeError } from '@shared/errors';
 import type { TaskInfo, ToolCallItem } from '@shared/model';
-import {
-  SAMPLE_IDS,
-  sampleDetail,
-  sampleItems,
-  sampleSessionSnapshot,
-  sampleSummary,
-  sampleSystemItems,
-  sampleTime,
-} from '@shared/samples';
-import type { RunningScenario } from '@web/playground/PlaygroundScenario';
+import { SAMPLE_IDS, sampleItems, sampleSummary, sampleSystemItems, sampleTime } from '@shared/samples';
 import { FeatureSlotsProvider, type FeatureSlots, type FileLinkSlotProps } from '@web/shell/slots';
 import { clientStore, resetClientStore, updateHost } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { resetExpansion } from '../state/expansion';
-import { startTranscriptScenario } from '../testing';
 import { AgentCard } from './AgentCard';
 import { PlanCard } from './PlanCard';
 import { SystemRow } from './SystemRow';
@@ -58,8 +47,6 @@ function links() {
   }));
 }
 
-let running: RunningScenario | null = null;
-
 beforeEach(() => {
   updateHost(clientStore, LOCAL_HOST_ID, () => ({
     summaries: { [ENTRY]: sampleSummary({ entryId: ENTRY }) },
@@ -67,8 +54,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  running?.stop();
-  running = null;
   resetClientStore();
   resetExpansion();
 });
@@ -255,9 +240,9 @@ function agent(patch: Partial<ToolCallItem> = {}): ToolCallItem {
 }
 
 describe('agent card (WP-55)', () => {
-  it('running: Stop, the progress summary and the output file', () => {
+  it('running: the progress summary and the output file – no Stop on the card (WP-155)', () => {
     renderWithSlots(<AgentCard item={agent()} sessionKey={KEY} />);
-    expect(screen.getByRole('button', { name: 'Stop the agent “Explore the code”' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Stop/ })).toBeNull();
     expect(screen.getByText('Reading the transcript renderers')).toBeTruthy();
     expect(screen.getByText('Output file:')).toBeTruthy();
     expect(links()).toEqual([
@@ -267,76 +252,4 @@ describe('agent card (WP-55)', () => {
       }),
     ]);
   });
-
-  it.each<[string, Partial<ToolCallItem>]>([
-    ['finished', { status: 'done', task: agentTask({ status: 'completed', endedAt: sampleTime(30) }) }],
-    ['stopped', { status: 'interrupted', task: agentTask({ status: 'stopped', endedAt: sampleTime(30) }) }],
-    ['without task', { status: 'running', task: null }],
-    // The server stops only running/background tool calls (`hasStoppableTask`, CR3-07).
-    ['pending (not started yet)', { status: 'pending' }],
-  ])('%s: no Stop', (_label, patch) => {
-    renderWithSlots(<AgentCard item={agent(patch)} sessionKey={KEY} />);
-    expect(screen.queryByRole('button', { name: /Stop the agent/ })).toBeNull();
-  });
-
-  function startWithAgent(item: ToolCallItem): RunningScenario {
-    running = startTranscriptScenario([
-      {
-        snapshot: sampleSessionSnapshot({
-          entryId: ENTRY,
-          seq: 0,
-          items: [item],
-          detail: sampleDetail({ entryId: ENTRY }),
-        }),
-        summary: sampleSummary({ entryId: ENTRY }),
-      },
-    ]);
-    return running;
-  }
-
-  it('Stop sends session.stopTask for the task and stays busy until the task ends', async () => {
-    const user = userEvent.setup();
-    const item = agent();
-    const scenario = startWithAgent(item);
-    renderWithSlots(<AgentCard item={item} sessionKey={KEY} />);
-    const stop = screen.getByRole('button', { name: 'Stop the agent “Explore the code”' });
-    await user.click(stop);
-    await waitFor(() => {
-      expect(scenario.host.commands).toContainEqual({
-        name: 'session.stopTask',
-        entryId: ENTRY,
-        taskId: 'task_agent_1',
-      });
-    });
-    expect(stop).toHaveProperty('disabled', true);
-    expect(clientStore.getState().notices).toEqual([]);
-  });
-
-  it(
-    'TASK_NOT_FOUND is silent (the task ended meanwhile); another error shows a notice',
-    { timeout: 30_000 },
-    async () => {
-      const user = userEvent.setup();
-      const item = agent();
-      const scenario = startWithAgent(item);
-      scenario.host.failNext('session.stopTask', makeError('TASK_NOT_FOUND', { taskId: 'task_agent_1' }));
-      scenario.host.failNext('session.stopTask', makeError('INTERNAL_ERROR'));
-      renderWithSlots(<AgentCard item={item} sessionKey={KEY} />);
-      const stop = screen.getByRole('button', { name: 'Stop the agent “Explore the code”' });
-      await user.click(stop);
-      await waitFor(() => {
-        expect(stop).toHaveProperty('disabled', false);
-      });
-      expect(clientStore.getState().notices).toEqual([]);
-      await user.click(stop);
-      await waitFor(() => {
-        expect(
-          clientStore
-            .getState()
-            .notices.map((notice) => ('error' in notice.content ? notice.content.error.code : null)),
-        ).toEqual(['INTERNAL_ERROR']);
-      });
-      expect(stop).toHaveProperty('disabled', false);
-    },
-  );
 });

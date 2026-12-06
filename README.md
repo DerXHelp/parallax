@@ -98,11 +98,12 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 ### Mit einer Session arbeiten
 - **Kopfzeile:** Zustand, Titel, Ordner und Kontext; dazu jeder laufende Subagent und Hintergrundbefehl als Chip mit
   Namen und Laufzeit. Überfahren zeigt, was er gerade tut („Gerade: Running …“, vor wie vielen Sekunden), Tokens,
-  Fortschritt, „Verlauf“ und „Stoppen“. Ein Klick zeigt ihn im Tab „Aufgaben“. Fehlgeschlagene stehen rot vorn, bis du
+  Fortschritt und „Verlauf“. Ein Klick zeigt ihn im Tab „Aufgaben“; stoppen lässt er sich dort über „…“ an seiner
+  Karte. Fehlgeschlagene stehen rot vorn, bis du
   sie dort gesehen hast. Ist es eng, rücken die übrigen hinter „+N“ oder in eine Zähler-Pille. Der Modus steht nur da,
   wenn er vom gewohnten abweicht; die Claude-Code-Version nur, wenn sie zu alt ist.
 - **Transkript** kompakt (Schritte gruppiert) oder mit allen Schritten; Diffs jeder Änderung, Ausgaben von Befehlen,
-  Karten für Subagenten mit Fortschritt, „Stoppen“ und ihrem Verlauf. Laufende Befehle und Subagenten schickt
+  Karten für Subagenten mit Fortschritt und ihrem Verlauf. Laufende Befehle und Subagenten schickt
   „In den Hintergrund“ (Strg+B) weg, damit Claude weiterarbeitet.
 - **Eingabefeld:** Nachrichten einreihen, während Claude arbeitet („Einreihen“, „Jetzt senden“); Bilder, PDFs und
   Dateien anhängen oder hineinziehen; lange eingefügte Texte als Chips; `@` für Projektdateien, `/` für Befehle;
