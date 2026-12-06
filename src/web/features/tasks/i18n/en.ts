@@ -17,6 +17,8 @@ export const en = {
     failed: 'Failed',
     stopped: 'Stopped',
     killed: 'Killed',
+    /** WP-154: the task was open when its source stopped (process exit, restart). */
+    interrupted: 'Interrupted',
   },
   panel: {
     label: 'Tasks of this session',
@@ -63,6 +65,8 @@ export const en = {
   /** WP-154: filter chips of the task panel. */
   filter: {
     statusLabel: 'Filter by status',
+    /** Accessible name of a chip: `{label}` its text, `{count}` its rows. */
+    chip: '{label}, {count}',
     kindLabel: 'Filter by kind',
     status: {
       all: 'All',

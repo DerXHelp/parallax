@@ -16,6 +16,7 @@ export const de: typeof en = {
     failed: 'Fehlgeschlagen',
     stopped: 'Gestoppt',
     killed: 'Abgebrochen',
+    interrupted: 'Unterbrochen',
   },
   panel: {
     label: 'Aufgaben dieser Session',
@@ -54,6 +55,7 @@ export const de: typeof en = {
   },
   filter: {
     statusLabel: 'Nach Status filtern',
+    chip: '{label}, {count}',
     kindLabel: 'Nach Art filtern',
     status: {
       all: 'Alle',

@@ -18,7 +18,7 @@ const EMPTY_BACKGROUND: readonly BackgroundTask[] = Object.freeze([]);
 
 const selectBackground = (view: SessionViewState): readonly BackgroundTask[] => view.detail.backgroundTasks;
 
-/** All task rows of the session (running first); the 10-minute window is the caller's (clock). */
+/** All task rows of the session (running first, then finished – latest end first). */
 export function useTaskRows(sessionKey: string): readonly TaskRow[] {
   // Shallow comparison: the same task items → the same array → no new rows.
   const sources = useSessionSelector(sessionKey, selectTaskSources, EMPTY_ITEMS);

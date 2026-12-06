@@ -104,11 +104,23 @@ export function isToolCallTaskLive(item: Pick<ToolCallItem, 'status' | 'task'>):
   return item.task !== null && isLiveToolStatus(item.status) && taskOpen(item.task);
 }
 
-function fromInfo(task: TaskInfo, live: boolean, itemId: string, command: string | null = null): TaskRow {
+/**
+ * `fallbackType`: the type its tool call implies when the task has none – history knows no task types
+ * (WP-12), a Bash/PowerShell call there is still a shell (WP-154). Only for the row: the foreground
+ * rule reads the task's own type.
+ */
+function fromInfo(
+  task: TaskInfo,
+  live: boolean,
+  itemId: string,
+  command: string | null = null,
+  fallbackType: string | null = null,
+): TaskRow {
+  const taskType = task.taskType ?? fallbackType;
   return {
     taskId: task.taskId,
-    kind: taskKind(task.taskType),
-    taskType: task.taskType,
+    kind: taskKind(taskType),
+    taskType,
     description: task.description,
     subagentType: task.subagentType,
     status: task.status,
@@ -192,6 +204,22 @@ function endOf(row: TaskRow): number {
   return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
 }
 
+/** Sort key of a finished row: its end, else its start (a task cut off without an end, WP-154). */
+function finishedKey(row: TaskRow): number {
+  const end = endOf(row);
+  if (Number.isFinite(end)) return end;
+  const start = startOf(row);
+  return Number.isFinite(start) ? start : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * WP-154: the task ended without saying how – its source stopped while it was open (process exit,
+ * restart: the tool call turned `interrupted`, the task kept its open status).
+ */
+export function isInterruptedTask(row: Pick<TaskRow, 'running' | 'status'>): boolean {
+  return !row.running && OPEN_STATUSES.has(row.status);
+}
+
 /**
  * A shell in the foreground: a step of its turn (main agent or subagent), not a task of its own – the
  * CLI reports every Bash/PowerShell call as `local_bash` with `isBackgrounded: false` (WP61-06, WP-154).
@@ -226,7 +254,16 @@ export function buildTaskRows(
       note(item.task);
       // A tool call in the background state runs in the background, whatever its task says.
       if (item.status === 'background') backgrounded.add(item.task.taskId);
-      put(fromInfo(item.task, isLiveToolStatus(item.status), item.id, shellCommand(item)));
+      const shell = SHELL_TOOLS.has(item.toolName);
+      put(
+        fromInfo(
+          item.task,
+          isLiveToolStatus(item.status),
+          item.id,
+          shellCommand(item),
+          shell ? 'local_bash' : null,
+        ),
+      );
     } else if (item.kind === 'system' && item.event === 'task_notification') {
       note(item.task);
       put(fromInfo(item.task, true, item.id));
@@ -277,7 +314,7 @@ export function buildTaskRows(
     (row) => !ambient.has(row.taskId) && !(foreground.has(row.taskId) && !backgrounded.has(row.taskId)),
   );
   const running = all.filter((row) => row.running).sort((a, b) => startOf(a) - startOf(b));
-  const finished = all.filter((row) => !row.running).sort((a, b) => endOf(b) - endOf(a));
+  const finished = all.filter((row) => !row.running).sort((a, b) => finishedKey(b) - finishedKey(a));
   return [...running, ...finished];
 }
 

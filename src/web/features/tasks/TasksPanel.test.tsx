@@ -227,6 +227,31 @@ describe('TasksPanel', () => {
     }
   });
 
+  it('WP-154: a task cut off by a process exit says "Interrupted" under "Finished"', async () => {
+    const now = Date.now();
+    running = startTasksScenario({
+      items: [
+        taskTool(
+          2,
+          taskInfo('task_cut', {
+            taskType: 'local_bash',
+            description: 'Dev server',
+            startedAt: ago(now, 60_000),
+          }),
+          {
+            status: 'interrupted',
+          },
+        ),
+      ],
+    });
+    renderPanel();
+    await waitFor(() => {
+      expect(rows()).toEqual(['task_cut:finished']);
+    });
+    expect(row('task_cut').querySelector('[data-slot="task-status"]')?.textContent).toBe('Interrupted');
+    expect(within(row('task_cut')).queryByRole('button', { name: /^Stop “/ })).toBeNull();
+  });
+
   it('WP-154: a long summary starts folded – "Show more" unfolds it', async () => {
     const user = userEvent.setup();
     const report = Array.from({ length: 8 }, (_, index) => `Finding ${String(index + 1)}`).join('\n');

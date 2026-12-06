@@ -86,6 +86,7 @@ export const TaskFilterBar = memo(function TaskFilterBar({
               key={status}
               value={status}
               data-status={status}
+              aria-label={t('tasks.filter.chip', { label: t(`tasks.filter.status.${status}`), count })}
               disabled={count === 0 && filter.status !== status}
               className="flex-none px-2"
             >
@@ -115,7 +116,13 @@ export const TaskFilterBar = memo(function TaskFilterBar({
           {kinds.map((kind) => {
             const Icon = KIND_ICON[kind];
             return (
-              <ToggleGroupItem key={kind} value={kind} data-kind={kind} className="flex-none px-2">
+              <ToggleGroupItem
+                key={kind}
+                value={kind}
+                data-kind={kind}
+                aria-label={t('tasks.filter.chip', { label: t(KIND_LABEL[kind]), count: facets.kind[kind] })}
+                className="flex-none px-2"
+              >
                 <Icon aria-hidden className="size-3" />
                 {t(KIND_LABEL[kind])}
                 <span className="text-muted-foreground tabular-nums">{facets.kind[kind]}</span>

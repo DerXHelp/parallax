@@ -5,6 +5,7 @@ import { useSessionSelector } from '@web/state/hooks';
 import type { SessionStateOwner } from '@web/state/session-cleanup';
 import { todoProgress } from './lib/todo-progress';
 import { STRIP_STORAGE_PREFIX } from './state/strip';
+import { releaseTasksView, tasksViewSessionKeys } from './state/view';
 
 /**
  * Feature `tasks` (WP-55): the slots `TasksPanel` (side panel tab "Tasks") and `TaskStrip` (above
@@ -34,5 +35,12 @@ export const TASKS_SLOTS: Pick<FeatureSlots, 'TasksPanel' | 'TaskStrip'> = {
   TaskStrip: TaskStripSlot,
 };
 
-/** WP-152 (R5W-08): the strip's open/closed state per session goes with the session. */
-export const TASKS_SESSION_STATE: SessionStateOwner = { storagePrefixes: [STRIP_STORAGE_PREFIX] };
+/**
+ * WP-152 (R5W-08): the strip's open/closed state per session goes with the session; WP-154: so does the
+ * panel's view (filter, fold – memory only).
+ */
+export const TASKS_SESSION_STATE: SessionStateOwner = {
+  storagePrefixes: [STRIP_STORAGE_PREFIX],
+  sessionKeys: tasksViewSessionKeys,
+  release: releaseTasksView,
+};

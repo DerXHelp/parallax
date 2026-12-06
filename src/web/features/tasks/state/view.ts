@@ -70,6 +70,19 @@ export function showAllTasks(sessionKey: string): void {
   update(sessionKey, () => ({ filter: DEFAULT_TASKS_VIEW.filter, finishedFolded: false }));
 }
 
+/** R5W-08: the sessions with a view, and freeing one when its session goes away. */
+export function tasksViewSessionKeys(): string[] {
+  return Object.keys(store.getState().views);
+}
+
+export function releaseTasksView(sessionKey: string): void {
+  store.setState((state) => {
+    if (!(sessionKey in state.views)) return state;
+    const { [sessionKey]: _released, ...views } = state.views;
+    return { views };
+  });
+}
+
 /** Tests: forget every view. */
 export function resetTasksViews(): void {
   store.setState({ views: {} });

@@ -13,6 +13,7 @@ import {
   buildTaskRows,
   countRunningTasks,
   isLiveToolStatus,
+  isInterruptedTask,
   isTaskSourceItem,
   isToolCallTaskLive,
   runningTaskCount,
@@ -232,6 +233,30 @@ describe('buildTaskRows', () => {
         ),
       ),
     ).toEqual(['old:completed']);
+  });
+
+  it('WP-154: a task cut off while open (tool call interrupted) is finished, sorted by its start', () => {
+    const cut = toolWith(info('cut', { taskType: 'local_bash', startedAt: sampleTime(30) }), {
+      status: 'interrupted',
+    });
+    const rows = buildTaskRows(
+      [cut, notification(info('old', { status: 'completed', endedAt: sampleTime(20) }))],
+      [],
+    );
+    expect(ids(rows)).toEqual(['cut:running', 'old:completed']);
+    expect(rows.map((row) => isInterruptedTask(row))).toEqual([true, false]);
+    expect(isInterruptedTask({ running: true, status: 'running' })).toBe(false);
+  });
+
+  it('WP-154: a shell from the CLI history (no task type) is a shell row, never a hidden foreground one', () => {
+    const task = info('hist', {
+      taskType: null,
+      isBackgrounded: false,
+      status: 'completed',
+      endedAt: sampleTime(9),
+    });
+    const rows = buildTaskRows([toolWith(task, { toolName: 'Bash', status: 'done' })], []);
+    expect(rows.map((row) => [row.taskId, row.kind, row.taskType])).toEqual([['hist', 'bash', 'local_bash']]);
   });
 
   it('WP-154: a row knows its transcript item (the tool call before a notification) and a shell its command', () => {

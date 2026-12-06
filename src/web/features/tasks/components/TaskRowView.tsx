@@ -18,7 +18,7 @@ import { elapsedClock, roundedElapsed } from '@web/lib/elapsed';
 import { resolveFilePath } from '@web/lib/file-refs';
 import { isFailedTask, taskName, taskQuietFor } from '@web/lib/header-tasks';
 import { pathTail } from '@web/lib/path-display';
-import type { TaskKind, TaskRow } from '@shared/tasks';
+import { isInterruptedTask, type TaskKind, type TaskRow } from '@shared/tasks';
 import { requestShell } from '@web/shell/requests';
 import { useFeatureSlots } from '@web/shell/slots';
 import { useNow } from '@web/state/clock';
@@ -168,7 +168,12 @@ export const TaskRowView = memo(function TaskRowView({
   const command = row.command === null || commandRepeatsTitle(row) ? null : row.command;
   const summary = row.summary === null || summaryRepeatsTitle(row) ? null : row.summary;
   const itemId = row.itemId;
-  const status = isKnownStatus(row.status) ? t(`tasks.status.${row.status}`) : row.status;
+  // WP-154: cut off while open (process exit, restart) – no end time, no final status.
+  const status = isInterruptedTask(row)
+    ? t('tasks.status.interrupted')
+    : isKnownStatus(row.status)
+      ? t(`tasks.status.${row.status}`)
+      : row.status;
   const kind = row.kind === 'other' ? (row.taskType ?? '') : t(`tasks.kind.${row.kind}`);
   const facts: { key: string; node: ReactNode }[] = [];
   if (kind !== '') facts.push({ key: 'kind', node: kind });
