@@ -120,7 +120,7 @@ export const demos: PlaygroundDemo[] = [
   panelDemo(
     'panel',
     'Task panel: several tasks',
-    'Task list on top; agent, shell and workflow running (Stop, "Stop all" with confirmation), finished ones greyed out, an expired and an ambient task hidden',
+    'Task list on top; filter chips by status and kind; agent, shell and workflow running (Stop, "Stop all" with confirmation), finished ones below (foldable, one failed); an ambient task and a failed foreground shell hidden',
     mixedSessions,
   ),
   panelDemo(

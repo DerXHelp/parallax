@@ -833,7 +833,7 @@ alle Sessions des Projekts ab ihrem nächsten Turn.
 Welche Sessions arbeiten und was in ihnen läuft – in der Seitenleiste, ohne sie zu öffnen.
 - **Ein Zählmodell:** `@shared/tasks` (aus `web/lib/task-rows.ts` verschoben) baut die Task-Zeilen
   (`buildTaskRows`: Tool-Calls mit `task`, `task_notification`, Hintergrundliste; ohne `ambient` und ohne
-  Vordergrund-Shells von Subagenten, ADR-158) und zählt sie nach Art (`runningTaskCounts`: `agents`,
+  Vordergrund-Shells – ADR-158, seit WP-154 auch die des Haupt-Agenten, ADR-305) und zählt sie nach Art (`runningTaskCounts`: `agents`,
   `shells`, `other` = Workflows/Unbekanntes). Task-Panel, die Task-Chips der Kopfzeile (WP-147, vorher der Zähler am Knopf „Tasks“) und Server rechnen damit;
   `web/lib/task-rows.ts` re-exportiert nur noch (plus `selectTaskSources` mit Cache).
 - **Server:** `SessionSummary.runningTasks {agents, shells, other, items ≤ 5 {kind, subagentType, label ≤ 120}}`

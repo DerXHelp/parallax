@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { TaskInfo, ToolCallItem, TranscriptItem } from '@shared/model';
 import { sampleItems, sampleSystemItems, sampleTime } from '@shared/samples';
 import { buildTaskRows, type TaskRow } from '@shared/tasks';
-import { FAILED_TASK_VISIBLE_MS } from '@web/lib/header-tasks';
-import { RECENT_TASK_MS, canStopTask, finishedDuration, visibleTaskRows } from './rows';
+import {
+  canStopTask,
+  commandRepeatsTitle,
+  filterTaskRows,
+  finishedDuration,
+  summaryRepeatsTitle,
+  taskFacets,
+  taskState,
+} from './rows';
 
 /** Panel helpers; the row model itself is tested in `@shared/tasks.test.ts` (CR3-02, WP-71). */
 
@@ -69,40 +76,78 @@ describe('task panel helpers', () => {
     expect(canStopTask({ ...agent, running: false })).toBe(false);
   });
 
-  it('visibleTaskRows: running always, finished for 10 minutes after their end', () => {
-    const end = Date.parse(sampleTime(30));
-    const rows = buildTaskRows(
-      [toolWith(info('run')), notification(info('done', { status: 'completed', endedAt: sampleTime(30) }))],
-      [],
-    );
-    expect(ids(visibleTaskRows(rows, end + RECENT_TASK_MS))).toEqual(['run:run', 'done:completed']);
-    expect(ids(visibleTaskRows(rows, end + RECENT_TASK_MS + 1))).toEqual(['run:run']);
-  });
-
-  it('WP-147: failed rows first (latest end first) and for an hour; stopped ones are only finished', () => {
-    const rows = buildTaskRows(
+  const mixed = () =>
+    buildTaskRows(
       [
-        toolWith(info('run')),
-        notification(info('done', { status: 'completed', endedAt: sampleTime(30) })),
-        notification(info('old', { status: 'failed', endedAt: sampleTime(20) })),
-        notification(info('new', { status: 'failed', endedAt: sampleTime(40) })),
+        toolWith(info('agent-run')),
+        toolWith(info('shell-run', { taskType: 'local_bash', startedAt: sampleTime(2) })),
+        notification(info('agent-done', { status: 'completed', endedAt: sampleTime(30) })),
+        notification(info('agent-failed', { status: 'failed', endedAt: sampleTime(20) })),
+        notification(
+          info('shell-failed', { taskType: 'local_bash', status: 'failed', endedAt: sampleTime(40) }),
+        ),
         notification(info('stopped', { status: 'stopped', endedAt: sampleTime(50) })),
-        notification(info('fresh', { status: 'failed', endedAt: null })),
       ],
       [],
     );
-    const at = Date.parse(sampleTime(50));
-    expect(ids(visibleTaskRows(rows, at))).toEqual([
-      'fresh:failed',
-      'new:failed',
-      'old:failed',
-      'run:run',
+
+  it('WP-154: taskState – running, failed (the CLI says so), done (any other end, also stopped)', () => {
+    const states = Object.fromEntries(mixed().map((row) => [row.taskId, taskState(row)]));
+    expect(states).toEqual({
+      'agent-run': 'running',
+      'shell-run': 'running',
+      'agent-done': 'done',
+      'agent-failed': 'failed',
+      'shell-failed': 'failed',
+      stopped: 'done',
+    });
+  });
+
+  it('WP-154: filterTaskRows keeps the model order (running first, then latest end) – no time windows', () => {
+    const rows = mixed();
+    expect(ids(filterTaskRows(rows, { status: 'all', kind: null }))).toEqual([
+      'agent-run:run',
+      'shell-run:run',
       'stopped:stopped',
-      'done:completed',
+      'shell-failed:failed',
+      'agent-done:completed',
+      'agent-failed:failed',
     ]);
-    // After 10 minutes only the failures stay, each for an hour after its end.
-    const later = Date.parse(sampleTime(40)) + FAILED_TASK_VISIBLE_MS;
-    expect(ids(visibleTaskRows(rows, later))).toEqual(['fresh:failed', 'new:failed', 'run:run']);
+    expect(ids(filterTaskRows(rows, { status: 'failed', kind: null }))).toEqual([
+      'shell-failed:failed',
+      'agent-failed:failed',
+    ]);
+    expect(ids(filterTaskRows(rows, { status: 'done', kind: 'agent' }))).toEqual([
+      'stopped:stopped',
+      'agent-done:completed',
+    ]);
+    expect(ids(filterTaskRows(rows, { status: 'running', kind: 'bash' }))).toEqual(['shell-run:run']);
+    expect(filterTaskRows(rows, { status: 'running', kind: 'workflow' })).toEqual([]);
+  });
+
+  it('WP-154: taskFacets – each chip group counts within the other group’s choice; the kinds present', () => {
+    const rows = mixed();
+    expect(taskFacets(rows, { status: 'all', kind: null })).toEqual({
+      status: { all: 6, running: 2, failed: 2, done: 2 },
+      kind: { agent: 4, bash: 2, workflow: 0, other: 0 },
+      kinds: ['agent', 'bash'],
+    });
+    const failedShells = taskFacets(rows, { status: 'failed', kind: 'bash' });
+    expect(failedShells.status).toEqual({ all: 2, running: 1, failed: 1, done: 0 });
+    expect(failedShells.kind).toEqual({ agent: 1, bash: 1, workflow: 0, other: 0 });
+    expect(taskFacets([], { status: 'all', kind: null }).kinds).toEqual([]);
+  });
+
+  it('WP-154: a summary or command that only repeats the description adds nothing', () => {
+    const [row] = buildTaskRows([toolWith(info('s', { description: 'Run the tests' }))], []);
+    if (row === undefined) throw new Error('row missing');
+    expect(summaryRepeatsTitle({ ...row, summary: 'Run the tests' })).toBe(true);
+    expect(summaryRepeatsTitle({ ...row, summary: '  run the tests.  ' })).toBe(true);
+    expect(summaryRepeatsTitle({ ...row, summary: 'All 42 tests passed' })).toBe(false);
+    expect(summaryRepeatsTitle({ ...row, summary: null })).toBe(false);
+    expect(commandRepeatsTitle({ ...row, command: 'run the tests' })).toBe(true);
+    expect(commandRepeatsTitle({ ...row, command: 'pnpm test' })).toBe(false);
+    expect(commandRepeatsTitle({ ...row, command: null })).toBe(false);
   });
 
   it('finishedDuration: usage first, else end − start, else null', () => {

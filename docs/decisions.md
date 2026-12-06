@@ -3947,3 +3947,27 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     `shell/navigation/session-actions.tsx` (`requestTerminalOpen`). Eine Anfrage vor der ersten Terminal-Liste ersetzt
     das automatische erste Terminal.
   - Ein Zähler laufender Shells am Knopf ist zurückgestellt; er bräuchte die Anzahl in der Session-Übersicht.
+
+## ADR-305 – Aufgaben-Übersicht: nur echte Tasks, die ganze Unterhaltung, Filter (Nachtrag zu ADR-149/150, ADR-158, ADR-301)
+- **Datum/WP:** 06.12.2026, WP-154 (`feature/tasks-uebersicht`), Wunsch und Entscheidungen des Nutzers.
+- **Entscheidung:**
+  - Vordergrund-Shells (`local_bash`, `isBackgrounded: false`) sind keine Tasks, auch nicht die des Haupt-Agenten und
+    auch nicht, solange sie laufen. Erst wenn eine Quelle sie in den Hintergrund legt (Task-Update, Tool-Call
+    `background`, Hintergrundliste des Servers), werden sie zur Zeile. Das gilt für das eine Modell `@shared/tasks`,
+    also für Panel, Chips der Kopfzeile und `SessionSummary.runningTasks`.
+  - Das Panel behält jeden Task der Unterhaltung; die Zeitfenster (beendete 10 Minuten, fehlgeschlagene eine Stunde
+    zuerst) entfallen. Oben „Läuft“, darunter „Beendet“ (neueste zuerst, einklappbar). Fehlgeschlagene stehen in der
+    Zeitfolge, rot markiert.
+  - Filter-Chips nach Status (Alle · Laufend · Fehler · Fertig) und Art (ab zwei Arten), mit Anzahl, je Session.
+  - Jede Karte zeigt ihren Platz im Transkript („Im Transkript zeigen“) und bei Shells den Befehl. Eine Zusammenfassung,
+    die nur die Beschreibung wiederholt, fällt weg.
+  - Die roten Chips der Kopfzeile bleiben wie in ADR-301: bis der Nutzer den Task im Panel gesehen hat, höchstens eine
+    Stunde.
+- **Begründung:**
+  - Die CLI meldet jeden Bash- und PowerShell-Aufruf als Task. Sie liefert dafür weder Ausgabedatei noch Exit-Code und
+    als Zusammenfassung die Beschreibung. Ein Exit-Code ungleich 0 hieß „fehlgeschlagen“ und stand eine Stunde rot oben.
+  - Zeitfenster ohne Anzeige wirken wie zufälliges Verschwinden.
+- **Folgen:**
+  - `TaskRow` hat neu `itemId` und `command` (berechnet, nicht auf dem Draht, kein Persistenz-Schema).
+  - Einen hängenden Vordergrund-Befehl beendet nur der Stopp des Turns oder „In den Hintergrund“. Danach hat er einen
+    eigenen Stopp im Panel.

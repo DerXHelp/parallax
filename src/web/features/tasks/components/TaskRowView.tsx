@@ -4,13 +4,14 @@ import {
   ClockIcon,
   LayersIcon,
   LoaderCircleIcon,
+  LocateFixedIcon,
   ScrollTextIcon,
   SquareIcon,
   SquareTerminalIcon,
   WorkflowIcon,
   type LucideIcon,
 } from 'lucide-react';
-import { Fragment, memo, type ReactNode } from 'react';
+import { Fragment, memo, useState, type ReactNode } from 'react';
 import { useI18n } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { elapsedClock, roundedElapsed } from '@web/lib/elapsed';
@@ -22,9 +23,15 @@ import { requestShell } from '@web/shell/requests';
 import { useFeatureSlots } from '@web/shell/slots';
 import { useNow } from '@web/state/clock';
 import { useSessionPaths } from '@web/state/host-platform';
+import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
 import { Spinner } from '@web/ui/spinner';
-import { canStopTask, finishedDuration } from '../lib/rows';
+import { canStopTask, commandRepeatsTitle, finishedDuration, summaryRepeatsTitle } from '../lib/rows';
+
+/** A summary longer than this (or with more lines) starts folded to SUMMARY_FOLD_LINES lines. */
+const SUMMARY_FOLD_CHARS = 280;
+const SUMMARY_FOLD_LINES = 4;
+const NEWLINE = '\n';
 
 const KIND_ICON: Readonly<Record<TaskKind, LucideIcon>> = {
   agent: BotIcon,
@@ -90,11 +97,45 @@ function Activity({ row }: { row: TaskRow }) {
 }
 
 /**
- * One task of the panel (WP-55; WP-147 layout): the description over the full width (up to two lines)
- * with "Transcript" (agents) and "Stop" as symbols, then kind, agent type, runtime, tokens and tool
- * uses, what a running task does right now, the progress summary and the output file (`FileLink`, no
- * `verify` – the CLI named it). A failed task has a red frame and stays clear, other finished ones are
- * greyed out with their status and end time. `highlighted`: a header chip asked for this task.
+ * WP-154: the summary of a task – long ones (an agent's report) folded to four lines with "Show more".
+ */
+function Summary({ text }: { text: string }) {
+  const { t } = useI18n();
+  const long = text.length > SUMMARY_FOLD_CHARS || text.split(NEWLINE).length > SUMMARY_FOLD_LINES;
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid justify-items-start gap-0.5 pl-5">
+      <p
+        data-slot="task-summary"
+        className={cn('text-xs break-words whitespace-pre-wrap', long && !open && 'line-clamp-4')}
+      >
+        {text}
+      </p>
+      {long ? (
+        <Button
+          size="sm"
+          variant="link"
+          data-slot="task-summary-toggle"
+          aria-expanded={open}
+          className="text-muted-foreground h-auto p-0 text-2xs"
+          onClick={() => {
+            setOpen((value) => !value);
+          }}
+        >
+          {open ? t('tasks.row.less') : t('tasks.row.more')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * One task of the panel (WP-55; WP-147 layout; WP-154): the description over the full width (up to two
+ * lines) with "Show in transcript", "Transcript" (agents) and "Stop" as symbols, the command of a shell,
+ * then kind, agent type, runtime, tokens and tool uses with the status and end time of a finished task,
+ * what a running task does right now, the summary (not when it only repeats the description) and the
+ * output file (`FileLink`, no `verify` – the CLI named it). A failed task has a red frame and status.
+ * `highlighted`: a header chip asked for this task.
  */
 export const TaskRowView = memo(function TaskRowView({
   sessionKey,
@@ -124,6 +165,9 @@ export const TaskRowView = memo(function TaskRowView({
   // file only holds the raw transcript JSON, so the link stays for shells and other tasks.
   const isAgent = row.kind === 'agent' && row.taskId !== '';
   const output = row.outputFile === null || isAgent ? null : resolveFilePath(row.outputFile, null, rules);
+  const command = row.command === null || commandRepeatsTitle(row) ? null : row.command;
+  const summary = row.summary === null || summaryRepeatsTitle(row) ? null : row.summary;
+  const itemId = row.itemId;
   const status = isKnownStatus(row.status) ? t(`tasks.status.${row.status}`) : row.status;
   const kind = row.kind === 'other' ? (row.taskType ?? '') : t(`tasks.kind.${row.kind}`);
   const facts: { key: string; node: ReactNode }[] = [];
@@ -160,7 +204,6 @@ export const TaskRowView = memo(function TaskRowView({
       className={cn(
         'bg-card focus-visible:ring-ring grid min-w-0 scroll-my-2 grid-cols-[minmax(0,1fr)] gap-1 rounded-md border px-3 py-2 transition-shadow outline-none focus-visible:ring-2',
         failed && 'border-destructive/45',
-        !row.running && !failed && 'opacity-60',
         highlighted && 'ring-ring ring-2',
       )}
     >
@@ -175,6 +218,20 @@ export const TaskRowView = memo(function TaskRowView({
         <span className="text-ui line-clamp-2 min-w-0 flex-1 font-medium break-words" title={title}>
           {title}
         </span>
+        {itemId === null ? null : (
+          <IconButton
+            size="icon-xs"
+            variant="ghost"
+            data-slot="task-reveal"
+            label={t('tasks.row.revealLabel', { description: title })}
+            className="text-muted-foreground -my-0.5"
+            onClick={() => {
+              requestShell({ kind: 'revealItem', sessionKey, conversationId: null, itemId });
+            }}
+          >
+            <LocateFixedIcon aria-hidden />
+          </IconButton>
+        )}
         {isAgent ? (
           <IconButton
             size="icon-xs"
@@ -211,6 +268,15 @@ export const TaskRowView = memo(function TaskRowView({
           </IconButton>
         ) : null}
       </div>
+      {command === null ? null : (
+        <code
+          data-slot="task-command"
+          className="text-muted-foreground block truncate pl-5 font-mono text-2xs"
+          title={command}
+        >
+          {command.split(NEWLINE, 1)[0]}
+        </code>
+      )}
       {facts.length === 0 && row.running ? null : (
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-1 pl-5 text-2xs">
           {facts.map((fact, index) => (
@@ -233,11 +299,7 @@ export const TaskRowView = memo(function TaskRowView({
           <Activity row={row} />
         </div>
       ) : null}
-      {row.summary === null ? null : (
-        <p data-slot="task-summary" className="pl-5 text-xs break-words whitespace-pre-wrap">
-          {row.summary}
-        </p>
-      )}
+      {summary === null ? null : <Summary text={summary} />}
       {output === null ? null : (
         <p
           data-slot="task-output"

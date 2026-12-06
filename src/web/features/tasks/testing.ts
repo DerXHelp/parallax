@@ -13,7 +13,7 @@ import { startScenario, type RunningScenario } from '@web/playground/PlaygroundS
 /**
  * Fixtures of the tasks feature (tests and playground; never imported by production code): task
  * infos, the tool calls and notifications that carry them, and a FakeHost scenario with one
- * session. Times are relative to `now`, so the 10-minute window works with the real clock.
+ * session. Times are relative to `now` (runtimes and "ago" texts work with the real clock).
  */
 
 export const TASKS_ENTRY: EntryId = sampleId('en', 551);
@@ -83,7 +83,10 @@ export function backgroundTask(taskId: string, patch: Partial<BackgroundTask> = 
   };
 }
 
-/** A session with every kind of row: agent, Bash and workflow running, finished ones, expired, ambient. */
+/**
+ * A session with every kind of row: agent, Bash and workflow running, finished ones (one older, one
+ * failed), plus what never shows: an ambient task and a failed foreground shell of the main agent.
+ */
 export function mixedTaskSession(now: number): {
   items: TranscriptItem[];
   backgroundTasks: BackgroundTask[];
@@ -100,7 +103,7 @@ export function mixedTaskSession(now: number): {
   });
   const bash = taskInfo('task_bash', {
     taskType: 'local_bash',
-    description: 'pnpm test --watch',
+    description: 'Watch the tests',
     startedAt: ago(now, 2 * MINUTE),
     outputFile: 'C:\\Users\\user\\AppData\\Local\\Temp\\claude\\tasks\\task_bash.output',
   });
@@ -119,20 +122,36 @@ export function mixedTaskSession(now: number): {
     startedAt: ago(now, 5 * MINUTE),
     endedAt: ago(now, MINUTE),
   });
-  const expired = taskInfo('task_expired', {
+  const old = taskInfo('task_old', {
     description: 'An old task',
     status: 'completed',
-    startedAt: ago(now, 30 * MINUTE),
-    endedAt: ago(now, 11 * MINUTE),
+    startedAt: ago(now, 3 * 60 * MINUTE),
+    endedAt: ago(now, 2 * 60 * MINUTE),
+    // The CLI repeats the description as the summary: the card leaves it out (WP-154).
+    summary: 'An old task',
+  });
+  // A command of the turn that exited non-zero: a step in the transcript, no task (WP-154).
+  const foreground = taskInfo('task_fg', {
+    taskType: 'local_bash',
+    isBackgrounded: false,
+    description: 'Run the build',
+    status: 'failed',
+    summary: 'Run the build',
+    startedAt: ago(now, 4 * MINUTE),
+    endedAt: ago(now, 3 * MINUTE),
   });
   return {
     items: [
       sampleItems.userMessage({ id: 'px:tasks:prompt', order: 1 }),
-      taskTool(2, expired),
+      taskTool(2, old),
       taskTool(3, done),
-      taskTool(4, agent),
-      taskTool(5, bash),
-      taskNotification(6, failed),
+      taskTool(4, foreground, {
+        status: 'error',
+        input: { command: 'pnpm build', description: 'Run the build' },
+      }),
+      taskTool(5, agent),
+      taskTool(6, bash),
+      taskNotification(7, failed),
     ],
     backgroundTasks: [
       backgroundTask('task_agent', { subagentType: 'Explore' }),

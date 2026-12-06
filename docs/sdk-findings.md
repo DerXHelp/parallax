@@ -761,6 +761,10 @@ CLI 2.1.322, SDK 0.3.322, Haiku, Abo-Login (`apiKeySource: none`). Belege und Ko
   <Tool-Beschreibung>“), nicht der Task-Name (WP61-07). Die Vordergrund-Shell eines Subagenten
   erscheint als `local_bash` mit `isBackgrounded:false`; `background_tasks_changed` zählt nur den
   Agenten (WP61-06).
+- **Vordergrund-Befehle des Haupt-Agenten (WP-154, gespeichertes Transkript vom 06.12.2026):** Jeder Bash- und
+  PowerShell-Aufruf eines Turns kommt als Task: `task_started` (`local_bash`, `is_backgrounded:false`), am Ende Status
+  `completed` oder bei einem Exit-Code ungleich 0 `failed`. Es gibt keine Ausgabedatei und keinen Exit-Code; die
+  Zusammenfassung ist die Beschreibung. Parallax zeigt solche Shells nicht als Tasks (ADR-305).
 - **Ausgabe-Dateien:** Das Agent-Tool-Ergebnis nennt `output_file:
   %TEMP%\claude\<hash>\<sessionId>\tasks\<agentId>.output`. Gestoppte Hintergrund-Shells bekommen
   `task_notification` mit `output_file …\tasks\<id>.output` (im Stream erst `killed`, dann
