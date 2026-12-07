@@ -49,7 +49,7 @@ RUN id ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash ubuntu
 USER ubuntu
 WORKDIR /home/ubuntu
 
-# systemd as PID 1 – only for the systemd-creds / linger / user-service spikes (needs --privileged).
+# systemd as PID 1 – for the systemd-creds / linger / user-service spikes and the CI job systemd-creds (needs --privileged).
 FROM common AS systemd
 USER root
 RUN apt-get update \

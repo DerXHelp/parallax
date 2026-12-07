@@ -39,7 +39,8 @@ Ablauf und Gründe: `docs/wp/WP-83.md` §4–§7, Umsetzung `docs/wp/WP-85.md`, 
 - `release-key.ts` erzeugt den Signaturschlüssel im Terminal des Nutzers und setzt das Secret der Umgebung `release`.
 - Workflows: `.github/workflows/release.yml` (Tag `v*`: build → sign → smoke je Plattform → publish), `ci.yml`
   (WP-108: Ubuntu 24.04 auf dem Runner, 26.04 im Test-Image `scripts/linux/Dockerfile`, je check, build, E2E; dazu
-  `systemd-creds --user` in 26.04 mit systemd, nur gemeldet), `audit.yml` (wöchentlich), `.github/dependabot.yml`.
+  WP-157: der Schlüsselspeicher des Server-Modus gegen das echte `systemd-creds --user` in 26.04 mit systemd,
+  `scripts/linux/creds-check.ts`), `audit.yml` (wöchentlich), `.github/dependabot.yml`.
 
 ## `scripts/public-check.ts` (WP-84)
 

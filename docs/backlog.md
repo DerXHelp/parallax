@@ -20,8 +20,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
 - **Nächster Lauf der Abhängigkeiten** nach `docs/wp/DEPS-2026-11.md` §1 (Regel seit ADR-307: nur Versionen älter als
   4 Tage, pnpm prüft selbst).
-- **Ubuntu 26.04, `systemd-creds --user`:** ein kleiner CI-Job prüft es in einem 26.04-Container mit systemd; bis dahin
-  gilt der Datei-Rückfall `--key-store=file` (WP-101 §3, ADR-246 ff.).
 
 ## 2. Wartet auf den Nutzer (Live- und Sichtprüfungen)
 - **Live-Abnahme unter Ubuntu** mit Desktop und im Server-Modus, dazu das CLI-Profil live unter Linux

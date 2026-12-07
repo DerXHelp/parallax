@@ -4035,3 +4035,17 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     seltene Gründe reicht ein Text je Grund.
   - Zeigt die UI einen Modus, der nicht gilt, entscheidet der Nutzer auf falscher Grundlage, etwa bei „Berechtigungen
     umgehen“ gegen eine Richtlinie.
+
+## ADR-309 – `systemd-creds --user` auf Ubuntu 26.04 bestätigt, CI-Job als Gate (Nachtrag zu ADR-242)
+- **Datum/WP:** 07.12.2026, WP-157 (Koordinator, vom Nutzer beauftragt).
+- **Entscheidung:**
+  - Ubuntu 26.04 ohne Desktop nutzt für „Mehrere Rechner“ `systemd-creds --user`. Die Bedingung aus ADR-242 („sobald die
+    CI es bestätigt“) ist erfüllt: systemd 259, Ver- und Entschlüsseln als Benutzer ohne Rechte.
+  - Der Datei-Rückfall `--key-store=file` bleibt nur für 24.04 ohne Desktop.
+  - Der CI-Job `systemd-creds` ist ein Gate (ohne `continue-on-error`). Er prüft Parallax' eigenen Speicher und die
+    Auswahl des Plattform-Speichers gegen das echte Werkzeug (`scripts/linux/creds-check.ts`).
+- **Begründung:**
+  - Der Code wählte `systemd-creds` schon vorher automatisch. Es fehlte nur der Nachweis, dass er auf 26.04 mit genau
+    den Aufrufen von Parallax funktioniert.
+  - Ein Gate meldet sofort, wenn eine neue systemd-Version oder ein neues Image das Verhalten ändert.
+
