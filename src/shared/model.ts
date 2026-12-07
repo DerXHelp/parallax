@@ -237,7 +237,7 @@ export const profileInputSchema = z.object({
         .regex(/^[^=\s][^=]*$/),
       z.string().max(LIMITS.profileEnvValueChars),
     )
-    .refine((env) => Object.keys(env).length <= LIMITS.profileEnvMax, { message: 'too many variables' }),
+    .refine((env) => Object.keys(env).length <= LIMITS.profileEnvMax, { error: 'too many variables' }),
   contextWindow: z.number().int().min(100_000).max(1_000_000).nullable(),
   args: z.array(z.string().max(LIMITS.profileArgChars)).max(LIMITS.profileArgsMax),
   passRawArgs: z.boolean(),
@@ -273,9 +273,9 @@ export type ProfileLoginState = z.infer<typeof profileLoginStateSchema>;
 export const profileLoginSchema = z.object({
   state: profileLoginStateSchema,
   /** The link opened in the browser (`automaticUrl`, else `manualUrl`); set while waiting/verifying. */
-  url: z.string().refine(isHttpUrl, { message: 'not an http(s) link' }).nullable(),
+  url: z.string().refine(isHttpUrl, { error: 'not an http(s) link' }).nullable(),
   /** The link whose page shows a code to paste (works on any device); set while waiting/verifying. */
-  manualUrl: z.string().refine(isHttpUrl, { message: 'not an http(s) link' }).nullable(),
+  manualUrl: z.string().refine(isHttpUrl, { error: 'not an http(s) link' }).nullable(),
   /** `done`: the plan the CLI reported (`max`, `pro`, …; null = not reported). */
   subscriptionType: z.string().max(40).nullable(),
   error: errorPayloadSchema.nullable(),
@@ -797,7 +797,7 @@ export function isClaudeSessionUrl(value: string): boolean {
 
 export const claudeSessionUrlSchema = z
   .string()
-  .refine(isClaudeSessionUrl, { message: 'not a claude.ai link' });
+  .refine(isClaudeSessionUrl, { error: 'not a claude.ai link' });
 
 /**
  * WP-65 (1.6b): an absolute `http:`/`https:` URL (with a host) – the only links Parallax opens in the
@@ -811,7 +811,7 @@ const HTTP_URL_CHARS = 4000;
 /** Scheme, a host (no user info, no backslash), then path/query/fragment – no whitespace anywhere. */
 const HTTP_URL = /^https?:\/\/[^\s/\\?#@]+(?:[/?#]\S*)?$/i;
 
-export const httpUrlSchema = z.string().refine(isHttpUrl, { message: 'not an http(s) link' });
+export const httpUrlSchema = z.string().refine(isHttpUrl, { error: 'not an http(s) link' });
 
 /** WP-65 (1.6): transcript view – `compact` groups the work steps (WP-63), `all` shows every step. */
 export const TRANSCRIPT_VIEWS = ['compact', 'all'] as const;
@@ -1102,7 +1102,7 @@ export const hostColorSchema = z.enum(HOST_COLORS);
 export type HostColor = z.infer<typeof hostColorSchema>;
 
 /** Host id of another computer (the client-side `hostId` of its sessions); never `local`. */
-export const remoteHostIdSchema = hostIdSchema.refine((id) => id !== LOCAL_HOST_ID, { message: 'reserved' });
+export const remoteHostIdSchema = hostIdSchema.refine((id) => id !== LOCAL_HOST_ID, { error: 'reserved' });
 
 /** Display name of a computer (user input; also the unverified name in a pairing request). */
 export const hostNameSchema = z.string().trim().min(1).max(LIMITS.hostNameChars);
@@ -1891,7 +1891,7 @@ export function isValidGitRefName(name: string): boolean {
   return name.split('/').every((part) => !part.startsWith('.'));
 }
 
-export const gitRefNameSchema = z.string().refine(isValidGitRefName, { message: 'not a valid git ref name' });
+export const gitRefNameSchema = z.string().refine(isValidGitRefName, { error: 'not a valid git ref name' });
 
 /**
  * WP-110 (F2, ADR-250): the session runs in a git worktree of its own – `Entry.cwd` is `path`
@@ -3300,7 +3300,7 @@ export const reviewCommentSchema = z
     /** When it was last sent to Claude; null = never. */
     sentAt: isoDateTimeSchema.nullable().default(null),
   })
-  .refine(isReviewRange, { message: 'endLine before line', path: ['endLine'] });
+  .refine(isReviewRange, { error: 'endLine before line', path: ['endLine'] });
 export type ReviewComment = z.infer<typeof reviewCommentSchema>;
 
 export const reviewCommentsSchema = z.array(reviewCommentSchema).max(LIMITS.reviewCommentsMax);

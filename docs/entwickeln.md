@@ -10,7 +10,7 @@ Contracts, Code-Regeln, Git) stehen in [`CLAUDE.md`](../CLAUDE.md), die Architek
 - **Node.js 26.9 oder neuer** (`engines.node`; die Release-Prüfung läuft mit 26.9.0 und dem neuesten 26).
   `.node-version` enthält `26` für fnm, nvm-windows oder Volta – ein schon installiertes älteres 26.x vorher
   aktualisieren.
-- **pnpm 12.17.0:** einmalig `npm i -g pnpm@12.17.0`. `packageManager` und der Lockfile pinnen die Version; ein
+- **pnpm 12.26.0:** einmalig `npm i -g pnpm@12.26.0`. `packageManager` und der Lockfile pinnen die Version; ein
   pnpm ab 10 lädt sie bei Abweichung selbst nach (`managePackageManagerVersions`). Ein zu altes pnpm scheitert an
   `engines.pnpm`.
 - Das installierte **`claude`** mit Anmeldung (Parallax bringt kein Claude-Binary mit).

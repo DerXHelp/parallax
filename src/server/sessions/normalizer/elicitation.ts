@@ -291,7 +291,7 @@ function fieldSchema(field: ElicitationField): z.ZodType<ElicitationValue> {
     }
     case 'enum': {
       const values = field.enumValues ?? [];
-      return z.string().refine((v) => values.includes(v), { message: 'not one of the offered values' });
+      return z.string().refine((v) => values.includes(v), { error: 'not one of the offered values' });
     }
     case 'number':
     case 'integer': {

@@ -344,7 +344,7 @@ export const promptInputSchema = z
     /** Phase 3 (ADR-146): pasted texts that occur verbatim in `text` (→ SDK inline_pastes). */
     pastes: z.array(z.string().min(1).max(LIMITS.promptChars)).max(LIMITS.pastesMax).default([]),
   })
-  .refine((p) => p.text.trim() !== '' || p.attachments.length > 0, { message: 'empty prompt' });
+  .refine((p) => p.text.trim() !== '' || p.attachments.length > 0, { error: 'empty prompt' });
 export type PromptInput = z.infer<typeof promptInputSchema>;
 
 /** WP-110: `session.create.worktree`. */
@@ -935,7 +935,7 @@ export const commandSchema = z.discriminatedUnion('name', [
       ...reviewAnchorFields,
       text: z.string().trim().min(1).max(LIMITS.reviewCommentChars),
     })
-    .refine(isReviewRange, { message: 'endLine before line', path: ['endLine'] }),
+    .refine(isReviewRange, { error: 'endLine before line', path: ['endLine'] }),
   /**
    * Change text, anchor (after a re-anchor in the window) or state (`stale`, or back to `open`); only
    * the given fields. VALIDATION_FAILED for an unknown comment.
