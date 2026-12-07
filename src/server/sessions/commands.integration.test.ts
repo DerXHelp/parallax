@@ -418,6 +418,17 @@ describe('commands of a running entry', () => {
     expect(h.summary(entryId)).toMatchObject({ modelSetting: null, permissionMode: 'plan', effort: 'low' });
   });
 
+  it('WP-156: the entry shows the permission mode the CLI applied, else the requested one', async () => {
+    const h = await setup();
+    const entryId = await running(h);
+    h.session(entryId).queueControlAnswer('setPermissionMode', { result: { mode: 'default' } });
+    await h.cmd({ name: 'session.setPermissionMode', entryId, mode: 'acceptEdits' });
+    expect(h.summary(entryId)).toMatchObject({ permissionMode: 'default' });
+    h.session(entryId).queueControlAnswer('setPermissionMode', { result: undefined });
+    await h.cmd({ name: 'session.setPermissionMode', entryId, mode: 'plan' });
+    expect(h.summary(entryId)).toMatchObject({ permissionMode: 'plan' });
+  });
+
   it('WP-73 (ADR-199): "Default" follows the model of Claude settings, read fresh; claudeModel in the summary', async () => {
     const h = await setup();
     h.backend.claudeSettings.model = 'opusplan';

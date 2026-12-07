@@ -10,12 +10,14 @@
  */
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import type { PermissionMode } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import type { McpAction, ReloadTarget, SessionInfoSection, SessionInfoSectionName } from '@shared/model';
 import { nextMacrotask, realSetImmediate, toError } from '../../lib/async';
 import { logger } from '../../lib/logger';
 import type { FixtureEvent } from '../fixture';
 import { AsyncQueue } from '../lib/asyncQueue';
+import { appliedPermissionModeOf } from '../lib/permissionMode';
 import { toPermissionRequest } from '../permissionRequest';
 import type {
   AgentSession,
@@ -320,10 +322,12 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
     });
   }
 
-  async setPermissionMode(mode: Parameters<AgentSession['setPermissionMode']>[0]): Promise<void> {
-    await this.control('setPermissionMode', [mode], () => {
-      this.script?.setPermissionMode(mode);
-    });
+  /** Like the CLI since 2.1.335 (WP-156): a scripted answer `{ mode }` is the mode in effect, else the requested one. */
+  async setPermissionMode(mode: PermissionMode): Promise<PermissionMode | null> {
+    const answer = await this.control('setPermissionMode', [mode]);
+    const applied = appliedPermissionModeOf(answer) ?? mode;
+    this.script?.setPermissionMode(applied);
+    return applied;
   }
 
   async applyFlagSettings(settings: Parameters<AgentSession['applyFlagSettings']>[0]): Promise<void> {

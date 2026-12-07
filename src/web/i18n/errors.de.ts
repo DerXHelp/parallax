@@ -97,6 +97,10 @@ export const errorsDe: Record<ErrorCode, string> = {
     'Claude Code konnte nicht alles speichern (Platte voll) – der Verlauf ist eventuell unvollständig.',
   CLAUDE_CONFIG_INVALID: 'Eine Einstellungsdatei von Claude Code ist ungültig. Prüfe sie und starte neu.',
   CLAUDE_PROXY_INVALID: 'Die Proxy-Einstellung ist ungültig. Prüfe HTTPS_PROXY und starte neu.',
+  CLAUDE_TERMS_PENDING:
+    'Dein Konto hat die aktualisierten Nutzungsbedingungen (Consumer Terms) noch nicht beantwortet; Claude Code startet deshalb nicht.',
+  CLAUDE_RESUME_NOT_FOUND:
+    'Claude Code findet die Unterhaltung zum Fortsetzen nicht. Sie wurde vielleicht gelöscht, ihr Ordner ist gerade nicht lesbar, oder sie liegt doppelt vor.',
   REMOTE_CONTROL_UNAVAILABLE:
     'Remote Control ist mit dieser Claude-Code-Version nicht verfügbar (zu alt oder zu neu für Parallax).',
   REMOTE_CONTROL_AUTH:
@@ -163,6 +167,21 @@ export const errorsDe: Record<ErrorCode, string> = {
 
 /** German texts of `errorReasonsEn`. */
 export const errorReasonsDe: typeof errorReasonsEn = {
+  CLAUDE_TERMS_PENDING: {
+    consumer_terms_review_in_terminal:
+      'Dein Konto hat die aktualisierten Nutzungsbedingungen (Consumer Terms) noch nicht beantwortet. Starte claude einmal in einem Terminal, prüfe sie dort und starte dann die Session neu.',
+    consumer_terms_accept_on_web:
+      'Dein Konto hat die aktualisierten Nutzungsbedingungen (Consumer Terms) noch nicht beantwortet. Stimme ihnen auf claude.ai zu und starte dann die Session neu.',
+  },
+  CLAUDE_STARTUP_FAILED: {
+    temp_dir_unusable:
+      'Claude Code kann seinen Temp-Ordner nicht nutzen: Er ist unsicher oder lässt sich nicht anlegen. Prüfe den Temp-Ordner dieses Benutzerkontos.',
+    bypass_root:
+      'Claude Code umgeht die Berechtigungen nicht, solange es als root läuft. Wähle einen anderen Berechtigungsmodus oder starte Parallax als normaler Benutzer.',
+    worktree_resume_refused:
+      'Claude Code setzt nicht fort, weil der Worktree der Session die Sicherheitsprüfung nicht bestanden hat. Die Einzelheiten stehen unter dem Turn.',
+    worktree_unverified: 'Der Worktree der Session ließ sich gerade nicht prüfen. Versuch es noch einmal.',
+  },
   SESSION_NOT_RUNNING: {
     stopped:
       'Alle Claude-Arbeit auf diesem Rechner wurde beendet. Starte die Session neu, um weiterzuarbeiten.',

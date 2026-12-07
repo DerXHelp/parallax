@@ -35,7 +35,9 @@
  *     variable of the machine: looked up in the cleaned env, then in the original base env (so a
  *     removed machine variable such as `${env:NPM_CONFIG_REGISTRY}` can be passed on on purpose).
  *  4. Set `PARALLAX=1`, `PARALLAX_ENTRY_ID`, `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`,
- *     `CLAUDE_AGENT_SDK_CLIENT_APP=parallax/<version>` and `CLAUDE_CONFIG_DIR` (profile.configDir).
+ *     `CLAUDE_CODE_STARTUP_FAILURE_RESULTS=1` (every known startup failure ends with a result that
+ *     names its reason instead of stderr alone, WP-156), `CLAUDE_AGENT_SDK_CLIENT_APP=parallax/<version>`
+ *     and `CLAUDE_CONFIG_DIR` (profile.configDir).
  *     These two are the only `PARALLAX*` names a started `claude` ever sees (a profile env value
  *     with a `PARALLAX_*` name is set on purpose and kept) – WP-111 (ADR-251) adds a third for a
  *     session in a worktree with a port block: `PARALLAX_WORKTREE_PORT` (`worktreePort`).
@@ -379,6 +381,7 @@ export function buildEnvReport(input: BuildEnvInput): BuildEnvReport {
   const set: Record<string, string> = { PARALLAX: '1' };
   if (input.entryId !== null) set.PARALLAX_ENTRY_ID = input.entryId;
   set.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = '1';
+  set.CLAUDE_CODE_STARTUP_FAILURE_RESULTS = '1';
   set.CLAUDE_AGENT_SDK_CLIENT_APP = input.clientApp;
   if (input.worktreePort !== undefined && input.worktreePort !== null) {
     set[WORKTREE_PORT_ENV] = String(input.worktreePort);

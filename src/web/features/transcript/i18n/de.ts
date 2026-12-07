@@ -301,6 +301,7 @@ export const de: typeof en = {
     taskNotification: 'Hintergrund-Task: {description}',
     taskOutput: 'Ausgabedatei:',
     error: 'Fehler',
+    openTermsPage: 'claude.ai öffnen',
     unknown: 'Unbekanntes Ereignis {type}',
     handoff: {
       external: 'In externer Konsole geöffnet',

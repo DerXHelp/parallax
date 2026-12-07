@@ -124,6 +124,7 @@ describe('launchSpecFor', () => {
         PARALLAX: '1',
         PARALLAX_ENTRY_ID: SAMPLE_IDS.entry,
         CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
+        CLAUDE_CODE_STARTUP_FAILURE_RESULTS: '1',
         CLAUDE_AGENT_SDK_CLIENT_APP: 'parallax/1.2.3',
       },
       configDir: null,

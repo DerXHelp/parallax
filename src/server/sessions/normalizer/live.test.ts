@@ -730,3 +730,41 @@ describe('live normalizer: CLI 2.1.323 internal system messages (WP-95)', () => 
     expect(n.unknownCounts).toEqual({});
   });
 });
+
+describe('live normalizer: startup failures (WP-156)', () => {
+  const startupResult = (reason: string, errors: unknown[]) => ({
+    type: 'result',
+    subtype: 'error_during_execution',
+    uuid: `r-${reason}`,
+    session_id: SESSION,
+    is_error: true,
+    num_turns: 0,
+    duration_ms: 0,
+    errors,
+    startup_failure_reason: reason,
+  });
+
+  it('consumer_terms_accept_on_web → CLAUDE_TERMS_PENDING with the claude.ai link of the message', () => {
+    const out = fresh().push(
+      startupResult('consumer_terms_accept_on_web', ['Accept the updated Consumer Terms at https://claude.ai/terms.']),
+      AT,
+    );
+    const error = { code: 'CLAUDE_TERMS_PENDING', params: { reason: 'consumer_terms_accept_on_web', url: 'https://claude.ai/terms' } };
+    expect(out.signals.find((s) => s.type === 'turn_result')).toMatchObject({ startupFailure: true, error });
+    expect(upserts(out).find((item) => item.kind === 'system' && item.event === 'error')).toMatchObject({ error });
+  });
+
+  it('consumer_terms_review_in_terminal and resume_target_not_found carry no link', () => {
+    const terms = fresh().push(startupResult('consumer_terms_review_in_terminal', ['see https://claude.ai/terms']), AT);
+    const termsSignal = terms.signals.find((s) => s.type === 'turn_result');
+    expect(termsSignal?.type === 'turn_result' ? termsSignal.error : null).toEqual({
+      code: 'CLAUDE_TERMS_PENDING',
+      params: { reason: 'consumer_terms_review_in_terminal' },
+    });
+    const resume = fresh().push(startupResult('resume_target_not_found', ['No conversation found']), AT);
+    expect(resume.signals.find((s) => s.type === 'turn_result')).toMatchObject({
+      startupFailure: true,
+      error: { code: 'CLAUDE_RESUME_NOT_FOUND', params: { reason: 'resume_target_not_found' } },
+    });
+  });
+});

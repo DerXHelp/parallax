@@ -6,6 +6,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ## [Unveröffentlicht]
 
 ### Neu
+- Startet Claude Code nicht, nennt Parallax jetzt den Grund und die Abhilfe statt „Der Claude-Code-Prozess wurde
+  unerwartet beendet“ – etwa noch nicht beantwortete Nutzungsbedingungen (mit Knopf „claude.ai öffnen“), eine
+  Unterhaltung, die sich nicht mehr fortsetzen lässt, einen unbrauchbaren Temp-Ordner oder eine Richtlinie der
+  Organisation (WP-156).
 - Alt+Umschalt+T öffnet ein weiteres Terminal mit der Standard-Shell, auch aus einem Terminal heraus; Alt+T startet die
   Standard-Shell, wenn alle Terminals der Session geschlossen sind (WP-153).
 
@@ -23,6 +27,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Einen einzelnen Task stoppst du nur noch über „…“ an seiner Karte im Tab „Aufgaben“; die Stopp-Knöpfe direkt auf den
   Karten, in der Detailkarte der Kopfzeile und an Subagenten im Transkript sind weg, damit nichts aus Versehen endet
   (WP-155).
+- Wendet Claude Code einen anderen Berechtigungsmodus an als gewählt, etwa wegen einer Richtlinie, zeigt die Session den
+  Modus, der wirklich gilt (WP-156).
 
 ### Behoben
 - „Im Editor öffnen“ gibt es nur noch für Textdateien: PDFs, Bilder und andere Binärdateien öffnen nicht mehr sinnlos im

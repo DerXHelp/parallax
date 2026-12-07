@@ -16,6 +16,7 @@ import type {
   StartSessionRequest,
 } from '../types';
 import type { FakeClaudeSettings, FakeClaudeSettingsOptions } from './claudeSettings';
+import type { RecordedAnswer } from './common';
 import type { FakeFiles } from './files';
 import type { FakeHistoryStore } from './history';
 import type { FakeLoginHandle, FakeLoginOptions } from './login';
@@ -213,6 +214,8 @@ export interface FakeSessionHandle {
   readonly diagnostics: readonly FakeDiagnostic[];
   /** Test: process dies now (exit expected:false). */
   crash(code?: number): void;
+  /** Test: the next answer of a control method (`{ result }` or `{ error }`), e.g. the mode in effect (WP-156). */
+  queueControlAnswer(method: string, answer: RecordedAnswer): void;
   /** Test: CLI cancels canUseTool (signal); default the oldest open request. */
   abortDecision(toolUseId?: string): void;
   /** WP-64: the connected fake bridge (null = Remote Control off). */

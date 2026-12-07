@@ -20,20 +20,21 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
 - **Nächster Lauf der Abhängigkeiten** nach `docs/wp/DEPS-2026-11.md` §1 (Regel seit ADR-307: nur Versionen älter als
   4 Tage, pnpm prüft selbst).
-- **Ubuntu 26.04, `systemd-creds --user`:** ein kleiner CI-Job prüft es in einem 26.04-Container mit systemd; bis dahin
-  gilt der Datei-Rückfall `--key-store=file` (WP-101 §3, ADR-246 ff.).
 
 ## 2. Wartet auf den Nutzer (Live- und Sichtprüfungen)
 - **Live-Abnahme unter Ubuntu** mit Desktop und im Server-Modus, dazu das CLI-Profil live unter Linux
   (`docs/wp/WP-109.md` §6) – auf Wunsch des Nutzers später.
-- **Alte Checklisten**, formal offen, vieles überholt (Edge → Chrome, Benachrichtigungen seit WP-144 neu): WP-41 §2.6,
-  `docs/wp/CHROME.md` §4.6, WP-61 §2.7 (N1–N28; N18 nach CR3 erneut). Beim Durchgehen ausmisten.
+- **Alte Checklisten, vorsortiert:** `docs/wp/WP-158.md` §1 – 24 Punkte zum Abhaken (davon 3 optional), etwa eine
+  Stunde. Ersetzt WP-41 §2.6, `docs/wp/CHROME.md` §4.6 und WP-61 §2.7; Überholtes und per Test Abgedecktes steht dort
+  in §2.
 - **Alt+Umschalt+Ziffer** (Favoriten) mit mehreren Tastaturlayouts (WP-119).
 - **`opusplan` und `modelPicker`** auf dem Rechner, auf dem der Fehler auffiel (WP-73).
 - **Im Alltag beobachten, live nicht geprüft:** Titel nach `/clear` (WP-143), Kopfzeile mit Task-Chips (WP-147), Strg+B,
   „Zurückholen“, Seitenfrage während eines Werkzeugs, MCP-Aktionen (WP-69…71), Modell in der Fußzeile (WP-74),
   Übersetzungen von `peer_message_hold` an echten Daten (WP-95); stiller Wächter-Toast mit zwei echten Rechnern
   (WP-150), Profile und Updates eines verwalteten Rechners (WP-149).
+- **Startfehler mit Grund** (WP-156 §4): einmal live, ohne Modellaufruf, eine Session mit unbekannter Session-ID
+  fortsetzen → `CLAUDE_RESUME_NOT_FOUND` statt „Prozess unerwartet beendet“.
 - **Optional:** Elicitation mit einem echten MCP-Server, Formular und URL (WP-112 §4, WP-117); fremder
   `parallax:`-Schlüssel, fremde `Parallax.lnk`, getrenntes Netzlaufwerk im Ordner-Browser (CODE-REVIEW-2-S2); WP61-01
   und WP61-03 erneut (CODE-REVIEW-3-S).
@@ -49,10 +50,7 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
 ## 4. Weitere Notizen (klein, nicht priorisiert)
-- SDK 0.3.335: eigene Fehlercodes für die neuen Startgründe `consumer_terms_*` und `resume_target_not_found` (heute
-  `CLAUDE_STARTUP_FAILED` mit `params.reason`); `setPermissionMode` meldet den wirksamen Modus – den Port damit
-  erweitern? Beides Contract-Wünsche. Die WP-61-Fälle und `getSettings()` mit CLI 2.1.337 nicht live geprüft
-  (SDK-0.3.335 §2.9).
+- SDK 0.3.335: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.337 sind nicht live geprüft (SDK-0.3.335 §2.9).
 - Rechnerweite `NPM_CONFIG_*`/`PNPM_HOME` in Sessions erhalten (Firmen-Mirror)? Heute nur über `${env:NAME}` im Profil
   (WP-11).
 - `DecisionStore.hasPlan(entryId, version)` (nur `stat`), damit `plan.list` nach einem Neustart keine Plantexte liest
@@ -71,6 +69,9 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   Download, `UPDATE_INVALID_SIGNATURE`, `UPDATE_DOWNGRADE_BLOCKED`, `UPDATE_NODE_TOO_OLD` (WP-89e §6).
 - Elicitation: Server-Text `unsupported` ist Englisch (bräuchte Grund-Codes); Feldschlüssel `__proto__` übersteht
   `z.record` nicht (WP-116 §4).
+- Tests, die Punkte aus WP-158 §1 überflüssig machen würden: Wiederherstellen einer gelöschten Datei mit gleichem
+  Änderungsdatum (`files/state/file-document.ts`, N13); E2E mit gemessenen Kästen für Pfad-Enden und gekürzte Pfade
+  (WP41-02, N16; Muster `e2e/wp147-header.spec.ts`).
 - Präsenz ist um 250 ms entprellt: Wer schneller weg- und zurückwechselt, behält „ungelesen“ (WP-117).
 - Agent- und Plan-Karten zeigen den Prüfhinweis der CLI nicht (WP-95).
 - Kontrast-Wächter als Test (Vitest lädt kein CSS, FIX-R5-F4); `Storage.prototype`-Spies in happy-dom wirkungslos

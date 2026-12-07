@@ -319,6 +319,8 @@ export const en = {
     taskNotification: 'Background task: {description}',
     taskOutput: 'Output file:',
     error: 'Error',
+    /** WP-156: under CLAUDE_TERMS_PENDING with the link of the CLI's message. */
+    openTermsPage: 'Open claude.ai',
     unknown: 'Unknown event {type}',
     handoff: {
       external: 'Opened in an external console',

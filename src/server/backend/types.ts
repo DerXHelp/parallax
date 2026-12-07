@@ -226,7 +226,11 @@ export interface AgentSession {
   send(prompt: OutgoingPrompt): void;
   interrupt(): Promise<{ stillQueued: string[] }>;
   setModel(model: string | null): Promise<void>;
-  setPermissionMode(mode: PermissionMode): Promise<void>;
+  /**
+   * Resolves with the mode the CLI reports as now in effect – it may differ from `mode` (managed settings);
+   * null when the CLI reports none (before 2.1.335) or an unknown one (WP-156).
+   */
+  setPermissionMode(mode: PermissionMode): Promise<PermissionMode | null>;
   applyFlagSettings(settings: { effortLevel?: EffortLevel | null; fastMode?: boolean | null }): Promise<void>;
   /** Raw → WP-12 normalizeContextUsage. */
   getContextUsage(detail: 'summary' | 'full'): Promise<unknown>;

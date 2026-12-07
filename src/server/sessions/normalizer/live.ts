@@ -62,6 +62,7 @@ import {
   taskActivity,
   taskOutputFile,
   taskUsage,
+  termsUrlOf,
   toJson,
   toRateLimitInfo,
   isStreamableBlock,
@@ -1043,12 +1044,16 @@ class LiveNormalizerImpl implements LiveNormalizer {
     const numTurns = nonNegativeInt(r.num_turns);
     const outcome = turnOutcome(r);
     const startupFailure = r.startup_failure_reason !== undefined;
+    const startupReason = r.startup_failure_reason ?? '';
+    // WP-156: where the account accepts the Consumer Terms (the link from the CLI's message).
+    const termsUrl = startupReason === 'consumer_terms_accept_on_web' ? termsUrlOf(r.errors) : null;
     const error: ErrorPayload | null =
       outcome !== 'error'
         ? null
         : startupFailure
-          ? makeError(errorCodeForStartupFailure(r.startup_failure_reason ?? ''), {
-              reason: (r.startup_failure_reason ?? '').slice(0, 200),
+          ? makeError(errorCodeForStartupFailure(startupReason), {
+              reason: startupReason.slice(0, 200),
+              ...(termsUrl === null ? {} : { url: termsUrl }),
             })
           : (this.turnAssistantError ??
             (r.api_error_status !== undefined && r.api_error_status !== null

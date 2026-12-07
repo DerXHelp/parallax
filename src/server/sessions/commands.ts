@@ -434,12 +434,20 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     case 'session.setPermissionMode': {
       assertModeAllowed(core, s.entry.profileId, cmd.mode);
       const runtime = running(s);
+      let mode = cmd.mode;
       if (runtime !== null) {
-        await controlCall('setPermissionMode', () => runtime.agent.setPermissionMode(cmd.mode), core, s.id);
+        // WP-156: the CLI may apply another mode (managed settings) – the entry shows the one in effect.
+        const applied = await controlCall(
+          'setPermissionMode',
+          () => runtime.agent.setPermissionMode(cmd.mode),
+          core,
+          s.id,
+        );
+        mode = applied ?? cmd.mode;
       }
       // Idle the CLI reports nothing (F.2): the engine takes the mode over locally; dormant it
       // applies on the next resume (C.3-checked again).
-      s.patch((e) => ({ ...e, permissionMode: cmd.mode }));
+      s.patch((e) => ({ ...e, permissionMode: mode }));
       return {} satisfies CommandResult<'session.setPermissionMode'>;
     }
     case 'session.setEffort': {
@@ -1075,13 +1083,13 @@ async function respond(
       if (runtime === null) {
         await startRuntime(s, core, { byClientId: clientId, since, permissionMode: result.mode });
       } else {
-        await controlCall(
+        const applied = await controlCall(
           'setPermissionMode',
           () => runtime.agent.setPermissionMode(result.mode),
           core,
           s.id,
         );
-        s.patch((e) => ({ ...e, permissionMode: result.mode }));
+        s.patch((e) => ({ ...e, permissionMode: applied ?? result.mode }));
       }
       deliverPrompt(s, core, planPrompt(result.decision), 'next', since);
     });

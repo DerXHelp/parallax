@@ -2,8 +2,9 @@
 # coordinator (pnpm check, build, e2e before every merge).
 #   ubuntu-24.04  - the hosted runner: install, check, build, E2E (Google Chrome is part of the image)
 #   ubuntu-26.04  - the same in the test image of the repo (scripts/linux/Dockerfile, UBUNTU=26.04, user ubuntu)
-#   systemd-creds - prepares the key store of the server mode (WP-101 §3): `systemd-creds --user` in a 26.04
-#                   container with systemd; reported only, it never fails the run (continue-on-error)
+#   systemd-creds - the key store of the server mode on 26.04 without a desktop (WP-157, ADR-309): Parallax's own
+#                   store (scripts/linux/creds-check.ts) against the real `systemd-creds --user` in a 26.04
+#                   container with systemd as PID 1, as the unprivileged user ubuntu
 # Actions are pinned by commit SHA (version as comment), updated only when older than 4 days.
 name: CI
 
@@ -73,28 +74,35 @@ jobs:
 
   systemd-creds:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    continue-on-error: true
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/linux
       - name: Image with systemd (Ubuntu 26.04)
         run: docker build -t parallax-linux:26.04-systemd --target systemd --build-arg CHROME=0 --build-arg UBUNTU=26.04 scripts/linux
-      - name: systemd-creds --user for the user ubuntu
+      - name: Key store against systemd-creds --user (user ubuntu)
         run: |
           set -euo pipefail
           docker run -d --name creds --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
             parallax-linux:26.04-systemd
           trap 'docker rm -f creds >/dev/null' EXIT
-          docker exec creds systemctl is-system-running --wait || true
+          state=unknown
+          for _ in $(seq 1 60); do
+            state="$(docker exec creds systemctl is-system-running 2>/dev/null || true)"
+            case "$state" in running|degraded) break ;; esac
+            sleep 1
+          done
+          echo "systemd: ${state}"
           docker exec creds systemd-creds --version | head -1
-          docker exec -u ubuntu creds bash -c '
-            set -euo pipefail
-            printf "parallax-ci-secret" | systemd-creds --user encrypt --name=parallax-test - /tmp/test.cred
-            test "$(systemd-creds --user decrypt --name=parallax-test /tmp/test.cred -)" = "parallax-ci-secret"
-            echo "systemd-creds --user: encrypt and decrypt ok"'
-          echo "systemd-creds --user works on Ubuntu 26.04 (WP-101 §3)" >> "$GITHUB_STEP_SUMMARY"
+          # Like scripts/linux/run.sh: the tracked files go into the container (no bind mount: other user id).
+          git ls-files -z --cached | tar --null -T - -cf - \
+            | docker exec -i -u ubuntu -e HOME=/home/ubuntu -e CI=1 -w /home/ubuntu creds bash -lc '
+                set -euo pipefail
+                mkdir -p work && cd work
+                tar -xf -
+                pnpm install --frozen-lockfile
+                pnpm exec tsx --tsconfig tsconfig.tools.json scripts/linux/creds-check.ts'
+          echo "Key store of the server mode works with systemd-creds --user on Ubuntu 26.04 (WP-157)" >> "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,7 @@ import {
   BookOpenIcon,
   CircleStopIcon,
   CornerDownLeftIcon,
+  ExternalLinkIcon,
   LayersIcon,
   MessageSquareCheckIcon,
   MessageSquareDashedIcon,
@@ -19,14 +20,17 @@ import {
 } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { parseSessionKey } from '@shared/common';
-import type { SystemItem } from '@shared/model';
+import type { ErrorPayload } from '@shared/errors';
+import { isHttpUrl, type SystemItem } from '@shared/model';
 import { useI18n } from '@web/i18n';
 import { cn } from '@web/lib/cn';
+import { openExternalLink } from '@web/lib/external-link';
 import { shortPath } from '@web/lib/path-display';
 import { LoginButton } from '@web/shell/login/LoginButton';
 import { useHookDisplay } from '@web/state/hook-display';
 import { useSummarySelector } from '@web/state/hooks';
 import { TONE_ICON, type AlertTone } from '@web/ui/alert';
+import { Button } from '@web/ui/button';
 import { CappedContent } from '../components/CappedContent';
 import { Disclosure } from '../components/Disclosure';
 import { ToolFileLink } from '../components/ToolFileLink';
@@ -296,6 +300,26 @@ function SignInAction({ sessionKey, at }: { sessionKey: string; at: string }) {
   );
 }
 
+/** WP-156: the Consumer Terms page of a CLAUDE_TERMS_PENDING error (`params.url`), null without one. */
+function termsPageOf(error: ErrorPayload): string | null {
+  if (error.code !== 'CLAUDE_TERMS_PENDING') return null;
+  const url = error.params.url;
+  return typeof url === 'string' && isHttpUrl(url) ? url : null;
+}
+
+/** "Open claude.ai" under CLAUDE_TERMS_PENDING: the page opens in the default browser (`openExternalLink`). */
+function TermsAction({ url }: { url: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-1">
+      <Button size="sm" variant="outline" data-action="open-terms" onClick={() => openExternalLink(url)}>
+        <ExternalLinkIcon aria-hidden />
+        {t('transcript.system.openTermsPage')}
+      </Button>
+    </div>
+  );
+}
+
 /** Parts joined with " · " (computed outside JSX). */
 function joined(parts: readonly (string | null | undefined)[]): string {
   return parts
@@ -492,13 +516,16 @@ export const SystemRow = memo(function SystemRow({
           )}
         </Line>
       );
-    case 'error':
+    case 'error': {
+      const termsPage = termsPageOf(item.error);
       return (
         <Notice tone="error" title={t('transcript.system.error')}>
           {tError(item.error)}
           {SIGN_IN_CODES.has(item.error.code) ? <SignInAction sessionKey={sessionKey} at={item.at} /> : null}
+          {termsPage === null ? null : <TermsAction url={termsPage} />}
         </Notice>
       );
+    }
     case 'attachments_missing':
       return <AttachmentsMissingRow item={item} />;
     case 'peer_message_hold':

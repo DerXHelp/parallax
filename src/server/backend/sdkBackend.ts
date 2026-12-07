@@ -45,6 +45,7 @@ import { mergeHistory, toHistoryMessages, toSessionInfo, toSubagentSlice } from 
 import { createHistoryPool, type HistoryPool } from './history/pool';
 import { claudeSettingsOf } from './claudeSettings';
 import { AsyncQueue } from './lib/asyncQueue';
+import { appliedPermissionModeOf } from './lib/permissionMode';
 import { createLoginSession, type LoginQueryMethods } from './login';
 import { outputStylesOf } from './outputStyle';
 import { toPermissionRequest } from './permissionRequest';
@@ -320,17 +321,6 @@ export function stillQueuedOf(raw: unknown): string[] {
   const parsed = interruptReceiptSchema.safeParse(raw);
   if (!parsed.success) return [];
   return parsed.data.still_queued.filter((uuid): uuid is string => typeof uuid === 'string');
-}
-
-const setPermissionModeAnswerSchema = z.object({ mode: z.string() });
-
-/**
- * setPermissionMode() answer (SDK 0.3.335) → the mode the CLI reports as now in effect; an older
- * SDK/CLI or a host without a payload answers `undefined` → undefined.
- */
-export function appliedPermissionModeOf(raw: unknown): string | undefined {
-  const parsed = setPermissionModeAnswerSchema.safeParse(raw);
-  return parsed.success ? parsed.data.mode : undefined;
 }
 
 const agentIdsSchema = z.array(z.unknown());
@@ -771,16 +761,17 @@ class SdkSession implements AgentSession {
 
   /**
    * Idle: no `status` message follows (F.2) – the manager applies the mode locally. Since SDK 0.3.335
-   * the answer may name the mode now in effect; the port stays `void`, a differing mode is only logged.
+   * the answer names the mode now in effect (WP-156); the engine stores that one.
    */
-  async setPermissionMode(mode: PermissionMode): Promise<void> {
+  async setPermissionMode(mode: PermissionMode): Promise<PermissionMode | null> {
     const raw = await this.control('setPermissionMode', this.ctx.timeouts.controlMs, (q) =>
       q.setPermissionMode(mode),
     );
     const applied = appliedPermissionModeOf(raw);
-    if (applied !== undefined && applied !== mode) {
+    if (applied !== null && applied !== mode) {
       this.log.warn({ requested: mode, applied }, 'claude applied another permission mode');
     }
+    return applied;
   }
 
   /** `null` clears the key from the flag layer. */

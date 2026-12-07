@@ -13,7 +13,6 @@ import { createHistoryPool, type HistoryOp, type HistoryPool } from './history/p
 import { AsyncQueue } from './lib/asyncQueue';
 import { toPermissionRequest } from './permissionRequest';
 import {
-  appliedPermissionModeOf,
   createSdkBackend,
   loadAgentSdk,
   PERMISSION_FAILURE_MESSAGE,
@@ -970,16 +969,16 @@ describe('SdkBackend – control methods', () => {
     await expect(session.setPermissionMode('auto')).rejects.toThrow('Invalid mode');
   });
 
-  it('setPermissionMode accepts the SDK 0.3.335 answer with the mode in effect (or none)', async () => {
+  it('setPermissionMode resolves with the mode in effect of the SDK 0.3.335 answer (or null)', async () => {
     const h = harness();
     const session = h.backend.start(request());
-    h.fq().setPermissionMode.mockResolvedValueOnce({ mode: 'default' }).mockResolvedValueOnce(undefined);
-    await expect(session.setPermissionMode('auto')).resolves.toBeUndefined();
-    await expect(session.setPermissionMode('plan')).resolves.toBeUndefined();
-    expect(appliedPermissionModeOf({ mode: 'acceptEdits' })).toBe('acceptEdits');
-    expect(appliedPermissionModeOf(undefined)).toBeUndefined();
-    expect(appliedPermissionModeOf({})).toBeUndefined();
-    expect(appliedPermissionModeOf({ mode: 3 })).toBeUndefined();
+    h.fq()
+      .setPermissionMode.mockResolvedValueOnce({ mode: 'default' })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ mode: 'someFutureMode' });
+    await expect(session.setPermissionMode('auto')).resolves.toBe('default');
+    await expect(session.setPermissionMode('plan')).resolves.toBeNull();
+    await expect(session.setPermissionMode('plan')).resolves.toBeNull();
   });
 
   it.each<[string, (s: AgentSession) => Promise<unknown>, (q: FakeQuery) => void, number]>([
