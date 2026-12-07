@@ -349,17 +349,20 @@ describe('in-turn estimate', () => {
       AT,
     );
     expect(contextGaugeSchema.parse(gauge)).toStrictEqual(gauge);
-    const sdk = normalizeContextUsage(
-      fixtureCallPayloadSchema.parse(fixture.events.find((e) => e.kind === 'call')?.payload).result,
-      { contextWindow: null },
-      AT,
-      'summary',
-    );
-    expect(gauge?.percentage).toBe(sdk?.percentage);
-    expect(Math.abs((gauge?.totalTokens ?? 0) - (sdk?.totalTokens ?? 0))).toBeLessThan(1000);
     // The turn_result signal carries the model windows of the same result.
     const turn = replay.steps.flatMap((s) => s.signals).find((s) => s.type === 'turn_result');
     expect(turn?.contextWindows).toEqual({ [last.model ?? '']: 1_000_000 });
+    // CLI 2.1.337 (SDK-0.3.335.md): getContextUsage reports a lowered window (rawMaxTokens 400 000,
+    // autocompactSource 'experiment'); like the engine, the gauge takes the model window of the results.
+    const sdk = normalizeContextUsage(
+      fixtureCallPayloadSchema.parse(fixture.events.find((e) => e.kind === 'call')?.payload).result,
+      { contextWindow: null, modelWindows: turn?.type === 'turn_result' ? turn.contextWindows : {} },
+      AT,
+      'summary',
+    );
+    expect(sdk?.maxTokens).toBe(1_000_000);
+    expect(gauge?.percentage).toBe(sdk?.percentage);
+    expect(Math.abs((gauge?.totalTokens ?? 0) - (sdk?.totalTokens ?? 0))).toBeLessThan(1000);
   });
 
   it('contextWindowsOf: every valid window by model, {} without', () => {

@@ -7,7 +7,7 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
 
 ## Stack
 - Server: Node ≥ 26.9 (Standard 26, ADR-231), TypeScript, Fastify 5 + `@fastify/websocket`, zod 4, pino 10,
-  `@anthropic-ai/claude-agent-sdk` **exakt 0.3.327** (Plattform-Binaries per pnpm ausgeschlossen); Bild-Decoder
+  `@anthropic-ai/claude-agent-sdk` **exakt 0.3.335** (Plattform-Binaries per pnpm ausgeschlossen); Bild-Decoder
   als WebAssembly `@jsquash/{jpeg,webp,avif}`, `@resvg/resvg-wasm` (nur `parallax setup`, ADR-300).
 - Web: Vite 8, React 19, Tailwind v4, shadcn/ui (`radix-ui`), lucide-react, Zustand,
   react-markdown/streamdown, shiki, diff, virtua. Fonts lokal (@fontsource-variable).

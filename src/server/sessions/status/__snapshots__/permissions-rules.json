@@ -27,92 +27,92 @@
       "display": "working"
     },
     {
-      "seq": 71,
+      "seq": 83,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 73,
+      "seq": 85,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 75,
+      "seq": 87,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 76,
+      "seq": 88,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 95,
+      "seq": 107,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 96,
+      "seq": 108,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 187,
+      "seq": 232,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 189,
+      "seq": 234,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 190,
+      "seq": 235,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 210,
+      "seq": 255,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 211,
+      "seq": 256,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 224,
+      "seq": 269,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 226,
+      "seq": 271,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 227,
+      "seq": 272,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 246,
+      "seq": 290,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 247,
+      "seq": 291,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 309,
+      "seq": 361,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 313,
+      "seq": 365,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -136,8 +136,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-02T11:21:16.944Z",
-      "durationMs": 3556
+      "endedAt": "2026-12-07T06:56:52.397Z",
+      "durationMs": 3925
     },
     "errorCode": null
   }

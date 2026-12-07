@@ -1,7 +1,7 @@
 # test/fixtures/sdk – SDK-Fixtures (WP-01)
 
-Bereinigte Aufzeichnungen echter SDK-Message-Streams (CLI 2.1.333, SDK 0.3.327, Haiku; neu aufgezeichnet
-am 02.12.2026, `docs/wp/SDK-0.3.327.md`), eine Datei pro Szenario (`<szenario>.jsonl`), erzeugt mit
+Bereinigte Aufzeichnungen echter SDK-Message-Streams (CLI 2.1.337, SDK 0.3.335, Haiku; neu aufgezeichnet
+am 07.12.2026, `docs/wp/SDK-0.3.335.md`), eine Datei pro Szenario (`<szenario>.jsonl`), erzeugt mit
 `PARALLAX_LIVE=1 pnpm record <szenario>`. Ausnahme: `interrupt-requesting` ist der erste Interrupt-Lauf
 aus WP-01 (CLI 2.1.300, SDK 0.3.296) und hat kein eigenes Szenario. Grundlage für Normalizer-Snapshots
 (WP-12) und das FakeBackend (WP-13).

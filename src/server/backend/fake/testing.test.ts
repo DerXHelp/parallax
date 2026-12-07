@@ -11,7 +11,7 @@ describe('fake testing helpers', () => {
     const responder = fixtureDecisionResponder(parsed);
     const signal = new AbortController().signal;
     const allow = await responder(
-      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_01WJe772PCnUXu7nx9u8rTLp', requestId: 'r' }),
+      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_01FdzSp3LSwDq2SRBHo65G8X', requestId: 'r' }),
       signal,
     );
     expect(allow).toMatchObject({
@@ -20,7 +20,7 @@ describe('fake testing helpers', () => {
       updatedPermissions: [{ type: 'addRules', destination: 'session' }],
     });
     const deny = await responder(
-      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_01AbdY4kwp1eCBcnkDWiAscq', requestId: 'r' }),
+      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_018pzMo6JphP84PKUp8YWDCL', requestId: 'r' }),
       signal,
     );
     expect(deny).toEqual({
@@ -81,7 +81,7 @@ describe('fake defaults', () => {
     ]);
   });
 
-  it('models exactly like auth-probe#24 (CLI 2.1.333, 14 rows incl. fable); aliases resolve to full ids', async () => {
+  it('models exactly like auth-probe#24 (CLI 2.1.337, 14 rows incl. fable); aliases resolve to full ids', async () => {
     const probe = await loadFixtureScenario('auth-probe');
     const recorded = probe.events.flatMap((e) => {
       if (e.kind !== 'call') return [];

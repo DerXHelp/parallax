@@ -123,7 +123,7 @@ describe('readMirrorItems (A.3 fallback)', () => {
     const entry = sampleEntry({
       id: sampleId('en', 3),
       conversations: [
-        sampleConversation({ id: sampleId('cv', 3), sessionId: '06f35cc8-f2a8-4da6-a6fd-b1d4c6244ce4' }),
+        sampleConversation({ id: sampleId('cv', 3), sessionId: '22d8b376-30f1-4d0c-a944-197c1e1fbf1a' }),
       ],
     });
     const read = await readMirrorItems(entry, deps);

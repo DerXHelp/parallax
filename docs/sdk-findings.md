@@ -1,8 +1,9 @@
 # SDK-Findings (WP-01: Spike gegen das echte `claude`)
 
-**Stand:** 02.12.2026 · **CLI** 2.1.333 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.327
-(`claudeCodeVersion` 2.1.327) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
-„Nachtrag 02.12.2026 (SDK-0.3.327)“ am Ende; davor „Nachtrag 11.11.2026 (SDK-0.3.322)“.
+**Stand:** 07.12.2026 · **CLI** 2.1.337 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.335
+(`claudeCodeVersion` 2.1.335) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
+„Nachtrag 07.12.2026 (SDK-0.3.335)“ am Ende; davor „Nachtrag 02.12.2026 (SDK-0.3.327)“ und „Nachtrag 11.11.2026
+(SDK-0.3.322)“.
 Ursprünglicher Spike: 15.10.2026 · **CLI** 2.1.300 (`C:\Users\<USER>\.local\bin\claude.exe`, Abo-Login
 „Claude Max“) · **SDK** 0.3.296 (`claudeCodeVersion` im SDK-Manifest: 2.1.296) · **Modell** `haiku`
 (= `claude-haiku-5-5`, 1M-Kontextfenster) · Node 26.4.0 · Windows 11.
@@ -10,7 +11,8 @@ Ursprünglicher Spike: 15.10.2026 · **CLI** 2.1.300 (`C:\Users\<USER>\.local\bi
 **Nachträge:** 16.10.2026 aus der Live-Abnahme WP-22 (`docs/wp/WP-22.md`, Abnahme 15.10., Nachprüfung
 16.10.2026; gleiche CLI 2.1.300 und SDK 0.3.296). Sie stehen als „Nachtrag 16.10.2026 (WP-22)“ bei den
 betroffenen Punkten; die ursprünglichen Befunde bleiben unverändert stehen. 18.10.2026 (WP-41),
-11.11.2026 (SDK-Upgrade 0.3.322) und 02.12.2026 (SDK-Upgrade 0.3.327) stehen am Ende.
+11.11.2026 (SDK-Upgrade 0.3.322), 02.12.2026 (SDK-Upgrade 0.3.327) und 07.12.2026 (SDK-Upgrade 0.3.335) stehen am
+Ende.
 
 Der Plan wurde gegen SDK 0.3.299 / CLI 2.1.299 geprüft. Alle dort zitierten APIs existieren auch in
 0.3.296 (`perTaskStopAffordance`, `suppressAlwaysAllowRule`, `defaultToNo`, `toolConfig.askUserQuestion`,
@@ -837,3 +839,47 @@ CLI 2.1.333, SDK 0.3.327, Haiku, Abo-Login, `e2e/live/worktree-findings.spec.ts`
 - **`ReportFindings {level?, findings[]}`:** Ergebnis-Text `1 finding reported.`, strukturiert `{count, level,
   findings}` (die Eingabe wiederholt). Auch dieses Werkzeug ist aufgeschoben. Die Beschreibung verlangt, die Befunde
   nicht zusätzlich als Text zu schreiben – ohne eigene Karte (ADR-276) wären sie nur im eingeklappten Schritt.
+
+## Nachtrag 07.12.2026 (SDK-0.3.335)
+
+SDK 0.3.327 → **0.3.335**, CLI 2.1.337, Haiku, Abo-Login (`apiKeySource: none`). Details, Kosten und Rückbau:
+`docs/wp/SDK-0.3.335.md` §2. Alle Fixtures außer `interrupt-requesting` sind neu aufgezeichnet (`record all`,
+10 Sessions); Belege `szenario#seq` aus den Nachträgen 11.11. und 02.12.2026 meinen die älteren Aufnahmen.
+
+- **Keine Normalizer-Lücke:** `unknownCounts` ist in allen Live-, Verlaufs- und Context-Snapshots und im Live-Smoke `{}`,
+  `ignoredCounts` unverändert (`queue-priority` `user/replay` 4), 0 Validierungs-Drops, keine neuen Message-Typen.
+  Die tolerant gelesenen Felder und die internen `Query`-Methoden sind in 0.3.335 weiter untypisiert bzw. vorhanden.
+- **`setPermissionMode()` antwortet jetzt** mit `{ mode }` (dem Modus, der danach gilt; `auth-probe`: `{mode:
+  'default'}`), typisiert als `SDKControlSetPermissionModeResponse | undefined`. Die einzige nötige Code-Anpassung:
+  `SdkQueryHandle.setPermissionMode` liefert `Promise<unknown>`, der Port bleibt `void`; weicht der gemeldete Modus vom
+  gewünschten ab, schreibt das SdkBackend eine Warnung ins Protokoll.
+- **Context-Fenster per Experiment:** `getContextUsage()` meldet für Haiku (1M) `rawMaxTokens`/`maxTokens` 400 000,
+  `autocompactSource: 'experiment'`, neu `autoWindow: 400000` und `toolSearch {enabled, mode, reason}`;
+  `autoCompactThreshold` 367 000. Ohne eigene Einstellung senkt die CLI also das Autocompact-Fenster (wie bei
+  `autoCompactWindow`, CLI 2.1.333). `modelUsage[model].contextWindow` bleibt 1 000 000; Parallax zeigt weiter das
+  Modell-Fenster und die Schwelle aus der Messung (WP-63).
+- **`supportedModels()`:** 14 Zeilen wie bisher, die Zeilen nach den ersten fünf tragen neu `overflow: true`
+  (vermutlich die Zeilen, die der Modell-Picker der CLI erst weiter unten zeigt). Parallax liest das Feld nicht. `supportedCommands()`-Einträge haben teils neu
+  `descriptionEnding` und `menuDescription`.
+- **`command_lifecycle`** `cancelled` trägt nach einem Interrupt neu `idle: true` (Capability `lifecycle_idle_v1`; drei
+  Fälle in `interrupt` und `permissions`). `system/task_notification` hat bei Shell-Tasks neu `duration_ms`. Im Verlauf
+  (`getSessionMessages`) tragen Messages, die die Plan-Datei schreiben, neu `names_plan_file`.
+- **`init`:** gleiche Schlüssel und Werkzeuge; Capabilities neu `file_attachments_keep_existing_v1`,
+  `lifecycle_idle_v1`, `comment_images_v1`, entfallen `silent_resend_files_v1`. `TodoWrite`/`TaskCreate` fehlen weiter
+  (ADR-156). `initializationResult()` und die Context-Kategorien sind unverändert.
+- **KI-Titel live** wie in 2.1.333: ein `system/session_title_changed` gleich zu Beginn des ersten Turns, meist mit
+  Ordner-Präfix und deutsch.
+- **Punkt 5 bestätigt:** Der Plan-Modus mit Haiku plant auf `claude-sonnet-5-5` (0,1514 von 0,2025 USD der Aufnahme).
+- **Neu in den Typen, live nicht ausgelöst:** Startgründe `sideload_flags_disabled`, `resume_target_not_found`,
+  `consumer_terms_review_in_terminal`, `consumer_terms_accept_on_web` (Parallax: Fallback `CLAUDE_STARTUP_FAILED`),
+  Hook-Ereignisse `Interrupt` und `PreSkillShellCommand`, `tool_progress.description`. `mcpServersDelivery` hat jetzt den
+  Default `'initialize'`; das gilt nur bei eigenen `mcpServers` – Parallax setzt keine, daher keine Wirkung. Weitere:
+  SDK-0.3.335.md §2.7.
+
+| Verbrauch 07.12.2026 | Sessions | `result`s | USD |
+|---|---|---|---|
+| Aufnahme, `claude-haiku-5-5` | 10 | 28 | 0,0512 |
+| Aufnahme, `claude-sonnet-5-5` (Plan-Modus) | – | – | 0,1514 |
+| Live-Smoke `live.spec.ts` (6/6) | 1 | – | 0,0096 |
+| Live-Smoke `worktree-findings.spec.ts` (1/1) | 1 | – | 0,0063 |
+| **Summe** | **12** | | **0,2184** |

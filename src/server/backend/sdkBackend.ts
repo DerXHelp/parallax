@@ -162,7 +162,8 @@ type FlagSettings = Parameters<Query['applyFlagSettings']>[0];
 export interface SdkQueryHandle extends AsyncIterable<unknown>, LoginQueryMethods {
   interrupt(): Promise<unknown>;
   setModel(model?: string): Promise<void>;
-  setPermissionMode(mode: PermissionMode): Promise<void>;
+  /** SDK 0.3.335: resolves with `{ mode? }` (the mode now in effect) or `undefined`. */
+  setPermissionMode(mode: PermissionMode): Promise<unknown>;
   applyFlagSettings(settings: FlagSettings): Promise<void>;
   getContextUsage(opts?: { detail?: 'summary' | 'full' }): Promise<unknown>;
   supportedModels(): Promise<unknown[]>;
@@ -319,6 +320,17 @@ export function stillQueuedOf(raw: unknown): string[] {
   const parsed = interruptReceiptSchema.safeParse(raw);
   if (!parsed.success) return [];
   return parsed.data.still_queued.filter((uuid): uuid is string => typeof uuid === 'string');
+}
+
+const setPermissionModeAnswerSchema = z.object({ mode: z.string() });
+
+/**
+ * setPermissionMode() answer (SDK 0.3.335) → the mode the CLI reports as now in effect; an older
+ * SDK/CLI or a host without a payload answers `undefined` → undefined.
+ */
+export function appliedPermissionModeOf(raw: unknown): string | undefined {
+  const parsed = setPermissionModeAnswerSchema.safeParse(raw);
+  return parsed.success ? parsed.data.mode : undefined;
 }
 
 const agentIdsSchema = z.array(z.unknown());
@@ -757,9 +769,18 @@ class SdkSession implements AgentSession {
     return this.control('setModel', this.ctx.timeouts.controlMs, (q) => q.setModel(model ?? undefined));
   }
 
-  /** Idle: no `status` message follows (F.2) – the manager applies the mode locally. */
-  setPermissionMode(mode: PermissionMode): Promise<void> {
-    return this.control('setPermissionMode', this.ctx.timeouts.controlMs, (q) => q.setPermissionMode(mode));
+  /**
+   * Idle: no `status` message follows (F.2) – the manager applies the mode locally. Since SDK 0.3.335
+   * the answer may name the mode now in effect; the port stays `void`, a differing mode is only logged.
+   */
+  async setPermissionMode(mode: PermissionMode): Promise<void> {
+    const raw = await this.control('setPermissionMode', this.ctx.timeouts.controlMs, (q) =>
+      q.setPermissionMode(mode),
+    );
+    const applied = appliedPermissionModeOf(raw);
+    if (applied !== undefined && applied !== mode) {
+      this.log.warn({ requested: mode, applied }, 'claude applied another permission mode');
+    }
   }
 
   /** `null` clears the key from the flag layer. */

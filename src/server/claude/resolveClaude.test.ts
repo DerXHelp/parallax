@@ -570,8 +570,8 @@ describe('versions (C.7)', () => {
     expect(cliVersionStatus(cli, required)).toBe(status);
   });
 
-  it('reads the installed SDK manifest (0.3.327, claudeCodeVersion 2.1.327)', async () => {
-    expect(await readSdkManifest()).toEqual({ sdkVersion: '0.3.327', claudeCodeVersion: '2.1.327' });
+  it('reads the installed SDK manifest (0.3.335, claudeCodeVersion 2.1.335)', async () => {
+    expect(await readSdkManifest()).toEqual({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335' });
   });
 });
 
