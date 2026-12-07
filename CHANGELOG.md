@@ -32,6 +32,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Eine bekannte Lücke (niedrig) in `minimatch`, das `@fastify/static` mitbringt, ist geschlossen: `minimatch` 11.0.10;
   `@fastify/static` 11 liefert zudem keine Dateien mit Punkt am Anfang mehr aus (DEPS-2026-12 §5).
 
+### Hinweise zum Update
+- Parallax nutzt jetzt das Agent SDK 0.3.335 und erwartet Claude Code 2.1.335 oder neuer; ein älteres `claude`
+  meldet Parallax als „zu alt“ – vorher `claude update` ausführen (SDK-0.3.335).
+
 ## [2.4.0] – 2026-12-06
 
 ### Neu

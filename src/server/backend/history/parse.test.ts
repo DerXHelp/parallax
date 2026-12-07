@@ -138,7 +138,7 @@ describe('mergeHistory', () => {
   });
 
   it('equals the WP-12 harness merge for the recorded subagent history', () => {
-    const subagentSession = 'd5938254-5f20-45cf-9523-958ec7c6966e';
+    const subagentSession = '69d09a65-b893-48cb-83ae-f0559f9ff018';
     const mainCall = calls.find(
       (c) => c.fn === 'getSessionMessages' && c.args[0] === subagentSession && Array.isArray(c.result),
     );
@@ -163,11 +163,11 @@ describe('toSessionInfo', () => {
     }
     const first = toSessionInfo(infos[0]?.result);
     expect(first).toEqual({
-      sessionId: '62bd2b38-f6e2-4666-a48d-1540dd5917b9',
+      sessionId: 'd0ef45ce-8572-41eb-b062-60cb629c839d',
       summary: 'OK',
       customTitle: 'OK',
       firstPrompt: 'Reply with exactly: OK',
-      lastModified: 1796210627559,
+      lastModified: 1796626763159,
     });
   });
 

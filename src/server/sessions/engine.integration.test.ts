@@ -503,7 +503,7 @@ describe('restart', () => {
     });
     expect(h2.backend.starts[0]).toMatchObject({
       permissionMode: 'acceptEdits',
-      resumeSessionId: 'd69c829c-bf7e-4878-8ac0-5fb22e15575b',
+      resumeSessionId: '7b4fcc7a-afbe-42d5-a415-e1d2dee15819',
     });
     const sent = h2.session(entryId).sent[0];
     const text = sent?.content[0];
