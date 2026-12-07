@@ -15,8 +15,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **`standardwebhooks` 1.4.2 ab 08.12.2026 16:26 UTC:** den Block `overrides` (`standardwebhooks: 1.3.0`) aus
   `pnpm-workspace.yaml` entfernen und `pnpm update` laufen lassen; 1.4.2 kommt ohne `@stablelib/ed25519`
   (GHSA-x3ff-w252-2g7j, mittel, nicht erreichbar). `pnpm audit` muss danach leer bleiben (DEPS-2026-12 §5).
-- **Agent SDK 0.3.327 → neueste Version älter als 4 Tage** (am 07.12.2026: 0.3.335) nach `docs/sdk-upgrade.md`; die
-  Live-Schritte (Neuaufnahme, Smoke) brauchen die Freigabe des Nutzers (DEPS-2026-12 §5).
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
@@ -51,6 +49,10 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
 ## 4. Weitere Notizen (klein, nicht priorisiert)
+- SDK 0.3.335: eigene Fehlercodes für die neuen Startgründe `consumer_terms_*` und `resume_target_not_found` (heute
+  `CLAUDE_STARTUP_FAILED` mit `params.reason`); `setPermissionMode` meldet den wirksamen Modus – den Port damit
+  erweitern? Beides Contract-Wünsche. Die WP-61-Fälle und `getSettings()` mit CLI 2.1.337 nicht live geprüft
+  (SDK-0.3.335 §2.9).
 - Rechnerweite `NPM_CONFIG_*`/`PNPM_HOME` in Sessions erhalten (Firmen-Mirror)? Heute nur über `${env:NAME}` im Profil
   (WP-11).
 - `DecisionStore.hasPlan(entryId, version)` (nur `stat`), damit `plan.list` nach einem Neustart keine Plantexte liest

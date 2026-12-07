@@ -57,6 +57,12 @@ Profil-/Neue-Session-Status einen dezenten Hinweis („neuer als die mit Paralla
   Versionen nie einbinden (pnpm verweigert sie, `minimumReleaseAge` in `pnpm-workspace.yaml`); die Ausnahme für
   Sicherheits-Fixes (ADR-221) entscheidet der Nutzer im Einzelfall. Das
   installierte `claude` darf neuer sein (Versionsregel C.7 verlangt nur `>= claudeCodeVersion`).
+- **Vorher dem Nutzer vorlegen:** `claudeCodeVersion` der Zielversion
+  (`pnpm view @anthropic-ai/claude-agent-sdk@<version> claudeCodeVersion`) gegen den stabilen Kanal von `claude`
+  (`pnpm view @anthropic-ai/claude-code dist-tags`) und das installierte `claude`. Mit 4 Tagen Wartezeit kann das SDK
+  mehr verlangen als `stable`; wer ein älteres `claude` hat, sieht dann „zu alt“ (Banner, Kopfzeile, Dialog „Neue
+  Session“), und `pnpm cli-check` bricht ab. Der Nutzer wählt die Zielversion (SDK-0.3.335: 0.3.335 trotz `stable`
+  2.1.332, `claude` vorher aktualisiert).
 - In einem Worktree (`.worktrees/sdk-<version>`, Branch `wp/sdk-<version>`):
   `pnpm add -E @anthropic-ai/claude-agent-sdk@<version>` (exakt, keine Range), danach
   `pnpm install --frozen-lockfile` gegenprüfen – es prüft auch die neuen transitiven Einträge gegen das Mindestalter.
