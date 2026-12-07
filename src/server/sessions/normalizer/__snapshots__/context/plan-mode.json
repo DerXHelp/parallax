@@ -1,10 +1,10 @@
 [
   {
-    "seq": 229,
+    "seq": 252,
     "breakdown": {
-      "percentage": 4,
-      "totalTokens": 36120,
-      "maxTokens": 1000000,
+      "percentage": 9,
+      "totalTokens": 36468,
+      "maxTokens": 400000,
       "source": "sdk",
       "model": "claude-haiku-5-5",
       "at": "2026-10-15T08:00:00.000Z",
@@ -18,7 +18,7 @@
         },
         {
           "name": "System tools",
-          "tokens": 12446,
+          "tokens": 12183,
           "kind": "used",
           "id": "system_tools"
         },
@@ -30,25 +30,25 @@
         },
         {
           "name": "MCP tools (deferred)",
-          "tokens": 1952,
+          "tokens": 1975,
           "kind": "deferred",
           "id": "mcp_tools_deferred"
         },
         {
           "name": "System tools (deferred)",
-          "tokens": 19788,
+          "tokens": 20402,
           "kind": "deferred",
           "id": "system_tools_deferred"
         },
         {
           "name": "Skills",
-          "tokens": 5865,
+          "tokens": 6127,
           "kind": "used",
           "id": "skills"
         },
         {
           "name": "Messages",
-          "tokens": 14484,
+          "tokens": 14833,
           "kind": "used",
           "id": "messages"
         },
@@ -60,12 +60,12 @@
         },
         {
           "name": "Free space",
-          "tokens": 930880,
+          "tokens": 330532,
           "kind": "free",
           "id": "free_space"
         }
       ],
-      "autoCompactThreshold": 967000,
+      "autoCompactThreshold": 367000,
       "isAutoCompactEnabled": true
     }
   }

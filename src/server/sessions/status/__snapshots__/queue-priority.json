@@ -17,47 +17,47 @@
       "display": "working"
     },
     {
-      "seq": 109,
+      "seq": 78,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 111,
+      "seq": 80,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 112,
+      "seq": 81,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 113,
+      "seq": 82,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 198,
+      "seq": 157,
       "event": "session_state:idle",
       "display": "background+unread"
     },
     {
-      "seq": 201,
+      "seq": 160,
       "event": "background_tasks",
       "display": "done+unread"
     },
     {
-      "seq": 202,
+      "seq": 161,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 275,
+      "seq": 277,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 279,
+      "seq": 281,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -81,8 +81,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-02T11:22:33.940Z",
-      "durationMs": 3642
+      "endedAt": "2026-12-07T06:58:09.834Z",
+      "durationMs": 3682
     },
     "errorCode": null
   }

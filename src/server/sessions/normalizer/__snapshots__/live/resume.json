@@ -7,14 +7,14 @@
     "#4 system/session_title_changed: !session_id | !title_changed",
     "#5 system/session_state_changed: !session_state:running",
     "#6 command_lifecycle/queued: !prompt_lifecycle:queued",
-    "#7 command_lifecycle/started: upsert bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78 user_message o1 | !prompt_lifecycle:started",
+    "#7 command_lifecycle/started: upsert ceb17963-1872-4c89-92fa-ce19fe1b5f90 user_message o1 | !prompt_lifecycle:started",
     "#8 system/init: detail.patch {init} | !init",
     "#10 stream_event/message_start: !assistant_model | !context_estimate",
-    "#11 stream_event/content_block_start/text: upsert msg_011Chcp9EGcfeATF2KKuBhHo:0 assistant_text o2 streaming 0ch",
-    "#12 delta msg_011Chcp9EGcfeATF2KKuBhHo:0 text ×1 (+7ch)",
-    "#13 assistant: upsert msg_011Chcp9EGcfeATF2KKuBhHo:0 assistant_text o2 final 7ch",
+    "#11 stream_event/content_block_start/text: upsert msg_011Chmw2QqWFUARrVARoXqxb:0 assistant_text o2 streaming 0ch",
+    "#12 delta msg_011Chmw2QqWFUARrVARoXqxb:0 text ×1 (+7ch)",
+    "#13 assistant: upsert msg_011Chmw2QqWFUARrVARoXqxb:0 assistant_text o2 final 7ch",
     "#17 rate_limit_event: detail.patch {rateLimit} | !rate_limit:allowed",
-    "#18 result/success: upsert ac9b7b5e-545b-4b37-9044-e9ac112808d3 turn_result o3 success | !turn_result:success",
+    "#18 result/success: upsert 4bcc29d6-4148-41c1-9bfa-f2e5093cf4b3 turn_result o3 success | !turn_result:success",
     "#19 command_lifecycle/completed: !prompt_lifecycle:completed",
     "#20 system/session_state_changed: !session_state:idle"
   ],
@@ -22,7 +22,7 @@
     {
       "seq": 4,
       "type": "session_id",
-      "sessionId": "62bd2b38-f6e2-4666-a48d-1540dd5917b9"
+      "sessionId": "d0ef45ce-8572-41eb-b062-60cb629c839d"
     },
     {
       "seq": 4,
@@ -37,22 +37,22 @@
     {
       "seq": 6,
       "type": "prompt_lifecycle",
-      "messageUuid": "bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78",
+      "messageUuid": "ceb17963-1872-4c89-92fa-ce19fe1b5f90",
       "state": "queued"
     },
     {
       "seq": 7,
       "type": "prompt_lifecycle",
-      "messageUuid": "bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78",
+      "messageUuid": "ceb17963-1872-4c89-92fa-ce19fe1b5f90",
       "state": "started"
     },
     {
       "seq": 8,
       "type": "init",
-      "sessionId": "62bd2b38-f6e2-4666-a48d-1540dd5917b9",
+      "sessionId": "d0ef45ce-8572-41eb-b062-60cb629c839d",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
-      "cliVersion": "2.1.333",
+      "cliVersion": "2.1.337",
       "apiKeySource": "none",
       "capabilities": [
         "interrupt_receipt_v1",
@@ -74,10 +74,12 @@
         "voice_call_talk_line_v1",
         "withdrawn_files_note_v2",
         "withdrawn_tools_v1",
+        "file_attachments_keep_existing_v1",
         "ui_pane_widget_v1",
         "reload_plugins_refuse_if_busy_v1",
         "get_usage_detached_v1",
-        "silent_resend_files_v1"
+        "lifecycle_idle_v1",
+        "comment_images_v1"
       ]
     },
     {
@@ -88,7 +90,7 @@
     {
       "seq": 10,
       "type": "context_estimate",
-      "totalTokens": 30550,
+      "totalTokens": 30658,
       "model": "claude-haiku-5-5",
       "contextWindow": null
     },
@@ -98,27 +100,27 @@
       "info": {
         "status": "allowed",
         "rateLimitType": "seven_day",
-        "resetsAt": "2026-12-05T22:00:00.000Z",
+        "resetsAt": "2026-12-12T22:00:00.000Z",
         "utilization": null,
         "windows": {
           "seven_day": {
-            "utilization": 0.56,
-            "resetsAt": "2026-12-05T22:00:00.000Z"
+            "utilization": 0.33,
+            "resetsAt": "2026-12-12T22:00:00.000Z"
           }
         },
-        "at": "2026-12-02T11:23:22.093Z"
+        "at": "2026-12-07T06:58:57.664Z"
       }
     },
     {
       "seq": 18,
       "type": "turn_result",
       "outcome": "success",
-      "durationMs": 1803,
-      "costUsdTotal": 0.0080803,
+      "durationMs": 1292,
+      "costUsdTotal": 0.00812281,
       "error": null,
       "resultExcerpt": "RESUMED",
       "userMessageUuids": [
-        "bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78"
+        "ceb17963-1872-4c89-92fa-ce19fe1b5f90"
       ],
       "synthetic": false,
       "startupFailure": false,
@@ -129,7 +131,7 @@
     {
       "seq": 19,
       "type": "prompt_lifecycle",
-      "messageUuid": "bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78",
+      "messageUuid": "ceb17963-1872-4c89-92fa-ce19fe1b5f90",
       "state": "completed"
     },
     {
@@ -141,9 +143,9 @@
   "items": {
     "cv_00000000000000000000000000000001": [
       {
-        "id": "bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78",
+        "id": "ceb17963-1872-4c89-92fa-ce19fe1b5f90",
         "order": 1,
-        "at": "2026-12-02T11:23:19.966Z",
+        "at": "2026-12-07T06:58:56.053Z",
         "parentToolUseId": null,
         "kind": "user_message",
         "text": {
@@ -158,12 +160,12 @@
         "source": "local"
       },
       {
-        "id": "msg_011Chcp9EGcfeATF2KKuBhHo:0",
+        "id": "msg_011Chmw2QqWFUARrVARoXqxb:0",
         "order": 2,
-        "at": "2026-12-02T11:23:22.090Z",
+        "at": "2026-12-07T06:58:57.661Z",
         "parentToolUseId": null,
         "kind": "assistant_text",
-        "messageId": "msg_011Chcp9EGcfeATF2KKuBhHo",
+        "messageId": "msg_011Chmw2QqWFUARrVARoXqxb",
         "blockIndex": 0,
         "model": "claude-haiku-5-5",
         "text": "RESUMED",
@@ -172,30 +174,30 @@
         "localCommand": null
       },
       {
-        "id": "ac9b7b5e-545b-4b37-9044-e9ac112808d3",
+        "id": "4bcc29d6-4148-41c1-9bfa-f2e5093cf4b3",
         "order": 3,
-        "at": "2026-12-02T11:23:22.101Z",
+        "at": "2026-12-07T06:58:57.671Z",
         "parentToolUseId": null,
         "kind": "turn_result",
         "outcome": "success",
         "subtype": "success",
         "terminalReason": "completed",
         "stopReason": "end_turn",
-        "durationMs": 1803,
-        "durationApiMs": 4055,
+        "durationMs": 1292,
+        "durationApiMs": 2879,
         "numTurns": 1,
         "usage": {
           "input": 2,
           "output": 7,
-          "cacheRead": 22420,
-          "cacheCreation": 8121
+          "cacheRead": 22421,
+          "cacheCreation": 8228
         },
-        "costUsdTotal": 0.0080803,
+        "costUsdTotal": 0.00812281,
         "costUsdTurn": null,
         "permissionDenials": 0,
         "errors": [],
         "userMessageUuids": [
-          "bfe5b7b2-c568-40e3-b1dd-cda7e80b4d78"
+          "ceb17963-1872-4c89-92fa-ce19fe1b5f90"
         ],
         "synthetic": false
       }
@@ -203,12 +205,12 @@
   },
   "detail": {
     "init": {
-      "sessionId": "62bd2b38-f6e2-4666-a48d-1540dd5917b9",
+      "sessionId": "d0ef45ce-8572-41eb-b062-60cb629c839d",
       "cwd": "<SCRATCH>\\work\\auth-probe",
       "model": "claude-haiku-5-5",
       "permissionMode": "default",
       "apiKeySource": "none",
-      "cliVersion": "2.1.333",
+      "cliVersion": "2.1.337",
       "tools": [
         "Task",
         "AskUserQuestion",
@@ -303,6 +305,7 @@
         "design-revoke",
         "list-agents",
         "team-onboarding",
+        "anthropic-skills:artifact-emulator",
         "anthropic-skills:built-in-browser",
         "anthropic-skills:chrome-browser",
         "anthropic-skills:computer-use",
@@ -354,6 +357,7 @@
         "run",
         "run-skill-generator",
         "plugin-authoring",
+        "anthropic-skills:artifact-emulator",
         "anthropic-skills:built-in-browser",
         "anthropic-skills:chrome-browser",
         "anthropic-skills:computer-use",
@@ -418,10 +422,12 @@
         "voice_call_talk_line_v1",
         "withdrawn_files_note_v2",
         "withdrawn_tools_v1",
+        "file_attachments_keep_existing_v1",
         "ui_pane_widget_v1",
         "reload_plugins_refuse_if_busy_v1",
         "get_usage_detached_v1",
-        "silent_resend_files_v1"
+        "lifecycle_idle_v1",
+        "comment_images_v1"
       ],
       "outputStyle": "default",
       "fastModeState": "off",
@@ -430,15 +436,15 @@
     "rateLimit": {
       "status": "allowed",
       "rateLimitType": "seven_day",
-      "resetsAt": "2026-12-05T22:00:00.000Z",
+      "resetsAt": "2026-12-12T22:00:00.000Z",
       "utilization": null,
       "windows": {
         "seven_day": {
-          "utilization": 0.56,
-          "resetsAt": "2026-12-05T22:00:00.000Z"
+          "utilization": 0.33,
+          "resetsAt": "2026-12-12T22:00:00.000Z"
         }
       },
-      "at": "2026-12-02T11:23:22.093Z"
+      "at": "2026-12-07T06:58:57.664Z"
     }
   },
   "unknownCounts": {},
