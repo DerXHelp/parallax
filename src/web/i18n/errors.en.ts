@@ -95,6 +95,10 @@ export const errorsEn: Record<ErrorCode, string> = {
   SESSION_WRITES_LOST: 'Claude Code could not save everything (disk full) – the history may be incomplete.',
   CLAUDE_CONFIG_INVALID: 'A settings file of Claude Code is invalid. Check it and start again.',
   CLAUDE_PROXY_INVALID: 'The proxy setting is invalid. Check HTTPS_PROXY and start again.',
+  CLAUDE_TERMS_PENDING:
+    'Your account has not answered the updated Consumer Terms yet, so Claude Code does not start.',
+  CLAUDE_RESUME_NOT_FOUND:
+    'Claude Code cannot find the conversation to resume. It may have been deleted, its folder may not be readable right now, or it is stored twice.',
   REMOTE_CONTROL_UNAVAILABLE:
     'Remote Control is not available with this Claude Code version (too old or too new for Parallax).',
   REMOTE_CONTROL_AUTH:
@@ -160,6 +164,21 @@ export const errorsEn: Record<ErrorCode, string> = {
  * the user should do; every other reason shows the text of its code.
  */
 export const errorReasonsEn = {
+  CLAUDE_TERMS_PENDING: {
+    consumer_terms_review_in_terminal:
+      'Your account has not answered the updated Consumer Terms yet. Run claude once in a terminal, review them there, then start the session again.',
+    consumer_terms_accept_on_web:
+      'Your account has not answered the updated Consumer Terms yet. Accept them on claude.ai, then start the session again.',
+  },
+  CLAUDE_STARTUP_FAILED: {
+    temp_dir_unusable:
+      'Claude Code cannot use its temp folder: it is unsafe or cannot be created. Check the temp folder of this user account.',
+    bypass_root:
+      'Claude Code does not bypass permissions while it runs as root. Choose another permission mode or run Parallax as a normal user.',
+    worktree_resume_refused:
+      "Claude Code did not resume because the session's worktree failed its safety checks. The details are shown under the turn.",
+    worktree_unverified: "The session's worktree could not be checked just now. Try again.",
+  },
   SESSION_NOT_RUNNING: {
     stopped: 'All Claude work on this computer was ended. Start the session again to go on.',
   },

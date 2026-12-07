@@ -4015,3 +4015,23 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Ein `pnpm install` braucht für die Prüfung die Registry (bei Offline-Betrieb die zwischengespeicherten Metadaten).
   - Ein Dependabot-PR mit einer zu jungen transitiven Version fällt in der CI auf, statt erst beim Übernehmen.
   - minimatch 11.0.10 (30.11.2026) ist damit schon zulässig (Backlog).
+
+## ADR-308 – Startfehler mit Grund, wirksamer Berechtigungsmodus (Nachtrag zu C.5)
+- **Datum/WP:** 07.12.2026, WP-156 (Koordinator, vom Nutzer beauftragt).
+- **Entscheidung:**
+  - `buildEnv` setzt für jeden Start `CLAUDE_CODE_STARTUP_FAILURE_RESULTS=1`. Damit endet jeder bekannte Startfehler mit
+    einem Ergebnis samt `startup_failure_reason`, nicht nur mit stderr.
+  - Neue Fehlercodes `CLAUDE_TERMS_PENDING` (beide `consumer_terms_*`, Link auf claude.ai als `params.url`) und
+    `CLAUDE_RESUME_NOT_FOUND`; `sideload_flags_disabled` → `CLAUDE_ORG_POLICY`. Weitere Gründe bekommen eigene Texte über
+    `errorReasons.CLAUDE_STARTUP_FAILED`, keinen eigenen Code.
+  - Der Link kommt nur aus dem Text der CLI und nur, wenn er https auf `claude.ai` (oder einer Subdomain) zeigt; die UI
+    öffnet ihn über den einen Weg für externe Links.
+  - Port: `AgentSession.setPermissionMode` liefert den wirksamen Modus (`PermissionMode | null`). Der Eintrag zeigt ihn
+    statt des gewünschten.
+- **Begründung:**
+  - Ohne die Variable griff die Zuordnung der Startgründe zu Codes fast nie; der Nutzer sah „Prozess unerwartet beendet“
+    statt der Abhilfe.
+  - Ein eigener Code lohnt nur, wo die Abhilfe eine eigene Handlung ist (Bedingungen annehmen, Unterhaltung fehlt). Für
+    seltene Gründe reicht ein Text je Grund.
+  - Zeigt die UI einen Modus, der nicht gilt, entscheidet der Nutzer auf falscher Grundlage, etwa bei „Berechtigungen
+    umgehen“ gegen eine Richtlinie.

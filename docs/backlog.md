@@ -34,6 +34,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   „Zurückholen“, Seitenfrage während eines Werkzeugs, MCP-Aktionen (WP-69…71), Modell in der Fußzeile (WP-74),
   Übersetzungen von `peer_message_hold` an echten Daten (WP-95); stiller Wächter-Toast mit zwei echten Rechnern
   (WP-150), Profile und Updates eines verwalteten Rechners (WP-149).
+- **Startfehler mit Grund** (WP-156 §4): einmal live, ohne Modellaufruf, eine Session mit unbekannter Session-ID
+  fortsetzen → `CLAUDE_RESUME_NOT_FOUND` statt „Prozess unerwartet beendet“.
 - **Optional:** Elicitation mit einem echten MCP-Server, Formular und URL (WP-112 §4, WP-117); fremder
   `parallax:`-Schlüssel, fremde `Parallax.lnk`, getrenntes Netzlaufwerk im Ordner-Browser (CODE-REVIEW-2-S2); WP61-01
   und WP61-03 erneut (CODE-REVIEW-3-S).
@@ -49,10 +51,7 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
 ## 4. Weitere Notizen (klein, nicht priorisiert)
-- SDK 0.3.335: eigene Fehlercodes für die neuen Startgründe `consumer_terms_*` und `resume_target_not_found` (heute
-  `CLAUDE_STARTUP_FAILED` mit `params.reason`); `setPermissionMode` meldet den wirksamen Modus – den Port damit
-  erweitern? Beides Contract-Wünsche. Die WP-61-Fälle und `getSettings()` mit CLI 2.1.337 nicht live geprüft
-  (SDK-0.3.335 §2.9).
+- SDK 0.3.335: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.337 sind nicht live geprüft (SDK-0.3.335 §2.9).
 - Rechnerweite `NPM_CONFIG_*`/`PNPM_HOME` in Sessions erhalten (Firmen-Mirror)? Heute nur über `${env:NAME}` im Profil
   (WP-11).
 - `DecisionStore.hasPlan(entryId, version)` (nur `stat`), damit `plan.list` nach einem Neustart keine Plantexte liest

@@ -709,6 +709,32 @@ export function resultErrors(errors: unknown[] | undefined): string[] {
     .map((e) => e.slice(0, 4000));
 }
 
+/** Host of the Consumer Terms page (`consumer_terms_accept_on_web`, WP-156); subdomains count too. */
+const TERMS_HOST = 'claude.ai';
+const TERMS_URL_MAX = 500;
+const HTTPS_IN_TEXT = /https:\/\/[^\s"'<>()[\]{}]+/g;
+
+/**
+ * The claude.ai link in the CLI's message of `consumer_terms_accept_on_web` (WP-156): the first https URL
+ * on claude.ai or a subdomain (no credentials, no port, trailing punctuation dropped), normalized; null
+ * when there is none. Any other link in the message is ignored.
+ */
+export function termsUrlOf(errors: unknown[] | undefined): string | null {
+  for (const text of errors ?? []) {
+    if (typeof text !== 'string') continue;
+    for (const match of text.slice(0, 4000).matchAll(HTTPS_IN_TEXT)) {
+      const candidate = match[0].replace(/[.,;:!?'"]+$/, '');
+      if (!URL.canParse(candidate)) continue;
+      const url = new URL(candidate);
+      const host = url.hostname.toLowerCase();
+      if (url.username !== '' || url.password !== '' || url.port !== '') continue;
+      if (host !== TERMS_HOST && !host.endsWith(`.${TERMS_HOST}`)) continue;
+      if (url.href.length <= TERMS_URL_MAX) return url.href;
+    }
+  }
+  return null;
+}
+
 /** rate_limit_info → RateLimitInfo (seconds → ISO, `unifiedWindows` → windows). */
 export function toRateLimitInfo(
   raw: {

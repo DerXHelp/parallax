@@ -178,6 +178,17 @@ export const ERROR_CATALOG = {
   CLAUDE_CONFIG_INVALID: { category: 'setup', http: 503, severity: 'error', retryable: false },
   /** startup_failure_reason `proxy_invalid` (company machine: check HTTPS_PROXY). */
   CLAUDE_PROXY_INVALID: { category: 'setup', http: 503, severity: 'error', retryable: false },
+  /**
+   * startup_failure_reason `consumer_terms_review_in_terminal` / `consumer_terms_accept_on_web` (SDK 0.3.335,
+   * WP-156): the account has not answered the updated Consumer Terms. `params.reason` says where to answer
+   * them; `params.url` (https on claude.ai, from the CLI's message) when they are accepted on the web.
+   */
+  CLAUDE_TERMS_PENDING: { category: 'setup', http: 503, severity: 'error', retryable: false },
+  /**
+   * startup_failure_reason `resume_target_not_found` (WP-156): Claude Code found no single conversation to
+   * resume – deleted, out of reach for now (folder not readable) or stored twice.
+   */
+  CLAUDE_RESUME_NOT_FOUND: { category: 'claude', http: 502, severity: 'error', retryable: false },
   // Remote Control (WP-64): the bridge of the installed claude to claude.ai / the Claude app.
   /** The SDK/CLI lacks the (internal) Remote Control methods – CLI too old or too new (runtime check). */
   REMOTE_CONTROL_UNAVAILABLE: { category: 'claude', http: 502, severity: 'warning', retryable: false },
@@ -433,6 +444,11 @@ const STARTUP_FAILURE_CODES: Readonly<Record<string, ErrorCode>> = {
   config_file_invalid: 'CLAUDE_CONFIG_INVALID',
   proxy_invalid: 'CLAUDE_PROXY_INVALID',
   sandbox_required_unavailable: 'CLAUDE_ORG_POLICY',
+  // SDK 0.3.335 (WP-156); reached only with CLAUDE_CODE_STARTUP_FAILURE_RESULTS (claude/env.ts).
+  consumer_terms_review_in_terminal: 'CLAUDE_TERMS_PENDING',
+  consumer_terms_accept_on_web: 'CLAUDE_TERMS_PENDING',
+  resume_target_not_found: 'CLAUDE_RESUME_NOT_FOUND',
+  sideload_flags_disabled: 'CLAUDE_ORG_POLICY',
 };
 
 const ASSISTANT_ERROR_CODES: Readonly<Record<string, ErrorCode>> = {

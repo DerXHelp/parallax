@@ -39,6 +39,7 @@ const BUILDER_VARS = new Set([
   'PARALLAX',
   'PARALLAX_ENTRY_ID',
   'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
+  'CLAUDE_CODE_STARTUP_FAILURE_RESULTS',
   'CLAUDE_AGENT_SDK_CLIENT_APP',
   'CLAUDE_CONFIG_DIR',
 ]);
@@ -313,6 +314,7 @@ describe('buildEnvReport (C.2)', () => {
       PARALLAX: '1',
       PARALLAX_ENTRY_ID: SAMPLE_IDS.entry,
       CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
+      CLAUDE_CODE_STARTUP_FAILURE_RESULTS: '1',
       CLAUDE_AGENT_SDK_CLIENT_APP: 'parallax/1.2.3',
     });
   });
@@ -352,6 +354,7 @@ describe('buildEnvReport (C.2)', () => {
       PARALLAX: '1',
       PARALLAX_ENTRY_ID: SAMPLE_IDS.entry,
       CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
+      CLAUDE_CODE_STARTUP_FAILURE_RESULTS: '1',
       CLAUDE_AGENT_SDK_CLIENT_APP: 'parallax/1.2.3',
     });
     expect(report.issues).toEqual([]);
@@ -468,6 +471,7 @@ describe('buildEnvReport (C.2)', () => {
               PARALLAX_ENTRY_ID: 'x',
               claude_agent_sdk_client_app: 'evil',
               CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '0',
+              CLAUDE_CODE_STARTUP_FAILURE_RESULTS: '0',
             },
             configDir: null,
           },
@@ -479,6 +483,7 @@ describe('buildEnvReport (C.2)', () => {
       expect(env.CLAUDE_AGENT_SDK_CLIENT_APP).toBe('parallax/1.2.3');
       expect(env.claude_agent_sdk_client_app).toBeUndefined();
       expect(env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS).toBe('1');
+      expect(env.CLAUDE_CODE_STARTUP_FAILURE_RESULTS).toBe('1');
     });
 
     it.each([['A=B'], ['NUL\0']])('rejects the invalid variable name %j', (key) => {
@@ -940,6 +945,7 @@ describe('POSIX hosts (WP-103)', () => {
     expect(Object.keys(env).sort()).toEqual([
       'CLAUDE_AGENT_SDK_CLIENT_APP',
       'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
+      'CLAUDE_CODE_STARTUP_FAILURE_RESULTS',
       'HOME',
       'PARALLAX',
       'PARALLAX_ENTRY_ID',
