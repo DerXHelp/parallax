@@ -12,9 +12,11 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Jede Zeile nennt die Quelle (WP oder Dokument), damit die Einzelheiten auffindbar bleiben.
 
 ## 1. Terminiert
-- **minimatch ≥ 11.0.10, fällig:** GHSA-3924-r96c-gp9w (niedrig, Laufzeit über `@fastify/static`). 11.0.10 ist vom
-  30.11.2026 und nach der 4-Tage-Regel (ADR-307) schon zulässig; bis zum Update ist der wöchentliche `audit.yml` rot
-  (DEPS-2026-12 §3).
+- **`standardwebhooks` 1.4.2 ab 08.12.2026 16:26 UTC:** den Block `overrides` (`standardwebhooks: 1.3.0`) aus
+  `pnpm-workspace.yaml` entfernen und `pnpm update` laufen lassen; 1.4.2 kommt ohne `@stablelib/ed25519`
+  (GHSA-x3ff-w252-2g7j, mittel, nicht erreichbar). `pnpm audit` muss danach leer bleiben (DEPS-2026-12 §5).
+- **Agent SDK 0.3.327 → neueste Version älter als 4 Tage** (am 07.12.2026: 0.3.335) nach `docs/sdk-upgrade.md`; die
+  Live-Schritte (Neuaufnahme, Smoke) brauchen die Freigabe des Nutzers (DEPS-2026-12 §5).
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).

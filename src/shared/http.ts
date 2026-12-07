@@ -351,7 +351,7 @@ export const launcherSetupRequestSchema = z.object({
   images: z
     .record(z.string().min(1).max(LIMITS.pathChars), z.base64().max(SETUP_IMAGE_BASE64_MAX_CHARS))
     .refine((images) => Object.keys(images).length <= LIMITS.favoritesMax + LIMITS.folderIconsMax, {
-      message: 'too many pictures',
+      error: 'too many pictures',
     })
     .default({}),
   force: z.boolean().default(false),

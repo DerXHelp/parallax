@@ -28,6 +28,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - „Im Editor öffnen“ gibt es nur noch für Textdateien: PDFs, Bilder und andere Binärdateien öffnen nicht mehr sinnlos im
   Editor; Strg- oder Mittelklick auf einen solchen Verweis zeigt sie im Viewer (fix/editor-nur-textdateien).
 
+### Sicherheit
+- Eine bekannte Lücke (niedrig) in `minimatch`, das `@fastify/static` mitbringt, ist geschlossen: `minimatch` 11.0.10;
+  `@fastify/static` 11 liefert zudem keine Dateien mit Punkt am Anfang mehr aus (DEPS-2026-12 §5).
+
 ## [2.4.0] – 2026-12-06
 
 ### Neu
