@@ -24,8 +24,9 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 ## 2. Wartet auf den Nutzer (Live- und Sichtprüfungen)
 - **Live-Abnahme unter Ubuntu** mit Desktop und im Server-Modus, dazu das CLI-Profil live unter Linux
   (`docs/wp/WP-109.md` §6) – auf Wunsch des Nutzers später.
-- **Alte Checklisten**, formal offen, vieles überholt (Edge → Chrome, Benachrichtigungen seit WP-144 neu): WP-41 §2.6,
-  `docs/wp/CHROME.md` §4.6, WP-61 §2.7 (N1–N28; N18 nach CR3 erneut). Beim Durchgehen ausmisten.
+- **Alte Checklisten, vorsortiert:** `docs/wp/WP-158.md` §1 – 24 Punkte zum Abhaken (davon 3 optional), etwa eine
+  Stunde. Ersetzt WP-41 §2.6, `docs/wp/CHROME.md` §4.6 und WP-61 §2.7; Überholtes und per Test Abgedecktes steht dort
+  in §2.
 - **Alt+Umschalt+Ziffer** (Favoriten) mit mehreren Tastaturlayouts (WP-119).
 - **`opusplan` und `modelPicker`** auf dem Rechner, auf dem der Fehler auffiel (WP-73).
 - **Im Alltag beobachten, live nicht geprüft:** Titel nach `/clear` (WP-143), Kopfzeile mit Task-Chips (WP-147), Strg+B,
@@ -68,6 +69,9 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   Download, `UPDATE_INVALID_SIGNATURE`, `UPDATE_DOWNGRADE_BLOCKED`, `UPDATE_NODE_TOO_OLD` (WP-89e §6).
 - Elicitation: Server-Text `unsupported` ist Englisch (bräuchte Grund-Codes); Feldschlüssel `__proto__` übersteht
   `z.record` nicht (WP-116 §4).
+- Tests, die Punkte aus WP-158 §1 überflüssig machen würden: Wiederherstellen einer gelöschten Datei mit gleichem
+  Änderungsdatum (`files/state/file-document.ts`, N13); E2E mit gemessenen Kästen für Pfad-Enden und gekürzte Pfade
+  (WP41-02, N16; Muster `e2e/wp147-header.spec.ts`).
 - Präsenz ist um 250 ms entprellt: Wer schneller weg- und zurückwechselt, behält „ungelesen“ (WP-117).
 - Agent- und Plan-Karten zeigen den Prüfhinweis der CLI nicht (WP-95).
 - Kontrast-Wächter als Test (Vitest lädt kein CSS, FIX-R5-F4); `Storage.prototype`-Spies in happy-dom wirkungslos
