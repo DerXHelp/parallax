@@ -533,6 +533,10 @@ dem steuernden Rechner spricht weiter nur mit `127.0.0.1`.
 - **„Google Chrome was not found“:** Chrome installieren, oder `--print-url` nutzen und die Adresse (60 Sekunden gültig)
   in einem Chromium-Browser öffnen.
 - **Server startet nicht:** Die Meldung nennt den Pfad der Logdatei (`%LOCALAPPDATA%\Parallax\logs`).
+- **Claude Code startet nicht:** Das Transkript nennt Grund und Abhilfe, etwa noch nicht beantwortete
+  Nutzungsbedingungen („claude.ai öffnen“ bzw. `claude` einmal in einem Terminal starten), eine Unterhaltung, die sich
+  nicht mehr fortsetzen lässt, eine ungültige Einstellungsdatei oder Proxy-Angabe oder eine Richtlinie der
+  Organisation. Den Wortlaut von Claude Code zeigt die Zeile unter dem Turn.
 - **Keine Benachrichtigungen:** Bei offenem Fenster zeigt Chrome sie selbst; dann „Nicht stören“ in Parallax prüfen.
   Ohne Fenster in Windows unter Einstellungen → System → Benachrichtigungen „Nicht stören“ und den Absender
   „Parallax“ prüfen. Unter AppLocker oder
