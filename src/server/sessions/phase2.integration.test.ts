@@ -857,19 +857,20 @@ describe('model catalogs and account limits persistent (ADR-114)', () => {
 // Settings effect, host commands, host state
 // =====================================================================================
 
-describe('settings effect (ADR-109, ADR-117)', () => {
+describe('settings effect (ADR-109, ADR-117, ADR-310)', () => {
   it('promptSuggestions from the settings at the next start; onSettingsChanged(prev, next) + host state', async () => {
     const changes: [boolean, boolean][] = [];
     const h = await setup({
       onSettingsChanged: (prev, next) => changes.push([prev.promptSuggestions, next.promptSuggestions]),
     });
     const before = h.publisher.hostStates.length;
-    await h.cmd({ name: 'settings.update', patch: { promptSuggestions: true } });
-    expect(changes).toEqual([[false, true]]);
+    // On by default (ADR-310): switching it off reaches the next start.
+    await h.cmd({ name: 'settings.update', patch: { promptSuggestions: false } });
+    expect(changes).toEqual([[true, false]]);
     expect(h.publisher.hostStates.length).toBe(before + 1);
-    expect(h.publisher.hostStates.at(-1)?.settings.promptSuggestions).toBe(true);
+    expect(h.publisher.hostStates.at(-1)?.settings.promptSuggestions).toBe(false);
     await idleEntry(h);
-    expect(h.backend.starts[0]?.promptSuggestions).toBe(true);
+    expect(h.backend.starts[0]?.promptSuggestions).toBe(false);
   });
 
   it('a throwing onSettingsChanged is reported, the command still succeeds', async () => {

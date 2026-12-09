@@ -29,6 +29,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   (WP-155).
 - Wendet Claude Code einen anderen Berechtigungsmodus an als gewählt, etwa wegen einer Richtlinie, zeigt die Session den
   Modus, der wirklich gilt (WP-156).
+- Prompt-Vorschläge sind jetzt standardmäßig eingeschaltet: Nach jedem Turn steht Claudes Vorschlag für den nächsten
+  Prompt grau im Eingabefeld, Tab übernimmt ihn. Wer die Einstellungen schon einmal gespeichert hat, behält den
+  bisherigen Wert und schaltet sie unter Einstellungen → Sessions ein (feature/prompt-vorschlaege-standard).
 
 ### Behoben
 - „Im Editor öffnen“ gibt es nur noch für Textdateien: PDFs, Bilder und andere Binärdateien öffnen nicht mehr sinnlos im

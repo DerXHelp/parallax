@@ -4049,3 +4049,16 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     den Aufrufen von Parallax funktioniert.
   - Ein Gate meldet sofort, wenn eine neue systemd-Version oder ein neues Image das Verhalten ändert.
 
+
+## ADR-310 – Prompt-Vorschläge standardmäßig an (ändert ADR-117)
+- **Datum/WP:** 09.12.2026, Koordinator (vom Nutzer gewünscht).
+- **Entscheidung:**
+  - `settings.promptSuggestions` hat den Default `true`. Neue Installationen zeigen nach jedem Turn den Vorschlag als
+    grauen Text im Eingabefeld (Tab übernimmt), wie die Konsole von Claude Code.
+  - Keine Migration: Ein gespeicherter Wert bleibt. Wer die Einstellungen schon einmal gespeichert hat, hat dort
+    `false` stehen und schaltet die Vorschläge unter Einstellungen → Sessions selbst ein.
+  - Der Hinweis unter dem Schalter nennt weiter den zusätzlichen Request je Turn.
+- **Begründung:**
+  - Der Nutzer will die Vorschläge ohne Umweg über die Einstellungen; die Mehrkosten nimmt er in Kauf.
+  - Ein gespeichertes `false` lässt sich nicht von einer bewussten Abwahl unterscheiden. Eine Migration würde eine
+    Abwahl überschreiben.
