@@ -267,7 +267,7 @@ export function sampleSettings(p: Partial<Settings> = {}): Settings {
     theme: 'dark',
     notifications: sampleNotificationSettings(),
     idleSleep: { ...DEFAULT_IDLE_SLEEP },
-    promptSuggestions: false,
+    promptSuggestions: true,
     port: null,
     autostart: { ...DEFAULT_AUTOSTART },
     editor: sampleEditorSettings(),

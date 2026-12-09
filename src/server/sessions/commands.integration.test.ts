@@ -180,7 +180,7 @@ describe('session.create', () => {
     expect(a.messageUuid).toMatch(/^[0-9a-f-]{36}$/);
     expect(h.summary(a.entryId)).toMatchObject({ title: 'Fix the', titleSource: 'prompt' });
     expect(h.backend.starts[0]).toMatchObject({ model: 'opus', permissionMode: 'plan', effort: 'high' });
-    expect(h.backend.starts[0]?.promptSuggestions).toBe(false);
+    expect(h.backend.starts[0]?.promptSuggestions).toBe(true);
     const b = await h.cmd({ name: 'session.create', cwd: HARNESS_CWD });
     expect(h.stores.registry.get(b.entryId)).toMatchObject({
       modelSetting: 'sonnet',

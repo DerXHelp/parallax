@@ -1000,7 +1000,7 @@ const settingsFields = {
   theme: themeSchema,
   notifications: notificationSettingsPatchSchema,
   idleSleep: idleSleepSchema,
-  /** SDK `promptSuggestions` (one extra request per turn, B; ADR-117) – from the next process start. */
+  /** SDK `promptSuggestions` (one extra request per turn; ADR-117, default on ADR-310) – from the next process start. */
   promptSuggestions: z.boolean(),
   port: portSettingSchema,
   autostart: autostartSchema,
@@ -1031,7 +1031,7 @@ export const settingsSchema = z.object({
   theme: settingsFields.theme.default('dark'),
   notifications: notificationSettingsSchema.default(DEFAULT_NOTIFICATION_SETTINGS),
   idleSleep: idleSleepSchema.default(DEFAULT_IDLE_SLEEP),
-  promptSuggestions: z.boolean().default(false),
+  promptSuggestions: z.boolean().default(true),
   port: portSettingSchema.default(null),
   autostart: autostartSchema.default(DEFAULT_AUTOSTART),
   editor: editorSettingsSchema.default(defaultEditorSettings),

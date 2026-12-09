@@ -488,7 +488,7 @@ describe('Sessions', () => {
     await waitFor(() => {
       expect(patches(host).slice(1)).toEqual([
         { idleSleep: { enabled: false, minutes: 1440 } },
-        { promptSuggestions: true },
+        { promptSuggestions: false },
       ]);
     });
     // Without idle sleep the minutes cannot be edited.
@@ -853,7 +853,7 @@ describe('saving (optimistic, rollback on failure)', () => {
     const suggestions = screen.getByRole('switch', { name: 'Prompt suggestions' });
     await user.click(suggestions);
     await waitFor(() => {
-      expect(suggestions.getAttribute('aria-checked')).toBe('true');
+      expect(suggestions.getAttribute('aria-checked')).toBe('false');
     });
     expect(within(dialog).getByRole('alert')).toBe(alert);
     await user.click(within(alert).getByRole('button', { name: 'Dismiss' }));
@@ -865,8 +865,9 @@ describe('saving (optimistic, rollback on failure)', () => {
     const user = userEvent.setup();
     renderPage('sessions');
     const toggle = screen.getByRole('switch', { name: 'Prompt suggestions' });
-    await user.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 
   it('a refused number goes back to the stored value', async () => {
