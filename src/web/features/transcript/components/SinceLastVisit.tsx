@@ -1,9 +1,10 @@
 import { ArrowUpIcon, XIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
 import type { SessionSummary, TranscriptItem, TurnSummary } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
 import { useI18n } from '@web/i18n';
 import { shortPath } from '@web/lib/path-display';
+import { useShellRequestHandler } from '@web/shell/requests';
 import { useSessionPaths } from '@web/state/host-platform';
 import { useSessionSelector, useSummarySelector } from '@web/state/hooks';
 import { Button } from '@web/ui/button';
@@ -19,6 +20,49 @@ const FILES_SHOWN = 5;
 const EMPTY_ITEMS: readonly TranscriptItem[] = Object.freeze([]);
 const selectItems = (view: SessionViewState): readonly TranscriptItem[] => view.items;
 const selectTurnSummary = (summary: SessionSummary): TurnSummary | null => summary.turnSummary;
+
+/**
+ * WP-159 (walk-through, §3.7 "Ankommen"): the shell request `transcript.revealSinceLastVisit` of this
+ * session shows the card again (also after it was closed) and focuses its jump "To the first new
+ * message" – the card itself when it has none, the list when there is no card. A request while the
+ * view still loads is taken and carried out once it is there (`ready`).
+ */
+export function useRevealSinceLastVisit({
+  sessionKey,
+  ready,
+  rootRef,
+  reopen,
+  fallback,
+}: {
+  sessionKey: string;
+  /** The view is there (the card can render). */
+  ready: boolean;
+  /** The transcript the card stands in. */
+  rootRef: RefObject<HTMLElement | null>;
+  /** Shows the card again. */
+  reopen: () => void;
+  /** Focus target without a card (the list). */
+  fallback: () => HTMLElement | null;
+}): void {
+  const [requested, setRequested] = useState(0);
+  const handled = useRef(0);
+  useShellRequestHandler('transcript.revealSinceLastVisit', (request) => {
+    if (request.sessionKey !== sessionKey) return false;
+    reopen();
+    setRequested((count) => count + 1);
+    return true;
+  });
+  const focus = useEffectEvent(() => {
+    const card = rootRef.current?.querySelector<HTMLElement>('[data-slot="since-last-visit"]') ?? null;
+    const target = card?.querySelector<HTMLElement>('[data-action="since-jump"]') ?? card ?? fallback();
+    target?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    if (requested === handled.current || !ready) return;
+    handled.current = requested;
+    focus();
+  }, [requested, ready]);
+}
 
 /**
  * WP-65 §1.2 "Since you were last here": a closable card at the top of the transcript when at least
@@ -54,7 +98,9 @@ export function SinceLastVisit({
     <section
       data-slot="since-last-visit"
       aria-labelledby={`since-${sessionKey}`}
-      className="bg-card absolute inset-x-4 top-2 z-10 mx-auto grid max-w-3xl gap-1.5 rounded-md border px-3 py-2 text-xs shadow-md"
+      // WP-159: the walk-through focuses the card when it has no jump.
+      tabIndex={-1}
+      className="bg-card focus-visible:ring-ring/60 absolute inset-x-4 top-2 z-10 mx-auto grid max-w-3xl gap-1.5 rounded-md border px-3 py-2 text-xs shadow-md outline-none focus-visible:ring-2"
     >
       <div className="flex items-center gap-2">
         <h2 id={`since-${sessionKey}`} className="font-semibold">

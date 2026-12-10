@@ -25,6 +25,13 @@ export function useTranscriptSettings(): TranscriptSettings | null {
   return useContext(TranscriptSettingsContext);
 }
 
+/**
+ * WP-159 (ADR-312): "questions in text" are on for the shown session (host feature and setting,
+ * `state/text-questions.ts`) – set once by the TranscriptView, so the rows do not each watch the host.
+ * False outside it (subagent panel, playground): no marks, no passages.
+ */
+export const TextQuestionsContext = createContext(false);
+
 /** Message UUIDs still in `detail.queue` (B "Gequeuete Nachrichten" – shown grey until taken over). */
 export const QueuedIdsContext = createContext<ReadonlySet<string>>(new Set());
 

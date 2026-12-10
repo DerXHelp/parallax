@@ -399,8 +399,6 @@ const PENDING_REQUEST_KINDS: ReadonlySet<ShellRequestKind> = new Set([
   'worktree.cleanup',
   'search.open',
   'favorite.edit',
-  // WP-159 scaffolding: the transcript's handler arrives with package 159c.
-  'transcript.revealSinceLastVisit',
 ]);
 
 /** Slots whose feature arrives with a later package (WP-110 scaffolding: WP-113, WP-114, WP-115). */
@@ -629,8 +627,9 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
         await user.clear(composer);
         continue;
       }
-      if (request.kind === 'revealItem') {
-        // WP-115: the transcript of the selected session takes the jump to a search hit (no dialog).
+      if (request.kind === 'revealItem' || request.kind === 'transcript.revealSinceLastVisit') {
+        // WP-115: the transcript of the selected session takes the jump to a search hit; WP-159: the
+        // walk-through's jump to "Since you were last here" (both without a dialog).
         continue;
       }
       if (request.kind === 'session.exit') {
