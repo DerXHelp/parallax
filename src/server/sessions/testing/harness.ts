@@ -148,6 +148,11 @@ export interface EngineHarnessOptions {
    */
   drafts?: boolean;
   /**
+   * WP-159: pass the memory store of "questions in text" to the engine (default false) – with it the
+   * detection runs (like compose.ts with `features.textQuestions`); without it nothing is detected.
+   */
+  textQuestions?: boolean;
+  /**
    * Phase 3 (WP-52): `FakeBackendOptions.filesRoot` – the real files of `fake:plan`,
    * `fake:background`, `fake:files`. Default: a fresh folder below the test home
    * (`PARALLAX_HOME`, else the OS temp), created on the first write and removed by `close()`; never
@@ -312,7 +317,7 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
   });
   const proc = createHarnessProc(options.proc);
   const errors: { error: unknown; context: string }[] = [];
-  const { attachments, drafts, ...base } = stores;
+  const { attachments, drafts, textQuestions, ...base } = stores;
   const manager = createSessionManager({
     backend,
     claude,
@@ -320,6 +325,7 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
       ...base,
       ...(options.attachments === false ? {} : { attachments }),
       ...(options.drafts === false ? {} : { drafts }),
+      ...(options.textQuestions === true ? { textQuestions } : {}),
     },
     host: {
       ...HARNESS_HOST,

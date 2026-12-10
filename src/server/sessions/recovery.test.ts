@@ -11,6 +11,7 @@ import {
   registryFacts,
   splitOrphanRecords,
   wasActive,
+  withoutTextQuestions,
   type OrphanDeps,
   type OrphanResult,
 } from './recovery';
@@ -36,6 +37,18 @@ describe('registryFacts (R0-17)', () => {
     expect(wasActive(sampleEntry({ lastRunState: 'starting' }))).toBe(true);
     expect(wasActive(sampleEntry({ lastRunState: 'working' }))).toBe(true);
     expect(wasActive(sampleEntry({ lastRunState: 'idle' }))).toBe(false);
+  });
+
+  it('WP-159: the cached count of questions in text until the file is loaded; cleared while the detection is off', () => {
+    const entry = sampleEntry({
+      lastRunState: 'idle',
+      openTextQuestions: 3,
+      textQuestionPreview: 'Soll ich?',
+    });
+    expect(registryFacts(entry).openTextQuestions).toBe(3);
+    expect(withoutTextQuestions(entry)).toMatchObject({ openTextQuestions: 0, textQuestionPreview: null });
+    const none = sampleEntry();
+    expect(withoutTextQuestions(none)).toBe(none);
   });
 });
 

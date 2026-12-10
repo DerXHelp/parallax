@@ -357,7 +357,7 @@ async function createSession(
     const messageUuid = await s.lifecycle.run(async () => {
       const attachments = await materializeForNewEntry(core, s, checked);
       await startRuntime(s, core, { byClientId: clientId, since });
-      return deliverPrompt(s, core, prompt.text, 'next', since, { attachments, pastes });
+      return deliverPrompt(s, core, prompt.text, 'next', since, { attachments, pastes, own: true });
     });
     return { entryId: entry.id, messageUuid };
   } catch (error) {
@@ -631,11 +631,21 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     // WP-110 (F6): every entry state (the mark is Parallax's own).
     case 'session.setUnread':
       return setUnread(core, s, cmd);
-    // WP-159 (ADR-312): "questions in text" – every entry state; implemented by package 159a.
-    case 'textQuestions.update':
+    // WP-159 (ADR-312): "questions in text" – every entry state (the answers are Parallax's own).
+    case 'textQuestions.update': {
+      const textQuestion = await s.textQuestions.update(cmd.textQuestionId, {
+        answer: cmd.answer,
+        dismissed: cmd.dismissed,
+      });
+      return { textQuestion } satisfies CommandResult<'textQuestions.update'>;
+    }
     case 'textQuestions.dismissMany':
-    case 'textQuestions.addPassage':
-      throw notImplemented(cmd.name);
+      await s.textQuestions.dismissMany(cmd.textQuestionIds, cmd.dismissed);
+      return {} satisfies CommandResult<'textQuestions.dismissMany'>;
+    case 'textQuestions.addPassage': {
+      const textQuestion = await s.textQuestions.addPassage(cmd.itemId, cmd.quote, cmd.answer);
+      return { textQuestion } satisfies CommandResult<'textQuestions.addPassage'>;
+    }
   }
 }
 
@@ -867,7 +877,10 @@ async function sendPrompt(
     // before its own start waits for an orphan check).
     accept();
     if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
-    return deliverPrompt(s, core, text, cmd.priority, since, { attachments, pastes });
+    const sent = deliverPrompt(s, core, text, cmd.priority, since, { attachments, pastes, own: true });
+    // WP-159: the answers go out with this prompt ("sent (queued)" until it is delivered).
+    s.textQuestions.markPending(cmd.textQuestionIds ?? [], sent);
+    return sent;
   });
   if (draftAtSend !== null && s.draft === draftAtSend) s.setDraft(null);
   return { messageUuid };

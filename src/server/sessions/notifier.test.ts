@@ -18,6 +18,7 @@ import {
   chooseChannelWithReason,
   decisionsCleared,
   isProjectMuted,
+  isTextQuestionRoute,
   isViewedByVisibleClient,
   isWatchedByFocusedClient,
   observeFocus,
@@ -28,6 +29,7 @@ import {
   routeChannel,
   routeMessageNotification,
   routeNotification,
+  textQuestionsCleared,
   type ChannelReason,
   type FocusHistory,
   type PlannedNotification,
@@ -1190,5 +1192,94 @@ describe('routeMessageNotification (WP-130, ADR-274)', () => {
       planned: { clientId: null, kind: 'message', native: false, relayClientId: RELAY },
       relay: 'no_local_focus',
     });
+  });
+});
+
+describe('questions in text (WP-159)', () => {
+  const working = sampleStatusFacts({ runState: 'working' });
+  const decisions = {
+    permission: 0,
+    question: 0,
+    plan: 0,
+    elicitation: 0,
+    oldestKind: null,
+    oldestAt: null,
+    expired: 0,
+  } as const;
+  const withQuestions = (durationMs: number, endedAt = SAMPLE_TIME, extra: Partial<StatusFacts> = {}) =>
+    sampleStatusFacts({
+      runState: 'idle',
+      unread: true,
+      openTextQuestions: 2,
+      lastTurn: { outcome: 'success', endedAt, durationMs },
+      ...extra,
+    });
+  const away = [client(1, { focused: false, visible: false, viewing: null })];
+  const elsewhere = [client(1, { focused: true, visible: true, viewing: OTHER })];
+
+  it('a turn ending into questions is a "question" (instead of "done") and marked as text questions', () => {
+    const next = withQuestions(1_000);
+    const route = routeNotification(working, next, NOW, away, ENTRY);
+    expect(route).toMatchObject({ kind: 'question', planned: { kind: 'question', delivery: 'system' } });
+    expect(route === null ? null : isTextQuestionRoute(route, next, NOW)).toBe(true);
+  });
+
+  it("a question of Claude's tool is no text-question route", () => {
+    const next = sampleStatusFacts({
+      runState: 'working',
+      decisions: { ...decisions, question: 1, oldestKind: 'question' },
+    });
+    const route = routeNotification(working, next, NOW, away, ENTRY);
+    expect(route?.kind).toBe('question');
+    expect(route === null ? null : isTextQuestionRoute(route, next, NOW)).toBe(false);
+  });
+
+  it('turnStartedAt: the done threshold of a focused window applies only to the turn that just ended', () => {
+    const short = DONE_NOTIFY_MIN_TURN_MS - 1;
+    // The short turn that just ended: below the threshold of a window focused elsewhere.
+    expect(routeNotification(working, withQuestions(short), NOW, elsewhere, ENTRY)).toBeNull();
+    expect(
+      routeNotification(
+        working,
+        withQuestions(short),
+        NOW,
+        elsewhere,
+        ENTRY,
+        true,
+        undefined,
+        null,
+        false,
+        SAMPLE_TIME,
+      ),
+    ).toBeNull();
+    // lastTurn is older than the turn that just started (e.g. a turn without result): no gate.
+    const before = new Date(Date.parse(SAMPLE_TIME) - 60_000).toISOString();
+    expect(
+      routeNotification(
+        working,
+        withQuestions(short, before),
+        NOW,
+        elsewhere,
+        ENTRY,
+        true,
+        undefined,
+        null,
+        false,
+        SAMPLE_TIME,
+      )?.kind,
+    ).toBe('question');
+  });
+
+  it('textQuestionsCleared: the last open question went and no decision is open', () => {
+    const open = withQuestions(1_000);
+    const none = { ...open, openTextQuestions: 0 };
+    expect(textQuestionsCleared(open, none)).toBe(true);
+    expect(textQuestionsCleared(none, none)).toBe(false);
+    expect(textQuestionsCleared(open, { ...open, openTextQuestions: 1 })).toBe(false);
+    const decision = {
+      ...none,
+      decisions: { ...decisions, permission: 1, oldestKind: 'permission' as const },
+    };
+    expect(textQuestionsCleared(open, decision)).toBe(false);
   });
 });

@@ -1,0 +1,145 @@
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { SAMPLE_IDS, sampleId, sampleTextQuestion } from '@shared/samples';
+import { TEXT_QUESTIONS_SCHEMA_VERSION, type TextQuestionsFile } from '@shared/text-questions';
+import { makeTempHome } from '../http/testServer';
+import { entryDir } from './decisions';
+import { createStoreWarnings } from './jsonStore';
+import { TEXT_QUESTIONS_FILE, createTextQuestionStore, textQuestionsPath } from './textQuestions';
+
+const ENTRY = SAMPLE_IDS.entry;
+
+function sampleFile(p: Partial<TextQuestionsFile> = {}): TextQuestionsFile {
+  return {
+    schemaVersion: TEXT_QUESTIONS_SCHEMA_VERSION,
+    conversationId: SAMPLE_IDS.conversation,
+    afterOrder: 3,
+    nextNumber: 2,
+    questions: [sampleTextQuestion()],
+    ...p,
+  };
+}
+
+async function exists(file: string): Promise<boolean> {
+  try {
+    await readFile(file, 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function writeRaw(home: string, text: string): Promise<string> {
+  const file = textQuestionsPath(home, ENTRY);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, text, 'utf8');
+  return file;
+}
+
+describe('TextQuestionStore (entries/<id>/text-questions.json, WP-159)', () => {
+  it('round trip: save → close → a new store loads the same list (no .bak)', async () => {
+    const home = await makeTempHome('text-questions-');
+    const store = createTextQuestionStore({ home, debounceMs: 5 });
+    expect(await store.load(ENTRY)).toBeNull();
+    const file = sampleFile();
+    store.save(ENTRY, file);
+    expect(await store.load(ENTRY)).toEqual(file);
+    await store.close();
+
+    expect(JSON.parse(await readFile(textQuestionsPath(home, ENTRY), 'utf8'))).toEqual(file);
+    expect(await readdir(entryDir(home, ENTRY))).toEqual([TEXT_QUESTIONS_FILE]);
+    const again = createTextQuestionStore({ home });
+    expect(await again.load(ENTRY)).toEqual(file);
+    expect(await again.load(sampleId('en', 2))).toBeNull();
+    await again.close();
+  });
+
+  it('a loaded list is a copy (changing it changes nothing stored)', async () => {
+    const home = await makeTempHome('text-questions-');
+    const store = createTextQuestionStore({ home, debounceMs: 60_000 });
+    store.save(ENTRY, sampleFile());
+    const loaded = await store.load(ENTRY);
+    loaded?.questions.pop();
+    expect((await store.load(ENTRY))?.questions).toHaveLength(1);
+    await store.close();
+  });
+
+  it('save(null) and remove delete the file', async () => {
+    const home = await makeTempHome('text-questions-');
+    const store = createTextQuestionStore({ home, debounceMs: 60_000 });
+    store.save(ENTRY, sampleFile());
+    await store.flush();
+    expect(await exists(textQuestionsPath(home, ENTRY))).toBe(true);
+    store.save(ENTRY, null);
+    await store.flush();
+    expect(await exists(textQuestionsPath(home, ENTRY))).toBe(false);
+    store.save(ENTRY, sampleFile());
+    await store.flush();
+    await store.remove(ENTRY);
+    expect(await exists(textQuestionsPath(home, ENTRY))).toBe(false);
+    expect(await store.load(ENTRY)).toBeNull();
+    await store.close();
+  });
+
+  it('writes are debounced: only the last of several saves reaches the file', async () => {
+    const home = await makeTempHome('text-questions-');
+    const store = createTextQuestionStore({ home, debounceMs: 60_000 });
+    store.save(ENTRY, sampleFile({ nextNumber: 2 }));
+    store.save(ENTRY, sampleFile({ nextNumber: 3 }));
+    expect(await exists(textQuestionsPath(home, ENTRY))).toBe(false);
+    await store.flush();
+    const written = JSON.parse(await readFile(textQuestionsPath(home, ENTRY), 'utf8')) as TextQuestionsFile;
+    expect(written.nextNumber).toBe(3);
+    await store.close();
+  });
+
+  it('a corrupt file goes to quarantine (warning) and counts as no list', async () => {
+    const home = await makeTempHome('text-questions-');
+    await writeRaw(home, '{ not json');
+    const warnings = createStoreWarnings();
+    const store = createTextQuestionStore({ home, warnings });
+    expect(await store.load(ENTRY)).toBeNull();
+    expect(warnings.list().map((w) => w.error.code)).toEqual(['STORE_CORRUPT_QUARANTINED']);
+    const files = await readdir(entryDir(home, ENTRY));
+    expect(files.some((f) => f.startsWith(`${TEXT_QUESTIONS_FILE}.corrupt-`))).toBe(true);
+    await store.close();
+  });
+
+  it('a file that breaks the schema goes to quarantine too', async () => {
+    const home = await makeTempHome('text-questions-');
+    await writeRaw(home, JSON.stringify({ ...sampleFile(), nextNumber: 0 }));
+    const warnings = createStoreWarnings();
+    const store = createTextQuestionStore({ home, warnings });
+    expect(await store.load(ENTRY)).toBeNull();
+    expect(warnings.list().map((w) => w.error.code)).toEqual(['STORE_CORRUPT_QUARANTINED']);
+    await store.close();
+  });
+
+  it('a newer schema version stays untouched (no write, no delete, STORE_VERSION_TOO_NEW)', async () => {
+    const home = await makeTempHome('text-questions-');
+    const text = JSON.stringify({ ...sampleFile(), schemaVersion: TEXT_QUESTIONS_SCHEMA_VERSION + 1 });
+    const file = await writeRaw(home, text);
+    const warnings = createStoreWarnings();
+    const store = createTextQuestionStore({ home, warnings, debounceMs: 1 });
+    expect(await store.load(ENTRY)).toBeNull();
+    store.save(ENTRY, sampleFile());
+    await store.flush();
+    await store.remove(ENTRY);
+    expect(await readFile(file, 'utf8')).toBe(text);
+    expect(warnings.list().map((w) => w.error.code)).toContain('STORE_VERSION_TOO_NEW');
+    await store.close();
+  });
+
+  it('refuses an invalid list (zod) and ignores saves after close', async () => {
+    const home = await makeTempHome('text-questions-');
+    const store = createTextQuestionStore({ home, debounceMs: 1 });
+    expect(() => {
+      store.save(ENTRY, sampleFile({ afterOrder: -2 }));
+    }).toThrow();
+    await store.close();
+    store.save(ENTRY, sampleFile());
+    await store.flush();
+    expect(await exists(textQuestionsPath(home, ENTRY))).toBe(false);
+  });
+});
