@@ -16,7 +16,7 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { ClientId, EntryId, PromptPriority } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
-import type { Decision, DecisionResponse, Profile, SessionSummary } from '@shared/model';
+import type { Decision, DecisionResponse, HostState, Profile, SessionSummary } from '@shared/model';
 import { pathFlavorOfShape, pathRules } from '@shared/paths';
 import {
   commandResultSchemas,
@@ -182,6 +182,15 @@ export interface EngineHarnessOptions {
   outputStyleError?: boolean;
   /** WP-70: `SessionManagerDeps.loginState` (ProfileSummary.login in the host state). */
   loginState?: SessionManagerDeps['loginState'];
+  /**
+   * WP-160: the virtual clock to use (default a new one) – the planner of `scheduleHarness.ts` shares it;
+   * `restart()` keeps it, so the clock goes on.
+   */
+  timers?: ManualTimers;
+  /** WP-160: `SessionManagerDeps.host.schedules` (`HostState.schedules`, `timeZone`). */
+  hostSchedules?: () => Pick<HostState, 'schedules' | 'timeZone'>;
+  /** WP-160: `SessionManagerDeps.onStopWork` (the planner's emergency stop). */
+  onStopWork?: SessionManagerDeps['onStopWork'];
 }
 
 /** A not yet existing folder for the fake files of one harness (below the test home). */
@@ -281,7 +290,7 @@ function createHarnessProc(overrides: Partial<ProcDeps> = {}): HarnessProc {
 }
 
 export async function createEngineHarness(options: EngineHarnessOptions = {}): Promise<EngineHarness> {
-  const timers = createManualTimers();
+  const timers = options.timers ?? createManualTimers();
   const clockStart = Date.parse(options.clockStart ?? SAMPLE_TIME);
   const now = (): Date => new Date(clockStart + timers.elapsed());
   const stores: HarnessStores = options.stores ?? {
@@ -332,7 +341,9 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
       ...(options.port === undefined ? {} : { port: options.port }),
       ...(options.systemIntegration === undefined ? {} : { systemIntegration: options.systemIntegration }),
       ...(options.platform === undefined ? {} : { platform: options.platform }),
+      ...(options.hostSchedules === undefined ? {} : { schedules: options.hostSchedules }),
     },
+    ...(options.onStopWork === undefined ? {} : { onStopWork: options.onStopWork }),
     ...(options.hostCommands === undefined ? {} : { hostCommands: options.hostCommands }),
     ...(options.onSettingsChanged === undefined ? {} : { onSettingsChanged: options.onSettingsChanged }),
     ...(options.extraWarnings === undefined ? {} : { extraWarnings: options.extraWarnings }),

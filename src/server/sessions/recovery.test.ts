@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeError } from '@shared/errors';
 import { toolCallItemSchema } from '@shared/model';
-import { SAMPLE_TIME, sampleEntry, sampleId, sampleItems } from '@shared/samples';
+import { SAMPLE_IDS, SAMPLE_TIME, sampleEntry, sampleId, sampleItems } from '@shared/samples';
 import type { ProcessFilter, ProcessInfo, ProcessQueryResult } from '../lib/process';
 import type { ProcessRecord } from './processStore';
 import {
@@ -49,6 +49,18 @@ describe('registryFacts (R0-17)', () => {
     expect(withoutTextQuestions(entry)).toMatchObject({ openTextQuestions: 0, textQuestionPreview: null });
     const none = sampleEntry();
     expect(withoutTextQuestions(none)).toBe(none);
+  });
+
+  it('WP-160: the run of a plan keeps its `scheduledRun` (plan, run, counters)', () => {
+    const scheduledRun = {
+      scheduleId: SAMPLE_IDS.schedule,
+      runId: SAMPLE_IDS.scheduleRun,
+      dueAt: SAMPLE_TIME,
+      autoContinues: 1,
+      autoContinueEnded: false,
+    };
+    const entry = sampleEntry({ scheduledRun, openTextQuestions: 2, textQuestionPreview: 'Soll ich?' });
+    expect(withoutTextQuestions(entry).scheduledRun).toEqual(scheduledRun);
   });
 });
 

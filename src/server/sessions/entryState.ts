@@ -458,6 +458,11 @@ export class EntryState {
   externalRunning = true;
   /** ADR-112: the scheduled "continue" (`Entry.continueAt`); survives process ends, not the shutdown. */
   continueTimer: TimerHandle | null = null;
+  /**
+   * WP-160 (§4.7): the planned "continue" was planned by Parallax for a scheduled run (checked again when
+   * due); false for the user's own plan and after a restart. Cleared with the plan (`cancelContinue`).
+   */
+  autoContinue = false;
   /** ADR-147: "implement with a fresh context" runs (every further decision.respond → SESSION_BUSY). */
   freshContextRunning = false;
   private removedFlag = false;
