@@ -336,4 +336,24 @@ export const en = {
     input: 'Input',
     structured: 'Structured result',
   },
+  /**
+   * WP-159 (ADR-312): marks of "questions in text" – a Parallax add-on, never Claude's own question
+   * tool – and answering a marked passage of Claude's text.
+   */
+  textQuestions: {
+    /** The number button after a mark (`aria-label`); the number itself comes from CSS. */
+    answer: 'Answer question in text {number}',
+    answered: 'Question in text {number} – answered, edit the answer',
+    answerPassage: 'Answer passage {number}',
+    answeredPassage: 'Passage {number} – answered, edit the answer',
+    /** Tooltips of the marks. */
+    detected: 'Detected by Parallax',
+    marked: 'Marked by you',
+    /** The small bar at a selection in Claude's text. */
+    toolbar: 'Answer this passage',
+    reply: 'Answer',
+    replyKey: 'C',
+    replyHint: 'Adds the passage with a quote to "Questions in text" at the message field',
+    full: 'At most {max} passages',
+  },
 };

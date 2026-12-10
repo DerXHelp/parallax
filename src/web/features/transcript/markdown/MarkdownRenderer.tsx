@@ -1,4 +1,4 @@
-import { ImageIcon } from 'lucide-react';
+import { CheckIcon, ImageIcon } from 'lucide-react';
 import {
   createContext,
   memo,
@@ -21,6 +21,11 @@ import { useSessionPaths } from '@web/state/host-platform';
 import { useSummarySelector } from '@web/state/hooks';
 import { CodeBlock } from '../components/CodeBlock';
 import { splitMarkdownBlocks } from '@web/lib/markdown-blocks';
+import {
+  rehypeTextQuestionMarks,
+  textQuestionMarkOf,
+  type TextQuestionMark,
+} from '@web/lib/text-question-marks';
 import { markdownUrlTransform, safeHttpUrl } from '../lib/safe-url';
 import { preserveWindowsPaths } from '../lib/windows-paths';
 import { FileRefContext, FileReference, linkedPath, LinkedText, type FileRefBase } from './FileReference';
@@ -36,6 +41,9 @@ import { fileRefOf, rehypeFileRefs } from './rehype-file-refs';
  * inline code and local link targets become the `FileLink` slot (`verify`, FileReference.tsx) –
  * not in code blocks, and not in the block that is still streaming (half a path would be checked).
  * WP-104: references are found and resolved with the path rules of the session's host.
+ * WP-159 (ADR-312): the "questions in text" of an item (`textQuestions`) are marked in its finished
+ * text (`rehypeTextQuestionMarks`, after the file references): a `mark` in the Parallax teal and a
+ * number button whose digit comes from CSS (`::after`), never part of the text.
  */
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -48,6 +56,14 @@ function fileRefPlugins(fileRefs: FileRefBase | null): RehypePlugins {
   if (fileRefs === null) return NO_REHYPE_PLUGINS;
   if (fileRefs.rules.flavor === 'win32') return WINDOWS_FILE_REF_PLUGINS;
   return [[rehypeFileRefs, { rules: fileRefs.rules, cwd: fileRefs.cwd }]];
+}
+
+const NO_MARKS: readonly TextQuestionMark[] = Object.freeze([]);
+
+/** WP-159: the marks run after the file references (a mark then holds a whole reference). */
+function blockPlugins(fileRefs: FileRefBase | null, marks: readonly TextQuestionMark[]): RehypePlugins {
+  const plugins = fileRefPlugins(fileRefs);
+  return marks.length === 0 ? plugins : [...plugins, [rehypeTextQuestionMarks, marks]];
 }
 
 /** WP-130 (ADR-275): relative references resolve in the CLI's worktree while it works there. */
@@ -183,6 +199,66 @@ function Image({ src, alt }: Props<'img'>) {
   );
 }
 
+/** WP-159: a question in text (`rehypeTextQuestionMarks`); marks come only from there (`skipHtml`). */
+function Mark({ node, children }: Props<'mark'>) {
+  const t = useT();
+  const mark = textQuestionMarkOf(node);
+  if (mark === null) return <mark>{children}</mark>;
+  return (
+    <mark
+      data-text-question-id={mark.id}
+      data-answered={mark.answered ? 'true' : undefined}
+      title={
+        mark.source === 'passage'
+          ? t('transcript.textQuestions.marked')
+          : t('transcript.textQuestions.detected')
+      }
+      className={cn(
+        'text-inherit decoration-text-questions rounded-[2px] underline decoration-dotted underline-offset-[3px]',
+        mark.answered ? 'bg-transparent' : 'bg-text-questions-mark',
+      )}
+    >
+      {children}
+    </mark>
+  );
+}
+
+/**
+ * WP-159: the number after a mark – no text of its own, the digit comes from `::after` (never in
+ * `textContent`, copied text or a selection's text). A click focuses the answer field in the card
+ * (event delegation in TranscriptView: `data-text-question-id`).
+ */
+function TextQuestionNumber({ node }: Props<'button'>) {
+  const t = useT();
+  const mark = textQuestionMarkOf(node);
+  if (mark === null) return null;
+  const passage = mark.source === 'passage';
+  const label = mark.answered
+    ? t(passage ? 'transcript.textQuestions.answeredPassage' : 'transcript.textQuestions.answered', {
+        number: mark.number,
+      })
+    : t(passage ? 'transcript.textQuestions.answerPassage' : 'transcript.textQuestions.answer', {
+        number: mark.number,
+      });
+  return (
+    <button
+      type="button"
+      data-text-question-id={mark.id}
+      data-number={mark.number}
+      data-answered={mark.answered ? 'true' : undefined}
+      aria-label={label}
+      title={passage ? t('transcript.textQuestions.marked') : t('transcript.textQuestions.detected')}
+      className={cn(
+        'bg-text-questions text-background mx-0.5 inline-flex h-3.5 min-w-3.5 cursor-pointer items-center justify-center gap-px rounded-full px-1 align-[0.1em]',
+        'text-[0.625rem] leading-none font-semibold select-none after:content-[attr(data-number)] hover:opacity-85',
+        'focus-visible:ring-ring/60 outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
+      )}
+    >
+      {mark.answered ? <CheckIcon aria-hidden className="size-2.5" strokeWidth={3} /> : null}
+    </button>
+  );
+}
+
 function Input({ type, checked }: Props<'input'>) {
   if (type !== 'checkbox') return null;
   return (
@@ -196,6 +272,8 @@ const COMPONENTS: Components = {
   p: ({ children }) => <p className="my-2 first:mt-0 last:mb-0">{children}</p>,
   a: Link,
   span: Span,
+  mark: Mark,
+  button: TextQuestionNumber,
   img: Image,
   code: Code,
   pre: Pre,
@@ -247,12 +325,14 @@ const MarkdownBlockView = memo(function MarkdownBlockView({
   text,
   openFence,
   fileRefs,
+  marks,
 }: {
   text: string;
   openFence: boolean;
   fileRefs: FileRefBase | null;
+  marks: readonly TextQuestionMark[];
 }) {
-  const rehypePlugins = useMemo(() => fileRefPlugins(fileRefs), [fileRefs]);
+  const rehypePlugins = useMemo(() => blockPlugins(fileRefs, marks), [fileRefs, marks]);
   return (
     <OpenFenceContext value={openFence}>
       <FileRefContext value={fileRefs}>
@@ -275,11 +355,14 @@ export function MarkdownRenderer({
   streaming,
   sessionKey,
   baseDir,
+  textQuestions = NO_MARKS,
 }: {
   text: string;
   streaming: boolean;
   sessionKey?: string | undefined;
   baseDir?: string | undefined;
+  /** WP-159: questions in text to mark (only in a finished text). */
+  textQuestions?: readonly TextQuestionMark[] | undefined;
 }) {
   // V2-12: backslashes of Windows paths in running text stay visible (`\.` is no escape there).
   const blocks = useMemo(() => splitMarkdownBlocks(preserveWindowsPaths(text)), [text]);
@@ -296,6 +379,7 @@ export function MarkdownRenderer({
       text={block.text}
       openFence={streaming && block.openFence}
       fileRefs={streaming && index === blocks.length - 1 ? null : fileRefs}
+      marks={streaming ? NO_MARKS : textQuestions}
     />
   ));
 }

@@ -1,11 +1,21 @@
 import { ArrowDownIcon, HistoryIcon } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { VList, type VListHandle } from 'virtua';
 import type { QueuedPrompt, SessionSummary, TranscriptItem } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { hostOfSession } from '@web/lib/host-urls';
+import { focusTextQuestion } from '@web/shell/text-question-focus';
 import { useTranscriptFollowHandler } from '@web/shell/transcript-follow';
 import { loadEarlier } from '@web/state/actions';
 import { errorPayloadOf } from '@web/state/connection';
@@ -24,11 +34,13 @@ import { Skeleton } from '@web/ui/skeleton';
 import { Spinner } from '@web/ui/spinner';
 import { ToolImagesGallery } from './components/ImageGallery';
 import { ImageViewer } from './components/ImageViewer';
+import { PassageToolbar } from './components/PassageToolbar';
 import { RevealExcerpt } from './components/RevealExcerpt';
-import { SinceLastVisit } from './components/SinceLastVisit';
+import { SinceLastVisit, useRevealSinceLastVisit } from './components/SinceLastVisit';
 import {
   BlobHostContext,
   QueuedIdsContext,
+  TextQuestionsContext,
   TranscriptSettingsContext,
   type TranscriptSettings,
 } from './context';
@@ -39,6 +51,7 @@ import { buildRows, itemCodesById, type ItemCode, type TranscriptRowModel } from
 import { preloadMarkdown } from './markdown/Markdown';
 import { useOpenGroups } from './state/groups';
 import { useReveal } from './state/reveal';
+import { useTextQuestionsEnabled } from './state/text-questions';
 
 /**
  * The transcript of one session (slot `Transcript`, architecture §2.3d/g):
@@ -57,6 +70,10 @@ import { useReveal } from './state/reveal';
  * - WP-69: hook runs per the setting `hookDisplay` (resolved by `buildRows`);
  * - WP-115: the jump to a search hit (request `revealItem`, state/reveal.ts) scrolls to its row and
  *   marks it briefly (`data-revealed`); a hit outside the list shows as an excerpt card on top.
+ * - WP-159 (ADR-312): "questions in text" – a click on the number of a mark focuses its answer field
+ *   in the composer's card (one delegated handler, `focusTextQuestion`), a selection in Claude's text
+ *   of the current window offers "Answer (C)" (`PassageToolbar`); the walk-through's request
+ *   `transcript.revealSinceLastVisit` focuses the jump of "Since you were last here".
  */
 
 type Row = { kind: 'earlier' } | TranscriptRowModel | { kind: 'queued'; prompt: QueuedPrompt };
@@ -346,127 +363,159 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
   // that follow – own message, queue entry, answer – then stick as usual).
   useTranscriptFollowHandler(sessionKey, jumpToLatest);
 
+  // WP-159: the walk-through arrives at an unread session – the jump of "Since you were last here".
+  useRevealSinceLastVisit({
+    sessionKey,
+    ready: meta.hasView,
+    rootRef,
+    reopen: () => {
+      setSinceClosed(false);
+    },
+    fallback: scrollElement,
+  });
+
+  const textQuestions = useTextQuestionsEnabled(sessionKey);
+  // WP-159: the number buttons of the marks (MarkdownRenderer) – one handler for every row.
+  const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!textQuestions || !(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLElement>('button[data-text-question-id]');
+    const id = button?.dataset.textQuestionId;
+    if (id === undefined) return;
+    event.preventDefault();
+    focusTextQuestion(sessionKey, id);
+  };
+
   const empty = rows.length === 0;
   return (
     <TranscriptSettingsContext value={settings}>
       <BlobHostContext value={hostOfSession(sessionKey)}>
         <QueuedIdsContext value={queuedIds}>
-          <ImageViewer fallbackFocus={scrollElement}>
-            <div
-              ref={rootRef}
-              data-slot="transcript"
-              data-session-key={sessionKey}
-              className="relative h-full min-h-0"
-            >
-              {!meta.hasView ? (
-                <div
-                  aria-busy="true"
-                  aria-label={t('transcript.list.label')}
-                  className="flex flex-col gap-3 p-4"
-                >
-                  <Skeleton className="h-4 w-1/3" />
-                  <Skeleton className="h-16 w-2/3" />
-                  <Skeleton className="h-4 w-1/2" />
-                </div>
-              ) : empty ? (
-                <p className="text-muted-foreground flex h-full items-center justify-center p-6 text-xs">
-                  {t('transcript.list.empty')}
-                </p>
-              ) : (
-                <VList
-                  ref={listRef}
-                  data={rows}
-                  shift={shift}
-                  onScroll={onScroll}
-                  onResize={onResize}
-                  role="region"
-                  aria-label={t('transcript.list.label')}
-                  tabIndex={0}
-                  className="focus-visible:ring-ring/60 h-full outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                >
-                  {(row: Row) => (
-                    <div
-                      key={rowKey(row)}
-                      data-row={row.kind}
-                      data-nested={row.kind === 'item' && row.nested ? 'true' : undefined}
-                      data-revealed={reveal.marked !== null && rowHolds(row, reveal.marked) ? '' : undefined}
-                      className={cn(
-                        'mx-auto w-full max-w-4xl px-4 transition-colors duration-500',
-                        row.kind === 'item' && row.nested ? 'py-0.5' : 'py-1.5',
-                        reveal.marked !== null && rowHolds(row, reveal.marked) && 'bg-warning/15 rounded-md',
-                      )}
-                    >
-                      {row.kind === 'earlier' ? (
-                        <EarlierRow loading={loadingEarlier} onLoad={requestEarlier} />
-                      ) : row.kind === 'item' ? (
-                        row.nested ? (
-                          // A step of an open group: indented under its group line.
-                          <div className="border-border ml-2.5 border-l pl-3">
+          <TextQuestionsContext value={textQuestions}>
+            <ImageViewer fallbackFocus={scrollElement}>
+              <div
+                ref={rootRef}
+                data-slot="transcript"
+                data-session-key={sessionKey}
+                className="relative h-full min-h-0"
+                onClick={onClick}
+              >
+                {!meta.hasView ? (
+                  <div
+                    aria-busy="true"
+                    aria-label={t('transcript.list.label')}
+                    className="flex flex-col gap-3 p-4"
+                  >
+                    <Skeleton className="h-4 w-1/3" />
+                    <Skeleton className="h-16 w-2/3" />
+                    <Skeleton className="h-4 w-1/2" />
+                  </div>
+                ) : empty ? (
+                  <p className="text-muted-foreground flex h-full items-center justify-center p-6 text-xs">
+                    {t('transcript.list.empty')}
+                  </p>
+                ) : (
+                  <VList
+                    ref={listRef}
+                    data={rows}
+                    shift={shift}
+                    onScroll={onScroll}
+                    onResize={onResize}
+                    role="region"
+                    aria-label={t('transcript.list.label')}
+                    tabIndex={0}
+                    className="focus-visible:ring-ring/60 h-full outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                  >
+                    {(row: Row) => (
+                      <div
+                        key={rowKey(row)}
+                        data-row={row.kind}
+                        data-nested={row.kind === 'item' && row.nested ? 'true' : undefined}
+                        data-revealed={
+                          reveal.marked !== null && rowHolds(row, reveal.marked) ? '' : undefined
+                        }
+                        className={cn(
+                          'mx-auto w-full max-w-4xl px-4 transition-colors duration-500',
+                          row.kind === 'item' && row.nested ? 'py-0.5' : 'py-1.5',
+                          reveal.marked !== null &&
+                            rowHolds(row, reveal.marked) &&
+                            'bg-warning/15 rounded-md',
+                        )}
+                      >
+                        {row.kind === 'earlier' ? (
+                          <EarlierRow loading={loadingEarlier} onLoad={requestEarlier} />
+                        ) : row.kind === 'item' ? (
+                          row.nested ? (
+                            // A step of an open group: indented under its group line.
+                            <div className="border-border ml-2.5 border-l pl-3">
+                              <TranscriptRow
+                                sessionKey={sessionKey}
+                                itemId={row.id}
+                                hideImages={row.hideImages}
+                              />
+                            </div>
+                          ) : (
                             <TranscriptRow
                               sessionKey={sessionKey}
                               itemId={row.id}
                               hideImages={row.hideImages}
                             />
-                          </div>
-                        ) : (
-                          <TranscriptRow
+                          )
+                        ) : row.kind === 'group' ? (
+                          <StepGroupRow
                             sessionKey={sessionKey}
-                            itemId={row.id}
-                            hideImages={row.hideImages}
+                            groupKey={row.key}
+                            ids={row.ids}
+                            imageIds={row.imageIds}
+                            open={row.open}
                           />
-                        )
-                      ) : row.kind === 'group' ? (
-                        <StepGroupRow
-                          sessionKey={sessionKey}
-                          groupKey={row.key}
-                          ids={row.ids}
-                          imageIds={row.imageIds}
-                          open={row.open}
-                        />
-                      ) : row.kind === 'gallery' ? (
-                        <ToolImagesGallery sessionKey={sessionKey} ids={row.ids} className="ml-5" />
-                      ) : (
-                        <QueuedPromptRow prompt={row.prompt} sessionKey={sessionKey} />
-                      )}
-                    </div>
-                  )}
-                </VList>
-              )}
-              {since === null || sinceClosed || !meta.hasView ? null : (
-                <SinceLastVisit
-                  sessionKey={sessionKey}
-                  since={since}
-                  onJump={(itemId) => {
-                    // WP-126 §1: the jump is what the card was for – it closes with it.
-                    jumpToItem(itemId);
-                    setSinceClosed(true);
-                  }}
-                  onClose={() => {
-                    setSinceClosed(true);
-                  }}
-                />
-              )}
-              {reveal.excerpt === null ? null : (
-                <RevealExcerpt
-                  key={reveal.excerpt.n}
-                  sessionKey={sessionKey}
-                  excerpt={reveal.excerpt}
-                  onClose={reveal.closeExcerpt}
-                />
-              )}
-              {showJump && !empty ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={jumpToLatest}
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 border shadow-md"
-                >
-                  <ArrowDownIcon aria-hidden />
-                  {t('transcript.list.jumpToLatest')}
-                </Button>
-              ) : null}
-            </div>
-          </ImageViewer>
+                        ) : row.kind === 'gallery' ? (
+                          <ToolImagesGallery sessionKey={sessionKey} ids={row.ids} className="ml-5" />
+                        ) : (
+                          <QueuedPromptRow prompt={row.prompt} sessionKey={sessionKey} />
+                        )}
+                      </div>
+                    )}
+                  </VList>
+                )}
+                {since === null || sinceClosed || !meta.hasView ? null : (
+                  <SinceLastVisit
+                    sessionKey={sessionKey}
+                    since={since}
+                    onJump={(itemId) => {
+                      // WP-126 §1: the jump is what the card was for – it closes with it.
+                      jumpToItem(itemId);
+                      setSinceClosed(true);
+                    }}
+                    onClose={() => {
+                      setSinceClosed(true);
+                    }}
+                  />
+                )}
+                {textQuestions && meta.hasView ? (
+                  <PassageToolbar sessionKey={sessionKey} rootRef={rootRef} />
+                ) : null}
+                {reveal.excerpt === null ? null : (
+                  <RevealExcerpt
+                    key={reveal.excerpt.n}
+                    sessionKey={sessionKey}
+                    excerpt={reveal.excerpt}
+                    onClose={reveal.closeExcerpt}
+                  />
+                )}
+                {showJump && !empty ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={jumpToLatest}
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 border shadow-md"
+                  >
+                    <ArrowDownIcon aria-hidden />
+                    {t('transcript.list.jumpToLatest')}
+                  </Button>
+                ) : null}
+              </div>
+            </ImageViewer>
+          </TextQuestionsContext>
         </QueuedIdsContext>
       </BlobHostContext>
     </TranscriptSettingsContext>
