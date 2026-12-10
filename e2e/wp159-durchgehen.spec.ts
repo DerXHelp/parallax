@@ -10,6 +10,10 @@
 import type { Locator } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 
+// The round takes every session of the server: waiting sessions left by other specs of a shared
+// worker would come first (they wait longer) – its own server keeps the three below alone.
+test.use({ ownServer: 'wp159walk' });
+
 test('walk-through: the longest waiting first, moves on after own actions, unread last, "All done"', async ({
   app,
   server,
