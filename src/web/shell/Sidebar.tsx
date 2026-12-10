@@ -35,6 +35,7 @@ import {
 import { useHostPathKey } from '@web/state/host-platform';
 import { useHostLabels } from '@web/state/hosts';
 import { clientStore } from '@web/state/store';
+import { getWalkthrough } from '@web/state/walkthrough';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
@@ -75,6 +76,7 @@ import {
 import { useShortcut } from './shortcuts';
 import { SIDEBAR_TOGGLE_KEYS } from './sidebar-layout';
 import { useFeatureSlots } from './slots';
+import { useWalkthroughDriver, walkthroughNext } from './walkthrough/driver';
 
 type Ordered = OrderedSession<SummaryEntry>;
 
@@ -230,8 +232,11 @@ export function Sidebar({
   const shownOrder = useMemo(() => visibleSidebarOrder(layout, collapsed), [layout, collapsed]);
   const visible = archive ? archived : shownOrder;
   const { goToNext: goToNextWaiting } = useNextWaiting(layout);
-  // WP-142: `/exit` archives the session and moves on in the list as shown (not the archive view).
+  // WP-142: `/exit` archives the session and moves on in the list as shown (not the archive view);
+  // WP-159: in a walk-through to the round's next session.
   useExitSession(shownOrder);
+  // WP-159 (ADR-313): the walk-through – candidates from this layout, Alt+Shift+N, own actions.
+  useWalkthroughDriver(layout);
 
   // WP-75 §4.4: collapsed groups that no longer exist are dropped – once every computer's list is
   // there (else a group of a computer still loading would lose its state).
@@ -295,12 +300,13 @@ export function Sidebar({
     favorites.list.length > 0,
   );
 
+  // WP-159: during a walk-through Alt+N moves on in the round (sets the shown session aside).
   useShortcut({
     id: 'navigation.nextWaiting',
     keys: NEXT_WAITING_KEYS,
     description: 'navigation.shortcuts.nextWaiting',
     allowInInputs: true,
-    run: goToNextWaiting,
+    run: () => (getWalkthrough().phase === 'active' ? walkthroughNext() : goToNextWaiting()),
   });
 
   // The selected row is the tab stop; without a visible selection the first row; without a visible

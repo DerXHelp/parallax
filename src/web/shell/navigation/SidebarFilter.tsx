@@ -16,6 +16,7 @@ import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
 import { Input } from '@web/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@web/ui/toggle-group';
+import { WalkthroughButton } from '../walkthrough/WalkthroughButton';
 import {
   clearSidebarFilter,
   closeFilterField,
@@ -42,6 +43,8 @@ import {
  * the next waiting session (like Alt+N).
  * Keys in the text field: Esc clears the text, on an empty field it hides the field and goes back to
  * the list; ArrowDown moves to the list.
+ * WP-159 (§3.7): "Go through" (a round through everything waiting, `shell/walkthrough`) sits next to
+ * the status buttons, outside the search landmark.
  */
 
 function isStatusFilter(value: string): value is SidebarStatusFilter {
@@ -159,97 +162,99 @@ export function SidebarFilterBar({
   };
 
   return (
+    // WP-159 (§3.7): "Go through" next to the status buttons ("Waiting"), outside the search landmark.
     <div
-      role="search"
-      aria-label={t('navigation.filter.label')}
       data-slot="sidebar-filter"
       data-active={sidebarFilterActive(filter) || undefined}
-      className={cn('mx-1.5 mb-1 grid shrink-0 gap-1', className)}
+      className={cn('mx-1.5 mb-1 flex shrink-0 items-end gap-1', className)}
     >
-      {showField ? (
-        <div className="relative">
-          <SearchIcon
-            aria-hidden
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2"
-          />
-          <Input
-            ref={input}
-            value={filter.text}
-            maxLength={SIDEBAR_FILTER_TEXT_MAX}
-            aria-label={t('navigation.filter.text')}
-            placeholder={t('navigation.filter.placeholder')}
-            autoComplete="off"
-            spellCheck={false}
-            data-slot="sidebar-filter-text"
-            className="h-7 pr-7 pl-7 text-xs"
-            onChange={(event) => {
-              setSidebarFilter({ text: event.target.value });
-            }}
-            onKeyDown={onKeyDown}
-            onBlur={onBlur}
-          />
-          <IconButton
-            label={t('navigation.filter.close')}
-            size="icon-xs"
-            data-action="close-filter-text"
-            className="absolute top-1/2 right-0.5 -translate-y-1/2"
-            onClick={(event) => {
-              const list = listTabStop(event.currentTarget);
-              closeFilterField();
-              focusElement(list);
-            }}
-          >
-            <XIcon aria-hidden />
-          </IconButton>
-        </div>
-      ) : null}
-      <ToggleGroup
-        type="single"
-        size="sm"
-        variant="outline"
-        aria-label={t('navigation.filter.statusLabel')}
-        value={filter.status}
-        className="w-full"
-        onValueChange={(value) => {
-          // Radix sends '' when the pressed button is pressed again: one button stays pressed.
-          if (isStatusFilter(value)) setSidebarFilter({ status: value });
-        }}
-      >
-        {SIDEBAR_STATUS_FILTERS.map((status) => {
-          // WP-127: "Waiting" with sessions that need the user – waiting color, count as a pill, and
-          // the click goes to the next one (before the toggle group switches the filter).
-          const waiting = status === 'waiting' && counts.waiting > 0;
-          return (
-            <ToggleGroupItem
-              key={status}
-              value={status}
-              data-filter={status}
-              data-attention={waiting || undefined}
-              title={waiting ? t('navigation.sidebar.nextWaiting') : undefined}
-              className={cn(
-                'flex-auto gap-1 px-1 text-2xs',
-                waiting && 'text-status-waiting data-[state=on]:text-status-waiting font-semibold',
-              )}
-              onClick={waiting ? onNextWaiting : undefined}
+      <div role="search" aria-label={t('navigation.filter.label')} className="grid min-w-0 flex-1 gap-1">
+        {showField ? (
+          <div className="relative">
+            <SearchIcon
+              aria-hidden
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2"
+            />
+            <Input
+              ref={input}
+              value={filter.text}
+              maxLength={SIDEBAR_FILTER_TEXT_MAX}
+              aria-label={t('navigation.filter.text')}
+              placeholder={t('navigation.filter.placeholder')}
+              autoComplete="off"
+              spellCheck={false}
+              data-slot="sidebar-filter-text"
+              className="h-7 pr-7 pl-7 text-xs"
+              onChange={(event) => {
+                setSidebarFilter({ text: event.target.value });
+              }}
+              onKeyDown={onKeyDown}
+              onBlur={onBlur}
+            />
+            <IconButton
+              label={t('navigation.filter.close')}
+              size="icon-xs"
+              data-action="close-filter-text"
+              className="absolute top-1/2 right-0.5 -translate-y-1/2"
+              onClick={(event) => {
+                const list = listTabStop(event.currentTarget);
+                closeFilterField();
+                focusElement(list);
+              }}
             >
-              <span className="truncate">{t(`navigation.filter.status.${status}`)}</span>
-              {status === 'all' || counts[status] === 0 ? null : (
-                <span
-                  data-slot="filter-count"
-                  className={cn(
-                    'shrink-0 tabular-nums',
-                    waiting
-                      ? 'bg-status-waiting text-background rounded-full px-1.5 leading-4'
-                      : 'opacity-70',
-                  )}
-                >
-                  {counts[status]}
-                </span>
-              )}
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
+              <XIcon aria-hidden />
+            </IconButton>
+          </div>
+        ) : null}
+        <ToggleGroup
+          type="single"
+          size="sm"
+          variant="outline"
+          aria-label={t('navigation.filter.statusLabel')}
+          value={filter.status}
+          className="w-full"
+          onValueChange={(value) => {
+            // Radix sends '' when the pressed button is pressed again: one button stays pressed.
+            if (isStatusFilter(value)) setSidebarFilter({ status: value });
+          }}
+        >
+          {SIDEBAR_STATUS_FILTERS.map((status) => {
+            // WP-127: "Waiting" with sessions that need the user – waiting color, count as a pill, and
+            // the click goes to the next one (before the toggle group switches the filter).
+            const waiting = status === 'waiting' && counts.waiting > 0;
+            return (
+              <ToggleGroupItem
+                key={status}
+                value={status}
+                data-filter={status}
+                data-attention={waiting || undefined}
+                title={waiting ? t('navigation.sidebar.nextWaiting') : undefined}
+                className={cn(
+                  'flex-auto gap-1 px-1 text-2xs',
+                  waiting && 'text-status-waiting data-[state=on]:text-status-waiting font-semibold',
+                )}
+                onClick={waiting ? onNextWaiting : undefined}
+              >
+                <span className="truncate">{t(`navigation.filter.status.${status}`)}</span>
+                {status === 'all' || counts[status] === 0 ? null : (
+                  <span
+                    data-slot="filter-count"
+                    className={cn(
+                      'shrink-0 tabular-nums',
+                      waiting
+                        ? 'bg-status-waiting text-background rounded-full px-1.5 leading-4'
+                        : 'opacity-70',
+                    )}
+                  >
+                    {counts[status]}
+                  </span>
+                )}
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+      </div>
+      <WalkthroughButton />
     </div>
   );
 }

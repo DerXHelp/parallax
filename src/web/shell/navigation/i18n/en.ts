@@ -109,6 +109,12 @@ export const en = {
     toolOnly: 'Using {tool}',
     /** WP-151: the tool waits for a decision (`{target}` = its target, else the tool). */
     awaiting: 'Waiting for approval: {target}',
+    /** WP-159 (ADR-312): questions Parallax found in Claude's answer; `{question}` = the first one. */
+    textQuestions: {
+      one: '{count} question in text: {question}',
+      other: '{count} questions in text: {question}',
+    },
+    textQuestionsOnly: { one: '{count} question in text', other: '{count} questions in text' },
   },
   actions: {
     menu: 'Session actions',
@@ -260,7 +266,7 @@ export const en = {
   },
   shortcuts: {
     quickSwitcher: 'Quick switcher: search and open a session',
-    nextWaiting: 'Next session waiting for you',
+    nextWaiting: 'Next session waiting for you (during a walk-through: the next one of the round)',
     rename: 'Rename the selected session',
     toggleSidebar: 'Collapse or expand the sidebar',
     openShell: 'Open the default shell as a window in the folder of the selected session',

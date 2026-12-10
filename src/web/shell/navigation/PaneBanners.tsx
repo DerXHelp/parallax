@@ -9,6 +9,7 @@ import { sendCommand, useSummarySelector } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
 import { Banner } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
+import { WalkthroughBar } from '../walkthrough/WalkthroughBar';
 import { showSessionTerminal } from './session-actions';
 
 interface PaneState {
@@ -42,6 +43,7 @@ const selectPaneState = (summary: SessionSummary): PaneState => ({
  * comes back as a warning notice) – for "Continue in terminal" (102e, WP-105) the same banner with
  * "Show terminal" – and archived (ADR-106: read-only until "Restore"). The composer
  * slot stays rendered (it disables itself, WP-37). Reads only these fields (no re-render on deltas).
+ * WP-159: the walk-through bar (`shell/walkthrough`) comes first while a round runs in this window.
  */
 export const PaneBanners = memo(function PaneBanners({ sessionKey }: { sessionKey: string }) {
   const t = useT();
@@ -69,6 +71,8 @@ export const PaneBanners = memo(function PaneBanners({ sessionKey }: { sessionKe
 
   return (
     <>
+      {/* WP-159 (§3.7): the walk-through bar – only in the pane of this window's selected session. */}
+      <WalkthroughBar sessionKey={sessionKey} />
       {state.externalSince === null ? null : (
         <Banner
           tone="info"

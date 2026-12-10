@@ -51,7 +51,13 @@ export type SessionLine =
   | { kind: 'claude'; text: string; attention: boolean }
   | { kind: 'tool'; verb: ActivityVerb; tool: string; target: string | null; attention: boolean }
   | { kind: 'thinking'; attention: boolean }
-  | { kind: 'summary'; text: string; attention: boolean };
+  | { kind: 'summary'; text: string; attention: boolean }
+  /**
+   * WP-159 (ADR-312): "3 questions in text: <first question>" – questions Parallax found in Claude's
+   * answer (`status.openTextQuestions`, `textQuestionPreview`; null = no preview). Needs the user, but
+   * in the calm tone of "questions in text", never the warning tone of Claude's own questions.
+   */
+  | { kind: 'text-questions'; count: number; preview: string | null; attention: true };
 
 /** Kinds that mean "the user has to act" (open decision, waiting resume) or "something failed". */
 const ATTENTION: ReadonlySet<DisplayStatusKind> = new Set<DisplayStatusKind>([
@@ -64,13 +70,22 @@ const ATTENTION: ReadonlySet<DisplayStatusKind> = new Set<DisplayStatusKind>([
 
 /**
  * The line for a summary and its display status, or null (nothing to say: never ran, archived,
- * external). The live line only while the turn runs; the summary stays until the next turn.
+ * external). The live line only while the turn runs; the summary stays until the next turn. WP-159:
+ * `needs-text-reply` shows "questions in text" instead of the summary.
  */
 export function sessionLine(
-  summary: Pick<SessionSummary, 'activity' | 'turnSummary' | 'archived'>,
+  summary: Pick<SessionSummary, 'activity' | 'turnSummary' | 'archived' | 'textQuestionPreview'> & {
+    status: Pick<SessionSummary['status'], 'openTextQuestions'>;
+  },
   status: DisplayStatusKind,
 ): SessionLine | null {
   if (summary.archived || status === 'external') return null;
+  // WP-159: the turn ended with questions in text – they replace the turn summary until answered.
+  if (status === 'needs-text-reply' && summary.status.openTextQuestions > 0) {
+    const count = summary.status.openTextQuestions;
+    const preview = summary.textQuestionPreview?.trim() ?? '';
+    return { kind: 'text-questions', count, preview: preview === '' ? null : preview, attention: true };
+  }
   const attention = ATTENTION.has(status);
   const activity = summary.activity;
   if (activity !== null) {
@@ -81,7 +96,13 @@ export function sessionLine(
       const target = activity.target ?? parseMcpName(activity.tool)?.tool ?? activity.tool;
       return { kind: 'tool', verb: 'awaiting', tool: activity.tool, target, attention };
     }
-    return { kind: 'tool', verb: activityVerb(activity.tool), tool: activity.tool, target: activity.target, attention };
+    return {
+      kind: 'tool',
+      verb: activityVerb(activity.tool),
+      tool: activity.tool,
+      target: activity.target,
+      attention,
+    };
   }
   const turn = summary.turnSummary;
   if (turn === null) return null;
