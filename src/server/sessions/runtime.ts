@@ -746,6 +746,9 @@ export async function startRuntime(
       );
       s.emptyMirror();
     }
+    // WP-159 (§5.2): the "questions in text" are loaded before the first item of this process (never
+    // rejects; detection then runs synchronously with every op – before `turn_result`).
+    await s.textQuestions.ensureLoaded();
     core.assertRunning();
 
     const entry = s.entry;
@@ -865,6 +868,12 @@ export interface DeliverExtras {
   pastes?: readonly string[];
   /** WP-65: what the echo of a `/rename X` in `text` becomes (default `custom`; `ai` = a generated title). */
   renameSource?: 'custom' | 'ai';
+  /**
+   * WP-159 (§4.1): the user's own prompt (`session.sendPrompt`, the first prompt of `session.create`) –
+   * its delivery starts a new "questions in text" window. Default: one of Parallax' own prompts
+   * (continue, implement, fresh context, `/rename`), which does not.
+   */
+  own?: boolean;
 }
 
 /**
@@ -902,6 +911,8 @@ export function deliverPrompt(
     s.broker.cancel('main', 'interrupted', 'deny');
   }
   const at = core.now();
+  // WP-159: known before its item can appear (the normalizer emits it at `started`).
+  if (extras.own !== true) s.textQuestions.markGenerated(messageUuid);
   runtime.normalizer.registerPrompt({ messageUuid, text, attachments: [...attachments.refs], priority, at });
   s.queue.add({
     messageUuid,
