@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanAnnotation } from '@shared/model';
 import { samplePlanAnnotation } from '@shared/samples';
 import { translate, type TranslationKey, type TranslationParams } from '@web/i18n';
-import { headingOf, splitPlanBlocks } from './plan-blocks';
-import { plainInline } from './plain-text';
+import { splitPlanBlocks } from './plan-blocks';
 import {
   annotationLines,
   buildPlanFeedback,
@@ -86,20 +85,7 @@ describe('splitPlanBlocks (WP-93)', () => {
     ]);
   });
 
-  it('headingOf and plainInline', () => {
-    expect(headingOf('## Part `A` **now** ##')).toEqual({ level: 2, text: 'Part A now' });
-    expect(headingOf('#hashtag')).toBeNull();
-    expect(plainInline('see [docs](https://x.example) and _this_')).toBe('see docs and this');
-    // An underscore inside a word and a lone star are no emphasis.
-    expect(plainInline('Update config_file and run_tests, 2 * 3 = 6')).toBe(
-      'Update config_file and run_tests, 2 * 3 = 6',
-    );
-    expect(plainInline('**bold** *it* __b__ ~~gone~~ `code`')).toBe('bold it b gone code');
-    // WP-140 live check: code spans keep their text – no emphasis inside them.
-    expect(plainInline('Prints `__file__` and `*args`, then **`_x_`**')).toBe(
-      'Prints __file__ and *args, then _x_',
-    );
-  });
+  // headingOf and plainInline moved to @shared/markdown (WP-159), tested in markdown.test.ts.
 });
 
 describe('text anchors (WP-93)', () => {

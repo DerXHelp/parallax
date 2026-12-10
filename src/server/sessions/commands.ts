@@ -332,6 +332,8 @@ async function createSession(
     baseSha,
     workDir: null,
     pendingStart: null,
+    openTextQuestions: 0,
+    textQuestionPreview: null,
   };
   const s = engine.createEntry(entry, promptTitle);
   // CR1: the entry carries the port block now (and git has branch and folder) – reservations end.
@@ -629,6 +631,11 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
     // WP-110 (F6): every entry state (the mark is Parallax's own).
     case 'session.setUnread':
       return setUnread(core, s, cmd);
+    // WP-159 (ADR-312): "questions in text" – every entry state; implemented by package 159a.
+    case 'textQuestions.update':
+    case 'textQuestions.dismissMany':
+    case 'textQuestions.addPassage':
+      throw notImplemented(cmd.name);
   }
 }
 

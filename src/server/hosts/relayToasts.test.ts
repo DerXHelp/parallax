@@ -34,6 +34,7 @@ function notification(p: Partial<Notification> = {}): Notification {
     entryId: ENTRY,
     title: 'Auth service',
     body: null,
+    textQuestionCount: null,
     delivery: 'system',
     at: sampleTime(),
     windowNotified: false,

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { DecisionId } from '@shared/common';
+import { retryUntil } from '@web/lib/retry-until';
 
 /**
  * "Go to decision" (architecture §2.3e, ADR-031): a decision has exactly ONE operable instance –
@@ -69,4 +70,27 @@ export function focusDecision(
   }
   target.focus();
   return true;
+}
+
+/**
+ * WP-159 (walk-through): focuses the decision bar of `sessionKey` – decision `decisionId`, or with
+ * null the first card (else the region) – and waits up to `timeoutMs` for the pane to render it. A
+ * newer request for the same session replaces this one.
+ */
+export function focusDecisionWhenReady(
+  sessionKey: string,
+  decisionId: DecisionId | null,
+  timeoutMs = 3000,
+): () => void {
+  return retryUntil(
+    `decision:${sessionKey}`,
+    () => {
+      if (decisionId !== null) return focusDecision(sessionKey, decisionId);
+      const bar = findDecisionBar(sessionKey);
+      if (bar === null) return false;
+      (bar.querySelector<HTMLElement>('[data-decision-id]') ?? bar).focus();
+      return true;
+    },
+    { timeoutMs },
+  );
 }

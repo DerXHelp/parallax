@@ -257,6 +257,20 @@ const commands: Command[] = [
   { name: 'review.update', entryId, commentId: SAMPLE_IDS.reviewComment, state: 'stale' },
   { name: 'review.remove', entryId, commentIds: [SAMPLE_IDS.reviewComment] },
   { name: 'review.markSent', entryId, commentIds: [SAMPLE_IDS.reviewComment] },
+  { name: 'textQuestions.update', entryId, textQuestionId: 'tq:it_1:1', answer: 'Yes.' },
+  {
+    name: 'textQuestions.dismissMany',
+    entryId,
+    textQuestionIds: ['tq:it_1:1', 'tq:it_1:2'],
+    dismissed: true,
+  },
+  {
+    name: 'textQuestions.addPassage',
+    entryId,
+    itemId: 'it_1',
+    quote: { quote: 'Tell me whether', prefix: '', suffix: '' },
+    answer: 'Both.',
+  },
   { name: 'search.query', text: 'login', includeArchived: true, includeToolOutput: false, projects: [] },
   { name: 'git.branches', entryId },
   {
@@ -351,6 +365,7 @@ const serverMessages: ServerMessage[] = [
       entryId,
       title: 'Sample session',
       body: null,
+      textQuestionCount: null,
       delivery: 'system',
       at: sampleTime(),
       windowNotified: false,

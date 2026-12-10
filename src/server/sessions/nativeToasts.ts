@@ -34,6 +34,11 @@ export interface ToastShowOptions {
    * `message`); null/absent = the usual line.
    */
   body?: string | null;
+  /**
+   * WP-159: number of "questions in text" (kind `question` raised by Parallax's detection, not by
+   * Claude's question tool) – the title says "Parallax: n questions in Claude's answer".
+   */
+  textQuestionCount?: number | null;
 }
 
 /**
@@ -67,7 +72,16 @@ export interface NativeToasts {
 }
 
 export const TOAST_TEXTS: Readonly<
-  Record<Language, { kinds: Readonly<Record<NotificationKind, string>>; body: string; open: string }>
+  Record<
+    Language,
+    {
+      kinds: Readonly<Record<NotificationKind, string>>;
+      /** WP-159: questions Parallax found in Claude's answer (`{count}` ≥ 1). */
+      textQuestions: Readonly<{ one: string; other: string }>;
+      body: string;
+      open: string;
+    }
+  >
 > = {
   en: {
     kinds: {
@@ -78,6 +92,10 @@ export const TOAST_TEXTS: Readonly<
       error: '{title} – error',
       rate_limit: '{title} – rate limit reached',
       message: '{title} – message from Claude',
+    },
+    textQuestions: {
+      one: '{title} – Parallax: {count} question in Claude’s answer',
+      other: '{title} – Parallax: {count} questions in Claude’s answer',
     },
     body: 'Open Parallax to see the session.',
     /** WP-106: the click action of a Linux toast with a click target. */
@@ -93,13 +111,31 @@ export const TOAST_TEXTS: Readonly<
       rate_limit: '{title} – Rate-Limit erreicht',
       message: '{title} – Nachricht von Claude',
     },
+    textQuestions: {
+      one: '{title} – Parallax: {count} Frage in Claudes Antwort',
+      other: '{title} – Parallax: {count} Fragen in Claudes Antwort',
+    },
     body: 'Öffne Parallax, um die Session zu sehen.',
     open: 'Öffnen',
   },
 };
 
-/** Text of one toast (`{title}` replaced literally – CR-03: no `$&`/`$'` patterns of `replace`). */
-export function toastText(language: Language, kind: NotificationKind, title: string): ToastRequest['title'] {
+/**
+ * Text of one toast (`{title}` replaced literally – CR-03: no `$&`/`$'` patterns of `replace`). With
+ * `textQuestionCount` (WP-159) the text of "questions in text" instead of the kind's text.
+ */
+export function toastText(
+  language: Language,
+  kind: NotificationKind,
+  title: string,
+  textQuestionCount: number | null = null,
+): ToastRequest['title'] {
+  if (textQuestionCount !== null) {
+    const forms = TOAST_TEXTS[language].textQuestions;
+    return (textQuestionCount === 1 ? forms.one : forms.other)
+      .replace('{count}', String(textQuestionCount))
+      .replace('{title}', () => title);
+  }
   return TOAST_TEXTS[language].kinds[kind].replace('{title}', () => title);
 }
 
@@ -205,7 +241,7 @@ export function createNativeToasts(options: NativeToastOptions): NativeToasts {
   return {
     available: () => !failed,
     show(entryId, kind, title, extra) {
-      const text = toastText(options.language(), kind, title);
+      const text = toastText(options.language(), kind, title, extra?.textQuestionCount ?? null);
       options.log.info(
         {
           entryId,

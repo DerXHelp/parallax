@@ -13,6 +13,7 @@ import {
   MessageCircleQuestionMarkIcon,
   MoonIcon,
   ShieldAlertIcon,
+  TextSearchIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { DISPLAY_STATUS_KINDS, type DisplayStatusKind } from '@shared/status';
@@ -41,6 +42,9 @@ export const STATUS_PRESENTATION: Readonly<Record<DisplayStatusKind, StatusPrese
   'needs-review': { icon: ClipboardCheckIcon, tone: 'text-status-waiting', spin: false },
   // ADR-016: own icon, distinct from the live decisions.
   'needs-resume': { icon: CirclePlayIcon, tone: 'text-status-waiting', spin: false },
+  // WP-159 (ADR-312): questions Parallax found in Claude's text – own icon and tone, never the warning
+  // tone of Claude's own question (`needs-answer`).
+  'needs-text-reply': { icon: TextSearchIcon, tone: 'text-status-text-questions', spin: false },
   error: { icon: CircleAlertIcon, tone: 'text-status-error', spin: false },
   interrupted: { icon: CirclePauseIcon, tone: 'text-warning', spin: false },
   'rate-limited': { icon: HourglassIcon, tone: 'text-warning', spin: false },

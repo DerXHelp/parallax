@@ -373,12 +373,15 @@ export function createBroker(deps: BrokerDeps): Broker {
       plan: 0,
       elicitation: 0,
       oldestKind: null,
+      oldestAt: null,
       expired: countedOnly,
     };
     for (const slot of slots.values()) {
       if (slot.status === 'open') {
         result[slot.record.kind] += 1;
         result.oldestKind ??= slot.record.kind;
+        // WP-159 (ADR-313): "waiting since" of the walk-through.
+        result.oldestAt ??= slot.record.createdAt;
       } else if (slot.status === 'expired' || slot.status === 'claimed') {
         result.expired += 1;
       }

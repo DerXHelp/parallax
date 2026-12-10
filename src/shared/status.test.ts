@@ -131,6 +131,56 @@ describe('deriveDisplayStatus – decision table (first matching row wins)', () 
     ],
     // row 5
     ['interrupted', facts({ runState: 'interrupted' }), 'interrupted', false, 1],
+    // WP-159 (ADR-311): questions in text wait for the user once idle or asleep
+    [
+      'questions in text, idle',
+      facts({ runState: 'idle', openTextQuestions: 2, unread: true }),
+      'needs-text-reply',
+      true,
+      0,
+    ],
+    [
+      'questions in text, sleeping',
+      facts({ runState: 'sleeping', openTextQuestions: 1 }),
+      'needs-text-reply',
+      true,
+      0,
+    ],
+    [
+      'questions in text beat the rate limit',
+      facts({ runState: 'idle', openTextQuestions: 1, rateLimitedUntil: FUTURE }),
+      'needs-text-reply',
+      true,
+      0,
+    ],
+    [
+      'questions in text while working → working',
+      facts({ runState: 'working', openTextQuestions: 1 }),
+      'working',
+      false,
+      2,
+    ],
+    [
+      'questions in text with a queued prompt → background',
+      facts({ runState: 'idle', openTextQuestions: 1, queuedPrompts: 1 }),
+      'background',
+      false,
+      2,
+    ],
+    [
+      'a decision beats questions in text',
+      facts({ runState: 'idle', openTextQuestions: 1 }, { question: 1, oldestKind: 'question' }),
+      'needs-answer',
+      true,
+      0,
+    ],
+    [
+      'an error beats questions in text',
+      facts({ runState: 'error', openTextQuestions: 1 }),
+      'error',
+      false,
+      1,
+    ],
     // row 6
     ['rate-limited idle', facts({ runState: 'idle', rateLimitedUntil: FUTURE }), 'rate-limited', false, 1],
     [
@@ -345,9 +395,53 @@ describe('notificationFor', () => {
     ],
     ['working → idle (read) → nothing', working, facts({ runState: 'idle', lastTurn: turn(30_000) }), null],
     ['sleeping → starting → nothing', facts({ runState: 'sleeping' }), facts({ runState: 'starting' }), null],
+    // WP-159 (ADR-311): questions in text notify as a question, gated like "done"
+    [
+      'working → questions in text (long turn) → question',
+      working,
+      facts({ runState: 'idle', openTextQuestions: 2, lastTurn: turn(30_000) }),
+      'question',
+    ],
+    [
+      'background → questions in text → question',
+      facts({ runState: 'idle', backgroundTasks: 1 }),
+      facts({ runState: 'idle', openTextQuestions: 1, lastTurn: turn(30_000) }),
+      'question',
+    ],
+    [
+      'working → questions in text (short turn) → nothing',
+      working,
+      facts({ runState: 'idle', openTextQuestions: 2, lastTurn: turn(1_000) }),
+      null,
+    ],
+    [
+      'working → questions in text without a turn yet → question',
+      working,
+      facts({ runState: 'idle', openTextQuestions: 1 }),
+      'question',
+    ],
+    [
+      'starting → questions in text → nothing',
+      facts({ runState: 'starting' }),
+      facts({ runState: 'idle', openTextQuestions: 1, lastTurn: turn(30_000) }),
+      null,
+    ],
+    [
+      'idle → questions in text (e.g. after undo) → nothing',
+      facts({ runState: 'idle' }),
+      facts({ runState: 'idle', openTextQuestions: 1, lastTurn: turn(30_000) }),
+      null,
+    ],
   ];
   it.each(rows)('%s', (_name, prev, next, expected) => {
     expect(notificationFor(prev, next, NOW, ctx)).toBe(expected);
+  });
+
+  it('questions in text skip the gate when lastTurn is older than the turn that just ended', () => {
+    const next = facts({ runState: 'idle', openTextQuestions: 1, lastTurn: turn(1_000) });
+    const later = new Date(NOW.getTime() + 60_000).toISOString();
+    expect(notificationFor(working, next, NOW, { ...ctx, turnStartedAt: later })).toBe('question');
+    expect(notificationFor(working, next, NOW, { ...ctx, turnStartedAt: NOW.toISOString() })).toBeNull();
   });
 
   it('unfocused clients get done also for short turns (minDoneTurnMs 0)', () => {

@@ -181,6 +181,8 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
       baseSha: null,
       workDir: null,
       pendingStart: null,
+      openTextQuestions: 0,
+      textQuestionPreview: null,
     } satisfies Entry);
   });
 

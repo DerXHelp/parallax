@@ -566,6 +566,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         entryId: s.id,
         title,
         body,
+        textQuestionCount: null,
         delivery: planned.delivery,
         at: now().toISOString(),
         windowNotified: false,

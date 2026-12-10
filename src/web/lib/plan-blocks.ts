@@ -1,5 +1,7 @@
-import { closesFence, openingFence, splitMarkdownBlocks, type Fence } from './markdown-blocks';
-import { plainInline } from './plain-text';
+import { closesFence, headingOf, openingFence, splitMarkdownBlocks, type Fence } from '@shared/markdown';
+
+/** WP-159: moved to `@shared/markdown`, re-exported for the plan modules. */
+export { headingOf };
 
 /**
  * WP-93 (ADR-234): the blocks of a plan text as the plan tab renders and annotates them. The
@@ -21,19 +23,10 @@ export interface PlanBlock {
   path: readonly string[];
 }
 
-const HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 const LIST_ITEM = /^( {0,3})(?:[-*+]|\d{1,9}[.)])(?:\s|$)/;
 /** A list item that may interrupt a paragraph (CommonMark: a bullet or `1.`, not empty). */
 const INTERRUPTING_ITEM = /^ {0,3}(?:[-*+]|1[.)])\s+\S/;
 const BLANK = /^\s*$/;
-
-/** Level and text of an ATX heading line, else null. */
-export function headingOf(line: string): { level: number; text: string } | null {
-  const match = HEADING.exec(line);
-  const marks = match?.[1];
-  if (marks === undefined) return null;
-  return { level: marks.length, text: plainInline(match?.[2] ?? '') };
-}
 
 interface Part {
   /** Index of the first line within the enclosing lines. */

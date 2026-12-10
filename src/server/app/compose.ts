@@ -957,6 +957,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           overview: true,
           favorites: true,
           folderIcons: true,
+          // WP-159: off until package 159i wires the tracker (the commands are stubs before).
+          textQuestions: false,
           planReplace: true,
           planReview: true,
         },

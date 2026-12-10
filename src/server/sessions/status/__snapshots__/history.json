@@ -15,6 +15,7 @@
       "plan": 0,
       "elicitation": 0,
       "oldestKind": null,
+      "oldestAt": null,
       "expired": 0
     },
     "unread": false,
@@ -25,6 +26,7 @@
     "retrying": false,
     "wakeupAt": null,
     "lastTurn": null,
-    "errorCode": null
+    "errorCode": null,
+    "openTextQuestions": 0
   }
 }

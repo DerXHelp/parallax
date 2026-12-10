@@ -132,6 +132,7 @@ function displayLabel(kind: DisplayStatusKind): string {
     case 'needs-answer':
     case 'needs-review':
     case 'needs-resume':
+    case 'needs-text-reply':
     case 'error':
     case 'interrupted':
     case 'rate-limited':

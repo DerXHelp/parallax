@@ -4,7 +4,6 @@ import {
   checkpointAnswers,
   checkpointGroupOf,
   findPlanCheckpoints,
-  normalizeSectionName,
   type PlanCheckpoint,
 } from './plan-checkpoints';
 import { splitPlanBlocks } from './plan-blocks';
@@ -82,11 +81,6 @@ describe('checkpointGroupOf (WP-140 §3)', () => {
     'Häufige Fragen zur Migration',
   ])('"%s" is no checkpoint section', (heading) => {
     expect(checkpointGroupOf(heading)).toBeNull();
-  });
-
-  it('normalizes numbering, emoji, connectors and punctuation', () => {
-    expect(normalizeSectionName('2.1 ✅ Annahmen + offene Fragen:')).toBe('annahmen and offene fragen');
-    expect(normalizeSectionName('Grundlagen')).toBe('grundlagen');
   });
 });
 

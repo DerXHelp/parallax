@@ -43,6 +43,7 @@ import {
   type PathRules,
 } from './paths';
 import { runStateSchema, statusFactsSchema, turnOutcomeSchema, type NotificationKind } from './status';
+import { textQuestionsSchema } from './text-questions';
 
 export { turnInfoSchema, type TurnInfo } from './status';
 
@@ -1002,6 +1003,11 @@ const settingsFields = {
   idleSleep: idleSleepSchema,
   /** SDK `promptSuggestions` (one extra request per turn; ADR-117, default on ADR-310) – from the next process start. */
   promptSuggestions: z.boolean(),
+  /**
+   * WP-159 (ADR-311): find "questions in text" in Claude's answers (status, card, marks, send guard).
+   * Off clears the lists; on detects again per entry the next time it loads.
+   */
+  textQuestionDetection: z.boolean(),
   port: portSettingSchema,
   autostart: autostartSchema,
   /** Phase 3 (ADR-144): takes effect at the next `file.open`. */
@@ -1032,6 +1038,7 @@ export const settingsSchema = z.object({
   notifications: notificationSettingsSchema.default(DEFAULT_NOTIFICATION_SETTINGS),
   idleSleep: idleSleepSchema.default(DEFAULT_IDLE_SLEEP),
   promptSuggestions: z.boolean().default(true),
+  textQuestionDetection: z.boolean().default(true),
   port: portSettingSchema.default(null),
   autostart: autostartSchema.default(DEFAULT_AUTOSTART),
   editor: editorSettingsSchema.default(defaultEditorSettings),
@@ -1700,6 +1707,11 @@ export const hostFeaturesSchema = z.object({
    * ADR-294): the web offers "Review plan" only for a host with this flag.
    */
   planReview: z.boolean().default(false),
+  /**
+   * `SessionDetail.textQuestions`, `textQuestions.*`, `session.sendPrompt.textQuestionIds` (WP-159,
+   * ADR-311): the web shows "Questions in text" only for a host with this flag.
+   */
+  textQuestions: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1710,6 +1722,7 @@ export const NO_HOST_FEATURES = {
   folderIcons: false,
   planReplace: false,
   planReview: false,
+  textQuestions: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({
@@ -1929,7 +1942,10 @@ export function liveWorktree(ref: WorktreeRef | null | undefined): WorktreeRef |
 /** WP-151: `Entry.pendingStart` – the held start prompt as sent (`session.sendPrompt.prompt`). */
 export const pendingStartSchema = z.object({
   text: z.string().max(LIMITS.promptChars),
-  attachments: z.array(z.object({ blobId: blobIdSchema })).max(LIMITS.attachmentsMax).default([]),
+  attachments: z
+    .array(z.object({ blobId: blobIdSchema }))
+    .max(LIMITS.attachmentsMax)
+    .default([]),
   pastes: z.array(z.string().min(1).max(LIMITS.promptChars)).max(LIMITS.pastesMax).default([]),
   heldAt: isoDateTimeSchema,
 });
@@ -2014,6 +2030,12 @@ export const entrySchema = z.object({
    * the attachments are blobs of the attachment store (checked again when it is sent). null = none.
    */
   pendingStart: pendingStartSchema.nullable().default(null),
+  /**
+   * WP-159 (ADR-311): cache of the open "questions in text" and the first of them, so the sidebar and
+   * the status are right before the entry's `text-questions.json` (the source) is loaded.
+   */
+  openTextQuestions: z.number().int().nonnegative().default(0),
+  textQuestionPreview: z.string().max(LIMITS.textQuestionPreviewChars).nullable().default(null),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -3108,6 +3130,8 @@ export const sessionSummarySchema = z.object({
   workDir: z.string().nullable().default(null),
   /** WP-110 (runtime only): the worktree is being created / its setup runs or failed; null = nothing. */
   worktreeSetup: worktreeSetupSchema.nullable().default(null),
+  /** WP-159: the first open "question in text" (sidebar line); null = none. Count: `status.openTextQuestions`. */
+  textQuestionPreview: z.string().max(LIMITS.textQuestionPreviewChars).nullable().default(null),
 });
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 
@@ -3340,6 +3364,12 @@ const sessionDetailFields = {
   availableOutputStyles: z.array(z.string().max(100)).max(200),
   /** WP-76/77 (ADR-210; writer: engine): the synchronized composer draft; null = none. */
   draft: draftSchema.nullable(),
+  /**
+   * WP-159 (ADR-311/312; writer: engine and the `textQuestions.*` commands): "questions in text" of the
+   * current window – detected ones and marked passages, with the user's answers. Empty when the host's
+   * detection is off.
+   */
+  textQuestions: textQuestionsSchema,
 };
 
 export const sessionDetailSchema = z.object({
@@ -3351,6 +3381,7 @@ export const sessionDetailSchema = z.object({
   latestPlanVersion: sessionDetailFields.latestPlanVersion.default(null),
   availableOutputStyles: sessionDetailFields.availableOutputStyles.default([]),
   draft: sessionDetailFields.draft.default(null),
+  textQuestions: sessionDetailFields.textQuestions.default([]),
   /**
    * WP-110 (ADR-254; writer: the review commands): the entry's review comments, oldest first. Changed
    * only through the ops `review.upsert`/`review.remove` (never by `detail.patch`).

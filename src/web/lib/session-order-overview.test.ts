@@ -41,6 +41,7 @@ function entry(n: number, p: Partial<SessionSummary> = {}, kind: Kind = 'idle'):
             plan: 0,
             elicitation: 0,
             oldestKind: 'permission',
+            oldestAt: null,
             expired: 0,
           },
         })

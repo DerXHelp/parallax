@@ -181,6 +181,7 @@ describe('planNotification', () => {
         plan: 0,
         elicitation: 0,
         oldestKind: 'permission',
+        oldestAt: null,
         expired: 0,
       },
     });
@@ -192,6 +193,7 @@ describe('planNotification', () => {
         plan: 0,
         elicitation: 0,
         oldestKind: 'permission',
+        oldestAt: null,
         expired: 0,
       },
     });
@@ -221,6 +223,7 @@ describe('planNotification with settings.notifications (ADR-109)', () => {
           plan: 0,
           elicitation: 0,
           oldestKind: 'permission',
+          oldestAt: null,
           expired: 0,
         },
       }),
@@ -651,7 +654,15 @@ describe('routeNotification (WP41-04)', () => {
   const working = sampleStatusFacts({ runState: 'working' });
   const permission = sampleStatusFacts({
     runState: 'working',
-    decisions: { permission: 1, question: 0, plan: 0, elicitation: 0, oldestKind: 'permission', expired: 0 },
+    decisions: {
+      permission: 1,
+      question: 0,
+      plan: 0,
+      elicitation: 0,
+      oldestKind: 'permission',
+      oldestAt: null,
+      expired: 0,
+    },
   });
   const shortDone = sampleStatusFacts({
     runState: 'idle',
@@ -948,7 +959,15 @@ describe('routeNotification with the watcher (WP-81, ADR-211)', () => {
   const working = sampleStatusFacts({ runState: 'working' });
   const permission = sampleStatusFacts({
     runState: 'working',
-    decisions: { permission: 1, question: 0, plan: 0, elicitation: 0, oldestKind: 'permission', expired: 0 },
+    decisions: {
+      permission: 1,
+      question: 0,
+      plan: 0,
+      elicitation: 0,
+      oldestKind: 'permission',
+      oldestAt: null,
+      expired: 0,
+    },
   });
   const cl1 = sampleId('cl', 1);
   const blockedRemote = remote(1, { focused: false, visible: false, viewing: null, web: false }, 5);
@@ -1054,7 +1073,15 @@ describe('muted projects (WP-112, WP-110 §3.7)', () => {
   const working = sampleStatusFacts({ runState: 'working' });
   const permission = sampleStatusFacts({
     runState: 'working',
-    decisions: { permission: 1, question: 0, plan: 0, elicitation: 0, oldestKind: 'permission', expired: 0 },
+    decisions: {
+      permission: 1,
+      question: 0,
+      plan: 0,
+      elicitation: 0,
+      oldestKind: 'permission',
+      oldestAt: null,
+      expired: 0,
+    },
   });
   const away = [client(1, { focused: false, visible: false, viewing: null })];
   const elsewhere = [client(1, { focused: true, visible: true, viewing: OTHER })];

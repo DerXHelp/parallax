@@ -202,6 +202,15 @@ export const en = {
       toastBody: 'Click to show the session.',
       /** WP-130: in-app hint of a message from Claude with its text. */
       messageWithBody: '{title} – message from Claude: {body}',
+      /** WP-159: questions Parallax found in Claude's answer (not Claude's own question). */
+      textQuestions: {
+        one: '{title} – Parallax: {count} question in Claude’s answer',
+        other: '{title} – Parallax: {count} questions in Claude’s answer',
+      },
+      textQuestionsWithBody: {
+        one: '{title} – Parallax: {count} question in Claude’s answer: {body}',
+        other: '{title} – Parallax: {count} questions in Claude’s answer: {body}',
+      },
       permission: {
         title: 'Get notified when a session needs you',
         description:
@@ -237,6 +246,7 @@ export const en = {
     'needs-answer': 'Has a question',
     'needs-review': 'Plan ready for review',
     'needs-resume': 'Waiting to resume',
+    'needs-text-reply': 'Questions in text',
     error: 'Error',
     interrupted: 'Interrupted',
     'rate-limited': 'Rate limited',

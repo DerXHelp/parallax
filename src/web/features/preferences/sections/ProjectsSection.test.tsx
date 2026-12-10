@@ -36,6 +36,7 @@ const GIT: HostFeatures = {
   folderIcons: false,
   planReplace: false,
   planReview: false,
+  textQuestions: false,
 };
 
 let demo: NewSessionDemo | null = null;
@@ -178,6 +179,7 @@ describe('settings section "Projects" (WP-114)', () => {
       folderIcons: false,
       planReplace: false,
       planReview: false,
+      textQuestions: false,
     });
     await waitFor(() => {
       expect(document.querySelector('[data-slot="projects-unavailable"]')).not.toBeNull();

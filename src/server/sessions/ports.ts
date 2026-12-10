@@ -235,7 +235,12 @@ export type StatusEvent =
   /** When loading from the registry. */
   | { type: 'server_restart'; hadOpenDecisions: boolean }
   /** Phase 2 (ADR-112): sets StatusFacts.wakeupAt (scheduled "continue"); null clears it. */
-  | { type: 'wakeup'; at: string | null };
+  | { type: 'wakeup'; at: string | null }
+  /**
+   * WP-159 (ADR-311): the number of open "questions in text" changed (the tracker sends it when it
+   * detects, before `turn_result`, so no "done" shows in between); sets StatusFacts.openTextQuestions.
+   */
+  | { type: 'text_questions_changed'; count: number };
 
 export interface ReduceStatusContext {
   /** A client shows this session visibly (presence) → no unread. */
@@ -261,6 +266,8 @@ export interface ReduceStatusContext {
  *   unchanged (the engine then sends decisions_changed with the expired count → needs-resume).
  * - rate_limit rejected → rateLimitedUntil = resetsAt.
  * - wakeup (Phase 2) → wakeupAt = at; nothing else changes.
+ * - decisions_changed carries `oldestAt` with the counts (WP-159).
+ * - text_questions_changed (WP-159) → openTextQuestions = count; nothing else changes.
  */
 export type ReduceStatus = (
   facts: StatusFacts,

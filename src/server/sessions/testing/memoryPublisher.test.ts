@@ -56,6 +56,7 @@ describe('createMemoryPublisher', () => {
       entryId: E,
       title: 'T',
       body: null,
+      textQuestionCount: null,
       delivery: 'in_app',
       at: '2026-10-15T08:00:00.000Z',
       windowNotified: false,

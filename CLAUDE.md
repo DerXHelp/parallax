@@ -121,6 +121,17 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
 - **Kopplung härten (WP-120…125, `docs/wp/WP-120.md`):** Koordinator; neu `src/server/remote/{instances,securityStore}.ts`,
   `src/server/hosts/{instances,removals,securityStore}.ts`, `src/server/sessions/stopWork.ts`, `@shared/coupling`, in
   `features/preferences/sections/multi-host` `ShareNotices`, `HostNotice`, `PendingRemovals`.
+- **Fragen im Text und Durchgehen (WP-159, `docs/wp/WP-159.md` §6):** Koordinator `src/shared/**`, alle `ports.ts`,
+  `src/web/shell/{text-question-focus,own-actions,decision-focus,requests}.ts`, `src/web/ui/{status-icon,parallax-badge}.tsx`,
+  `src/web/index.css`, `src/web/state/fake-host.ts`, Benachrichtigungstexte, Komposition, `e2e/**`.
+  - 159a: `src/server/sessions/textQuestions/**`, `src/server/store/textQuestions.ts`, betroffene Stellen in
+    `sessions/{entryState,mirror,runtime,summary,recovery,commands,manager,notifier,broker,promptQueue}.ts`,
+    `sessions/status/machine.ts`, `sessions/testing/**`, `backend/fake/{textQuestions,interactive}.ts`.
+  - 159b: `src/web/features/composer/**` (Karte, Nachfrage), `src/web/features/decisions/**` (nur `reportOwnAction`),
+    `features/preferences/sections/SessionsSection.tsx` + Unterbaum `sessions.textQuestionDetection`.
+  - 159c: `src/web/features/transcript/**`, `src/web/lib/text-question-marks{,.test}.ts`.
+  - 159d: `src/web/shell/walkthrough/**`, `src/web/shell/navigation/**`, `src/web/shell/{Sidebar,SidebarFrame}.tsx`,
+    `src/web/lib/{walkthrough,activity}{,.test}.ts`, `src/web/state/walkthrough.ts`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.

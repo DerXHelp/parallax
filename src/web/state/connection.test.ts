@@ -566,6 +566,7 @@ describe('presence and notifications', () => {
         entryId: ENTRY,
         title: 'Sample',
         body: null,
+        textQuestionCount: null,
         delivery: 'in_app',
         at: sampleTime(),
         windowNotified: false,

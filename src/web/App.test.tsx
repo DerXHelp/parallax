@@ -380,6 +380,11 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
   },
   // WP-151: a plan hit of the search.
   openPlan: { kind: 'openPlan', sessionKey: PLAYGROUND_SESSION_KEYS.main, version: null },
+  // WP-159: the walk-through arrived at an unread session (handled by the transcript, package 159c).
+  'transcript.revealSinceLastVisit': {
+    kind: 'transcript.revealSinceLastVisit',
+    sessionKey: PLAYGROUND_SESSION_KEYS.main,
+  },
   // WP-142: `/exit` – the sidebar archives the session (last here: the session is gone afterwards).
   'session.exit': { kind: 'session.exit', sessionKey: PLAYGROUND_SESSION_KEYS.main },
 };
@@ -394,6 +399,8 @@ const PENDING_REQUEST_KINDS: ReadonlySet<ShellRequestKind> = new Set([
   'worktree.cleanup',
   'search.open',
   'favorite.edit',
+  // WP-159 scaffolding: the transcript's handler arrives with package 159c.
+  'transcript.revealSinceLastVisit',
 ]);
 
 /** Slots whose feature arrives with a later package (WP-110 scaffolding: WP-113, WP-114, WP-115). */
@@ -751,7 +758,15 @@ describe('session header (status only, ADR-041/042)', () => {
         {
           runState: 'idle',
           unread: false,
-          decisions: { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 1 },
+          decisions: {
+            permission: 0,
+            question: 0,
+            plan: 0,
+            elicitation: 0,
+            oldestKind: null,
+            oldestAt: null,
+            expired: 1,
+          },
         },
       );
     });
@@ -961,6 +976,7 @@ describe('notifications (A.9, Phase-1 minimum)', () => {
           entryId: PLAYGROUND_ENTRIES.decisions,
           title: 'Three open decisions',
           body: null,
+          textQuestionCount: null,
           delivery: 'in_app',
           at: sampleTime(),
           windowNotified: false,
@@ -990,6 +1006,7 @@ describe('notifications (A.9, Phase-1 minimum)', () => {
           entryId: PLAYGROUND_ENTRIES.decisions,
           title: 'Three open decisions',
           body: null,
+          textQuestionCount: null,
           delivery: 'system',
           at: sampleTime(),
           windowNotified: false,

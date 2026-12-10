@@ -43,6 +43,7 @@ describe('settings section "Sessions" (WP-115)', () => {
           folderIcons: false,
           planReplace: false,
           planReview: false,
+          textQuestions: false,
         },
       }),
     );

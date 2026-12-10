@@ -92,6 +92,7 @@ import {
 } from './model';
 import { NAME_MAX_CHARS } from './paths';
 import { notificationKindSchema } from './status';
+import { textQuestionIdSchema, textQuestionQuoteSchema, textQuestionSchema } from './text-questions';
 
 /**
  * Bump rules: docs/wp/WP-02.md §13 (not for new optional fields, server message types or commands).
@@ -111,6 +112,9 @@ import { notificationKindSchema } from './status';
  * 9 (WP-120, WP-76 §B.15): `parallax-instance` is required on remote access, lifetime of couplings,
  *   remote event kinds misuse/expired/key_renewed/address_changed, `hosts.dismissNotice`,
  *   `hosts.dropPending`, `remoteAccess.dismissNotice`.
+ * No bump for WP-159 ("questions in text", ADR-311/312): new commands `textQuestions.*`, optional fields
+ *   (`session.sendPrompt.textQuestionIds`, `notify.textQuestionCount`, detail/summary/status fields) and
+ *   the status kind `needs-text-reply` behind `HostState.features.textQuestions`.
  */
 export const PROTOCOL_VERSION = 9;
 /** WP-70: longest pasted sign-in code (`profile.loginCode`; a link with code and state fits). */
@@ -381,6 +385,12 @@ export const commandSchema = z.discriminatedUnion('name', [
     entryId: entryIdSchema,
     prompt: promptInputSchema,
     priority: promptPrioritySchema.default('next'),
+    /**
+     * WP-159 (ADR-312): the "questions in text" this prompt answers – the server marks them
+     * `pendingPrompt` until the prompt is delivered (new window) or leaves the queue undelivered.
+     * Unknown ids are ignored.
+     */
+    textQuestionIds: z.array(textQuestionIdSchema).max(LIMITS.textQuestionIdsMax).optional(),
   }),
   z.object({ name: z.literal('session.interrupt'), entryId: entryIdSchema }),
   /** null = default. */
@@ -963,6 +973,39 @@ export const commandSchema = z.discriminatedUnion('name', [
     commentIds: z.array(reviewCommentIdSchema).min(1).max(LIMITS.reviewCommentsMax),
   }),
   /**
+   * WP-159 (ADR-312): answer or dismiss one "question in text" (only the given fields; detail via
+   * `detail.patch`). For a marked passage `dismissed: true` deletes it. VALIDATION_FAILED for an unknown
+   * id. Allowed in every entry state (like `session.setDraft`).
+   */
+  z.object({
+    name: z.literal('textQuestions.update'),
+    entryId: entryIdSchema,
+    textQuestionId: textQuestionIdSchema,
+    answer: z.string().max(LIMITS.answerChars).optional(),
+    dismissed: z.boolean().optional(),
+  }),
+  /**
+   * Dismiss or show again several detected questions ("Hide all" and its undo send exactly the ids
+   * they changed). VALIDATION_FAILED for an unknown id or a passage.
+   */
+  z.object({
+    name: z.literal('textQuestions.dismissMany'),
+    entryId: entryIdSchema,
+    textQuestionIds: z.array(textQuestionIdSchema).min(1).max(LIMITS.textQuestionIdsMax),
+    dismissed: z.boolean(),
+  }),
+  /**
+   * Answer a passage of Claude's text the user marked (§3.4): only items of the current window, at most
+   * LIMITS.textQuestionPassagesMax (else VALIDATION_FAILED); the server makes id (`qp_…`) and number.
+   */
+  z.object({
+    name: z.literal('textQuestions.addPassage'),
+    entryId: entryIdSchema,
+    itemId: itemIdSchema,
+    quote: textQuestionQuoteSchema,
+    answer: z.string().max(LIMITS.answerChars).default(''),
+  }),
+  /**
    * Full-text search over this host's sessions (ADR-255): transcripts, titles, turn summaries, plans;
    * case-insensitive, newest first, at most LIMITS.searchHitsMax. The answer is the ack result (no
    * push); a newer `search.query` of the same window ends the older one with SEARCH_FAILED
@@ -1153,6 +1196,10 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'review.markSent',
   'search.query',
   'transcript.loadAround',
+  // WP-159: answering "questions in text" is part of controlling the session.
+  'textQuestions.update',
+  'textQuestions.dismissMany',
+  'textQuestions.addPassage',
 ] as const satisfies readonly CommandName[];
 
 /**
@@ -1389,6 +1436,10 @@ export const commandResultSchemas = {
   'review.update': z.object({ comment: reviewCommentSchema }),
   'review.remove': z.object({}),
   'review.markSent': z.object({}),
+  /** null = a passage was deleted (`dismissed: true`). */
+  'textQuestions.update': z.object({ textQuestion: textQuestionSchema.nullable() }),
+  'textQuestions.dismissMany': z.object({}),
+  'textQuestions.addPassage': z.object({ textQuestion: textQuestionSchema }),
   /** Newest first; `truncated` = more than LIMITS.searchHitsMax hits. */
   'search.query': z.object({ hits: z.array(searchHitSchema), truncated: z.boolean() }),
   /** By order; `hasEarlier`/`hasLater` = more items before / after the returned ones. */
@@ -1434,9 +1485,16 @@ export const notifySchema = z.object({
     at: isoDateTimeSchema,
     /**
      * WP-130: Claude's own words for kind `message` (the PushNotification text, or what a file sent
-     * unasked is); null for every other kind and from older servers.
+     * unasked is); WP-159: the first "question in text" (with `textQuestionCount`); null for every other
+     * kind and from older servers.
      */
     body: z.string().max(LIMITS.notificationBodyChars).nullable().default(null),
+    /**
+     * WP-159: for kind `question` raised by "questions in text" (not Claude's question tool) the number
+     * of open questions – the texts say "Parallax: {count} questions in Claude's answer" and `body` is
+     * the first of them; null for every other notification and from older servers.
+     */
+    textQuestionCount: z.number().int().positive().nullable().default(null),
     /**
      * WP-150 (ADR-122 for watcher toasts): a window already got this notification and plays its sound –
      * the toast of a watching computer (`delivery: 'system'` to a controlling server) stays silent.

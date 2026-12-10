@@ -128,7 +128,13 @@ export type ShellRequest =
    * worktree session asks the cleanup dialog first), then the selection moves to the next session
    * of the sidebar (none: the empty start view). Handled by the sidebar.
    */
-  | { kind: 'session.exit'; sessionKey: string };
+  | { kind: 'session.exit'; sessionKey: string }
+  // ---- WP-159 ----
+  /**
+   * The walk-through arrived at an unread session: the transcript of the (already selected) session
+   * jumps to "Since you were last here" and focuses it. Handled by the transcript feature.
+   */
+  | { kind: 'transcript.revealSinceLastVisit'; sessionKey: string };
 
 export type ShellRequestKind = ShellRequest['kind'];
 export type ShellRequestOf<K extends ShellRequestKind> = Extract<ShellRequest, { kind: K }>;

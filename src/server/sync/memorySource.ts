@@ -240,6 +240,9 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
       case 'decision.reviewPlan':
       case 'decision.cancelPlanReview':
       case 'decision.resolvePlanFinding':
+      case 'textQuestions.update':
+      case 'textQuestions.dismissMany':
+      case 'textQuestions.addPassage':
         throw new CommandError(makeError('NOT_IMPLEMENTED', { command: cmd.name }));
     }
   }

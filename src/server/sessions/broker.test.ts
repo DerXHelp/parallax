@@ -167,7 +167,15 @@ describe('broker – creating a decision', () => {
       },
     ]);
     expect(t.countsLog.at(-1)).toEqual({
-      counts: { permission: 1, question: 0, plan: 0, elicitation: 0, oldestKind: 'permission', expired: 0 },
+      counts: {
+        permission: 1,
+        question: 0,
+        plan: 0,
+        elicitation: 0,
+        oldestKind: 'permission',
+        oldestAt: '2026-10-15T08:00:01.000Z',
+        expired: 0,
+      },
       added: 'permission',
     });
     const [record] = t.stores.decisions.records(ENTRY);
@@ -260,6 +268,7 @@ describe('broker – creating a decision', () => {
       plan: 0,
       elicitation: 0,
       oldestKind: 'question',
+      oldestAt: '2026-10-15T08:00:01.000Z',
       expired: 0,
     });
   });
@@ -301,7 +310,15 @@ describe('broker – responding', () => {
     });
     expect(t.broker.open()).toEqual([]);
     expect(t.countsLog.at(-1)).toEqual({
-      counts: { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 0 },
+      counts: {
+        permission: 0,
+        question: 0,
+        plan: 0,
+        elicitation: 0,
+        oldestKind: null,
+        oldestAt: null,
+        expired: 0,
+      },
       added: null,
     });
   });
@@ -437,6 +454,7 @@ describe('broker – responding', () => {
       plan: 1,
       elicitation: 0,
       oldestKind: 'permission',
+      oldestAt: '2026-10-15T08:00:01.000Z',
       expired: 0,
     });
     expect(t.countsLog.at(-1)?.added).toBe('plan');
@@ -450,6 +468,7 @@ describe('broker – responding', () => {
       plan: 0,
       elicitation: 0,
       oldestKind: 'permission',
+      oldestAt: '2026-10-15T08:00:01.000Z',
     });
     t.broker.respond(sampleId('dc', 1), allowOnce, null);
     await expect(Promise.all([a, b])).resolves.toMatchObject([
@@ -737,6 +756,7 @@ describe('broker – persistence, restore, expired, freeze', () => {
       plan: 0,
       elicitation: 0,
       oldestKind: null,
+      oldestAt: null,
       expired: 2,
     });
     expect(t.publisher.opsOf(ENTRY)).toEqual([]);
@@ -946,7 +966,15 @@ describe('broker – elicitation (WP-112)', () => {
     });
     expect(t.attached).toEqual([]);
     expect(t.countsLog.at(-1)).toEqual({
-      counts: { permission: 0, question: 0, plan: 0, elicitation: 1, oldestKind: 'elicitation', expired: 0 },
+      counts: {
+        permission: 0,
+        question: 0,
+        plan: 0,
+        elicitation: 1,
+        oldestKind: 'elicitation',
+        oldestAt: '2026-10-15T08:00:01.000Z',
+        expired: 0,
+      },
       added: 'elicitation',
     });
     expect(t.stores.decisions.records(ENTRY)[0]?.decision).toEqual(decision);

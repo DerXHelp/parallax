@@ -22,6 +22,7 @@ import {
   type TranscriptItem,
 } from '@shared/model';
 import type { SessionOp } from '@shared/protocol';
+import type { TextQuestion } from '@shared/text-questions';
 import { applySessionOp, trimItems, type SessionViewState } from '@shared/sync';
 import type { AgentBackend } from '../backend/types';
 import type { ClaudeIntegration } from '../claude/ports';
@@ -44,6 +45,8 @@ export function emptyDetail(o: {
   draft?: Draft | null;
   /** WP-110 (ADR-254): the stored review comments ([] = none). */
   review?: ReviewComment[];
+  /** WP-159 (ADR-311): the stored "questions in text" ([] = none). */
+  textQuestions?: TextQuestion[];
 }): SessionDetail {
   return {
     entryId: o.entryId,
@@ -62,6 +65,7 @@ export function emptyDetail(o: {
     latestPlanVersion: o.latestPlanVersion ?? null,
     availableOutputStyles: o.availableOutputStyles ?? [],
     draft: o.draft ?? null,
+    textQuestions: o.textQuestions ?? [],
     review: o.review ?? [],
   };
 }

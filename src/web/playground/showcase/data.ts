@@ -81,7 +81,16 @@ function iso(ms: number): string {
 }
 
 function decisionCounts(p: Partial<StatusFacts['decisions']>): StatusFacts['decisions'] {
-  return { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 0, ...p };
+  return {
+    permission: 0,
+    question: 0,
+    plan: 0,
+    elicitation: 0,
+    oldestKind: null,
+    oldestAt: null,
+    expired: 0,
+    ...p,
+  };
 }
 
 function gauge(model: string, totalTokens: number, maxTokens: number, at: string): ContextGauge {
@@ -633,6 +642,7 @@ function hostState(now: number, settings: Settings): HostState {
       folderIcons: true,
       planReplace: true,
       planReview: true,
+      textQuestions: true,
     },
     // German, light/dark from the system (the screenshot script emulates the color scheme); the
     // infra project is muted (bell in its group header, WP-115). Zoom 85 % (WP-96 made 100 % look

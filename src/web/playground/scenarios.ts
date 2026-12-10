@@ -111,7 +111,16 @@ function facts(p: Partial<StatusFacts>): StatusFacts {
 }
 
 function decisionCounts(p: Partial<StatusFacts['decisions']>): StatusFacts['decisions'] {
-  return { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 0, ...p };
+  return {
+    permission: 0,
+    question: 0,
+    plan: 0,
+    elicitation: 0,
+    oldestKind: null,
+    oldestAt: null,
+    expired: 0,
+    ...p,
+  };
 }
 
 function emptySnapshot(
@@ -166,6 +175,7 @@ function overviewRows(now: number): OverviewRow[] {
           plan: 1,
           elicitation: 0,
           oldestKind: 'permission',
+          oldestAt: null,
         }),
       }),
     },

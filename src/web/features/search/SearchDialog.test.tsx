@@ -114,6 +114,7 @@ async function connect(
       folderIcons: false,
       planReplace: false,
       planReview: false,
+      textQuestions: false,
     },
     settings: sampleSettings({ favorites: options.favorites ?? [] }),
   });

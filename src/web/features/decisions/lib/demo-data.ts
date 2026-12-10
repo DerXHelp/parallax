@@ -243,6 +243,7 @@ function decisionCounts(decisions: readonly Decision[]): StatusFacts['decisions'
     plan: count('plan'),
     elicitation: count('elicitation'),
     oldestKind: open[0]?.kind ?? null,
+    oldestAt: null,
     expired: decisions.filter((decision) => decision.state === 'expired').length,
   };
 }

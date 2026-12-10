@@ -60,6 +60,7 @@ import {
   sampleTime,
 } from '@shared/samples';
 import { applySessionOp, trimItems, viewStateFromSnapshot, type SessionViewState } from '@shared/sync';
+import { openTextQuestionCount, textQuestionPreview, type TextQuestion } from '@shared/text-questions';
 import { pathTail } from '@web/lib/path-display';
 import { SHOWCASE_FILES } from '@web/playground/showcase/files';
 import { fakeMultiHostCommand, type FakeMultiHostOptions } from './fake-multi-host';
@@ -566,6 +567,8 @@ export class FakeHost {
   private readonly streams = new Map<EntryId, Set<() => void>>();
   private handshaken = false;
   private nextEntry = 100;
+  /** WP-159: numbers of marked passages (`qp_…`). */
+  private nextPassage = 1;
 
   // Phase 3 (WP-54): files, plan versions
   /** File table (key: `paths.key` of the fake computer): file.stat/statMany/open, files.project, a playground FileSource. */
@@ -723,6 +726,7 @@ export class FakeHost {
           plan: countOf('plan'),
           elicitation: countOf('elicitation'),
           oldestKind: open[0]?.kind ?? null,
+          oldestAt: null,
           expired: view.decisions.filter((d) => d.state === 'expired').length,
         },
       },
@@ -1082,6 +1086,90 @@ export class FakeHost {
     return this.ok({ rev });
   }
 
+  /** WP-159: seeds the "questions in text" of an entry (tests, playground); status and summary follow. */
+  setTextQuestions(entryId: EntryId, questions: readonly TextQuestion[]): void {
+    this.pushOps(entryId, [{ op: 'detail.patch', patch: { textQuestions: [...questions] } }]);
+    this.patchSummary(
+      entryId,
+      { textQuestionPreview: textQuestionPreview(questions) },
+      { openTextQuestions: openTextQuestionCount(questions) },
+    );
+  }
+
+  /** WP-159: `textQuestions.*` like the server (ADR-312), in memory. */
+  private textQuestionCommand(
+    cmd: CommandOf<'textQuestions.update' | 'textQuestions.dismissMany' | 'textQuestions.addPassage'>,
+  ): FakeAck {
+    if (!this.knowsEntry(cmd.entryId)) {
+      return { ok: false, error: makeError('ENTRY_NOT_FOUND', { entryId: cmd.entryId }) };
+    }
+    const list = this.sessions.get(cmd.entryId)?.view.detail.textQuestions ?? [];
+    const at = this.now();
+    const invalid = (reason: string): FakeAck => ({
+      ok: false,
+      error: makeError('VALIDATION_FAILED', { reason }),
+    });
+    switch (cmd.name) {
+      case 'textQuestions.update': {
+        const current = list.find((q) => q.id === cmd.textQuestionId);
+        if (current === undefined) return invalid('unknown_text_question');
+        if (current.source === 'passage' && cmd.dismissed === true) {
+          this.setTextQuestions(
+            cmd.entryId,
+            list.filter((q) => q.id !== current.id),
+          );
+          return this.ok({ textQuestion: null });
+        }
+        const next: TextQuestion = {
+          ...current,
+          ...(cmd.answer === undefined ? {} : { answer: cmd.answer }),
+          ...(cmd.dismissed === undefined ? {} : { dismissed: cmd.dismissed }),
+          updatedAt: at,
+        };
+        this.setTextQuestions(
+          cmd.entryId,
+          list.map((q) => (q.id === next.id ? next : q)),
+        );
+        return this.ok({ textQuestion: next });
+      }
+      case 'textQuestions.dismissMany': {
+        const ids = new Set(cmd.textQuestionIds);
+        const known = list.filter((q) => ids.has(q.id));
+        if (known.length !== ids.size || known.some((q) => q.source !== 'detected')) {
+          return invalid('unknown_text_question');
+        }
+        this.setTextQuestions(
+          cmd.entryId,
+          list.map((q) => (ids.has(q.id) ? { ...q, dismissed: cmd.dismissed, updatedAt: at } : q)),
+        );
+        return this.ok({});
+      }
+      case 'textQuestions.addPassage': {
+        if (list.filter((q) => q.source === 'passage').length >= LIMITS.textQuestionPassagesMax) {
+          return invalid('too_many_passages');
+        }
+        const passage: TextQuestion = {
+          id: sampleId('qp', this.nextPassage++),
+          number: list.reduce((max, q) => Math.max(max, q.number), 0) + 1,
+          source: 'passage',
+          kind: 'passage',
+          itemId: cmd.itemId,
+          alsoIn: [],
+          text: cmd.quote.quote,
+          context: '',
+          section: null,
+          quote: cmd.quote,
+          dismissed: false,
+          answer: cmd.answer,
+          pendingPrompt: null,
+          updatedAt: at,
+        };
+        this.setTextQuestions(cmd.entryId, [...list, passage]);
+        return this.ok({ textQuestion: passage });
+      }
+    }
+  }
+
   private knowsEntry(entryId: EntryId): boolean {
     return this.sessions.has(entryId) || this.summaries.has(entryId);
   }
@@ -1328,8 +1416,14 @@ export class FakeHost {
         this.upsertReview(cmd.entryId, target.decision, { ...review, findings });
         return this.ok({});
       }
-      case 'session.sendPrompt':
-        return this.ok({ messageUuid: this.acceptPrompt(cmd.entryId, cmd.prompt.text, cmd.priority) });
+      case 'session.sendPrompt': {
+        const messageUuid = this.acceptPrompt(cmd.entryId, cmd.prompt.text, cmd.priority);
+        // WP-159: the fake delivers at once – the user's own message starts a new window.
+        if ((this.sessions.get(cmd.entryId)?.view.detail.textQuestions.length ?? 0) > 0) {
+          this.setTextQuestions(cmd.entryId, []);
+        }
+        return this.ok({ messageUuid });
+      }
       case 'session.create': {
         const entryId = sampleId('en', this.nextEntry++);
         const conversationId = sampleId('cv', this.nextEntry);
@@ -1688,6 +1782,10 @@ export class FakeHost {
       case 'search.query':
       case 'transcript.loadAround':
         return { ok: false, error: makeError('NOT_IMPLEMENTED', { name: cmd.name satisfies CommandName }) };
+      case 'textQuestions.update':
+      case 'textQuestions.dismissMany':
+      case 'textQuestions.addPassage':
+        return this.textQuestionCommand(cmd);
     }
   }
 

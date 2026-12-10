@@ -580,6 +580,7 @@ export function replayStatus(
           plan: kinds.filter((k) => k === 'plan').length,
           elicitation: kinds.filter((k) => k === 'elicitation').length,
           oldestKind: kinds[0] ?? null,
+          oldestAt: null,
           expired: 0,
         },
       },

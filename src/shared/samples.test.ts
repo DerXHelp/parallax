@@ -205,6 +205,7 @@ describe('sample factories satisfy their schemas', () => {
             folderIcons: true,
             planReplace: true,
             planReview: true,
+            textQuestions: true,
           },
         }),
     ],
