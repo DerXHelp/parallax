@@ -1,5 +1,6 @@
-import { FolderOpenIcon, FolderSearchIcon, PlusIcon, StarIcon } from 'lucide-react';
+import { ClockIcon, FolderOpenIcon, FolderSearchIcon, PlusIcon, StarIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { LOCAL_HOST_ID, makeSessionKey, type HostId, type ProfileId } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import type { ProfileSummary, ProjectSettingsMap } from '@shared/model';
@@ -24,12 +25,14 @@ import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { HostSelect } from './hosts/HostSelect';
 import { FolderBrowser } from './new-session/FolderBrowser';
 import { LoginButton, needsSignIn } from './login/LoginButton';
+import { openSchedules, useCanCreateSchedule } from './navigation/schedules';
 import { ProfileIssueText, profileErrors } from './new-session/profile-status';
 import { ProfileSelect } from './new-session/ProfileSelect';
 import { filterRecentProjects, recentProjects } from './new-session/recent-projects';
 import { useWorktreeChoice } from './new-session/use-worktree-choice';
 import { WorktreeFields } from './new-session/WorktreeFields';
 import { gitErrorDetail } from './new-session/worktree-lib';
+import { closeNewSession } from './NewSessionDialog';
 
 /** Frames to wait for the new session's pane before giving up on focusing its message field. */
 const FOCUS_FRAMES = 20;
@@ -130,6 +133,9 @@ export function initialHost(hosts: HostLabels, prefill: HostId | undefined): Hos
  * git refusals (BRANCH_EXISTS, WORKTREE_EXISTS, GIT_FAILED …) show in the form with git's detail.
  * WP-119: the favorites of the chosen computer above the recent folders (a click fills folder and
  * profile); a star on a recent folder remembers it as a favorite.
+ * WP-160 (§4.2): "Run regularly…" (only where the chosen computer has plans and lets this window create
+ * one) closes the dialog and opens the form of a new plan with computer, folder, profile and whether
+ * the session would start in a new worktree.
  */
 export function NewSessionForm({
   initialCwd = '',
@@ -217,6 +223,22 @@ export function NewSessionForm({
   });
   const worktreeBlocks = worktree.waiting || worktree.request === null;
   const errorDetail = error === null ? null : gitErrorDetail(error);
+  const canSchedule = useCanCreateSchedule(hostId);
+
+  const scheduleThis = () => {
+    const draft = {
+      ...(typed === '' ? {} : { cwd: typed }),
+      ...(profile === null ? {} : { profileId: profile.id }),
+      // A plan knows only "every run in a new worktree" – an existing worktree is no such choice.
+      worktree: worktree.on && worktree.mode === 'new',
+    };
+    // The dialog closes first and gives the focus back to where it was opened from; the plans' dialog
+    // opens after that, so it returns the focus there, too (an inline form has nothing to close).
+    flushSync(closeNewSession);
+    setTimeout(() => {
+      openSchedules({ hostId, draft });
+    }, 0);
+  };
 
   const submit = async () => {
     const value = cwd.trim();
@@ -493,7 +515,19 @@ export function NewSessionForm({
         </Alert>
       )}
 
-      <div className="flex justify-end">
+      <div className={cn('flex items-center gap-2', canSchedule ? 'justify-between' : 'justify-end')}>
+        {canSchedule ? (
+          <Button
+            variant="link"
+            size="sm"
+            data-action="schedule-session"
+            className="h-7 min-w-0 px-0"
+            onClick={scheduleThis}
+          >
+            <ClockIcon aria-hidden />
+            {t('newSession.schedule')}
+          </Button>
+        ) : null}
         <Button
           type="submit"
           disabled={

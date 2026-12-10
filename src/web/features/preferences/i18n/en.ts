@@ -114,6 +114,8 @@ export const en = {
       openOnClickForeign:
         'Another program is already registered for “parallax:” links for your user. Parallax does not replace it.',
     },
+    /** WP-160 (§4.10): notices about schedules have no row of their own. `{event}` = `kinds.error`. */
+    schedulesHint: 'Notices about schedules (missed, skipped or failed runs) follow the row “{event}”.',
   },
   sessions: {
     idleSleep: 'Put idle sessions to sleep',
@@ -584,6 +586,9 @@ export const en = {
       manageHint:
         'Also settings, profiles (with their environment values), updates, the server and this pairing. Only needed when this computer runs without a desktop of its own.',
     },
+    /** WP-160 (§4.11): part "Share", below the paired computer. `{stopWork}` = `share.peer.stopWork`. */
+    schedulesAfterUnpair:
+      'Schedules that a managing computer created here keep running after the pairing is removed. “{stopWork}” pauses all schedules of this computer.',
   },
   /** Section "Files" (WP-58, ADR-144): the editor for "Open in editor". */
   files: {

@@ -53,6 +53,7 @@ import { PROFILE_BG } from './profile-colors';
 import { RemoteControlIcon, showsRemoteInRow, useRemoteControlTexts } from './remote-control';
 import { startRename, useRenaming } from './rename';
 import { RenameField } from './RenameField';
+import { ScheduleBadge, useScheduledRunTexts } from './schedules';
 import { SessionLineText, useSessionLineText } from './session-line';
 import {
   SIDEBAR_ACTIONS,
@@ -265,6 +266,11 @@ export interface SessionRowProps {
    * (null in the grouped view: the group header shows it).
    */
   favorite?: HostFavorite | null;
+  /**
+   * WP-160: the name of the plan a run belongs to (`summary.scheduledRun`) – null for a deleted plan or
+   * a computer whose plans are not known (the badge then names only the due time).
+   */
+  scheduleName?: string | null;
 }
 
 /**
@@ -297,6 +303,7 @@ export const SessionRow = memo(function SessionRow({
   hostAvailability = 'available',
   showHostBadge = true,
   favorite = null,
+  scheduleName = null,
 }: SessionRowProps) {
   const t = useT();
   const format = useFormat();
@@ -319,6 +326,8 @@ export const SessionRow = memo(function SessionRow({
   // WP-65 §1.1: live sentence while working, turn summary afterwards (null = nothing to say).
   const line = useMemo(() => sessionLine(summary, statusKind), [summary, statusKind]);
   const lineText = useSessionLineText(line);
+  // WP-160 (§4.8): a run of a plan – "Scheduled · 09:00" in the last line, plan and due time in the tooltip.
+  const scheduled = useScheduledRunTexts(summary.scheduledRun, scheduleName, now);
   const actions =
     contextOpen || menuOpen ? sessionActions(SIDEBAR_ACTIONS, sessionKey, summary, 'sidebar') : [];
   const unavailable = hostAvailability !== 'available';
@@ -466,6 +475,8 @@ export const SessionRow = memo(function SessionRow({
                       </span>
                     </>
                   )}
+                  {scheduled === null ? null : <ScheduleBadge text={scheduled.badge} />}
+                  {scheduled !== null && (showPath || branch !== null || model !== null) ? <Dot /> : null}
                   {/* Grouped: the group header names the folder. Path and branch shrink, the model stays;
                       in the path the folder before the project folder gives way first (WP41-02).
                       WP-127: the effort is in the tooltip and the session header only – in the row it
@@ -502,6 +513,11 @@ export const SessionRow = memo(function SessionRow({
                   </span>
                 )}
                 {lineText === null ? null : <span className="break-words">{lineText}</span>}
+                {scheduled === null ? null : (
+                  <span data-slot="row-scheduled-detail" className="text-muted-foreground">
+                    {scheduled.detail}
+                  </span>
+                )}
                 {summary.runningTasks === null ? null : (
                   <Suspense fallback={null}>
                     <RowTasksDetail

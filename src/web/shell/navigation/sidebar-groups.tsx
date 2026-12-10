@@ -3,6 +3,7 @@ import {
   BellIcon,
   BellOffIcon,
   ChevronRightIcon,
+  ClockIcon,
   FolderIcon,
   FolderTreeIcon,
   ImageIcon,
@@ -51,12 +52,18 @@ import {
 import { IconButton } from '@web/ui/icon-button';
 import { Toggle } from '@web/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
-import { editFavorite, editFolderIcon, startFavoriteWithOptions } from '../favorites/favorite-requests';
+import {
+  editFavorite,
+  editFolderIcon,
+  scheduleFavorite,
+  startFavoriteWithOptions,
+} from '../favorites/favorite-requests';
 import { FavoriteIcon } from '../favorites/FavoriteIcon';
 import { HostBadge } from '../hosts/HostBadge';
 import { openNewSession } from '../NewSessionDialog';
 import { PathTail } from './PathTail';
 import { setProjectMuted, useProjectMute } from './project-mute';
+import { useCanCreateSchedule, type ScheduleNames } from './schedules';
 import { newSessionIn } from './session-actions';
 import { SessionRow } from './SessionRow';
 import { setGroupCollapsed, setSidebarGrouping } from './sidebar-view';
@@ -92,6 +99,8 @@ export interface RowContext {
   favorites: FavoriteIndex;
   /** WP-119: the "+" of a favorite's group starts a session there (the rest of the sidebar's way). */
   onStartFavorite: (item: HostFavorite) => void;
+  /** WP-160: names of the plans – the badge of a run names its plan. */
+  scheduleNames: ScheduleNames;
 }
 
 export function Rows({
@@ -110,6 +119,7 @@ export function Rows({
       {items.map(({ entry, status }) => {
         const profile = context.profiles.get(entry.hostId, entry.summary.profileId);
         const host = entry.hostId === LOCAL_HOST_ID ? undefined : context.hosts.get(entry.hostId);
+        const run = entry.summary.scheduledRun;
         return (
           <SessionRow
             key={entry.sessionKey}
@@ -132,6 +142,7 @@ export function Rows({
             favorite={
               showPath ? context.favorites.find(entry.hostId, sessionProjectPath(entry.summary)) : null
             }
+            scheduleName={run === null ? null : context.scheduleNames.get(entry.hostId, run.scheduleId)}
           />
         );
       })}
@@ -239,6 +250,7 @@ export function FolderGroupSection({
   const favorite = look?.pinned === true ? look : null;
   const canEditFavorites = useCanEditFavorites(hostId);
   const canEditLooks = useCanEditFolderIcons(hostId);
+  const canSchedule = useCanCreateSchedule(hostId);
   const groupName = t('navigation.sidebar.group', { name: look?.name ?? group.cwd });
   const host = hostId === LOCAL_HOST_ID ? undefined : context.hosts.get(hostId);
   const mute = useProjectMute(hostId, group.cwd);
@@ -362,6 +374,18 @@ export function FolderGroupSection({
                 <SlidersHorizontalIcon aria-hidden />
                 {t('favorites.menu.startWith')}
               </ContextMenuItem>
+              {/* WP-160: the same entry as in the favorite's menu of the bar. */}
+              {canSchedule ? (
+                <ContextMenuItem
+                  data-action="favorite-schedule"
+                  onSelect={() => {
+                    scheduleFavorite(favorite);
+                  }}
+                >
+                  <ClockIcon aria-hidden />
+                  {t('favorites.menu.schedule')}
+                </ContextMenuItem>
+              ) : null}
             </>
           )}
           {canEditFavorites ? (

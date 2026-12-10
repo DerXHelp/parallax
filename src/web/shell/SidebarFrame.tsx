@@ -22,6 +22,7 @@ import { ConnectionIndicator } from './ConnectionIndicator';
 import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { FavoritesBar } from './favorites/FavoritesBar';
 import { MultiHostIndicator } from './hosts/MultiHostIndicator';
+import { SchedulesRailButton } from './navigation/schedules';
 import { RailFilterIndicator } from './navigation/SidebarFilter';
 import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting';
 import { useSidebarLayout } from './navigation/use-sidebar-layout';
@@ -75,6 +76,7 @@ function sidebarFocusTarget(frame: HTMLElement | null): HTMLElement | null {
  * a counter), "Go through" (WP-159), one status button per session (WP-71: a working session pulses like its row; WP-90:
  * the color of its computer when other computers are linked; WP-119: the icon of its favorite folder),
  * then settings, "Several computers" and the connection. WP-119: the favorites below "New session".
+ * WP-160: the clock of the plans after the filter (only with plans).
  */
 const SidebarRail = memo(function SidebarRail({
   expanded,
@@ -154,6 +156,8 @@ const SidebarRail = memo(function SidebarRail({
       <WalkthroughButton size="icon" tooltipSide="right" dataAction="rail-walkthrough-start" />
       {/* WP-115: an active list filter is visible in the collapsed sidebar, too. */}
       <RailFilterIndicator />
+      {/* WP-160: the plans as a clock (only with plans; a dot on problems). */}
+      <SchedulesRailButton />
       {/* WP-87: the update hint as an icon (features/updates; the placeholder renders nothing). */}
       <SidebarUpdateNotice compact />
       <ul

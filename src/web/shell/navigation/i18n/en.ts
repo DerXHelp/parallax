@@ -434,4 +434,33 @@ export const en = {
     transcript: 'Transcript',
     transcriptLabel: 'Open the transcript of “{name}”',
   },
+  /**
+   * WP-160: scheduled sessions in the shell – the line at the top of the sidebar, the clock button of the
+   * rail, the badge of a run (row and its tooltip) and "Schedules…" of the settings menu. `{when}` is one
+   * of `at.*` (`dueParts` of `@web/lib/schedules`: today, within six days, further away).
+   */
+  schedules: {
+    line: { one: 'Scheduled ({count})', other: 'Scheduled ({count})' },
+    next: 'next {when}',
+    /** Problems since the user last looked: one kind for all of them, else `mixed`. */
+    problems: {
+      missed: { one: '{count} missed', other: '{count} missed' },
+      skipped: { one: '{count} skipped', other: '{count} skipped' },
+      failed: { one: '{count} failed', other: '{count} failed' },
+      mixed: { one: '{count} problem', other: '{count} problems' },
+    },
+    /** The clock button of the rail (screen readers and tooltip). */
+    rail: 'Schedules',
+    railProblems: { one: 'Schedules, {count} problem', other: 'Schedules, {count} problems' },
+    at: {
+      today: '{time}',
+      week: '{weekday} {time}',
+      date: '{date} {time}',
+    },
+    badge: 'Scheduled · {when}',
+    detail: 'Schedule “{name}”, due {weekday} {date} {time}',
+    /** The plan was deleted (its runs stay). */
+    detailDeleted: 'Scheduled run, due {weekday} {date} {time}',
+    menuItem: 'Schedules…',
+  },
 };
