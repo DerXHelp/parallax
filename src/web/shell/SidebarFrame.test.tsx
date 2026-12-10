@@ -176,13 +176,15 @@ describe('SidebarFrame (V3-14, WP-58)', () => {
     const auth = within(nav).getByRole('button', { name: /^Refactoring Auth-Service – / });
     expect(auth.getAttribute('aria-current')).toBe('page');
     const buttons = within(nav).getAllByRole('button');
-    // WP-90: "Show sessions", "New session", "Waiting for you", settings + one per (non-archived) session.
+    // WP-90: "Show sessions", "New session", "Waiting for you", WP-159 "Go through", settings + one per
+    // (non-archived) session.
     const sessions = document.querySelectorAll('[data-rail-session]');
     const actions = buttons.filter((button) => !button.hasAttribute('data-rail-session'));
     expect(actions.map((button) => button.dataset.action)).toEqual([
       'show-sessions',
       'rail-new-session',
       'rail-next-waiting',
+      'rail-walkthrough-start',
       'rail-settings',
     ]);
     expect(buttons).toHaveLength(sessions.length + actions.length);

@@ -43,6 +43,7 @@ import {
   useSidebarMaxWidth,
   useSidebarWidth,
 } from './sidebar-layout';
+import { WalkthroughButton } from './walkthrough/WalkthroughButton';
 
 /**
  * The sidebar for every window width (V3-14, WP-58): expanded in a wide window (WP-90: width by
@@ -71,7 +72,7 @@ function sidebarFocusTarget(frame: HTMLElement | null): HTMLElement | null {
 
 /**
  * The rail of a collapsed sidebar: "Show sessions", "New session", "Waiting for you" (WP-90, with
- * a counter), one status button per session (WP-71: a working session pulses like its row; WP-90:
+ * a counter), "Go through" (WP-159), one status button per session (WP-71: a working session pulses like its row; WP-90:
  * the color of its computer when other computers are linked; WP-119: the icon of its favorite folder),
  * then settings, "Several computers" and the connection. WP-119: the favorites below "New session".
  */
@@ -149,6 +150,8 @@ const SidebarRail = memo(function SidebarRail({
           </span>
         </IconButton>
       ) : null}
+      {/* WP-159 (§3.7): "Go through" – a round through everything waiting (Alt+Shift+N). */}
+      <WalkthroughButton size="icon" tooltipSide="right" dataAction="rail-walkthrough-start" />
       {/* WP-115: an active list filter is visible in the collapsed sidebar, too. */}
       <RailFilterIndicator />
       {/* WP-87: the update hint as an icon (features/updates; the placeholder renders nothing). */}

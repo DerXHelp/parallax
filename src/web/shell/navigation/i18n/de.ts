@@ -87,6 +87,8 @@ export const de: typeof en = {
     tool: '{tool}: {target}',
     toolOnly: 'Nutzt {tool}',
     awaiting: 'Wartet auf Freigabe: {target}',
+    textQuestions: { one: '{count} Frage im Text: {question}', other: '{count} Fragen im Text: {question}' },
+    textQuestionsOnly: { one: '{count} Frage im Text', other: '{count} Fragen im Text' },
   },
   actions: {
     menu: 'Session-Aktionen',
@@ -222,7 +224,7 @@ export const de: typeof en = {
   },
   shortcuts: {
     quickSwitcher: 'Quick-Switcher: Session suchen und öffnen',
-    nextWaiting: 'Nächste Session, die auf dich wartet',
+    nextWaiting: 'Nächste Session, die auf dich wartet (beim Durchgehen: die nächste der Runde)',
     rename: 'Gewählte Session umbenennen',
     toggleSidebar: 'Seitenleiste ein- oder ausklappen',
     openShell: 'Standard-Shell als Fenster im Ordner der gewählten Session öffnen',
