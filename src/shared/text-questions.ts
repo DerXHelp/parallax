@@ -801,9 +801,23 @@ interface QuestionSection {
 }
 
 /**
+ * A top-level paragraph of one line that only names a question section ("Offen für dich",
+ * "**Open questions:**") and stands right before a list – Claude often writes such labels instead of
+ * a Markdown heading (WP-159 live check).
+ */
+function isSectionLabel(units: readonly Unit[], firstTexts: readonly string[], index: number): boolean {
+  const unit = units[index];
+  const next = units[index + 1];
+  if (unit?.kind !== 'paragraph' || unit.parent !== -1 || unit.paragraphs.length !== 1) return false;
+  if (unit.paragraphs[0]?.length !== 1 || next?.kind !== 'item' || next.level !== 0) return false;
+  return QUESTION_SECTION_NAMES.has(normalizeSectionName(firstTexts[index] ?? ''));
+}
+
+/**
  * Units that count as a whole under a question heading: the section's top-level list items (else
  * its paragraphs) up to the next heading of the same or a higher level – unless they (or items
- * nested in them) hold question sentences, which count instead; `NONE_ENTRY` never counts.
+ * nested in them) hold question sentences, which count instead; `NONE_ENTRY` never counts. A
+ * section label line (`isSectionLabel`) opens a section for the list right after it only.
  */
 function sectionEntries(
   units: readonly Unit[],
@@ -812,7 +826,21 @@ function sectionEntries(
 ): Set<number> {
   const sections: QuestionSection[] = [];
   let open: QuestionSection | null = null;
+  /** The section of a label line: its list's top-level items, until anything but an item. */
+  let label: QuestionSection | null = null;
   for (const [index, unit] of units.entries()) {
+    if (label !== null) {
+      if (unit.kind === 'item') {
+        if (unit.level === 0) label.items.push(index);
+        continue;
+      }
+      label = null;
+    }
+    if (open === null && isSectionLabel(units, firstTexts, index)) {
+      label = { level: 0, items: [], paragraphs: [] };
+      sections.push(label);
+      continue;
+    }
     if (unit.kind === 'heading') {
       if (QUESTION_SECTION_NAMES.has(normalizeSectionName(unit.title))) {
         // A matching heading starts its own section (also one nested in another).

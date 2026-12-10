@@ -57,7 +57,8 @@ Nimm die Sprache, in der du mit Claude sprichst. Beide Fassungen erkennt Paralla
 
 - **Ein Abschnitt am Ende** bündelt die Fragen. Unter „Fragen an dich“ (auch „Rückfragen“, „Offen für dich“, „Zu
   entscheiden“, „Questions for you“, „Open questions“ …) zählt jeder Listenpunkt als Frage, auch ohne Fragezeichen.
-  Kleine Abweichungen wie Nummern, ein Doppelpunkt oder Groß-/Kleinschreibung stören nicht.
+  Kleine Abweichungen wie Nummern, ein Doppelpunkt oder Groß-/Kleinschreibung stören nicht; auch eine eigene Zeile
+  (etwa fett) direkt vor der Liste zählt wie eine Überschrift.
 - **Ein Punkt je Frage** gibt jeder Frage ein eigenes Antwortfeld und eine eigene Nummer in Karte und Transkript.
 - **Das Fragen-Werkzeug für echte Wahlentscheidungen:** Claude hält dann an, bis du gewählt hast. Parallax zeigt das als
   Claudes Karte in der Entscheidungsleiste, getrennt von „Fragen im Text“.

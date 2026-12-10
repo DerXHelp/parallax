@@ -246,6 +246,32 @@ describe('detectTextQuestions: question sections (WP-159 §4.6)', () => {
     expect(texts('## Offene Fragen\nKeine offenen Fragen.')).toEqual([]);
   });
 
+  it('takes a label line right before a list as the section of that list (no Markdown heading)', () => {
+    // Seen live: Claude wrote "## Offen für dich" as a plain line.
+    expect(brief('Soll ich weitermachen?\n\nOffen für dich\n\n- Einen Namen festlegen')).toEqual([
+      { text: 'Soll ich weitermachen?', kind: 'sentence', section: null },
+      { text: 'Einen Namen festlegen', kind: 'section', section: null },
+    ]);
+    // Bold, with a colon, the list right below; nested items stay context; it ends with the list.
+    expect(
+      texts(
+        'Fertig.\n\n**Offene Fragen:**\n- Den Port festlegen\n  - 8080 oder 3000\n- Die Doku anpassen\n\nDanach.\n\n- Normal',
+      ),
+    ).toEqual(['Den Port festlegen', 'Die Doku anpassen']);
+    expect(detectTextQuestions('**Open questions:**\n- Pick a port\n  - 8080 or 3000')[0]?.context).toBe(
+      'Pick a port 8080 or 3000',
+    );
+  });
+
+  it('does not take other lines as a label: a paragraph in between, other names, nested, longer text', () => {
+    expect(texts('Offen für dich\n\nDas ist ein Absatz.\n\n- Liste danach')).toEqual([]);
+    expect(texts('Entscheidungen:\n- Port 8080 genommen')).toEqual([]);
+    expect(texts('- Punkt\n\n  Offen für dich\n\n  - nested')).toEqual([]);
+    expect(texts('Hier sind die offenen Fragen\n- Port 8080 genommen')).toEqual([]);
+    expect(texts('Offene Fragen\nund mehr\n\n- Port')).toEqual([]);
+    expect(texts('Offene Fragen:\n- Keine.')).toEqual([]);
+  });
+
   it('lists normalized names only', () => {
     expect(QUESTION_SECTION_NAMES.has('fragen')).toBe(true);
     expect(QUESTION_SECTION_NAMES.has('entscheidungen')).toBe(false);

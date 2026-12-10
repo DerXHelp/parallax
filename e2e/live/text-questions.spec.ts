@@ -6,10 +6,11 @@
  *   $env:PARALLAX_LIVE='1'; $env:PARALLAX_LIVE_TEXT_QUESTIONS='1'; $env:PARALLAX_LIVE_BUDGET_USD='0.05'
  *   pnpm e2e e2e/live/text-questions.spec.ts
  *
- * Two short turns without tools: Claude answers with a fixed text holding two questions and the
+ * Two short turns without tools: Claude prints a fixed text holding two questions and the
  * section "Offen für dich" → the session shows "Questions in text", the card has three entries, the
- * transcript three marks; the answers go out as one message, Claude only says thanks → the card is
- * gone, the session is idle. Real SDK data must not slip the contracts (`--validate=log`).
+ * transcript three marks; the answers go out as one message (the request to only say thanks goes
+ * along as "Also"), Claude only says thanks → the card is gone, the session is idle. Real SDK data
+ * must not slip the contracts (`--validate=log`).
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -38,11 +39,12 @@ const ANSWER = [
 ].join('\n');
 
 const PROMPT =
-  'Benutze keine Werkzeuge und lies keine Dateien. Antworte genau mit dem Text zwischen den Linien, ohne ' +
-  'die Linien und ohne weiteren Text. Auf meine nächste Nachricht antwortest du dann nur mit: Danke, notiert.\n' +
-  '-----\n' +
-  `${ANSWER}\n` +
-  '-----';
+  'Benutze keine Werkzeuge und lies keine Dateien. Gib genau den folgenden Text aus, Zeile für Zeile, ohne Text ' +
+  `davor oder danach:
+
+${ANSWER}`;
+/** Goes along with the answers as free text ("Also"): Claude only says thanks, no new questions. */
+const ALSO = 'Antworte darauf nur mit: Danke, notiert.';
 
 const test = base.extend<object, { live: LiveServer }>({
   live: [
@@ -106,12 +108,14 @@ test('live: questions in Claude’s text → card and marks; the answers go out 
   await entries.nth(2).locator('[data-action="text-question-quick"]').nth(2).click();
   await expect(card.locator('[data-slot="text-questions-progress"]')).toHaveText('3 of 3 answered');
 
-  // Turn 2: one ordinary message with the answers; Claude only says thanks.
+  // Turn 2: one ordinary message with the answers and the free text as "Also"; Claude only says thanks.
   await assertBudget(live.server.home);
+  await session.composer.fill(ALSO);
   await card.locator('[data-action="text-questions-send"]').click();
   const message = session.userMessages().filter({ hasText: 'Answers to your questions:' });
   await expect(message).toHaveCount(1);
   await expect(message).toContainText('Blau.');
+  await expect(message).toContainText(ALSO);
   await expect(card).toHaveCount(0, { timeout: TURN_MS });
   await session.expectStatus('idle', TURN_MS);
   await expect(app.row(session.key)).not.toContainText('questions in text');
