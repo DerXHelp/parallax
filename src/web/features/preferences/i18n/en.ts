@@ -138,6 +138,11 @@ export const en = {
       on: 'Always on',
       off: 'Off',
     },
+    /** WP-159 (ADR-311): "Questions in text" – a Parallax add-on, not Claude's own questions. */
+    textQuestionDetection: {
+      label: 'Detect questions in text',
+      hint: 'Parallax finds the questions in Claude’s answers (sentences ending in “?”, items under “Open questions” …), shows them as “Questions in text” at the message field and asks before you send without answering. Off clears the lists; Claude’s own questions are not affected.',
+    },
   },
   server: {
     port: 'Port',

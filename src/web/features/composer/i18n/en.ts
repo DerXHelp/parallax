@@ -321,4 +321,104 @@ export const en = {
     creating: 'The worktree is being created – you can send once it is ready.',
     setup: 'The project’s setup command is running – you can send once it is done.',
   },
+  /**
+   * WP-159 (ADR-312): "Questions in text" – a Parallax add-on at the message field, never one of
+   * Claude's own questions (always "Questions in text", never "Claude asks").
+   */
+  textQuestions: {
+    title: 'Questions in text',
+    /** Collapsed header: the number of open questions after the title. */
+    count: '({count})',
+    progress: '{answered} of {total} answered',
+    /** Header without a detected question (only marked passages). */
+    passagesOnly: {
+      one: '{count} passage',
+      other: '{count} passages',
+    },
+    subline: 'Found by Parallax in Claude’s answer · Claude is not waiting for it',
+    info: {
+      label: 'About “Questions in text”',
+      what: 'Parallax reads Claude’s answer since your last message and lists every sentence that ends in “?” and every item under a heading such as “Open questions” or “To decide”. Passages you mark in the transcript come along too.',
+      how: 'Your answers go to Claude as one ordinary message with a quote per question. Claude is not waiting for them – this is not Claude’s own question mode.',
+      off: 'Turn it off under Settings → Sessions → “Detect questions in text”.',
+    },
+    expand: 'Show the questions in text',
+    collapse: 'Collapse the questions in text',
+    passages: 'Other passages',
+    section: 'under “{section}”',
+    reveal: 'Show question {number} in the transcript',
+    context: 'Context',
+    answerLabel: 'Answer to question {number}: {question}',
+    answerPlaceholder: 'Your answer… (Enter: next question)',
+    answered: 'answered',
+    queued: 'sent (queued)',
+    /** Quick answers: the button text is put into the field (still editable). */
+    quick: {
+      yes: 'Yes',
+      no: 'No',
+      decide: 'Your call',
+    },
+    dismiss: 'No question – hide question {number}',
+    deletePassage: 'Delete passage {number}',
+    hidden: 'Hidden ({count})',
+    showAgain: 'Show again',
+    hideAll: 'Hide all',
+    preview: 'Preview',
+    send: 'Send as message',
+    limitReached: 'Only the first {max} questions were detected – further ones were not.',
+    tooLong: 'Too long for one message – at most {max} characters ({length} now).',
+    nothingToSend: 'Answer a question first.',
+    undo: {
+      hidden: 'Question {number} hidden.',
+      hiddenAll: {
+        one: '{count} question hidden.',
+        other: '{count} questions hidden.',
+      },
+      deleted: 'Passage {number} deleted.',
+      action: 'Undo',
+    },
+    previewDialog: {
+      title: 'Message with your answers',
+      description: 'Exactly this text goes to Claude as your next message.',
+      copy: 'Copy text',
+      close: 'Close',
+    },
+    /** Placeholder of the message field while the card is shown. */
+    placeholder: 'Message Claude… (free text goes along as “Also”)',
+    /** Polite announcement when the card appears (screen readers). */
+    announce: {
+      one: 'Parallax found {count} question in Claude’s answer.',
+      other: 'Parallax found {count} questions in Claude’s answer.',
+    },
+    /** The message with the answers (lib/text-question-answers.ts) – in the language of the UI. */
+    block: {
+      intro: 'Answers to your questions:',
+      passages: 'On other passages of your answer:',
+      unanswered: 'Not answered yet:',
+      also: 'Also:',
+    },
+    /** The send guard (popover at the send button, §3.5). */
+    guard: {
+      titleAnswered: '{answered} of {total} questions in text answered',
+      titleOpen: {
+        one: '{count} question in text open',
+        other: '{count} questions in text open',
+      },
+      titleUnsent: {
+        one: '{count} answer to questions in text not sent yet',
+        other: '{count} answers to questions in text not sent yet',
+      },
+      answered: 'The unanswered ones go along under “Not answered yet”.',
+      unanswered: 'Claude is not waiting for them – you can also send without answers.',
+      command:
+        'A command never goes into the answers: “Send answers first” sends them, then queues the command.',
+      exit: 'Archiving the session drops them.',
+      sendWithAnswers: 'Send with answers',
+      review: 'Review answers',
+      sendAnyway: 'Send anyway',
+      answersFirst: 'Send answers first',
+      archive: 'Archive',
+      failed: 'Not sent',
+    },
+  },
 };
