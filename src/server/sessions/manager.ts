@@ -21,11 +21,23 @@
  * WP-81 (ADR-211): the focus history of this server run (`observeFocus`); where a native toast is
  * due and the user was last at the controlling computer, its watcher gets `notify{delivery:'system'}`
  * instead (notifier.ts `relayTarget`). `notify.clear` reaches the watcher through the hub's broadcast.
+ * WP-160 (ADR-315/316): the surface of the planner (`src/server/schedules/`, late bound in compose.ts) –
+ * `startScheduledRun` (the core of `session.create`, `Entry.scheduledRun`), the facts of its runs
+ * (`scheduledRuns`), limits per profile, the checks of `schedule.save`, `deliverHostNotice` (notices about
+ * plans: `routeHostNotice`, window, watcher, native toast, "Do not disturb", event `error`),
+ * `HostState.schedules`/`timeZone` (`host.schedules`) and the hook `onStopWork` (before the new stop
+ * epoch). A scheduled run that runs into the limit continues by itself (continuePlan.ts).
  */
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Logger } from 'pino';
-import { jsonValueSchema, type ClientId, type EntryId, type ProfileId } from '@shared/common';
+import {
+  jsonValueSchema,
+  type ClientId,
+  type EntryId,
+  type PermissionMode,
+  type ProfileId,
+} from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
 import {
   DEFAULT_MULTI_HOST_CONFIG,
@@ -46,8 +58,10 @@ import {
   type RateLimitInfo,
   type Settings,
   type UpdateState,
+  type WorktreeSetup,
 } from '@shared/model';
-import type { Notification } from '@shared/protocol';
+import type { ConnectionAccess, Notification, ScheduleNotification } from '@shared/protocol';
+import type { ScheduledRun } from '@shared/schedules';
 import { canSleep, INITIAL_STATUS_FACTS, type StatusFacts } from '@shared/status';
 import type { SessionViewState } from '@shared/sync';
 import type { AgentBackend } from '../backend/types';
@@ -74,9 +88,16 @@ import {
 import type { ConsoleLauncher, SystemIntegration } from '../system/ports';
 import { createMemoryCatalogStore } from './catalogStore';
 import { createMemoryCommandCatalogStore } from './commandCatalog';
-import { handleCommand, type CommandEngine } from './commands';
+import {
+  checkScheduleTarget,
+  createSessionCore,
+  handleCommand,
+  type CommandEngine,
+  type NewSessionInput,
+  type ScheduleTarget,
+} from './commands';
 import { stopAllWork } from './stopWork';
-import { restoreContinue } from './continuePlan';
+import { autoContinueOnLimit, restoreContinue } from './continuePlan';
 import {
   EntryState,
   settingsSleepPolicy,
@@ -113,6 +134,7 @@ import {
   observeFocus,
   presenceSummary,
   routeChannel,
+  routeHostNotice,
   routeMessageNotification,
   routeNotification,
   textQuestionsCleared,
@@ -143,7 +165,7 @@ import { mergeUsage } from './overview';
 import { cwdLabel } from './summary';
 import { reopenedSinceMark } from './unread';
 import { createUsagePoller } from './usagePoll';
-import { restoreHeldStart } from './worktrees';
+import { restoreHeldStart, scriptArrival, type ScriptArrival } from './worktrees';
 
 export type { SessionManagerOptions, SleepPolicy } from './entryState';
 
@@ -234,6 +256,8 @@ export interface SessionManagerDeps {
     update?: () => UpdateState;
     /** WP-76: role, controlled computers and remote access (the multi-host service). Absent → defaults. */
     multiHost?: () => Pick<HostState, 'multiHost' | 'remoteHosts' | 'pendingRemovals' | 'remoteAccess'>;
+    /** WP-160: `HostState.schedules` and `timeZone` (the planner, `Scheduler.hostState`). Absent → none. */
+    schedules?: () => Pick<HostState, 'schedules' | 'timeZone'>;
   };
   /** Phase 2 (ADR-101): handlers of the host commands (`profile.*`, `fs.listDirectory`); default []. */
   hostCommands?: readonly HostCommandHandler[];
@@ -243,6 +267,12 @@ export interface SessionManagerDeps {
   extraWarnings?: () => HostWarning[];
   /** Called (setImmediate) after server.shutdown was acknowledged; WP-20 then calls shutdown(). */
   onShutdownRequested?: () => void;
+  /**
+   * WP-160 (§4.12): the emergency stop begins – called synchronously BEFORE the new stop epoch (the
+   * planner pauses every plan and drops its queued and deferred starts). A returned promise (the
+   * planner's store write) is awaited before `stopWork()` resolves.
+   */
+  onStopWork?: () => Promise<void> | void;
   /** Native Windows toasts (WP22-03/-15, A.9); default: off. */
   toasts?: NativeToasts;
   /**
@@ -280,6 +310,55 @@ export interface SessionManagerDeps {
   /** Unexpected internal errors (logged anyway); tests collect them. */
   onInternalError?: (error: unknown, context: string) => void;
   options?: Partial<SessionManagerOptions>;
+}
+
+/** WP-160: a notice about plans before its channel is chosen (`deliverHostNotice`). */
+export type HostNotice = Omit<ScheduleNotification, 'delivery' | 'windowNotified'>;
+
+/** WP-160: what the planner reads of one run of a plan (an entry with `scheduledRun`) – its real facts. */
+export interface ScheduledRunState {
+  readonly entry: Entry;
+  readonly facts: StatusFacts;
+  /** Prompts Parallax holds for the CLI (`EntryState.queue`). */
+  readonly queued: number;
+  /** An auto-retry is armed. */
+  readonly retryScheduled: boolean;
+  /** Creating the worktree / its setup (runtime only). */
+  readonly worktreeSetup: WorktreeSetup | null;
+  /** A start prompt waits for the worktree setup or "Start anyway". */
+  readonly heldStart: boolean;
+}
+
+/** WP-160: one run of a plan as the planner starts it (`startScheduledRun`). */
+export interface ScheduledRunInput {
+  cwd: string;
+  profileId: ProfileId;
+  /** The plan's name. */
+  title: string;
+  /** null = the profile's default. */
+  model: string | null;
+  /** null = the profile's default. */
+  permissionMode: PermissionMode | null;
+  prompt: string;
+  /** A new worktree on `branch` from `baseRef` (missing = the current branch); null = in the folder. */
+  worktree: { branch: string; baseRef?: string } | null;
+  scheduledRun: ScheduledRun;
+}
+
+export interface ScheduledRunStart {
+  entryId: EntryId;
+  /** The start failed (status `error`); null = it started or waits for its worktree setup. */
+  error: ErrorPayload | null;
+}
+
+/** WP-160: what the planner knows of a profile's limit (§4.4 step 4). */
+export interface ProfileLimitFacts {
+  /** The profile's account limits (ADR-114); null = none known. */
+  limit: RateLimitInfo | null;
+  /** `apiKeySource` of the profile's most recent entry that reported one; null = none did. */
+  apiKeySource: string | null;
+  /** The profile's own env; null = the profile does not exist. */
+  env: Readonly<Record<string, string>> | null;
 }
 
 /** Debug/test view of one entry (inspect). */
@@ -344,6 +423,31 @@ export interface SessionManager extends SessionSource {
   orphansDone(): Promise<void>;
   /** Settles when the console checks of the server start are done (ADR-104; tests, diagnostics). */
   externalChecksDone(): Promise<void>;
+  // ---- WP-160: the surface of the planner (src/server/schedules/) ----
+  /** The emergency stops of this run (`EngineCore.stopEpoch`). */
+  stopEpoch(): number;
+  /** What a start remembers of its arrival (stop epoch, origin; `access` of the command, absent = local). */
+  scriptArrival(access?: ConnectionAccess): ScriptArrival;
+  /**
+   * Starts the run of a plan through the core of `session.create` (`clientId` null, `Entry.scheduledRun`;
+   * the registry is written at once). Throws CommandError when nothing was created (folder, profile,
+   * mode, worktree, BRANCH_EXISTS, a stop since `arrival`); a created entry whose start failed answers
+   * with `error`.
+   */
+  startScheduledRun(input: ScheduledRunInput, arrival: ScriptArrival): Promise<ScheduledRunStart>;
+  /** Every entry with `scheduledRun` (archived ones included). */
+  scheduledRuns(): ScheduledRunState[];
+  profileLimit(profileId: ProfileId): ProfileLimitFacts;
+  /** The checks of `schedule.save` (profile, folder, mode, repository); throws CommandError. */
+  checkScheduleTarget(target: ScheduleTarget): Promise<void>;
+  /**
+   * A notice about plans to one channel: window, watcher of the controlling computer or native toast
+   * (`routeHostNotice`); "Do not disturb" and the event setting `error` apply. Nothing during the shutdown.
+   */
+  deliverHostNotice(notice: HostNotice): void;
+  /** A window or a watcher is connected (the planner holds notices of the first minute until then). */
+  noticeAudience(): boolean;
+  settings(): Settings;
 }
 
 /**
@@ -354,6 +458,17 @@ export function profileCacheKey(profile: Profile | undefined): string | null {
   if (profile === undefined) return null;
   const parts = [profile.executable, profile.env, profile.configDir, profile.args, profile.passRawArgs];
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/** WP-160: the error of a scheduled run whose start failed (status `error`). */
+function startErrorOf(s: EntryState): ErrorPayload {
+  const last = s.entry.lastError;
+  if (last === null) return makeError(s.facts.errorCode ?? 'CLAUDE_PROCESS_CRASHED');
+  return {
+    code: last.code,
+    params: last.params,
+    ...(last.message === undefined ? {} : { message: last.message }),
+  };
 }
 
 /** Real `capInput` (WP-12 limits) for broker decision cards: JSON value + blob of the full input. */
@@ -467,6 +582,16 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     }
   };
 
+  /** WP-160: the planner's part of the host state; a failing source never breaks the host state. */
+  const scheduleState = (): Pick<HostState, 'schedules' | 'timeZone'> => {
+    try {
+      return deps.host.schedules?.() ?? { schedules: [], timeZone: null };
+    } catch (error) {
+      reportError(error, 'host.schedules');
+      return { schedules: [], timeZone: null };
+    }
+  };
+
   const hostState = (): HostState => {
     // Entries per profile, archived ones included (delete protection, configDir warning; ADR-102).
     const entryCounts = new Map<string, number>();
@@ -501,9 +626,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       terminalAvailable: deps.host.terminalAvailable ?? false,
       homeDir: deps.host.homeDir ?? null,
       features: deps.host.features ?? { ...NO_HOST_FEATURES },
-      // WP-160: filled by the scheduler (package 160a).
-      schedules: [],
-      timeZone: null,
+      ...scheduleState(),
       // WP-64: the default profile's `remoteControlAtStartup`, once a process of it was ready.
       remoteControlDefault: remoteDefaults.get(defaultProfile.id) ?? null,
       app: deps.host.app?.() ?? null,
@@ -612,6 +735,54 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         ...options,
         ...(body === null ? {} : { body }),
         ...(textQuestionCount === null ? {} : { textQuestionCount }),
+      });
+    }
+  };
+
+  /**
+   * WP-160 (ADR-316): a notice about plans – one channel like a session's notification, without the
+   * checks "the session is shown" (`routeHostNotice`); the watcher's copy stays silent when a window got
+   * it, the native toast too (ADR-122) or when the event `error` has no sound.
+   */
+  const deliverHostNotice = (notice: HostNotice): void => {
+    if (shuttingDown || publisher === null) return;
+    const pub = publisher;
+    const settings = stores.settings.get();
+    const clients = pub.presence();
+    focusHistory = observeFocus(focusHistory, clients);
+    const route = routeHostNotice(clients, toasts.available(), settings.notifications, focusHistory);
+    // WP41-04: target, channel and why (never names: they are the user's text).
+    log.debug(
+      {
+        notice: notice.id,
+        kind: notice.kind,
+        channel: routeChannel(route.planned),
+        clientId: route.planned?.clientId ?? null,
+        reason: route.reason,
+        tieBreak: route.tieBreak,
+        filter: route.filter,
+        relay: route.relay ?? null,
+      },
+      'schedule notice route',
+    );
+    const planned = route.planned;
+    if (planned === null) return;
+    const notification: ScheduleNotification = {
+      ...notice,
+      delivery: planned.delivery,
+      windowNotified: false,
+    };
+    if (planned.clientId !== null) pub.notifySchedule(planned.clientId, notification);
+    if (planned.relayClientId !== undefined) {
+      pub.notifySchedule(planned.relayClientId, {
+        ...notification,
+        delivery: 'system',
+        windowNotified: planned.clientId !== null,
+      });
+    }
+    if (planned.native) {
+      toasts.showSchedule(notification, {
+        silent: planned.clientId !== null || !settings.notifications.events.error.sound,
       });
     }
   };
@@ -901,6 +1072,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       }
       if (decisionsCleared(prev, next) || textQuestionsCleared(prev, next)) clearNotifications(s.id);
       planSleep(s, pub.presence());
+      // WP-160 (§4.7): a scheduled run that ran into the limit continues by itself (at most 3 times).
+      autoContinueOnLimit(core, s, prev, next);
     },
     claudeMessage: (s, body) => {
       if (shuttingDown) return;
@@ -1306,10 +1479,20 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     },
 
     async stopWork() {
+      // WP-160 (§4.12): the planner first – synchronously, before the new epoch (no start slips through).
+      let planner: Promise<void> | void = undefined;
+      try {
+        planner = deps.onStopWork?.();
+      } catch (error) {
+        reportError(error, 'onStopWork');
+      }
       stopEpoch += 1;
       log.warn({ stopEpoch }, 'emergency stop: ending all Claude work');
       await stopAllWork(core, [...states.values()]);
       log.info({ stopEpoch }, 'emergency stop: done');
+      await Promise.resolve(planner).catch((error: unknown) => {
+        log.error({ err: error }, 'emergency stop: the plans were not written');
+      });
       // The dropped plans ("continue") must not come back after a crash.
       if (storesFlushed) return;
       await stores.registry.flush().catch((error: unknown) => {
@@ -1445,6 +1628,85 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
 
     orphansDone: () => orphans,
     externalChecksDone: () => externalChecks,
+
+    stopEpoch: () => stopEpoch,
+
+    scriptArrival: (access) => scriptArrival(core, access === undefined ? {} : { access }),
+
+    async startScheduledRun(input, arrival) {
+      core.assertRunning();
+      if (core.stopEpoch() !== arrival.since) {
+        throw new CommandError(makeError('SESSION_NOT_RUNNING', { reason: 'stopped' }));
+      }
+      const cmd: NewSessionInput = {
+        cwd: input.cwd,
+        profileId: input.profileId,
+        title: input.title,
+        ...(input.model === null ? {} : { model: input.model }),
+        ...(input.permissionMode === null ? {} : { permissionMode: input.permissionMode }),
+        prompt: { text: input.prompt, attachments: [], pastes: [] },
+        ...(input.worktree === null
+          ? {}
+          : {
+              worktree: {
+                mode: 'new',
+                branch: input.worktree.branch,
+                ...(input.worktree.baseRef === undefined ? {} : { baseRef: input.worktree.baseRef }),
+              },
+            }),
+        scheduledRun: input.scheduledRun,
+      };
+      try {
+        const { entryId } = await createSessionCore(engine, cmd, { clientId: null, arrival });
+        const s = states.get(entryId);
+        return { entryId, error: s?.facts.runState === 'error' ? startErrorOf(s) : null };
+      } catch (error) {
+        if (error instanceof CommandError) throw error;
+        reportError(error, 'startScheduledRun');
+        throw new CommandError(
+          makeError('INTERNAL_ERROR', {}, error instanceof Error ? error.message : undefined),
+        );
+      }
+    },
+
+    scheduledRuns: () =>
+      [...states.values()].flatMap((s) =>
+        s.entry.scheduledRun === null
+          ? []
+          : [
+              {
+                entry: s.entry,
+                facts: s.facts,
+                queued: s.queue.count(),
+                retryScheduled: s.retryTimer !== null,
+                worktreeSetup: s.worktreeSetup,
+                heldStart: s.heldStart !== null || s.entry.pendingStart !== null,
+              },
+            ],
+      ),
+
+    profileLimit(profileId) {
+      let newest: Entry | null = null;
+      for (const s of states.values()) {
+        if (s.entry.profileId !== profileId || s.entry.apiKeySource === null) continue;
+        if (newest === null || Date.parse(s.entry.lastActivityAt) > Date.parse(newest.lastActivityAt)) {
+          newest = s.entry;
+        }
+      }
+      return {
+        limit: accountLimits.get(profileId) ?? null,
+        apiKeySource: newest?.apiKeySource ?? null,
+        env: deps.claude.profiles.get(profileId)?.env ?? null,
+      };
+    },
+
+    checkScheduleTarget: (target) => checkScheduleTarget(core, target),
+
+    deliverHostNotice,
+
+    noticeAudience: () => presence().length > 0,
+
+    settings: () => stores.settings.get(),
   };
   return manager;
 }

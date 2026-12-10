@@ -3,6 +3,7 @@ import { LIMITS } from '@shared/common';
 import { sessionSummarySchema, type Conversation, type TitleSource } from '@shared/model';
 import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import {
+  SAMPLE_IDS,
   SAMPLE_TIME,
   sampleConversation,
   sampleEntry,
@@ -83,6 +84,20 @@ describe('summaryOf', () => {
     });
     expect(live.remoteControl).toMatchObject({ state: 'connected', sessionUrl: url, wanted: true });
     expect(sessionSummarySchema.parse(live)).toEqual(live);
+  });
+
+  it('WP-160: scheduledRun = plan and due time of a run (counters stay on the server); null otherwise', () => {
+    const scheduledRun = {
+      scheduleId: SAMPLE_IDS.schedule,
+      runId: SAMPLE_IDS.scheduleRun,
+      dueAt: SAMPLE_TIME,
+      autoContinues: 2,
+      autoContinueEnded: true,
+    };
+    const run = summaryOf(sampleEntry({ scheduledRun }), sampleStatusFacts());
+    expect(run.scheduledRun).toEqual({ scheduleId: SAMPLE_IDS.schedule, dueAt: SAMPLE_TIME });
+    expect(sessionSummarySchema.parse(run)).toEqual(run);
+    expect(summaryOf(sampleEntry(), sampleStatusFacts()).scheduledRun).toBeNull();
   });
 });
 

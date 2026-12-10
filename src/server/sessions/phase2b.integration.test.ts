@@ -16,7 +16,7 @@ import { FAKE_SHOT_PNG_BASE64 } from '../backend/fake/image';
 import { FAKE_PUSH_ANSWER, FAKE_PUSH_FILE_CAPTION, FAKE_PUSH_MESSAGE } from '../backend/fake/phase3';
 import { profileSummary, uncheckedClaudeStatus, type MutableProfileStore } from '../claude/profiles';
 import type { ClientPresence } from '../sync/ports';
-import { CONTINUE_PROMPT } from './continuePlan';
+import { CONTINUE_CHUNK_MS, CONTINUE_PROMPT } from './continuePlan';
 import { HOST_STATE_DEBOUNCE_MS } from './manager';
 import { FALLBACK_MODEL_CATALOG } from './models';
 import type { NativeToasts, ToastShowOptions } from './nativeToasts';
@@ -331,7 +331,8 @@ describe('continue after the rate limit (ADR-112)', () => {
     const h = await setup({ seed: { entries: [future, overdue, stale] } });
     expect(h.summary(future.id).status.wakeupAt).toBe(sampleTime(600));
     expect(h.manager.inspect(future.id)?.continueScheduled).toBe(true);
-    expect(pendingMs(h)).toEqual([600_000]);
+    // WP-160: the timer waits in pieces of at most a minute (it checks the wall clock after each).
+    expect(pendingMs(h)).toEqual([CONTINUE_CHUNK_MS]);
     await h.waitFor(() => sentTexts(h, overdue.id).includes(CONTINUE_PROMPT));
     expect(h.backend.starts.map((s) => s.entryId)).toEqual([overdue.id]);
     expect(h.backend.starts[0]?.resumeSessionId).toBe(overdue.conversations[0]?.sessionId);
