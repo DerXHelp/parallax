@@ -76,7 +76,7 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/schedules-dark.png">
-  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Pläne“ mit vier Plänen: wöchentlich, werktags um 14:00, alle zwei Stunden (pausiert) und ein Wochenbericht mit einem verpassten Termin; je Plan der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (4)“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
+  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Pläne“: ein Lighthouse-Check werktags um 14:00, dessen Lauf auf eine Freigabe wartet, ein Wochenbericht mit einem verpassten Termin und ein pausierter Plan alle zwei Stunden; je Plan der Rhythmus, der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (4) · nächster Fr 14:00“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
 </picture>
 
 **Regelmäßige Aufgaben.** Ein Plan startet zu festen Zeiten eine neue Session, etwa werktags um 14:00 einen

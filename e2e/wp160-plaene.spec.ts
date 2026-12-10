@@ -243,8 +243,9 @@ test('restart with a due time 1 h overdue → no run, "missed" and one notice', 
   const row = app.scheduleRow('Late report');
   await expect(row).toBeVisible();
   const history = await app.scheduleHistory(row);
+  // One due time: its time stands before the text, the text names no range.
   await expect(historyEntry(history, 'missed')).toContainText(
-    /1 run missed, .+ – computer off, asleep or Parallax not running/,
+    '1 run missed – computer off, asleep or Parallax not running',
   );
   await expect(history.locator('[data-slot="schedule-run"]')).toHaveCount(1);
   await expect(row.locator('[data-slot="schedule-next"]')).toHaveText(/^Next: /);

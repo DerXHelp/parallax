@@ -146,8 +146,8 @@ describe('runText', () => {
             until: '2026-12-16T01:00:00.000Z',
           },
         },
-        '1 run missed, 02:00–02:00 – computer off, asleep or Parallax not running',
-        '1 Termin verpasst, 02:00–02:00 – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        '1 run missed – computer off, asleep or Parallax not running',
+        '1 Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
       ],
       [
         { outcome: 'failed', error: { code: 'CWD_NOT_FOUND', params: {} } },

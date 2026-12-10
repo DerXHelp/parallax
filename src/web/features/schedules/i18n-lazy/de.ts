@@ -58,7 +58,8 @@ export const de: typeof en = {
     skippedWaiting: 'Ausgelassen – voriger Lauf wartet auf dich seit {since}',
     skippedLimit: 'Ausgelassen – Limit erreicht bis {until}',
     missed: {
-      one: '{count} Termin verpasst, {from}–{until} – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+      // One due time: its time stands before the text already (the history line, "Letzter Lauf").
+      one: '{count} Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
       other:
         '{count} Termine verpasst, {from}–{until} – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
     },

@@ -76,7 +76,10 @@ function startedRun(now: number, key: RunKey, entryId: EntryId, index: number): 
   };
 }
 
-/** The plans with their history (FakeHost `setSchedules`); the run sessions by key. */
+/**
+ * The plans with their history (FakeHost `setSchedules`); the run sessions by key. In list order: the
+ * screenshot shows the first three whole (waiting run, missed due time, paused interval plan).
+ */
 export function showcasePlans(now: number, entries: Readonly<Record<RunKey, EntryId>>): ShowcasePlan[] {
   const created = iso(now - 24 * DAY);
   const missedAt = now - MISSED_MINUTES_AGO * MINUTE;
@@ -100,42 +103,6 @@ export function showcasePlans(now: number, entries: Readonly<Record<RunKey, Entr
         updatedAt: created,
       }),
       runs: [startedRun(now, 'lighthouse', entries.lighthouse, 0)],
-    },
-    {
-      schedule: plan(now, {
-        id: SHOWCASE_SCHEDULE_IDS.deps,
-        name: 'Abhängigkeiten aktualisieren',
-        cwd: SHOWCASE_ROOTS.api,
-        profileId: STANDARD_PROFILE_ID,
-        prompt:
-          'Aktualisiere die Python-Abhängigkeiten auf die neuesten kompatiblen Versionen, lass alle Tests laufen und fasse die Änderungen zusammen.',
-        model: 'haiku',
-        permissionMode: 'auto',
-        worktree: null,
-        recurrence: { kind: 'weekly', days: [3], times: ['11:00'] },
-        paused: false,
-        createdAt: created,
-        updatedAt: created,
-      }),
-      runs: [startedRun(now, 'deps', entries.deps, 1)],
-    },
-    {
-      schedule: plan(now, {
-        id: SHOWCASE_SCHEDULE_IDS.flaky,
-        name: 'Flaky-Tests aufspüren',
-        cwd: SHOWCASE_ROOTS.api,
-        profileId: STANDARD_PROFILE_ID,
-        prompt:
-          'Lass die Testsuite fünfmal hintereinander laufen. Schlägt ein Test nur manchmal fehl, finde die Ursache und behebe sie.',
-        model: 'sonnet',
-        permissionMode: 'auto',
-        worktree: null,
-        recurrence: { kind: 'interval', everyHours: 2, from: '08:00', until: '18:00', days: [1, 2, 3, 4, 5] },
-        paused: true,
-        createdAt: created,
-        updatedAt: iso(now - (SHOWCASE_RUN_MINUTES_AGO.flaky - 50) * MINUTE),
-      }),
-      runs: [startedRun(now, 'flaky', entries.flaky, 2)],
     },
     {
       schedule: plan(now, {
@@ -168,6 +135,42 @@ export function showcasePlans(now: number, entries: Readonly<Record<RunKey, Entr
           error: null,
         },
       ],
+    },
+    {
+      schedule: plan(now, {
+        id: SHOWCASE_SCHEDULE_IDS.flaky,
+        name: 'Flaky-Tests aufspüren',
+        cwd: SHOWCASE_ROOTS.api,
+        profileId: STANDARD_PROFILE_ID,
+        prompt:
+          'Lass die Testsuite fünfmal hintereinander laufen. Schlägt ein Test nur manchmal fehl, finde die Ursache und behebe sie.',
+        model: 'sonnet',
+        permissionMode: 'auto',
+        worktree: null,
+        recurrence: { kind: 'interval', everyHours: 2, from: '08:00', until: '18:00', days: [1, 2, 3, 4, 5] },
+        paused: true,
+        createdAt: created,
+        updatedAt: iso(now - (SHOWCASE_RUN_MINUTES_AGO.flaky - 50) * MINUTE),
+      }),
+      runs: [startedRun(now, 'flaky', entries.flaky, 2)],
+    },
+    {
+      schedule: plan(now, {
+        id: SHOWCASE_SCHEDULE_IDS.deps,
+        name: 'Abhängigkeiten aktualisieren',
+        cwd: SHOWCASE_ROOTS.api,
+        profileId: STANDARD_PROFILE_ID,
+        prompt:
+          'Aktualisiere die Python-Abhängigkeiten auf die neuesten kompatiblen Versionen, lass alle Tests laufen und fasse die Änderungen zusammen.',
+        model: 'haiku',
+        permissionMode: 'auto',
+        worktree: null,
+        recurrence: { kind: 'weekly', days: [3], times: ['11:00'] },
+        paused: false,
+        createdAt: created,
+        updatedAt: created,
+      }),
+      runs: [startedRun(now, 'deps', entries.deps, 1)],
     },
   ];
 }

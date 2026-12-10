@@ -59,7 +59,8 @@ export const en = {
     skippedWaiting: 'Skipped – previous run waiting for you since {since}',
     skippedLimit: 'Skipped – limit reached until {until}',
     missed: {
-      one: '{count} run missed, {from}–{until} – computer off, asleep or Parallax not running',
+      // One due time: its time stands before the text already (the history line, "Last run").
+      one: '{count} run missed – computer off, asleep or Parallax not running',
       other: '{count} runs missed, {from}–{until} – computer off, asleep or Parallax not running',
     },
     missedCapped: 'Over {count} runs missed, {from}–{until} – computer off, asleep or Parallax not running',
