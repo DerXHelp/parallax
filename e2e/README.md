@@ -72,3 +72,8 @@ $env:PARALLAX_LIVE='1'; pnpm e2e e2e/live      # ≈ 1,5 min, ≈ 0,01 USD (Haik
   Plan-Modus auf Sonnet plant (≈ 0,22 USD); `pnpm e2e e2e/live` überspringt sie. Trockenlauf der UI-Schritte ohne Kosten
   gegen das FakeBackend: `PARALLAX_LIVE=1` und `PARALLAX_PLAN_DRY=1`. Modellabhängiges steht nur in
   `plan-workflow-soft.json`, Claudes Texte und die Plan-Versionen in `plan-workflow-live.md` (Ausgabeordner des Tests).
+- `schedules.spec.ts` (WP-160): ein Plan über „Neue Session“ → „Run regularly…“ (täglich, Termin gut eine Minute
+  voraus, Modus „Auto“ vorgewählt, Modell des Profils = Haiku), ohne Testlauf gespeichert; der Takt des Planers startet
+  den Lauf selbst: Session mit Titel des Plans und Abzeichen, tatsächlicher Modus `auto`, Antwort ohne Werkzeug, Ende im
+  Leerlauf, Verlauf „Started“. Läuft nur zusätzlich mit `PARALLAX_LIVE_SCHEDULES=1` (≤ 0,05 USD, Nutzerentscheid
+  10.12.2026); `pnpm e2e e2e/live` überspringt sie.

@@ -4,7 +4,7 @@ import { retryUntil } from '@web/lib/retry-until';
 import { currentOf } from '@web/lib/walkthrough';
 import { AppShell } from '@web/shell/AppShell';
 import { getSidebarMode, setSidebarMode } from '@web/shell/navigation/sidebar-view';
-import { requestShell, type SidePanelTab } from '@web/shell/requests';
+import { requestShell, type ShellRequest, type SidePanelTab } from '@web/shell/requests';
 import { closeSidePanel, openSidePanel, setSidePanelFile } from '@web/shell/side-panel/state';
 import { setSidebarWidth, sidebarWidth } from '@web/shell/sidebar-layout';
 import { FeatureSlotsProvider } from '@web/shell/slots';
@@ -24,8 +24,9 @@ import { SHOWCASE_FILE_PATHS } from './files';
 import { SHOWCASE_SLOTS } from './slots';
 
 /**
- * The README demos (WP-68, WP-118, WP-159): the whole app over the showcase scenario, each with its
- * session selected and its side panel open (or the full-text search, or a walk-through round); the
+ * The README demos (WP-68, WP-118, WP-159, WP-160): the whole app over the showcase scenario, each with
+ * its session selected and its side panel open (or a dialog – the full-text search, the schedules – or a
+ * walk-through round); the
  * sidebar grouped by project and a little wider while mounted (the previous view comes back
  * afterwards). `data-showcase-ready` tells scripts/screenshots.ts that the scenario runs. Open them
  * with `#playground=showcase-overview&bare` (window-filling).
@@ -34,8 +35,11 @@ import { SHOWCASE_SLOTS } from './slots';
 interface Setup {
   select: string;
   panel: { tab: SidePanelTab; file?: string } | null;
-  /** Opens the full-text search with this text once the host is connected (WP-118). */
-  search?: string;
+  /**
+   * Opens this window-wide dialog once it takes the request – the full-text search (WP-118, only once
+   * the host is connected) or the schedules (WP-160).
+   */
+  dialog?: ShellRequest;
   /**
    * WP-159: starts a walk-through round once the list is there and goes on with "Weiter" from its
    * first session (the longest waiting one, set aside) to `select` – the next one by waiting time, so
@@ -45,8 +49,8 @@ interface Setup {
   walkthrough?: boolean;
 }
 
-/** How long the search demo waits for the dialog to take `search.open` (host state not there yet). */
-const SEARCH_WAIT_MS = 10_000;
+/** How long a dialog demo waits for the dialog to take its request (host state not there yet). */
+const DIALOG_WAIT_MS = 10_000;
 /** How long the questions demo waits for the round (summaries, the sidebar's driver). */
 const WALKTHROUGH_WAIT_MS = 10_000;
 /**
@@ -54,7 +58,7 @@ const WALKTHROUGH_WAIT_MS = 10_000;
  * for 2 s (`REVEAL_MARK_MS` of the transcript) – the shot waits until the mark is gone.
  */
 const WALKTHROUGH_SETTLE_MS = 2500;
-const SEARCH_RETRY_MS = 50;
+const DIALOG_RETRY_MS = 50;
 /** Wider than the default 288 px: the German filter labels and the session titles fit. */
 const SHOWCASE_SIDEBAR_WIDTH = 336;
 
@@ -66,7 +70,7 @@ function Showcase({ setup }: { setup: Setup }) {
     setSidebarMode('grouped');
     setSidebarWidth(SHOWCASE_SIDEBAR_WIDTH);
     const running = startScenario('showcase', { select: setup.select });
-    const { panel, search, walkthrough } = setup;
+    const { panel, dialog, walkthrough } = setup;
     if (panel !== null) {
       if (panel.file !== undefined) {
         setSidePanelFile(setup.select, { path: panel.file, line: null, col: null });
@@ -107,18 +111,18 @@ function Showcase({ setup }: { setup: Setup }) {
         },
         { timeoutMs: WALKTHROUGH_WAIT_MS },
       );
-    } else if (search === undefined) {
+    } else if (dialog === undefined) {
       queueMicrotask(() => {
         if (active) setReady(true);
       });
     } else {
-      // The dialog takes the request only once a connected host searches contents.
+      // The search takes the request only once a connected host searches contents.
       const started = Date.now();
       const tryOpen = () => {
         timer = null;
         if (!active) return;
-        if (requestShell({ kind: 'search.open', text: search })) setReady(true);
-        else if (Date.now() - started < SEARCH_WAIT_MS) timer = setTimeout(tryOpen, SEARCH_RETRY_MS);
+        if (requestShell(dialog)) setReady(true);
+        else if (Date.now() - started < DIALOG_WAIT_MS) timer = setTimeout(tryOpen, DIALOG_RETRY_MS);
       };
       tryOpen();
     }
@@ -149,7 +153,12 @@ const FILES: Setup = {
   panel: { tab: 'file', file: SHOWCASE_FILE_PATHS.reminder },
 };
 const REVIEW: Setup = { select: SHOWCASE_SESSION_KEYS.filter, panel: { tab: 'changes' } };
-const SEARCH: Setup = { select: SHOWCASE_SESSION_KEYS.paypal, panel: null, search: 'Zeitzone' };
+const SEARCH: Setup = {
+  select: SHOWCASE_SESSION_KEYS.paypal,
+  panel: null,
+  dialog: { kind: 'search.open', text: 'Zeitzone' },
+};
+const SCHEDULES: Setup = { select: SHOWCASE_SESSION_KEYS.paypal, panel: null, dialog: { kind: 'schedules' } };
 const QUESTIONS: Setup = { select: SHOWCASE_SESSION_KEYS.attendance, panel: null, walkthrough: true };
 
 export const showcaseDemos: readonly PlaygroundDemo[] = [
@@ -192,5 +201,12 @@ export const showcaseDemos: readonly PlaygroundDemo[] = [
     description:
       'README screenshot 6: the attendance session ended with questions in its text – the card at the message field, numbered marks, the sidebar line, the walk-through bar.',
     render: () => <Showcase setup={QUESTIONS} />,
+  },
+  {
+    id: 'showcase-schedules',
+    title: 'Showcase – Scheduled sessions: the dialog "Pläne", runs in the sidebar (README)',
+    description:
+      'README screenshot 7: four plans (weekly, every two hours, paused, a missed run), the sidebar line and the run badges.',
+    render: () => <Showcase setup={SCHEDULES} />,
   },
 ];

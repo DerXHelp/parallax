@@ -180,10 +180,9 @@ test('create from "New session": save and test now → the run with its badge, t
   await expect(app.row(key).locator('[data-slot="row-scheduled"]')).toHaveText(/^Scheduled · /);
   await expect(app.row(key).locator('[data-slot="row-scheduled"]')).toContainText(CLOCK);
 
-  // The line at the top of the sidebar; a click opens the list with the last run and its session.
-  // Closing the dialog gives the focus back to "New session" (its opener), whose tooltip then covers
-  // the line – into the message field first, as a user goes on there.
-  await run.composer.click();
+  // The opened run takes the focus (not the dialog's opener "New session", whose tooltip would cover
+  // the line). The line at the top of the sidebar; a click opens the list with the last run.
+  await expect(run.composer).toBeFocused();
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   const line = app.schedulesLine();
   await expect(line).toContainText('Scheduled (1)');

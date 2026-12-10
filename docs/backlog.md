@@ -109,29 +109,19 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
 Nimbalyst u. a.) und Beschwerden über Claude Code. Gefiltert nach der Regel des Nutzers: Es bleibt nur, was mehrere
 Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Prozesse, dauerhaft laufender Server).
-- **Geplante Sessions** (Favorit des Nutzers; Stufe 1 „wiederkehrend“ geplant in `docs/wp/WP-160.md`): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
-  Zeitpunkt (einmalig, auch „nach dem Limit-Reset“, oder wiederkehrend); der Server legt dann eine neue Session an.
-  Dazu „Nachricht später senden“ für eine bestehende Session. Abgrenzung: `/loop`/`CronCreate` leben nur in einer
-  laufenden Session, `/schedule` läuft in der Cloud ohne lokale Dateien; Claude Desktop hat lokale „Scheduled tasks“
-  (eigene Seite, Verlauf, ein Nachhol-Lauf, Wachhalten). Parallax bietet darüber hinaus: Start nach dem Limit-Reset
-  (in keinem Werkzeug gefunden), „Später senden“, Läufe als normale Sessions (Seitenleiste, „Wartet“, Durchgehen,
-  Profil, Worktree-Setup), Ausführung auf einem dauerhaft laufenden Rechner im Server-Modus.
-  - **Entscheidungen des Nutzers (10.12.2026):** wiederkehrende Pläne zuerst, einmalige Termine, „nach dem Reset“ und
-    „Später senden“ danach. Verpasste Termine (Rechner aus, Ruhezustand, abgemeldet) nie nachholen, nur melden (mit
-    „Jetzt ausführen“). Freigabe-Modus je Plan, vorbelegt mit Auto (sonst Profil-Standard); fragt ein Lauf, wartet er
-    mit Benachrichtigung, Parallax antwortet nie selbst. Kein Wachhalten des Rechners.
-  - **Vorschläge aus der Analyse (noch nicht entschieden):** der Plan liegt auf dem Rechner des Ordners und dessen
-    Server führt ihn aus; läuft der vorige Lauf noch (Status der echten Session), wird der neue ausgelassen; jeder
-    Termin mit Verlaufseintrag (gestartet, ausgelassen mit Grund, verpasst), nie still ausfallen; Limit zum Termin →
-    bis zum Reset verschieben, auslassen, wenn der nächste Termin vorher käme; Limit im Lauf → „Fortsetzen nach dem
-    Reset“ automatisch, höchstens 3-mal; höchstens stündlich; optional Schwelle für das 5-h-Fenster; „Jetzt testen“
-    (gemerkte Regeln gelten für spätere Läufe); Worktree je Lauf als Option. Anlegen im Dialog „Neue Session“
-    („Später starten“), am Favoriten („Planen…“) und im Composer („Später senden…“); Übersicht als Zeile
-    „Geplant (n) · nächster …“ oben in der Seitenleiste mit Verwaltungsansicht; Läufe mit Abzeichen „Geplant: <Name>“,
-    kein Auto-Archiv. Prüfen: erkennt Parallax, dass ein Lauf bezahlte Extra-Nutzung verbrauchen würde?
+- **Geplante Sessions, Stufe 2** (Stufe 1 „wiederkehrende Pläne“ erledigt, WP-160): einmalige Termine, Start „nach
+  dem Limit-Reset“ (in keinem Werkzeug gefunden) und „Nachricht später senden“ für eine bestehende Session (Einstieg im
+  Composer). Abgrenzung: `/loop`/`CronCreate` leben nur in einer laufenden Session, `/schedule` läuft in der Cloud ohne
+  lokale Dateien; Claude Desktop hat lokale „Scheduled tasks“ (Nachhol-Lauf, Wachhalten – beides vom Nutzer abgelehnt).
+  Offen aus der Analyse: Schwelle für das 5-h-Fenster; erkennen, ob ein Lauf bezahlte Extra-Nutzung verbrauchen würde.
   - **Nach Stufe 1 (aus dem Review von WP-160):** höchste Laufzeit je Plan (ein hängender Lauf lässt sonst alle
     folgenden Termine aus); Warnung im Profil-Editor, wenn Pläne das Profil nutzen; Klickziel `parallax://` für
     Plan-Meldungen; Aufräumen alter Worktrees geplanter Läufe.
+  - **Contract-Wunsch (WP-160b):** `git.branches` auch mit `cwd` (oder die Branches im Ergebnis von `worktree.list`),
+    damit das Formular alle Basis-Branches eines Repositorys ohne Session anbietet; heute sammelt es den Branch des
+    Haupt-Worktrees, die der übrigen Worktrees und die einer Session im Ordner.
+  - **Playground (WP-160c):** Zustände der Seitenleiste mit Plänen – Zeile mit Problemen, Uhr-Knopf der schmalen Leiste
+    (die Showcase-Demo zeigt nur die Zeile ohne Problem und die Abzeichen).
 - **Unterhaltungen aus dem Terminal übernehmen:** außerhalb von Parallax entstandene Unterhaltungen eines Ordners
   (`~/.claude/projects`) auflisten und als Session fortsetzen. Nachrangig.
 - **Antworten direkt aus der Benachrichtigung** („Einmal erlauben“/„Ablehnen“), als Ausbau des Durchgehens;

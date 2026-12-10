@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { LOCAL_HOST_ID, makeSessionKey, type HostId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import { NO_HOST_FEATURES } from '@shared/model';
@@ -157,6 +158,49 @@ describe('SchedulesDialog – list (WP-160 §4.9)', () => {
     await user.click(within(last).getByRole('button', { name: 'Check dependencies (by hand)' }));
     expect(getSelectedSession()).toBe(makeSessionKey(LOCAL_HOST_ID, DEMO_ENTRIES.waiting));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opening a run’s session moves the focus into its message field, not back to the opener', async () => {
+    await start();
+    const sessionKey = makeSessionKey(LOCAL_HOST_ID, DEMO_ENTRIES.waiting);
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <TooltipProvider>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            {'opener'}
+          </button>
+          <div data-session-key={sessionKey}>
+            <div data-slot="composer">
+              <textarea aria-label="message" />
+            </div>
+          </div>
+          {open ? (
+            <SchedulesDialog
+              request={{ kind: 'schedules' }}
+              seq={1}
+              onClose={() => {
+                setOpen(false);
+              }}
+            />
+          ) : null}
+        </TooltipProvider>
+      );
+    }
+    render(<Harness />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'opener' }));
+    const deps = await row(DEMO_PLANS.deps);
+    await user.click(await within(deps).findByRole('button', { name: 'Check dependencies (by hand)' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'message' }));
+    });
   });
 
   it('the history shows every outcome newest first and marks the problems as seen', async () => {

@@ -250,6 +250,7 @@ describe('showcase demos', () => {
       'showcase-files',
       'showcase-search',
       'showcase-questions',
+      'showcase-schedules',
     ]);
   });
 
@@ -342,6 +343,30 @@ describe('showcase demos', () => {
       { timeout: 15_000 },
     );
     expect(screen.getAllByText('Anwesenheit beim Training').length).toBeGreaterThanOrEqual(1);
+    act(() => {
+      unregisterConnection();
+    });
+  });
+
+  it('schedules: the dialog with the four plans and the badges of the runs', async () => {
+    await open('showcase-schedules');
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(
+      () => {
+        for (const name of [
+          'Lighthouse-Check der Startseite',
+          'Abhängigkeiten aktualisieren',
+          'Flaky-Tests aufspüren',
+          'Wochenbericht Infrastruktur',
+        ]) {
+          expect(dialog.textContent, name).toContain(name);
+        }
+      },
+      { timeout: 15_000 },
+    );
+    // The sidebar line of the plans and the badge of at least one run (the list is virtualized).
+    expect(document.querySelector('[data-slot="schedules-line"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-slot="row-scheduled"]').length).toBeGreaterThanOrEqual(1);
     act(() => {
       unregisterConnection();
     });

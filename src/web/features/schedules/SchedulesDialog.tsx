@@ -6,6 +6,7 @@ import type { ScheduleId } from '@shared/schedules';
 import { useI18n, useT } from '@web/i18n';
 import { focusedElement } from '@web/lib/return-focus';
 import { setArchiveView } from '@web/shell/navigation/sidebar-view';
+import { focusSessionInput } from '@web/shell/NewSessionForm';
 import type { SchedulesSlotProps } from '@web/shell/slots';
 import { errorPayloadOf } from '@web/state/connection';
 import { useSelectedSession } from '@web/state/hooks';
@@ -142,8 +143,10 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
   const [askDiscard, setAskDiscard] = useState(false);
   const [, select] = useSelectedSession();
   const contentRef = useRef<HTMLDivElement>(null);
-  // Opened by a request (menu, sidebar line …): the focus goes back to where it was.
+  // Opened by a request (menu, sidebar line …): the focus goes back to where it was – unless a run's
+  // session was opened, then its message field takes it (like a search hit).
   const [returnFocus] = useState(focusedElement);
+  const openedSession = useRef<string | null>(null);
 
   // A new plan's form asked for before any computer is known (still connecting): opens once one is.
   const [pendingDraft, setPendingDraft] = useState<Request | null>(() => pendingOf(request, hosts));
@@ -198,6 +201,7 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
     (sessionKey: string, archived: boolean) => {
       setArchiveView(archived);
       select(sessionKey);
+      openedSession.current = sessionKey;
       onClose();
     },
     [select, onClose],
@@ -241,6 +245,13 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
           setAskDiscard(false);
         }}
         onCloseAutoFocus={(event) => {
+          const opened = openedSession.current;
+          openedSession.current = null;
+          if (opened !== null) {
+            event.preventDefault();
+            focusSessionInput(opened);
+            return;
+          }
           if (!returnFocus?.isConnected) return;
           event.preventDefault();
           returnFocus.focus();

@@ -3,7 +3,8 @@
 Mission Control für viele parallele Claude-Code-Sessions. Parallax läuft lokal unter Windows und Ubuntu: Ein kleiner
 Server auf `127.0.0.1` steuert für jede Session das installierte Claude Code, die Oberfläche ist ein Chrome-Fenster.
 Du siehst auf einen Blick, welche Session arbeitet, welche auf dich wartet und was fertig ist, gibst Freigaben und Pläne
-frei, ohne den Faden zu verlieren, prüfst die Änderungen jeder Session und committest sie. Auf Wunsch steuert ein
+frei, ohne den Faden zu verlieren, prüfst die Änderungen jeder Session und committest sie. Wiederkehrende Aufgaben
+starten nach Plan zu festen Zeiten als eigene Session. Auf Wunsch steuert ein
 Parallax auch die Sessions anderer Rechner im selben Netz.
 
 [Installieren](#installieren) · [Was Parallax kann](#was-parallax-kann) · [Mehrere Rechner](#mehrere-rechner) ·
@@ -72,6 +73,15 @@ seinen Fortschritt, eine Seitenfrage wird beantwortet, ohne im Kontext zu landen
 
 **Alles wiederfinden.** Strg+Umschalt+F durchsucht Prompts, Antworten, Titel, Fazits und Pläne aller Sessions – auch
 der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/schedules-dark.png">
+  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Pläne“ mit vier Plänen: wöchentlich, werktags um 14:00, alle zwei Stunden (pausiert) und ein Wochenbericht mit einem verpassten Termin; je Plan der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (4)“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
+</picture>
+
+**Regelmäßige Aufgaben.** Ein Plan startet zu festen Zeiten eine neue Session, etwa werktags um 14:00 einen
+Lighthouse-Check oder mittwochs ein Update der Abhängigkeiten. Jeder Lauf ist eine normale Session mit dem Abzeichen
+„Geplant“; verpasste Termine holt Parallax nicht nach, sondern meldet sie.
 
 <sub>Projekte und Daten in den Bildern sind erfunden.</sub>
 
@@ -219,6 +229,39 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   nur in einem Projekt, ohne Archiv oder mit Werkzeugausgaben. Enter öffnet die Session an der Fundstelle, einen
   Plan-Treffer im Tab „Plan“ bei seiner Version. Strg+K bietet „In Inhalten
   suchen“ für den eingegebenen Text an.
+
+### Geplante Sessions
+- **Pläne** starten zu festen Zeiten eine neue Session in einem Ordner: an gewählten Wochentagen zu ein bis vier
+  Uhrzeiten (mindestens eine Stunde auseinander) oder alle 1–12 Stunden in einem Zeitfenster desselben Tages, etwa
+  „alle 2 Stunden von 08:00 bis 18:00, werktags“. Die Zeiten gelten in der Zeitzone des Rechners, der den Plan
+  ausführt.
+- **Anlegen:** Zahnrad → „Pläne…“ → „Neuer Plan“, im Dialog „Neue Session“ über „Regelmäßig ausführen…“ (mit Ordner,
+  Profil und Worktree-Wahl des Dialogs) oder im Menü eines Favoriten. Je Plan wählst du Name, Ordner, Profil, Prompt,
+  Modell und Modus; auf Wunsch startet jeder Lauf in einem neuen Worktree auf dem Branch
+  `scheduled/<name>-<datum>-<uhrzeit>`. Das Formular zeigt die nächsten drei Termine. „Speichern und jetzt testen“
+  startet sofort einen Lauf.
+- **Modus:** vorgewählt ist „Auto“. Fragt ein Lauf trotzdem nach (Freigabe, Frage, Plan, Fragen im Text), wartet er
+  wie jede Session und meldet sich; ein Zeitlimit oder Abbruch gibt es nicht. Was du dabei mit „Regel merken“ für das
+  Projekt oder dich erlaubst, gilt auch für spätere Läufe.
+- **Läufe** sind normale Sessions mit dem Namen des Plans als Titel und dem Abzeichen „Geplant · 09:00“ (an einem
+  anderen Tag „Geplant · Mo 09:00“). Sie zählen bei „Wartet“, „Ungelesen“ und im Durchgehen mit; archiviert wird von
+  Hand. Oben in der Seitenleiste zeigt die Zeile „Geplant (3) · nächster 09:00“ den nächsten Termin und Probleme seit
+  dem letzten Ansehen („1 verpasst“); ein Klick öffnet die Pläne.
+- **Dialog „Pläne“:** je Plan Rhythmus, nächster Termin, letzter Lauf mit Link zur Session und ihrem Status, dazu
+  „Jetzt ausführen“, Pausieren, Bearbeiten, Löschen (die Sessions bleiben) und der Verlauf der letzten 50 Termine.
+  „Alle pausieren“ hält alle Pläne an.
+- **Nur solange Parallax läuft und der Rechner wach ist.** Parallax weckt den Rechner nicht und holt nichts nach: Ein
+  Termin, der mehr als 5 Minuten zurückliegt (Rechner aus, im Ruhezustand oder Parallax nicht gestartet), gilt als
+  verpasst und wird gemeldet.
+- **Nichts stapelt sich:** Arbeitet der vorige Lauf noch oder wartet er auf dich, lässt Parallax den Termin aus und
+  meldet das einmal. Ist das Limit des Abos bekannt erreicht, verschiebt es den Start bis kurz nach dem Reset, wenn das
+  vor dem nächsten Termin liegt, sonst lässt es ihn aus. Gerät ein Lauf ins Limit, setzt Parallax ihn nach dem Reset
+  von selbst fort (höchstens dreimal, nicht bei mehr als 24 Stunden bis zum Reset); ein eigener Prompt beendet das.
+- **Meldungen** zu verpassten, ausgelassenen oder gescheiterten Terminen folgen der Benachrichtigung „Fehler“ (Ton,
+  Ein/Aus, „Nicht stören“). „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne; fortgesetzt
+  werden sie nur von Hand.
+- **Mehrere Rechner:** Ein Plan läuft auf dem Rechner seines Ordners, auch wenn der steuernde Rechner aus ist. Ansehen
+  und „Jetzt ausführen“ gehen mit der Stufe „Steuern“, Anlegen, Ändern und Pausieren brauchen „Verwalten“.
 
 ### Benachrichtigungen
 - Je Ereignis („Braucht Freigabe“, „Frage“, „Plan prüfen“, „Fertig“, „Fehler“, „Limit erreicht“, „Nachricht von
