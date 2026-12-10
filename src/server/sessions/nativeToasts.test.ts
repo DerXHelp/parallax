@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Language } from '@shared/common';
 import { DEFAULT_NOTIFICATION_EVENTS } from '@shared/model';
-import { sampleId, sampleSettings } from '@shared/samples';
+import type { ScheduleNotification } from '@shared/protocol';
+import { SAMPLE_TIME, sampleId, sampleSettings, sampleTime } from '@shared/samples';
 import type { NotificationKind } from '@shared/status';
 import type { ToastRequest, ToastResult } from '../lib/toast';
 import {
   DISABLED_NATIVE_TOASTS,
   TOAST_TEXTS,
   createNativeToasts,
+  scheduleToastTag,
+  scheduleToastText,
+  scheduleToastTime,
   toastShowOptions,
   toastText,
 } from './nativeToasts';
@@ -271,5 +275,156 @@ describe('native toasts (WP22-03/-15, A.9)', () => {
     DISABLED_NATIVE_TOASTS.show(ENTRY, 'done', 'x');
     DISABLED_NATIVE_TOASTS.clear(ENTRY);
     await DISABLED_NATIVE_TOASTS.idle();
+  });
+});
+
+describe('notices about plans (WP-160, ADR-316)', () => {
+  const NOW = Date.parse(SAMPLE_TIME);
+
+  function notice(p: Partial<ScheduleNotification> = {}): ScheduleNotification {
+    return {
+      id: 'schedule-notice-1',
+      kind: 'missed',
+      delivery: 'system',
+      at: SAMPLE_TIME,
+      scheduleIds: [sampleId('sc', 1)],
+      names: ['Nightly check'],
+      count: 1,
+      reason: null,
+      since: null,
+      limitUntil: null,
+      windowNotified: false,
+      ...p,
+    };
+  }
+
+  const timeOnly = (language: Language, iso: string) =>
+    new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(iso));
+  const withDate = (language: Language, iso: string) =>
+    new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
+
+  it('scheduleToastTime: the time today, date and time on another day', () => {
+    const today = sampleTime(-1800);
+    const earlier = sampleTime(-3 * 86_400);
+    for (const language of ['en', 'de'] as const) {
+      expect(scheduleToastTime(language, today, NOW)).toBe(timeOnly(language, today));
+      expect(scheduleToastTime(language, earlier, NOW)).toBe(withDate(language, earlier));
+      expect(scheduleToastTime(language, earlier, NOW)).not.toBe(timeOnly(language, earlier));
+    }
+  });
+
+  it.each<[string, Partial<ScheduleNotification>, string, string]>([
+    [
+      'missed, one plan, one run',
+      {},
+      'Schedule “Nightly check” missed 1 run – computer off, asleep or Parallax not running',
+      'Plan „Nightly check“ hat 1 Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+    ],
+    [
+      'missed, one plan, several runs',
+      { count: 4 },
+      'Schedule “Nightly check” missed 4 runs – computer off, asleep or Parallax not running',
+      'Plan „Nightly check“ hat 4 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+    ],
+    [
+      'missed, several plans',
+      { scheduleIds: [sampleId('sc', 1), sampleId('sc', 2)], names: ['Nightly check', 'Tests'], count: 5 },
+      '2 schedules missed 5 runs – computer off, asleep or Parallax not running',
+      '2 Pläne haben 5 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+    ],
+    [
+      'failed',
+      { kind: 'failed' },
+      'Schedule “Nightly check” could not start',
+      'Plan „Nightly check“ konnte nicht starten',
+    ],
+    [
+      'skipped without a cause',
+      { kind: 'skipped' },
+      'Schedule “Nightly check” skipped',
+      'Plan „Nightly check“ ausgelassen',
+    ],
+    [
+      'skipped, previous run without a time',
+      { kind: 'skipped', reason: 'previous_working' },
+      'Schedule “Nightly check” skipped',
+      'Plan „Nightly check“ ausgelassen',
+    ],
+    [
+      'skipped, limit without an end',
+      { kind: 'skipped', reason: 'limit' },
+      'Schedule “Nightly check” skipped',
+      'Plan „Nightly check“ ausgelassen',
+    ],
+  ])('scheduleToastText: %s', (_name, patch, en, de) => {
+    expect(scheduleToastText('en', notice(patch), NOW)).toBe(en);
+    expect(scheduleToastText('de', notice(patch), NOW)).toBe(de);
+  });
+
+  it('scheduleToastText: skipped with the time since when / until when', () => {
+    const since = sampleTime(-1800);
+    const until = sampleTime(-3 * 86_400);
+    const working = notice({ kind: 'skipped', reason: 'previous_working', since });
+    const waiting = notice({ kind: 'skipped', reason: 'previous_waiting', since });
+    const limit = notice({ kind: 'skipped', reason: 'limit', limitUntil: until });
+    expect(scheduleToastText('en', working, NOW)).toBe(
+      `Schedule “Nightly check” skipped – the previous run has been working since ${timeOnly('en', since)}`,
+    );
+    expect(scheduleToastText('de', waiting, NOW)).toBe(
+      `Plan „Nightly check“ ausgelassen – voriger Lauf wartet auf dich seit ${timeOnly('de', since)}`,
+    );
+    expect(scheduleToastText('en', waiting, NOW)).toBe(
+      `Schedule “Nightly check” skipped – the previous run has been waiting for you since ${timeOnly('en', since)}`,
+    );
+    expect(scheduleToastText('en', limit, NOW)).toBe(
+      `Schedule “Nightly check” skipped – usage limit reached until ${withDate('en', until)}`,
+    );
+    expect(scheduleToastText('de', limit, NOW)).toBe(
+      `Plan „Nightly check“ ausgelassen – Limit erreicht bis ${withDate('de', until)}`,
+    );
+  });
+
+  it('scheduleToastText: the name is inserted literally ($& and placeholders stay)', () => {
+    expect(scheduleToastText('en', notice({ kind: 'failed', names: ['Fix $& {count} $$'] }), NOW)).toBe(
+      'Schedule “Fix $& {count} $$” could not start',
+    );
+    // No name (should not happen): an empty one instead of the placeholder.
+    expect(scheduleToastText('en', notice({ kind: 'failed', names: [] }), NOW)).toBe(
+      'Schedule “” could not start',
+    );
+  });
+
+  it('scheduleToastTag: sn_ + 32 hex, deterministic, never an entry id', () => {
+    const tag = scheduleToastTag('schedule-notice-1');
+    expect(tag).toMatch(/^sn_[0-9a-f]{32}$/);
+    expect(tag.length).toBeLessThanOrEqual(64);
+    expect(scheduleToastTag('schedule-notice-1')).toBe(tag);
+    expect(scheduleToastTag('schedule-notice-2')).not.toBe(tag);
+    expect(scheduleToastTag('x'.repeat(500)).length).toBeLessThanOrEqual(64);
+  });
+
+  it('showSchedule: own tag, no click target, silent as asked, texts of the language', async () => {
+    const { toasts, shown, clock } = setup([], 'de');
+    clock.ms = NOW;
+    toasts.showSchedule(notice({ kind: 'failed' }), { silent: true });
+    toasts.showSchedule(notice({ id: 'schedule-notice-2', count: 3 }), { silent: false });
+    await toasts.idle();
+    expect(shown).toEqual([
+      {
+        title: 'Plan „Nightly check“ konnte nicht starten',
+        body: TOAST_TEXTS.de.schedules.body,
+        tag: scheduleToastTag('schedule-notice-1'),
+        launchUri: null,
+        silent: true,
+      },
+      {
+        title:
+          'Plan „Nightly check“ hat 3 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        body: TOAST_TEXTS.de.schedules.body,
+        tag: scheduleToastTag('schedule-notice-2'),
+        launchUri: null,
+        silent: false,
+      },
+    ]);
   });
 });

@@ -8,7 +8,14 @@ import { isDeepStrictEqual } from 'node:util';
 import type { z } from 'zod';
 import type { ClientId, EntryId } from '@shared/common';
 import { hostStateSchema, sessionSummarySchema, type HostState, type SessionSummary } from '@shared/model';
-import { notifySchema, sessionOpSchema, type Notification, type SessionOp } from '@shared/protocol';
+import {
+  notifyScheduleSchema,
+  notifySchema,
+  sessionOpSchema,
+  type Notification,
+  type ScheduleNotification,
+  type SessionOp,
+} from '@shared/protocol';
 import { applySessionOp, type SessionViewState } from '@shared/sync';
 import { realSetImmediate } from '../../lib/async';
 import type { ClientPresence, SessionPublisher } from '../../sync/ports';
@@ -32,6 +39,8 @@ export interface MemoryPublisher extends SessionPublisher {
   readonly removedSummaries: readonly EntryId[];
   readonly hostStates: readonly HostState[];
   readonly notifications: readonly { clientId: ClientId; notification: Notification }[];
+  /** WP-160: `notify.schedule` messages in publish order. */
+  readonly scheduleNotices: readonly { clientId: ClientId; notification: ScheduleNotification }[];
   readonly cleared: readonly EntryId[];
   readonly closedWith: readonly number[];
   opsOf(entryId: EntryId): SessionOp[];
@@ -65,6 +74,7 @@ export function createMemoryPublisher(options: MemoryPublisherOptions = {}): Mem
   const removedSummaries: EntryId[] = [];
   const hostStates: HostState[] = [];
   const notifications: { clientId: ClientId; notification: Notification }[] = [];
+  const scheduleNotices: { clientId: ClientId; notification: ScheduleNotification }[] = [];
   const cleared: EntryId[] = [];
   const closedWith: number[] = [];
   const views = new Map<EntryId, SessionViewState>();
@@ -82,6 +92,7 @@ export function createMemoryPublisher(options: MemoryPublisherOptions = {}): Mem
     removedSummaries,
     hostStates,
     notifications,
+    scheduleNotices,
     cleared,
     closedWith,
 
@@ -122,6 +133,12 @@ export function createMemoryPublisher(options: MemoryPublisherOptions = {}): Mem
     notify(clientId, notification) {
       if (validate) check(notifySchema, { type: 'notify', notification }, 'notification');
       notifications.push({ clientId, notification });
+      changed();
+    },
+
+    notifySchedule(clientId, notification) {
+      if (validate) check(notifyScheduleSchema, { type: 'notify.schedule', notification }, 'schedule notification');
+      scheduleNotices.push({ clientId, notification });
       changed();
     },
 

@@ -87,6 +87,8 @@ export const errorsEn: Record<ErrorCode, string> = {
   SHELL_OPEN_FAILED: 'The shell could not be opened.',
   TERMINAL_UNAVAILABLE: 'The terminal is not available on this computer.',
   TERMINAL_LIMIT_REACHED: 'Too many terminals are open. Close one first.',
+  SCHEDULE_NOT_FOUND: 'This schedule no longer exists.',
+  SCHEDULE_LIMIT_REACHED: 'This computer already has as many schedules as allowed. Delete one first.',
   TERMINAL_NOT_FOUND: 'This terminal is no longer there.',
   TERMINAL_START_FAILED: 'The terminal could not be started.',
   OPEN_FAILED: 'The program could not be started.',

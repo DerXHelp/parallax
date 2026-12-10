@@ -27,6 +27,7 @@ import {
   projectOf,
   relayTarget,
   routeChannel,
+  routeHostNotice,
   routeMessageNotification,
   routeNotification,
   textQuestionsCleared,
@@ -1281,5 +1282,103 @@ describe('questions in text (WP-159)', () => {
       decisions: { ...decisions, permission: 1, oldestKind: 'permission' as const },
     };
     expect(textQuestionsCleared(open, decision)).toBe(false);
+  });
+});
+
+describe('routeHostNotice (WP-160, ADR-316)', () => {
+  const cl1 = sampleId('cl', 1);
+  const away = [client(1, { focused: false, visible: false, viewing: null })];
+
+  it('a focused window gets the notice whatever session it shows (no "viewing_focused")', () => {
+    for (const viewing of [ENTRY, OTHER, null]) {
+      expect(routeHostNotice([client(1, { focused: true, visible: true, viewing })])).toEqual({
+        kind: 'error',
+        planned: { clientId: cl1, kind: 'error', delivery: 'in_app', native: false },
+        reason: 'focused_elsewhere',
+        tieBreak: null,
+        filter: null,
+      });
+    }
+  });
+
+  it('a background window: the Web Notification; no window: the native toast (or nothing)', () => {
+    expect(routeHostNotice(away)).toMatchObject({
+      planned: { clientId: cl1, kind: 'error', delivery: 'system', native: false },
+      reason: 'last_focused',
+    });
+    expect(routeHostNotice([], true)).toMatchObject({
+      planned: { clientId: null, kind: 'error', delivery: 'system', native: true },
+      reason: 'no_client_native',
+    });
+    expect(routeHostNotice([], false)).toMatchObject({ planned: null, reason: 'no_client', filter: null });
+  });
+
+  it('"Do not disturb" and a switched-off toast of the event error: only the in-app hint', () => {
+    const dnd = sampleNotificationSettings({ doNotDisturb: true });
+    expect(routeHostNotice(away, true, dnd)).toMatchObject({
+      planned: { clientId: cl1, kind: 'error', delivery: 'in_app', native: false },
+      filter: 'do_not_disturb',
+    });
+    const events = sampleNotificationSettings().events;
+    const quiet = sampleNotificationSettings({
+      events: { ...events, error: { ...events.error, toast: false } },
+    });
+    expect(routeHostNotice(away, true, quiet)).toMatchObject({
+      planned: { clientId: cl1, delivery: 'in_app', native: false },
+      filter: 'toast_off',
+    });
+    // Without a window there is nobody to show the hint.
+    expect(routeHostNotice([], true, quiet)).toMatchObject({ planned: null, filter: 'toast_off' });
+    // The switch of another event does not matter.
+    const doneOff = sampleNotificationSettings({
+      events: { ...events, done: { ...events.done, toast: false } },
+    });
+    expect(routeHostNotice(away, true, doneOff).filter).toBeNull();
+  });
+
+  it('focusedElsewhere "system": a focused window gets the Web Notification', () => {
+    const settings = sampleNotificationSettings({ focusedElsewhere: 'system' });
+    expect(
+      routeHostNotice([client(1, { focused: true, visible: true, viewing: ENTRY })], false, settings).planned,
+    ).toEqual({ clientId: cl1, kind: 'error', delivery: 'system', native: false });
+  });
+
+  it('the watcher rule of a session notification', () => {
+    const clients = [relay()];
+    expect(routeHostNotice(clients, false, undefined, history(clients))).toEqual({
+      kind: 'error',
+      planned: { clientId: null, kind: 'error', delivery: 'system', native: false, relayClientId: RELAY },
+      reason: 'no_client_native',
+      tieBreak: null,
+      filter: null,
+      relay: 'no_local_focus',
+    });
+    // Same as for a message of a session (routeMessageNotification).
+    const blocked = [remote(1, { focused: false, visible: false, viewing: null, web: false }, 5), relay()];
+    const notice = routeHostNotice(blocked, true, undefined, history(blocked));
+    const message = routeMessageNotification(blocked, ENTRY, true, undefined, history(blocked));
+    expect(notice.planned).toEqual({ ...message.planned, kind: 'error' });
+    expect(notice.relay).toBe('remote_focus');
+    // The user was last at this computer: the local toast, never the watcher.
+    const local = [client(1, { focused: false, visible: false, viewing: null, web: false }, 5), relay(50, 0)];
+    expect(routeHostNotice(local, true, undefined, history(local)).planned).toEqual({
+      clientId: cl1,
+      kind: 'error',
+      delivery: 'in_app',
+      native: true,
+    });
+    // Without a focus history the watcher is never chosen.
+    expect(routeHostNotice([relay()], true).planned).toEqual({
+      clientId: null,
+      kind: 'error',
+      delivery: 'system',
+      native: true,
+    });
+    // "Do not disturb": nothing for the watcher either.
+    const dnd = sampleNotificationSettings({ doNotDisturb: true });
+    expect(routeHostNotice(clients, true, dnd, history(clients))).toMatchObject({
+      planned: null,
+      filter: 'do_not_disturb',
+    });
   });
 });

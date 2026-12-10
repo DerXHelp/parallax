@@ -89,6 +89,7 @@ export function changesHostState(p: Partial<HostState> = {}): HostState {
       planReplace: false,
       planReview: false,
       textQuestions: false,
+      schedules: false,
     },
     ...p,
   });

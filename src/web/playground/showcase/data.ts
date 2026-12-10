@@ -694,6 +694,7 @@ function hostState(now: number, settings: Settings): HostState {
       planReplace: true,
       planReview: true,
       textQuestions: true,
+      schedules: false,
     },
     // German, light/dark from the system (the screenshot script emulates the color scheme); the
     // infra project is muted (bell in its group header, WP-115). Zoom 85 % (WP-96 made 100 % look

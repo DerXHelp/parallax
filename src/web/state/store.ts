@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { EntryId, HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import { settingsSchema, type HostState, type SessionSummary, type Settings } from '@shared/model';
-import type { Notification } from '@shared/protocol';
+import type { Notification, ScheduleNotification } from '@shared/protocol';
 import type { SessionViewState } from '@shared/sync';
 import type { TranslationKey, TranslationParams } from '@web/i18n';
 
@@ -105,6 +105,11 @@ export interface ClientNotification extends Notification {
   sessionKey: string;
 }
 
+/** WP-160: a `notify.schedule` message (no session behind it) with the host that sent it. */
+export interface ClientScheduleNotice extends ScheduleNotification {
+  hostId: HostId;
+}
+
 export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
 
 /** What a local notice says: a translation key (translated when rendered) or an error payload. */
@@ -147,6 +152,8 @@ export interface ClientState {
   selectedSession: string | null;
   presence: WindowPresence;
   notifications: readonly ClientNotification[];
+  /** WP-160: notices about plans (`notify.schedule`), oldest first; web/notifications shows each once. */
+  scheduleNotices: readonly ClientScheduleNotice[];
   /** Local hints of this window (notices.ts), oldest first. */
   notices: readonly ClientNotice[];
   /** Settings used while no host delivered `host.state` (playground, before connecting). */
@@ -165,6 +172,7 @@ export function initialClientState(): ClientState {
     selectedSession: null,
     presence: { focused: true, visible: true, typing: false },
     notifications: [],
+    scheduleNotices: [],
     notices: [],
     localSettings: DEFAULT_SETTINGS,
   };

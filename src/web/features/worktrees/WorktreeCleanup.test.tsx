@@ -71,6 +71,7 @@ async function start(options: Options = {}): Promise<NewSessionDemo> {
         planReplace: false,
         planReview: false,
         textQuestions: false,
+        schedules: false,
       },
       settings: sampleSettings({ projects: options.projects ?? {} }),
     }),

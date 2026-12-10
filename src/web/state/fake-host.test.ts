@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIMITS } from '@shared/common';
+import { LIMITS, STANDARD_PROFILE_ID } from '@shared/common';
 import { makeError } from '@shared/errors';
-import { parseCommandResult, parseServerMessage, type Command, type ServerMessage } from '@shared/protocol';
+import {
+  parseCommandResult,
+  parseServerMessage,
+  type Command,
+  type CommandName,
+  type CommandResult,
+  type ServerMessage,
+} from '@shared/protocol';
+import type { HostState } from '@shared/model';
+import type { ScheduleInput } from '@shared/schedules';
 import {
   SAMPLE_IDS,
+  SAMPLE_TIME,
   sampleDecisions,
   sampleDetail,
   sampleFileInfo,
@@ -11,7 +21,11 @@ import {
   sampleId,
   sampleClientHello,
   sampleItems,
+  sampleModelOption,
   samplePlanReview,
+  sampleProfileSummary,
+  sampleSchedule,
+  sampleScheduleRun,
   sampleSessionSnapshot,
   sampleSummary,
   sampleSystemItems,
@@ -698,5 +712,286 @@ describe('FakeHost plan review (WP-141)', () => {
       error: { code: 'DECISION_OPTION_UNAVAILABLE', params: { path: 'review' } },
     });
     other.dispose();
+  });
+});
+
+describe('FakeHost scheduled sessions (WP-160)', () => {
+  const BYPASS_PROFILE = sampleId('pf', 2);
+
+  function setup(hostState: Partial<HostState> = {}) {
+    const transport = createMemoryTransport();
+    const host = new FakeHost({
+      transport,
+      now: () => SAMPLE_TIME,
+      hostState: sampleHostState({
+        profiles: [
+          sampleProfileSummary(),
+          sampleProfileSummary({
+            id: BYPASS_PROFILE,
+            name: 'Bypass',
+            builtin: false,
+            isDefault: false,
+            allowsBypass: true,
+          }),
+        ],
+        ...hostState,
+      }),
+    });
+    const received = connect(transport);
+    transport.send(JSON.stringify(sampleClientHello()));
+    let next = 0;
+    const run = (cmd: Command) => {
+      const cmdId = `00000000-0000-4000-8000-${String(++next).padStart(12, '0')}`;
+      command(transport, cmd, cmdId);
+      return ackOf(received, cmdId);
+    };
+    const schedules = () =>
+      received.flatMap((message) => (message.type === 'host.state' ? [message.host.schedules] : [])).at(-1);
+    return { host, received, run, schedules };
+  }
+
+  /** The parsed result of an ok ack (throws otherwise). */
+  function resultOf<N extends CommandName>(name: N, ack: ServerMessage | undefined): CommandResult<N> {
+    const result = parseCommandResult(name, ack?.type === 'ack' && ack.ok ? ack.result : null);
+    if (result === null) throw new Error(`no valid ${name} result`);
+    return result;
+  }
+
+  function input(p: Partial<ScheduleInput> = {}): ScheduleInput {
+    return {
+      name: 'Check dependencies',
+      cwd: 'D:\\work\\sample',
+      profileId: STANDARD_PROFILE_ID,
+      prompt: 'Check the dependencies.',
+      model: null,
+      permissionMode: 'auto',
+      worktree: null,
+      recurrence: { kind: 'weekly', days: [1, 2, 3, 4, 5], times: ['09:00'] },
+      paused: false,
+      ...p,
+    };
+  }
+
+  it('schedule.save creates a plan, publishes HostState.schedules and computes nextDueAt in the host zone', () => {
+    const { host, run, schedules } = setup();
+    const created = run({ name: 'schedule.save', schedule: input() });
+    // SAMPLE_TIME is a Thursday 08:00 UTC; no zone known → UTC.
+    expect(created).toMatchObject({ ok: true, result: { nextDueAt: '2026-10-15T09:00:00.000Z' } });
+    const { scheduleId } = resultOf('schedule.save', created);
+    expect(schedules()).toMatchObject([
+      {
+        id: scheduleId,
+        name: 'Check dependencies',
+        promptPreview: 'Check the dependencies.',
+        permissionMode: 'auto',
+        paused: false,
+        pausedBy: null,
+        createdAt: SAMPLE_TIME,
+        nextDueAt: '2026-10-15T09:00:00.000Z',
+        lastRun: null,
+        problems: 0,
+      },
+    ]);
+    expect(run({ name: 'schedule.get', scheduleId })).toMatchObject({
+      ok: true,
+      result: { schedule: { id: scheduleId, prompt: 'Check the dependencies.' }, runs: [] },
+    });
+    // Editing keeps the id; a paused plan has no due time.
+    expect(
+      run({ name: 'schedule.save', schedule: input({ id: scheduleId, name: 'Renamed', paused: true }) }),
+    ).toMatchObject({
+      ok: true,
+      result: { scheduleId, nextDueAt: null },
+    });
+    expect(schedules()).toMatchObject([
+      { id: scheduleId, name: 'Renamed', pausedBy: 'user', nextDueAt: null },
+    ]);
+    expect(host.scheduleCalls.map((cmd) => cmd.name)).toEqual([
+      'schedule.save',
+      'schedule.get',
+      'schedule.save',
+    ]);
+    host.dispose();
+
+    // Europe/Berlin: 10:00 local already past 09:00 → Friday 09:00 CEST.
+    const berlin = setup({ timeZone: 'Europe/Berlin' });
+    expect(berlin.run({ name: 'schedule.save', schedule: input() })).toMatchObject({
+      ok: true,
+      result: { nextDueAt: '2026-10-16T07:00:00.000Z' },
+    });
+    berlin.host.dispose();
+  });
+
+  it('schedule.save checks the profile, the mode, the id and the number of plans', () => {
+    const { host, run } = setup();
+    const unknownProfile = sampleId('pf', 9);
+    expect(run({ name: 'schedule.save', schedule: input({ profileId: unknownProfile }) })).toMatchObject({
+      ok: false,
+      error: { code: 'PROFILE_NOT_FOUND', params: { profileId: unknownProfile } },
+    });
+    expect(
+      run({ name: 'schedule.save', schedule: input({ permissionMode: 'bypassPermissions' }) }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'MODE_NOT_ALLOWED' },
+    });
+    expect(
+      run({
+        name: 'schedule.save',
+        schedule: input({ profileId: BYPASS_PROFILE, permissionMode: 'bypassPermissions' }),
+      }),
+    ).toMatchObject({ ok: true });
+    const unknown = sampleId('sc', 99);
+    expect(run({ name: 'schedule.save', schedule: input({ id: unknown }) })).toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_NOT_FOUND', params: { scheduleId: unknown } },
+    });
+
+    host.setSchedules(
+      Array.from({ length: LIMITS.schedulesMax }, (_, i) => ({
+        schedule: sampleSchedule({ id: sampleId('sc', i + 1) }),
+      })),
+    );
+    expect(run({ name: 'schedule.save', schedule: input() })).toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_LIMIT_REACHED', params: { max: LIMITS.schedulesMax } },
+    });
+    // Editing an existing plan at the limit is fine.
+    expect(run({ name: 'schedule.save', schedule: input({ id: sampleId('sc', 1) }) })).toMatchObject({
+      ok: true,
+    });
+    expect(host.hostState.schedules).toHaveLength(LIMITS.schedulesMax);
+    host.dispose();
+  });
+
+  it('unknown ids: SCHEDULE_NOT_FOUND for get, delete, setPaused, runNow and markSeen', () => {
+    const { host, run } = setup();
+    const scheduleId = sampleId('sc', 42);
+    for (const cmd of [
+      { name: 'schedule.get', scheduleId },
+      { name: 'schedule.delete', scheduleId },
+      { name: 'schedule.setPaused', scheduleId, paused: true },
+      { name: 'schedule.runNow', scheduleId },
+      { name: 'schedule.markSeen', scheduleId },
+    ] satisfies Command[]) {
+      expect(run(cmd)).toMatchObject({
+        ok: false,
+        error: { code: 'SCHEDULE_NOT_FOUND', params: { scheduleId } },
+      });
+    }
+    host.dispose();
+  });
+
+  it('pausing drops the due time (pausedBy user), resuming computes it from now; pause all; delete', () => {
+    const { host, run, schedules } = setup();
+    const first = sampleSchedule();
+    const second = sampleSchedule({ id: sampleId('sc', 2), name: 'Second' });
+    host.setSchedules([{ schedule: first }, { schedule: second }]);
+    expect(run({ name: 'schedule.setPaused', scheduleId: first.id, paused: true })).toMatchObject({
+      ok: true,
+      result: { nextDueAt: null },
+    });
+    expect(schedules()?.find((s) => s.id === first.id)).toMatchObject({
+      paused: true,
+      pausedBy: 'user',
+      nextDueAt: null,
+      updatedAt: SAMPLE_TIME,
+    });
+    expect(run({ name: 'schedule.setPaused', scheduleId: first.id, paused: false })).toMatchObject({
+      ok: true,
+      result: { nextDueAt: '2026-10-15T09:00:00.000Z' },
+    });
+    expect(schedules()?.find((s) => s.id === first.id)).toMatchObject({ paused: false, pausedBy: null });
+
+    expect(run({ name: 'schedule.setAllPaused', paused: true })).toMatchObject({ ok: true, result: {} });
+    expect(schedules()?.map((s) => [s.paused, s.pausedBy, s.nextDueAt])).toEqual([
+      [true, 'user', null],
+      [true, 'user', null],
+    ]);
+    run({ name: 'schedule.setAllPaused', paused: false });
+    expect(schedules()?.map((s) => [s.paused, s.pausedBy, s.nextDueAt])).toEqual([
+      [false, null, '2026-10-15T09:00:00.000Z'],
+      [false, null, '2026-10-15T09:00:00.000Z'],
+    ]);
+
+    expect(run({ name: 'schedule.delete', scheduleId: first.id })).toMatchObject({ ok: true, result: {} });
+    expect(schedules()?.map((s) => s.id)).toEqual([second.id]);
+    expect(run({ name: 'schedule.delete', scheduleId: first.id })).toMatchObject({
+      ok: false,
+      error: { code: 'SCHEDULE_NOT_FOUND' },
+    });
+    host.dispose();
+  });
+
+  it('runNow starts a session marked as a run of the plan and records a manual run', () => {
+    const { host, run, schedules, received } = setup();
+    const plan = sampleSchedule();
+    host.setSchedules([{ schedule: plan }]);
+    const result = resultOf('schedule.runNow', run({ name: 'schedule.runNow', scheduleId: plan.id }));
+    const summary = received
+      .flatMap((message) => (message.type === 'summary.upsert' ? [message.summary] : []))
+      .filter((s) => s.entryId === result.entryId)
+      .at(-1);
+    expect(summary).toMatchObject({
+      title: plan.name,
+      cwd: plan.cwd,
+      scheduledRun: { scheduleId: plan.id, dueAt: SAMPLE_TIME },
+    });
+    expect(schedules()?.[0]?.lastRun).toMatchObject({
+      outcome: 'manual',
+      entryId: result.entryId,
+      dueAt: SAMPLE_TIME,
+      at: SAMPLE_TIME,
+    });
+    expect(run({ name: 'schedule.get', scheduleId: plan.id })).toMatchObject({
+      ok: true,
+      result: { runs: [{ outcome: 'manual', entryId: result.entryId }] },
+    });
+    // The prompt of the plan starts the session.
+    expect(host.view(result.entryId)?.items).toMatchObject([
+      { kind: 'user_message', text: { text: plan.prompt } },
+    ]);
+    host.dispose();
+  });
+
+  it('markSeen counts the problems so far as seen', () => {
+    const { host, run, schedules } = setup();
+    const plan = sampleSchedule();
+    host.setSchedules([
+      {
+        schedule: plan,
+        runs: [
+          sampleScheduleRun({ id: sampleId('sr', 1), outcome: 'missed', at: sampleTime(-7200) }),
+          sampleScheduleRun({
+            id: sampleId('sr', 2),
+            outcome: 'skipped',
+            reason: 'limit',
+            at: sampleTime(-3600),
+          }),
+        ],
+      },
+    ]);
+    expect(schedules()?.[0]?.problems).toBe(2);
+    expect(run({ name: 'schedule.markSeen', scheduleId: plan.id })).toMatchObject({ ok: true, result: {} });
+    expect(schedules()?.[0]).toMatchObject({ problems: 0, problemsSeenAt: SAMPLE_TIME });
+    host.dispose();
+  });
+
+  it('profile.models answers the stored catalog, null when none was fetched', () => {
+    const { host, run } = setup();
+    expect(run({ name: 'profile.models', profileId: STANDARD_PROFILE_ID })).toMatchObject({
+      ok: true,
+      result: { models: null },
+    });
+    host.profileModels.set(STANDARD_PROFILE_ID, [sampleModelOption()]);
+    expect(run({ name: 'profile.models', profileId: STANDARD_PROFILE_ID })).toMatchObject({
+      ok: true,
+      result: { models: [sampleModelOption()] },
+    });
+    expect(host.scheduleCalls).toEqual([
+      { name: 'profile.models', profileId: STANDARD_PROFILE_ID },
+      { name: 'profile.models', profileId: STANDARD_PROFILE_ID },
+    ]);
+    host.dispose();
   });
 });

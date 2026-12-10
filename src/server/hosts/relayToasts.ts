@@ -21,6 +21,11 @@
  * logged throttled), the title cut to `LIMITS.titleChars`; texts only as text nodes of the toast
  * helper (lib/toast.ts: environment variables, DOM, no script or XML from data).
  *
+ * WP-160 (ADR-316): notices about plans of the other computer (`notify.schedule`) – the same filters
+ * with the event `error`, the same rate limit, no click target, the tag `relayScheduleToastTag`, texts
+ * of the engine's plan toasts (`scheduleToastText`, times in THIS computer's zone) with a body naming
+ * the other computer.
+ *
  * Calls run one after the other in an own short queue (a second PowerShell at most next to the
  * engine's toasts). A permanent failure (CR-05) switches it off for this server run, so does a
  * permanent failure of the engine's channel (`available`); transient failures pause it like the
@@ -31,13 +36,14 @@ import type { Logger } from 'pino';
 import { LIMITS, type EntryId, type HostId, type Language } from '@shared/common';
 import { hostSessionProtocolUri } from '@shared/http';
 import type { Settings } from '@shared/model';
-import type { Notification } from '@shared/protocol';
+import type { Notification, ScheduleNotification } from '@shared/protocol';
 import { logger as rootLogger, shouldLogRepeated } from '../lib/logger';
 import { removeToast, showToast, type ToastRequest, type ToastResult } from '../lib/toast';
 import {
   TOAST_BACKOFF_MAX_MS,
   TOAST_BACKOFF_MS,
   TOAST_FAILURE_THRESHOLD,
+  scheduleToastText,
   toastText,
 } from '../sessions/nativeToasts';
 import type { SystemIntegration } from '../system/ports';
@@ -73,6 +79,17 @@ export function relayToastBody(language: Language, host: string, body: string | 
  */
 export function relayToastTag(hostId: HostId, entryId: EntryId): string {
   return `rl_${createHash('sha256').update(`${hostId}:${entryId}`).digest('hex').slice(0, 32)}`;
+}
+
+/** WP-160: second line of a watcher toast about plans (`{host}` = the other computer's name). */
+export const RELAY_SCHEDULE_TOAST_BODY: Readonly<Record<Language, string>> = {
+  en: 'On {host}. Open Parallax to see the schedules.',
+  de: 'Auf {host}. Öffne Parallax, um die Pläne zu sehen.',
+};
+
+/** WP-160: toast tag of a plan notice of another computer (`rs_` + 32 hex of SHA-256(`<hostId>:<id>`)). */
+export function relayScheduleToastTag(hostId: HostId, notificationId: string): string {
+  return `rs_${createHash('sha256').update(`${hostId}:${notificationId}`).digest('hex').slice(0, 32)}`;
 }
 
 /** Toasts per computer within the window at most (security review WP-81); more are dropped. */
@@ -250,6 +267,44 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
     enqueue('show', () => show(request));
   };
 
+  /** WP-160: a notice about plans of the other computer (filters of the event `error`). */
+  const notifySchedule = (hostId: HostId, notification: ScheduleNotification): void => {
+    if (closed) return;
+    const settings = options.settings();
+    const rules = settings.notifications;
+    const host = options.hosts.list().find((candidate) => candidate.hostId === hostId);
+    const filter: RelayToastFilter | null =
+      host === undefined
+        ? 'unknown_host'
+        : notification.delivery !== 'system'
+          ? 'delivery'
+          : rules.doNotDisturb
+            ? 'do_not_disturb'
+            : !rules.events.error.toast
+              ? 'toast_off'
+              : usable()
+                ? null
+                : 'unavailable';
+    if (host === undefined || filter !== null) {
+      log.debug({ hostId, kind: notification.kind, filter }, 'relay schedule toast filtered');
+      return;
+    }
+    if (!admit(hostId)) return;
+    const language = settings.language;
+    const silent = notification.windowNotified || !rules.events.error.sound;
+    const tag = relayScheduleToastTag(hostId, notification.id);
+    log.info({ hostId, kind: notification.kind, silent }, 'relay schedule toast');
+    shown.set(tag, hostId);
+    const request: ToastRequest = {
+      title: scheduleToastText(language, notification, now()).slice(0, LIMITS.notificationBodyChars),
+      body: RELAY_SCHEDULE_TOAST_BODY[language].replace('{host}', () => host.name),
+      tag,
+      launchUri: null,
+      silent,
+    };
+    enqueue('show', () => show(request));
+  };
+
   /** Computers that left the list (removed, role left): their toasts go too. */
   const prune = (): void => {
     if (closed) return;
@@ -269,6 +324,7 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
     clear: (hostId, entryId) => {
       if (!closed) removeTag(relayToastTag(hostId, entryId));
     },
+    notifySchedule,
   });
   const stopChange = options.hosts.onChange(prune);
 

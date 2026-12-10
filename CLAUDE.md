@@ -132,6 +132,19 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
   - 159c: `src/web/features/transcript/**`, `src/web/lib/text-question-marks{,.test}.ts`.
   - 159d: `src/web/shell/walkthrough/**`, `src/web/shell/navigation/**`, `src/web/shell/{Sidebar,SidebarFrame}.tsx`,
     `src/web/lib/{walkthrough,activity}{,.test}.ts`, `src/web/state/walkthrough.ts`.
+- **Geplante Sessions (WP-160, `docs/wp/WP-160.md` §6):** Koordinator `src/shared/**`, alle `ports.ts`,
+  `src/server/{lib/ids,store/schemas}.ts`, `src/server/sessions/{nativeToasts,notifier}.ts`,
+  `src/server/sync/{hub,memorySource}.ts`, `src/server/hosts/{link,relayToasts}.ts`, `src/web/notifications/**`,
+  `src/web/state/{store,connection,fake-host}.ts`, `src/web/shell/{requests,slots,placeholders}.ts(x)`,
+  `src/web/shell/AppShell.tsx`, `src/web/lib/permission-modes.ts`, `src/web/i18n/**`, `eslint.config.js`, Komposition,
+  `e2e/**`.
+  - 160a: `src/server/schedules/**` (neu), betroffene Stellen in `sessions/{commands,manager,summary,continuePlan,
+    entryState,recovery}.ts`, `sessions/testing/**`.
+  - 160b: `src/web/features/schedules/**`.
+  - 160c: `src/web/shell/{Sidebar,SidebarFrame,NewSessionForm,SettingsMenu}.tsx`, `src/web/shell/navigation/**`,
+    `src/web/shell/favorites/**`, `src/web/shell/new-session/i18n/**`, `src/web/lib/schedules{,.test}.ts`,
+    `features/preferences/sections/NotificationsSection.tsx` + Unterbaum `notifications`, ein Satz in
+    `features/preferences/sections/multi-host/`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.

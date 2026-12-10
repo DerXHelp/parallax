@@ -15,10 +15,15 @@
  * toast (`toastShowOptions`) – or when a window gets the notification too and sounds (ADR-122).
  * Linux (WP-106): the same channel over the desktop's notification server (lib/toast.ts); a toast
  * with a click target names its action (`open`: "Open"/"Öffnen"). The log lines name no platform.
+ * WP-160 (ADR-316): notices about plans (`showSchedule`) – own tag per notice (`scheduleToastTag`), no
+ * click target (a toast cannot open the dialog "Schedules"), texts in `TOAST_TEXTS[language].schedules`
+ * like `shell.notifications.schedules` of the web, times in this computer's zone.
  */
+import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import type { EntryId, Language } from '@shared/common';
 import type { Settings } from '@shared/model';
+import type { ScheduleNotification } from '@shared/protocol';
 import type { NotificationKind } from '@shared/status';
 import { removeToast, showToast, type ToastRequest, type ToastResult } from '../lib/toast';
 import type { SystemIntegration } from '../system/ports';
@@ -67,6 +72,8 @@ export interface NativeToasts {
   show(entryId: EntryId, kind: NotificationKind, title: string, options?: ToastShowOptions): void;
   /** Takes the entry's toast out of the Action Center (only if one was shown). */
   clear(entryId: EntryId): void;
+  /** WP-160: a notice about plans; no click target, `silent` after the event `error`. */
+  showSchedule(notification: ScheduleNotification, options: { silent: boolean }): void;
   /** Resolves when the queue is empty (tests, shutdown). */
   idle(): Promise<void>;
 }
@@ -80,6 +87,17 @@ export const TOAST_TEXTS: Readonly<
       textQuestions: Readonly<{ one: string; other: string }>;
       body: string;
       open: string;
+      /** WP-160: notices about plans (`{name}`, `{count}`, `{plans}`, `{since}`, `{until}`). */
+      schedules: Readonly<{
+        missedOne: Readonly<{ one: string; other: string }>;
+        missedMany: string;
+        skipped: string;
+        skippedWorking: string;
+        skippedWaiting: string;
+        skippedLimit: string;
+        failed: string;
+        body: string;
+      }>;
     }
   >
 > = {
@@ -100,6 +118,19 @@ export const TOAST_TEXTS: Readonly<
     body: 'Open Parallax to see the session.',
     /** WP-106: the click action of a Linux toast with a click target. */
     open: 'Open',
+    schedules: {
+      missedOne: {
+        one: 'Schedule “{name}” missed {count} run – computer off, asleep or Parallax not running',
+        other: 'Schedule “{name}” missed {count} runs – computer off, asleep or Parallax not running',
+      },
+      missedMany: '{plans} schedules missed {count} runs – computer off, asleep or Parallax not running',
+      skipped: 'Schedule “{name}” skipped',
+      skippedWorking: 'Schedule “{name}” skipped – the previous run has been working since {since}',
+      skippedWaiting: 'Schedule “{name}” skipped – the previous run has been waiting for you since {since}',
+      skippedLimit: 'Schedule “{name}” skipped – usage limit reached until {until}',
+      failed: 'Schedule “{name}” could not start',
+      body: 'Open Parallax to see the schedules.',
+    },
   },
   de: {
     kinds: {
@@ -117,6 +148,19 @@ export const TOAST_TEXTS: Readonly<
     },
     body: 'Öffne Parallax, um die Session zu sehen.',
     open: 'Öffnen',
+    schedules: {
+      missedOne: {
+        one: 'Plan „{name}“ hat {count} Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        other: 'Plan „{name}“ hat {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+      },
+      missedMany: '{plans} Pläne haben {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+      skipped: 'Plan „{name}“ ausgelassen',
+      skippedWorking: 'Plan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
+      skippedWaiting: 'Plan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
+      skippedLimit: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}',
+      failed: 'Plan „{name}“ konnte nicht starten',
+      body: 'Öffne Parallax, um die Pläne zu sehen.',
+    },
   },
 };
 
@@ -137,6 +181,52 @@ export function toastText(
       .replace('{title}', () => title);
   }
   return TOAST_TEXTS[language].kinds[kind].replace('{title}', () => title);
+}
+
+/** WP-160: a time of a plan notice – "09:00" today, else date and time (this computer's zone). */
+export function scheduleToastTime(language: Language, iso: string, now: number): string {
+  const value = new Date(iso);
+  const today = value.toDateString() === new Date(now).toDateString();
+  return new Intl.DateTimeFormat(language, today ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' })
+    .format(value);
+}
+
+/** WP-160: the title of a plan notice (placeholders replaced literally, CR-03). */
+export function scheduleToastText(language: Language, notification: ScheduleNotification, now: number): string {
+  const texts = TOAST_TEXTS[language].schedules;
+  const name = notification.names[0] ?? '';
+  const fill = (text: string, params: Readonly<Record<string, string | number>>): string =>
+    text.replace(/\{(\w+)\}/g, (match, key: string) => {
+      const value = params[key];
+      return value === undefined ? match : String(value);
+    });
+  switch (notification.kind) {
+    case 'missed':
+      return notification.scheduleIds.length === 1
+        ? fill(notification.count === 1 ? texts.missedOne.one : texts.missedOne.other, {
+            name,
+            count: notification.count,
+          })
+        : fill(texts.missedMany, { plans: notification.scheduleIds.length, count: notification.count });
+    case 'failed':
+      return fill(texts.failed, { name });
+    case 'skipped':
+      if (notification.reason === 'limit' && notification.limitUntil !== null) {
+        return fill(texts.skippedLimit, { name, until: scheduleToastTime(language, notification.limitUntil, now) });
+      }
+      if (notification.reason === 'previous_working' && notification.since !== null) {
+        return fill(texts.skippedWorking, { name, since: scheduleToastTime(language, notification.since, now) });
+      }
+      if (notification.reason === 'previous_waiting' && notification.since !== null) {
+        return fill(texts.skippedWaiting, { name, since: scheduleToastTime(language, notification.since, now) });
+      }
+      return fill(texts.skipped, { name });
+  }
+}
+
+/** WP-160: tag of a plan notice's toast (≤ 64 chars, never an entry id). */
+export function scheduleToastTag(notificationId: string): string {
+  return `sn_${createHash('sha256').update(notificationId).digest('hex').slice(0, 32)}`;
 }
 
 /** CR-05: transient failures in a row before the channel pauses. */
@@ -164,6 +254,7 @@ export const DISABLED_NATIVE_TOASTS: NativeToasts = {
   available: () => false,
   show: () => undefined,
   clear: () => undefined,
+  showSchedule: () => undefined,
   idle: () => Promise.resolve(),
 };
 
@@ -264,6 +355,21 @@ export function createNativeToasts(options: NativeToastOptions): NativeToasts {
     clear(entryId) {
       if (!shown.delete(entryId)) return;
       enqueue('remove', () => remove(entryId));
+    },
+    showSchedule(notification, extra) {
+      const language = options.language();
+      options.log.info(
+        { kind: notification.kind, plans: notification.scheduleIds.length, silent: extra.silent },
+        'native schedule toast',
+      );
+      const request: ToastRequest = {
+        title: scheduleToastText(language, notification, now()),
+        body: TOAST_TEXTS[language].schedules.body,
+        tag: scheduleToastTag(notification.id),
+        launchUri: null,
+        silent: extra.silent,
+      };
+      enqueue('show', () => show(request));
     },
     idle: () => chain,
   };

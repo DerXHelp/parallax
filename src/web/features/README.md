@@ -32,6 +32,8 @@ Koordinator):
   Anfrage `worktree.cleanup`) und `search/` (WP-115: Slot `SearchDialog`, Anfrage `search.open`); je Namensraum wie der
   Ordner. `decisions/` zeigt Eingabe-Anfragen von MCP-Servern (Elicitation, WP-116), `preferences/` den Bereich
   „Projekte“ (Platzhalter `sections/ProjectsSection.tsx`, WP-114).
+- WP-160: neu `schedules/` (geplante Sessions, Paket 160b): Slot `Schedules` (Dialog „Pläne“, gerendert vom
+  `SchedulesHost` im AppShell nur solange offen), Anfrage `schedules`; Namensraum `schedules`.
 
 Aufbau eines Feature-Ordners (R0-03): `i18n/{en,de}.ts` (Namespace = Ordnername, Stubs von WP-14),
 `playground.tsx` (`export const demos: PlaygroundDemo[]`, per `import.meta.glob` gefunden),

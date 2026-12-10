@@ -6,7 +6,7 @@
  * Watcher: `GET /remote/v1/health` (versions), then one lasting WebSocket with `clientHello.kind:
  * 'relay'` – no subscriptions, no commands. The first `host.state` (sent once the hub accepted the
  * relay's `clientHello`; `hello` comes before that) makes the computer `connected`;
- * `notify`/`notify.clear` go to the relay listeners. The backoff starts over only after a
+ * `notify`/`notify.clear`/`notify.schedule` go to the relay listeners. The backoff starts over only after a
  * connection held `stableMs` (a relay accepted and dropped at once must not loop every second).
  * Failures:
  * - unreachable → retry with backoff (no loop: one timer, growing delays);
@@ -911,6 +911,12 @@ export class HostLink {
       case 'notify.clear':
         this.emitRelay((listener) => {
           listener.clear(this.record.hostId, message.entryId);
+        });
+        return;
+      // WP-160: notices about plans of that computer.
+      case 'notify.schedule':
+        this.emitRelay((listener) => {
+          listener.notifySchedule(this.record.hostId, message.notification);
         });
         return;
       default:

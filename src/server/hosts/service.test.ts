@@ -668,3 +668,33 @@ describe('hosts service: pairing again', () => {
     expect(unknown.error).toEqual({ code: 'HOST_NOT_FOUND', params: { hostId: 'pc-z' } });
   });
 });
+
+describe('hosts service: notices about plans (WP-160)', () => {
+  it('notify.schedule of the other computer goes to the onRelay listeners', async () => {
+    const b = await sharing();
+    const a = await control();
+    const hostId = await a.add(b);
+    await a.waitFor(hostId, 'connected');
+    await expect.poll(() => b.relayClientId()).not.toBeNull();
+    const relayId = b.relayClientId();
+    if (relayId === null) throw new Error('no relay');
+    const notification = {
+      id: 'schedule-notice-1',
+      kind: 'skipped' as const,
+      delivery: 'system' as const,
+      at: '2026-11-18T10:00:00.000Z',
+      scheduleIds: ['sc_00000000000000000000000000000001'],
+      names: ['Nightly check'],
+      count: 1,
+      reason: 'previous_waiting' as const,
+      since: '2026-11-18T09:00:00.000Z',
+      limitUntil: null,
+      windowNotified: false,
+    };
+    b.hub.notifySchedule(relayId, notification);
+    await expect.poll(() => a.relayed.schedules.length).toBe(1);
+    expect(a.relayed.schedules).toEqual([{ hostId, notification }]);
+    expect(a.relayed.notify).toEqual([]);
+    expect(a.relayed.clear).toEqual([]);
+  });
+});

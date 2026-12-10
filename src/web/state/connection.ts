@@ -727,6 +727,17 @@ export function createHostConnection(options: HostConnectionOptions): ManagedHos
         }));
         return;
       }
+      case 'notify.schedule': {
+        // WP-160: kept like `notify` (a repeated id of the same host replaces); web/notifications delivers each once.
+        const notice = { ...message.notification, hostId };
+        store.setState((state) => ({
+          scheduleNotices: [
+            ...state.scheduleNotices.filter((n) => n.id !== notice.id || n.hostId !== hostId),
+            notice,
+          ].slice(-MAX_NOTIFICATIONS),
+        }));
+        return;
+      }
     }
   }
 

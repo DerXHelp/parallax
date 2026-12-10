@@ -379,6 +379,7 @@ function toastDouble(): { toasts: NativeToasts; shown: Shown[] } {
         shown.push({ entryId, kind, title, options });
       },
       clear: () => undefined,
+      showSchedule: () => undefined,
       idle: () => Promise.resolve(),
     },
   };

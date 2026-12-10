@@ -11,6 +11,7 @@ import {
   MarkdownPlaceholder,
   PlanPanelPlaceholder,
   ProfilesSettingsPlaceholder,
+  SchedulesPlaceholder,
   SearchDialogPlaceholder,
   SettingsPagePlaceholder,
   SubagentPanelPlaceholder,
@@ -25,7 +26,7 @@ import {
   WorktreeCleanupPlaceholder,
   WorktreeNoticePlaceholder,
 } from './placeholders';
-import type { SettingsSection } from './requests';
+import type { SettingsSection, ShellRequestOf } from './requests';
 
 /**
  * Feature slots instead of cross imports (architecture §2.3 d/e, ADR-017): the shell renders the
@@ -119,6 +120,12 @@ export interface FeatureSlots {
   WorktreeNotice: ComponentType<{ sessionKey: string }>;
   /** WP-115 (features/search): the search dialog; mounted once by the AppShell, request `search.open`. */
   SearchDialog: ComponentType<NoSlotProps>;
+  // WP-160
+  /**
+   * features/schedules: the dialog "Schedules" (list, history, form). Rendered by `SchedulesHost` (AppShell)
+   * only while open – the slot may be lazy; the host takes the request `schedules` at once.
+   */
+  Schedules: ComponentType<SchedulesSlotProps>;
 }
 
 /** A slot without props. */
@@ -183,6 +190,13 @@ export interface UpdatesSettingsSlotProps {
   hostId?: HostId | null;
 }
 
+/** WP-160: the request that opened the dialog (a new request while open replaces it, `seq` counts up). */
+export interface SchedulesSlotProps {
+  request: ShellRequestOf<'schedules'>;
+  seq: number;
+  onClose: () => void;
+}
+
 export interface SettingsPageSlotProps {
   section: SettingsSection | null;
   onClose: () => void;
@@ -220,6 +234,7 @@ export const DEFAULT_FEATURE_SLOTS: FeatureSlots = {
   WorktreeCleanup: WorktreeCleanupPlaceholder,
   WorktreeNotice: WorktreeNoticePlaceholder,
   SearchDialog: SearchDialogPlaceholder,
+  Schedules: SchedulesPlaceholder,
 };
 
 const FeatureSlotsContext = createContext<FeatureSlots>(DEFAULT_FEATURE_SLOTS);
@@ -261,6 +276,7 @@ export function FeatureSlotsProvider({
       WorktreeCleanup: slots.WorktreeCleanup ?? parent.WorktreeCleanup,
       WorktreeNotice: slots.WorktreeNotice ?? parent.WorktreeNotice,
       SearchDialog: slots.SearchDialog ?? parent.SearchDialog,
+      Schedules: slots.Schedules ?? parent.Schedules,
     }),
     [parent, slots],
   );

@@ -5,6 +5,7 @@ import { en as decisionsEn } from '@web/features/decisions/i18n/en';
 import { en as filesEn } from '@web/features/files/i18n/en';
 import { en as preferencesEn } from '@web/features/preferences/i18n/en';
 import { en as profilesEn } from '@web/features/profiles/i18n/en';
+import { en as schedulesEn } from '@web/features/schedules/i18n/en';
 import { en as searchEn } from '@web/features/search/i18n/en';
 import { en as tasksEn } from '@web/features/tasks/i18n/en';
 import { en as transcriptEn } from '@web/features/transcript/i18n/en';
@@ -34,7 +35,7 @@ import { errorReasonsEn, errorsEn } from './errors.en';
  * Phase 3 (WP-50 §4.14 C): `files` (features/files, WP-54), `tasks` (features/tasks, WP-55),
  * `sidePanel` (shell/side-panel, WP-54). WP-87: `updates` (features/updates, WP-88a). WP-80: `hosts`
  * (shell/hosts – several computers). WP-110 (Ausbau 1): `changes` (features/changes, WP-113),
- * `worktrees` (features/worktrees, WP-114), `search` (features/search, WP-115). WP-119: `favorites` (shell/favorites). WP-159: `walkthrough` (shell/walkthrough, package 159d). A new namespace is registered by the coordinator (or the
+ * `worktrees` (features/worktrees, WP-114), `search` (features/search, WP-115). WP-119: `favorites` (shell/favorites). WP-159: `walkthrough` (shell/walkthrough, package 159d). WP-160: `schedules` (features/schedules, package 160b). A new namespace is registered by the coordinator (or the
  * WP that owns this folder) – here AND in every `dictionary.<language>.ts`.
  */
 export const EN_DICTIONARY = {
@@ -59,6 +60,7 @@ export const EN_DICTIONARY = {
   worktrees: worktreesEn,
   search: searchEn,
   walkthrough: walkthroughEn,
+  schedules: schedulesEn,
 };
 
 /** Shape of every language's dictionary (English is the reference). */

@@ -15,6 +15,7 @@ import {
   type FileStatResult,
   type GitBranch,
   type HostState,
+  type ModelOption,
   type PlanAnnotation,
   type PlanDecision,
   type PlanReview,
@@ -55,11 +56,19 @@ import {
   sampleItems,
   sampleModelOption,
   samplePlanVersionInfo,
+  sampleScheduleRun,
   sampleSummary,
   sampleSystemItems,
   sampleTime,
 } from '@shared/samples';
 import { applySessionOp, trimItems, viewStateFromSnapshot, type SessionViewState } from '@shared/sync';
+import {
+  nextOccurrence,
+  scheduleSummaryOf,
+  type Schedule,
+  type ScheduleId,
+  type ScheduleRun,
+} from '@shared/schedules';
 import { openTextQuestionCount, textQuestionPreview, type TextQuestion } from '@shared/text-questions';
 import { pathTail } from '@web/lib/path-display';
 import { SHOWCASE_FILES } from '@web/playground/showcase/files';
@@ -1291,6 +1300,165 @@ export class FakeHost {
     return (items.at(-1)?.order ?? 0) + 1;
   }
 
+  // ---- WP-160: scheduled sessions (in memory; `HostState.schedules` mirrors the plans) ----
+
+  /** Plans with prompt and history (oldest run first). */
+  private readonly schedulePlans = new Map<ScheduleId, { schedule: Schedule; runs: ScheduleRun[] }>();
+  private nextSchedule = 100;
+  private nextScheduleRun = 100;
+  /** `profile.models`: the stored catalog per profile (missing = none fetched yet). */
+  readonly profileModels = new Map<string, ModelOption[]>();
+  /** `schedule.*` and `profile.models` as received (tests). */
+  readonly scheduleCalls: Command[] = [];
+
+  /** WP-160: plans and their history for tests and the playground. */
+  setSchedules(plans: readonly { schedule: Schedule; runs?: readonly ScheduleRun[] }[]): void {
+    this.schedulePlans.clear();
+    for (const plan of plans) {
+      this.schedulePlans.set(plan.schedule.id, { schedule: plan.schedule, runs: [...(plan.runs ?? [])] });
+    }
+    this.publishSchedules();
+  }
+
+  private publishSchedules(): void {
+    const schedules = [...this.schedulePlans.values()].map(({ schedule, runs }) =>
+      scheduleSummaryOf(schedule, runs),
+    );
+    this.setHostState({ ...this.hostState, schedules });
+  }
+
+  private nextDueAtOf(schedule: Pick<Schedule, 'recurrence' | 'paused'>): string | null {
+    if (schedule.paused) return null;
+    const zone = this.hostState.timeZone ?? 'UTC';
+    return nextOccurrence(schedule.recurrence, new Date(this.now()), zone)?.toISOString() ?? null;
+  }
+
+  private scheduleCommand(
+    cmd: CommandOf<
+      | 'schedule.save'
+      | 'schedule.get'
+      | 'schedule.delete'
+      | 'schedule.setPaused'
+      | 'schedule.setAllPaused'
+      | 'schedule.runNow'
+      | 'schedule.markSeen'
+      | 'profile.models'
+    >,
+  ): FakeAck {
+    this.scheduleCalls.push(cmd);
+    const now = this.now();
+    const notFound = (scheduleId: string): FakeAck => ({
+      ok: false,
+      error: makeError('SCHEDULE_NOT_FOUND', { scheduleId }),
+    });
+    switch (cmd.name) {
+      case 'profile.models':
+        return this.ok({ models: this.profileModels.get(cmd.profileId) ?? null });
+      case 'schedule.save': {
+        const input = cmd.schedule;
+        const profile = this.hostState.profiles.find((p) => p.id === input.profileId);
+        if (profile === undefined) {
+          return { ok: false, error: makeError('PROFILE_NOT_FOUND', { profileId: input.profileId }) };
+        }
+        if (input.permissionMode === 'bypassPermissions' && !profile.allowsBypass) {
+          return {
+            ok: false,
+            error: makeError('MODE_NOT_ALLOWED', { mode: input.permissionMode, profileId: profile.id }),
+          };
+        }
+        const existing = input.id === undefined ? undefined : this.schedulePlans.get(input.id);
+        if (input.id !== undefined && existing === undefined) return notFound(input.id);
+        if (existing === undefined && this.schedulePlans.size >= LIMITS.schedulesMax) {
+          return { ok: false, error: makeError('SCHEDULE_LIMIT_REACHED', { max: LIMITS.schedulesMax }) };
+        }
+        const { id: _id, ...fields } = input;
+        const id = existing?.schedule.id ?? sampleId('sc', this.nextSchedule++);
+        const schedule: Schedule = {
+          ...fields,
+          id,
+          // A plan paused by the emergency stop stays so until it is resumed.
+          pausedBy: input.paused ? (existing?.schedule.pausedBy ?? 'user') : null,
+          createdAt: existing?.schedule.createdAt ?? now,
+          updatedAt: now,
+          nextDueAt: this.nextDueAtOf(input),
+          deferred: null,
+          problemsSeenAt: existing?.schedule.problemsSeenAt ?? null,
+        };
+        this.schedulePlans.set(id, { schedule, runs: existing?.runs ?? [] });
+        this.publishSchedules();
+        return this.ok({ scheduleId: id, nextDueAt: schedule.nextDueAt });
+      }
+      case 'schedule.get': {
+        const plan = this.schedulePlans.get(cmd.scheduleId);
+        return plan === undefined
+          ? notFound(cmd.scheduleId)
+          : this.ok({ schedule: plan.schedule, runs: plan.runs });
+      }
+      case 'schedule.delete':
+        if (!this.schedulePlans.delete(cmd.scheduleId)) return notFound(cmd.scheduleId);
+        this.publishSchedules();
+        return this.ok();
+      case 'schedule.setPaused': {
+        const plan = this.schedulePlans.get(cmd.scheduleId);
+        if (plan === undefined) return notFound(cmd.scheduleId);
+        const paused = { ...plan.schedule, paused: cmd.paused };
+        plan.schedule = {
+          ...paused,
+          pausedBy: cmd.paused ? 'user' : null,
+          nextDueAt: this.nextDueAtOf(paused),
+          updatedAt: now,
+        };
+        this.publishSchedules();
+        return this.ok({ nextDueAt: plan.schedule.nextDueAt });
+      }
+      case 'schedule.setAllPaused':
+        for (const plan of this.schedulePlans.values()) {
+          const paused = { ...plan.schedule, paused: cmd.paused };
+          plan.schedule = {
+            ...paused,
+            pausedBy: cmd.paused ? 'user' : null,
+            nextDueAt: this.nextDueAtOf(paused),
+            updatedAt: now,
+          };
+        }
+        this.publishSchedules();
+        return this.ok();
+      case 'schedule.markSeen': {
+        const plan = this.schedulePlans.get(cmd.scheduleId);
+        if (plan === undefined) return notFound(cmd.scheduleId);
+        plan.schedule = { ...plan.schedule, problemsSeenAt: now };
+        this.publishSchedules();
+        return this.ok();
+      }
+      case 'schedule.runNow': {
+        const plan = this.schedulePlans.get(cmd.scheduleId);
+        if (plan === undefined) return notFound(cmd.scheduleId);
+        const { schedule } = plan;
+        const created = this.defaultCommand({
+          name: 'session.create',
+          cwd: schedule.cwd,
+          profileId: schedule.profileId,
+          title: schedule.name,
+          prompt: { text: schedule.prompt, attachments: [], pastes: [] },
+        });
+        if (!created.ok) return created;
+        const { entryId } = created.result as { entryId: EntryId };
+        const run: ScheduleRun = {
+          ...sampleScheduleRun(),
+          id: sampleId('sr', this.nextScheduleRun++),
+          dueAt: now,
+          at: now,
+          outcome: 'manual',
+          entryId,
+        };
+        this.patchSummary(entryId, { scheduledRun: { scheduleId: schedule.id, dueAt: now } });
+        plan.runs = [...plan.runs, run].slice(-LIMITS.scheduleRunsMax);
+        this.publishSchedules();
+        return this.ok({ entryId });
+      }
+    }
+  }
+
   private ok(result: unknown = {}): FakeAck {
     return { ok: true, result };
   }
@@ -1672,6 +1840,16 @@ export class FakeHost {
       // WP-77: the synchronized draft like the engine.
       case 'session.setDraft':
         return this.setDraft(cmd);
+      // WP-160: scheduled sessions in memory, like the server's host commands.
+      case 'schedule.save':
+      case 'schedule.get':
+      case 'schedule.delete':
+      case 'schedule.setPaused':
+      case 'schedule.setAllPaused':
+      case 'schedule.runNow':
+      case 'schedule.markSeen':
+      case 'profile.models':
+        return this.scheduleCommand(cmd);
       // WP-80: several computers, opt-in (`multiHost`); else NOT_IMPLEMENTED as in WP-76/78b.
       case 'multiHost.configure':
       case 'remoteAccess.pair':

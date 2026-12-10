@@ -8,6 +8,7 @@ import type {
   FilePanelSlotProps,
   NoSlotProps,
   ProfilesSettingsSlotProps,
+  SchedulesSlotProps,
   SubagentPanelSlotProps,
   UpdateNoticeSlotProps,
   UpdatesSettingsSlotProps,
@@ -200,6 +201,11 @@ export function WorktreeNoticePlaceholder(_props: { sessionKey: string }) {
 }
 
 export function SearchDialogPlaceholder(_props: NoSlotProps) {
+  return null;
+}
+
+/** WP-160: nothing until features/schedules fills the slot (nobody takes the request `schedules`). */
+export function SchedulesPlaceholder(_props: SchedulesSlotProps) {
   return null;
 }
 

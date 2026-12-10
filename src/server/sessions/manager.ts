@@ -501,6 +501,9 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       terminalAvailable: deps.host.terminalAvailable ?? false,
       homeDir: deps.host.homeDir ?? null,
       features: deps.host.features ?? { ...NO_HOST_FEATURES },
+      // WP-160: filled by the scheduler (package 160a).
+      schedules: [],
+      timeZone: null,
       // WP-64: the default profile's `remoteControlAtStartup`, once a process of it was ready.
       remoteControlDefault: remoteDefaults.get(defaultProfile.id) ?? null,
       app: deps.host.app?.() ?? null,

@@ -4119,3 +4119,43 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Größe für eine App vom eigenen Rechner unkritisch, und Teile der Oberfläche werden nicht nachträglich lazy geladen.
 - **Folgen:** Das Budget ist wieder eine Bremse für Wachstum; der Koordinator prüft es bei jedem Merge nach `main`
   (nach `pnpm build`). Eine weitere Basis gibt es nur per ADR.
+
+## ADR-315 – Geplante Sessions (WP-160)
+- **Datum/WP:** 10.12.2026, WP-160 (Koordinator, vom Nutzer beauftragt; Entscheidungen des Nutzers in
+  `docs/wp/WP-160.md` §10).
+- **Entscheidung:**
+  - Ein Plan gehört dem Rechner seines Ordners; dessen Server speichert ihn (`schedules.json`) und führt ihn aus, auch
+    im Server-Modus ohne steuernden Rechner.
+  - Ein Takt alle 30 s gegen die Wanduhr statt langer Timer. Die reinen Zeitregeln (`@shared/schedules`) bekommen die
+    IANA-Zeitzone als Parameter: Eine Uhrzeit, die es wegen der Sommerzeit nicht gibt, verschiebt sich wie eine Uhr;
+    eine doppelte läuft einmal.
+  - Läufe sind normale Sessions über den Kern von `session.create`. Titel = Name des Plans, Abzeichen „Geplant“,
+    mit Worktree-Option ein neuer Zweig `scheduled/<slug>-<JJJJMMTT-HHMM>`.
+  - Der Modus kommt aus dem Plan, Auto ist vorbelegt. Das ist eine ausdrückliche Wahl des Nutzers je Plan, kein
+    Widerspruch zu ADR-080. Parallax beantwortet nie Freigaben: Ein Lauf, der fragt, wartet wie jede Session.
+  - Rechte für fremde Rechner: ansehen, ausführen, gelesen markieren ab `control`; anlegen, ändern, löschen, pausieren
+    ab `manage`. Ein so angelegter Plan läuft nach dem Entkoppeln weiter; der Notaus pausiert ihn.
+- **Begründung:** Der Nutzer will wiederkehrende Aufgaben ohne eigenes Zutun starten, ohne neue Sorte Session und ohne
+  dass ein schlafender Rechner oder eine Zeitumstellung Termine verschiebt.
+
+## ADR-316 – Termine, die nicht laufen (WP-160)
+- **Datum/WP:** 10.12.2026, WP-160 (Koordinator; Frist 5 min und „nie nachholen“ vom Nutzer gewählt).
+- **Entscheidung:**
+  - Frist 5 min. Danach gilt ein Termin als verpasst und wird nie nachgeholt; je Plan und Lücke gibt es einen Eintrag
+    mit Anzahl und Zeitraum, je Lücke eine Meldung für alle Pläne.
+  - Write-ahead: Ein fälliger Start wird als Lauf `queued` gespeichert, bevor er beginnt. Nach einem Absturz wird so
+    weder ein Lauf verloren noch doppelt gestartet.
+  - Ist irgendein nicht archivierter Lauf des Plans noch aktiv (nach den echten Fakten der Session), wird der Termin
+    ausgelassen.
+  - Ein bekanntes Limit (abgelehnt, Reset in der Zukunft, Auslastung des eigenen Fensters ≥ 1 oder unbekannt)
+    verschiebt den Start bis kurz nach dem Reset, wenn das vor dem nächsten Termin liegt, sonst wird ausgelassen.
+  - Gerät ein Lauf ins Limit, setzt Parallax ihn höchstens dreimal fort. Vor jedem Fortsetzen prüft es, ob die
+    Session noch im Limit steht und nichts anderes wartet.
+  - Der Notaus pausiert alle Pläne.
+  - Jeder Termin steht im Verlauf. Jede Abweichung kommt als eigene Nachricht `notify.schedule` (keine Session
+    dahinter): verpasst gesammelt, ausgelassen nur das erste Mal je Ursache. Ton und Toast folgen der Einstellung
+    „Fehler“.
+  - Neue Enum-Werte (`outcome`, `reason`, Meldungsarten) nur mit Rückfall für ältere Webs oder hinter einem
+    Feature-Flag (R0-16).
+- **Begründung:** Termine, die nicht laufen, dürfen weder stapeln noch unbemerkt fehlen. Ein Takt gegen die Wanduhr
+  erkennt den Ruhezustand. Die Fakten der Session sind die einzige verlässliche Quelle, ob ein Lauf noch aktiv ist.

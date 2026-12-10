@@ -43,6 +43,7 @@ async function start(setup: WorktreeSetup | null, portBase: number | null = 4100
         planReplace: false,
         planReview: false,
         textQuestions: false,
+        schedules: false,
       },
     }),
     summaries: [

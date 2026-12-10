@@ -38,6 +38,14 @@ export type ReviewCommentId = z.infer<typeof reviewCommentIdSchema>;
 export const textQuestionPassageIdSchema = hex32('qp');
 export type TextQuestionPassageId = z.infer<typeof textQuestionPassageIdSchema>;
 
+/** WP-160: a plan of scheduled sessions (`schedules.json`). */
+export const scheduleIdSchema = hex32('sc');
+export type ScheduleId = z.infer<typeof scheduleIdSchema>;
+
+/** WP-160: one due time in a plan's history. */
+export const scheduleRunIdSchema = hex32('sr');
+export type ScheduleRunId = z.infer<typeof scheduleRunIdSchema>;
+
 export const STANDARD_PROFILE_ID = 'standard' as const;
 
 /** Built-in profile `standard` or `pf_` + 32 hex. */
@@ -387,7 +395,47 @@ export const LIMITS = {
   textQuestionIdsMax: 70,
   /** The first question in the sidebar and in notifications. */
   textQuestionPreviewChars: 200,
+  // ---- WP-160 (scheduled sessions, docs/wp/WP-160.md §5.1) ----
+  /** Plans per computer. */
+  schedulesMax: 50,
+  /** History entries kept per plan. */
+  scheduleRunsMax: 50,
+  /** Name of a plan (also the title of its runs). */
+  scheduleNameChars: 80,
+  /** Times of day of a weekly plan. */
+  scheduleTimesMax: 4,
+  /** Prompt of a plan (kept in `schedules.json`, rewritten at every due time). */
+  schedulePromptChars: 20_000,
+  /** Start of the prompt in `HostState.schedules`. */
+  schedulePromptPreviewChars: 200,
+  /** Missed due times counted per gap; more → `capped`. */
+  scheduleMissedCountMax: 1_000,
+  /** Plan names listed in one notification. */
+  scheduleNoticeNamesMax: 5,
 } as const;
+
+// ---- Git ref names (WP-110; moved here from model.ts by WP-160) ----
+
+/**
+ * A branch or ref name the git service may pass to git: a subset of `git check-ref-format` – no
+ * leading `-` (never an option), no whitespace or control characters, none of `~ ^ : ? * [ \`, no
+ * `..`, `@{` or `//`, no part starting with `.`, not ending in `/`, `.` or `.lock`. `origin/main`,
+ * tags and commit ids are valid ref names too.
+ */
+export function isValidGitRefName(name: string): boolean {
+  if (name.length === 0 || name.length > LIMITS.gitRefChars || name === '@') return false;
+  if (name.startsWith('-') || name.startsWith('/') || name.endsWith('/')) return false;
+  if (name.endsWith('.') || name.endsWith('.lock')) return false;
+  if (name.includes('..') || name.includes('@{') || name.includes('//')) return false;
+  for (const ch of name) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x20 || code === 0x7f) return false;
+  }
+  if (/[~^:?*[\\]/.test(name)) return false;
+  return name.split('/').every((part) => !part.startsWith('.'));
+}
+
+export const gitRefNameSchema = z.string().refine(isValidGitRefName, { error: 'not a valid git ref name' });
 
 /**
  * Model name or alias as given by the user/profile ('haiku', 'claude-opus-5-5', 'sonnet[1m]',

@@ -385,6 +385,8 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
     kind: 'transcript.revealSinceLastVisit',
     sessionKey: PLAYGROUND_SESSION_KEYS.main,
   },
+  // WP-160: the dialog "Schedules" (slot `Schedules`, features/schedules).
+  schedules: { kind: 'schedules', draft: { cwd: 'D:\\work\\sample' } },
   // WP-142: `/exit` – the sidebar archives the session (last here: the session is gone afterwards).
   'session.exit': { kind: 'session.exit', sessionKey: PLAYGROUND_SESSION_KEYS.main },
 };
@@ -399,10 +401,12 @@ const PENDING_REQUEST_KINDS: ReadonlySet<ShellRequestKind> = new Set([
   'worktree.cleanup',
   'search.open',
   'favorite.edit',
+  // WP-160: until package 160i wires the slot `Schedules` nobody takes the request.
+  'schedules',
 ]);
 
 /** Slots whose feature arrives with a later package (WP-110 scaffolding: WP-113, WP-114, WP-115). */
-const PENDING_SLOTS: ReadonlySet<string> = new Set<string>();
+const PENDING_SLOTS: ReadonlySet<string> = new Set<string>(['Schedules']);
 
 describe('wired feature slots (WP-20b, WP-40)', () => {
   it('APP_SLOTS wires every slot: the eager components of WP-16/57, every lazy slot behind a SlotBoundary (R4W-19, WP-58, WP-60)', () => {

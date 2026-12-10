@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS, type EntryId, type HostId } from '@shared/common';
 import type { RemoteHost, Settings } from '@shared/model';
-import type { Notification } from '@shared/protocol';
+import type { Notification, ScheduleNotification } from '@shared/protocol';
 import {
   SAMPLE_REMOTE_HOST_ID,
+  SAMPLE_TIME,
   sampleId,
   sampleNotificationSettings,
   sampleRemoteHost,
@@ -13,11 +14,14 @@ import {
 import type { NotificationKind } from '@shared/status';
 import type { ToastRequest, ToastResult } from '../lib/toast';
 import type { RelayEvents } from './ports';
+import { scheduleToastText } from '../sessions/nativeToasts';
 import {
+  RELAY_SCHEDULE_TOAST_BODY,
   RELAY_TOAST_BODY,
   relayToastBody,
   RELAY_TOAST_RATE,
   createRelayToasts,
+  relayScheduleToastTag,
   relayToastTag,
   type RelayToastsOptions,
 } from './relayToasts';
@@ -101,6 +105,9 @@ function rig(extra: Partial<RelayToastsOptions> = {}): Rig {
       },
       clear: (hostId, entryId) => {
         for (const listener of relayListeners) listener.clear(hostId, entryId);
+      },
+      notifySchedule: (hostId, n) => {
+        for (const listener of relayListeners) listener.notifySchedule(hostId, n);
       },
     },
     setHosts(next) {
@@ -322,6 +329,151 @@ describe('createRelayToasts (WP-81, ADR-211)', () => {
     r.close();
     expect(r.listeners()).toEqual({ relay: 0, change: 0 });
     r.relay.notify(HOST, notification());
+    await r.idle();
+    expect(r.shown).toEqual([]);
+  });
+});
+
+describe('notices about plans of the other computer (WP-160, ADR-316)', () => {
+  function scheduleNotice(p: Partial<ScheduleNotification> = {}): ScheduleNotification {
+    return {
+      id: 'schedule-notice-1',
+      kind: 'failed',
+      delivery: 'system',
+      at: SAMPLE_TIME,
+      scheduleIds: [sampleId('sc', 1)],
+      names: ['Nightly check'],
+      count: 1,
+      reason: null,
+      since: null,
+      limitUntil: null,
+      windowNotified: false,
+      ...p,
+    };
+  }
+
+  it('relayScheduleToastTag: rs_ + 32 hex per computer and notice, never the session tag', () => {
+    const tag = relayScheduleToastTag(HOST, 'schedule-notice-1');
+    expect(tag).toMatch(/^rs_[0-9a-f]{32}$/);
+    expect(relayScheduleToastTag(HOST, 'schedule-notice-1')).toBe(tag);
+    expect(relayScheduleToastTag('a'.repeat(32), 'x'.repeat(200)).length).toBeLessThanOrEqual(64);
+    expect(
+      new Set([
+        tag,
+        relayScheduleToastTag(OTHER_HOST, 'schedule-notice-1'),
+        relayScheduleToastTag(HOST, 'n2'),
+      ]).size,
+    ).toBe(3);
+  });
+
+  it('shows the plan text in the language of this computer, the body names the other computer; no click', async () => {
+    const r = rig();
+    r.settings.value = sampleSettings({ language: 'de' });
+    r.relay.notifySchedule(HOST, scheduleNotice());
+    await r.idle();
+    expect(r.shown).toEqual([
+      {
+        title: 'Plan „Nightly check“ konnte nicht starten',
+        body: 'Auf Computer B. Öffne Parallax, um die Pläne zu sehen.',
+        tag: relayScheduleToastTag(HOST, 'schedule-notice-1'),
+        launchUri: null,
+        silent: false,
+      },
+    ]);
+    r.settings.value = sampleSettings({ language: 'en' });
+    r.relay.notifySchedule(OTHER_HOST, scheduleNotice({ id: 'n2', kind: 'missed', count: 3 }));
+    await r.idle();
+    expect(r.shown[1]).toMatchObject({
+      title: scheduleToastText('en', scheduleNotice({ kind: 'missed', count: 3 }), Date.parse(SAMPLE_TIME)),
+      body: RELAY_SCHEDULE_TOAST_BODY.en.replace('{host}', 'Computer C'),
+      tag: relayScheduleToastTag(OTHER_HOST, 'n2'),
+    });
+  });
+
+  it('the computer name goes in literally', async () => {
+    const r = rig();
+    r.setHosts([sampleRemoteHost({ name: 'PC $& {host}' })]);
+    r.relay.notifySchedule(HOST, scheduleNotice());
+    await r.idle();
+    expect(r.shown[0]?.body).toBe('On PC $& {host}. Open Parallax to see the schedules.');
+  });
+
+  it('the filters of the event error: delivery, Do not disturb, toast off → nothing; sound off → silent', async () => {
+    const r = rig();
+    r.relay.notifySchedule(HOST, scheduleNotice({ delivery: 'in_app' }));
+    r.settings.value = sampleSettings({ notifications: sampleNotificationSettings({ doNotDisturb: true }) });
+    r.relay.notifySchedule(HOST, scheduleNotice());
+    r.settings.value = withEvent('error', { toast: false });
+    r.relay.notifySchedule(HOST, scheduleNotice());
+    await r.idle();
+    expect(r.shown).toEqual([]);
+    // The switches of other events do not matter.
+    r.settings.value = withEvent('done', { toast: false });
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 'n2' }));
+    r.settings.value = withEvent('error', { sound: false });
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 'n3' }));
+    r.settings.value = sampleSettings();
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 'n4', windowNotified: true }));
+    await r.idle();
+    expect(r.shown.map((toast) => [toast.tag, toast.silent])).toEqual([
+      [relayScheduleToastTag(HOST, 'n2'), false],
+      [relayScheduleToastTag(HOST, 'n3'), true],
+      [relayScheduleToastTag(HOST, 'n4'), true],
+    ]);
+  });
+
+  it('an unknown computer or channel off: nothing', async () => {
+    const r = rig();
+    r.relay.notifySchedule('computer-x', scheduleNotice());
+    await r.idle();
+    expect(r.shown).toEqual([]);
+    const disabled = rig({ enabled: false });
+    disabled.relay.notifySchedule(HOST, scheduleNotice());
+    await disabled.idle();
+    expect(disabled.shown).toEqual([]);
+    const failedHere = rig({ available: () => false });
+    failedHere.relay.notifySchedule(HOST, scheduleNotice());
+    await failedHere.idle();
+    expect(failedHere.shown).toEqual([]);
+  });
+
+  it('counts against the same rate limit as the session toasts of that computer', async () => {
+    let clock = 0;
+    const r = rig({ now: () => clock });
+    for (let i = 0; i < RELAY_TOAST_RATE.max - 1; i++)
+      r.relay.notify(HOST, notification({ id: `n${String(i)}` }));
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 's1' }));
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 's2' }));
+    r.relay.notify(HOST, notification({ id: 'late', entryId: ENTRY_2 }));
+    r.relay.notifySchedule(OTHER_HOST, scheduleNotice({ id: 's3' }));
+    await r.idle();
+    expect(r.shown.filter((t) => t.tag === relayScheduleToastTag(HOST, 's1'))).toHaveLength(1);
+    expect(r.shown.filter((t) => t.body.includes('Computer B'))).toHaveLength(RELAY_TOAST_RATE.max);
+    expect(r.shown.map((t) => t.tag)).not.toContain(relayScheduleToastTag(HOST, 's2'));
+    expect(r.shown.map((t) => t.tag)).not.toContain(relayToastTag(HOST, ENTRY_2));
+    expect(r.shown.map((t) => t.tag)).toContain(relayScheduleToastTag(OTHER_HOST, 's3'));
+    clock = RELAY_TOAST_RATE.windowMs;
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 's4' }));
+    await r.idle();
+    expect(r.shown.map((t) => t.tag)).toContain(relayScheduleToastTag(HOST, 's4'));
+  });
+
+  it('a removed computer takes its plan toasts with it; clear of a session leaves them', async () => {
+    const r = rig();
+    r.relay.notifySchedule(HOST, scheduleNotice());
+    r.relay.notifySchedule(OTHER_HOST, scheduleNotice());
+    r.relay.clear(HOST, ENTRY);
+    await r.idle();
+    expect(r.removed).toEqual([]);
+    r.setHosts([sampleRemoteHost({ hostId: OTHER_HOST, name: 'Computer C' })]);
+    await r.idle();
+    expect(r.removed).toEqual([relayScheduleToastTag(HOST, 'schedule-notice-1')]);
+  });
+
+  it('close stops listening to plan notices too', async () => {
+    const r = rig();
+    r.close();
+    r.relay.notifySchedule(HOST, scheduleNotice());
     await r.idle();
     expect(r.shown).toEqual([]);
   });

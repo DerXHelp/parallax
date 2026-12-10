@@ -172,6 +172,10 @@ export const ERROR_CATALOG = {
   TASK_NOT_FOUND: { category: 'not_found', http: 404, severity: 'info', retryable: false },
   /** plan.read for an unknown version or a missing plan file (ADR-148). */
   PLAN_NOT_FOUND: { category: 'not_found', http: 404, severity: 'error', retryable: false },
+  /** WP-160: `schedule.*` for a plan that does not exist (any more); params `{scheduleId}`. */
+  SCHEDULE_NOT_FOUND: { category: 'not_found', http: 404, severity: 'error', retryable: false },
+  /** WP-160: `schedule.save` of a new plan beyond `LIMITS.schedulesMax`; params `{max}`. */
+  SCHEDULE_LIMIT_REACHED: { category: 'conflict', http: 409, severity: 'warning', retryable: false },
   /** `system/session_writes_lost` – disk full (`params.lost`, `params.errorCode`). */
   SESSION_WRITES_LOST: { category: 'claude', http: 502, severity: 'warning', retryable: false },
   /** startup_failure_reason `config_file_invalid`: a settings file of Claude Code is invalid. */

@@ -7,6 +7,7 @@ import {
   REMOTE_MANAGE_COMMANDS,
   WS_CLOSE,
   parseServerMessage,
+  type ScheduleNotification,
   type ServerMessage,
   type SessionOp,
 } from '@shared/protocol';
@@ -1085,5 +1086,76 @@ describe('remote connections: levels (WP-107)', () => {
     hub.publishHostState({ ...source.host, remoteAccess: sampleRemoteAccessState({ unseenRejected: 5 }) });
     expect(control.ofType('host.state').at(-1)?.host.remoteAccess).toBeNull();
     expect(manage.ofType('host.state').at(-1)?.host.remoteAccess?.unseenRejected).toBe(5);
+  });
+});
+
+describe('notify.schedule (WP-160, ADR-316)', () => {
+  function scheduleNotice(p: Partial<ScheduleNotification> = {}): ScheduleNotification {
+    return {
+      id: 'schedule-notice-1',
+      kind: 'missed',
+      delivery: 'system',
+      at: sampleTime(),
+      scheduleIds: [sampleId('sc', 1), sampleId('sc', 2)],
+      names: ['Nightly check', 'Tests'],
+      count: 3,
+      reason: null,
+      since: null,
+      limitUntil: null,
+      windowNotified: false,
+      ...p,
+    };
+  }
+
+  it('goes only to the connections of that client id (also a watcher)', () => {
+    const one = connect(1);
+    const two = connect(2);
+    const twoAgain = connect(2);
+    const relay = connectRemote(21, 'relay');
+    hub.notifySchedule(sampleId('cl', 2), scheduleNotice());
+    expect(one.ofType('notify.schedule')).toEqual([]);
+    expect(relay.ofType('notify.schedule')).toEqual([]);
+    for (const socket of [two, twoAgain]) {
+      expect(socket.ofType('notify.schedule')).toEqual([
+        { type: 'notify.schedule', notification: scheduleNotice() },
+      ]);
+    }
+    hub.notifySchedule(sampleId('cl', 21), scheduleNotice({ id: 'n2', kind: 'failed', count: 1 }));
+    expect(relay.ofType('notify.schedule').map((m) => m.notification.id)).toEqual(['n2']);
+    // Unknown client id: nobody.
+    hub.notifySchedule(sampleId('cl', 9), scheduleNotice({ id: 'n3' }));
+    expect(
+      [one, two, twoAgain, relay].flatMap((s) => s.ofType('notify.schedule')).map((m) => m.notification.id),
+    ).toEqual(['schedule-notice-1', 'schedule-notice-1', 'n2']);
+  });
+
+  it('an invalid notice is caught by the outgoing check (throws in tests, dropped and counted in log mode)', () => {
+    const socket = connect(1);
+    expect(() => {
+      hub.notifySchedule(sampleId('cl', 1), scheduleNotice({ scheduleIds: [] }));
+    }).toThrow(/invalid schedule notification/);
+    expect(socket.ofType('notify.schedule')).toEqual([]);
+
+    const lenient = createSyncHub({
+      source,
+      instance: createServerInstance({ serverVersion: '0' }),
+      validation: 'log',
+      timing: { heartbeatMs: 0 },
+    });
+    const conn = new FakeSocket();
+    lenient.handleConnection(conn);
+    conn.receive(sampleClientHello({ clientId: sampleId('cl', 1) }));
+    lenient.notifySchedule(sampleId('cl', 1), scheduleNotice({ scheduleIds: [] }));
+    lenient.notifySchedule(sampleId('cl', 1), scheduleNotice({ id: '' }));
+    // A missing default (undefined instead of null) changes under parse: dropped as well.
+    lenient.notifySchedule(sampleId('cl', 1), {
+      ...scheduleNotice(),
+      since: undefined,
+    } as unknown as ScheduleNotification);
+    expect(conn.ofType('notify.schedule')).toEqual([]);
+    expect(lenient.stats()).toEqual({ invalidOutgoing: 3 });
+    lenient.notifySchedule(sampleId('cl', 1), scheduleNotice());
+    expect(conn.ofType('notify.schedule')).toHaveLength(1);
+    lenient.dispose();
   });
 });

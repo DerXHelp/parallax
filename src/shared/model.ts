@@ -16,6 +16,7 @@ import {
   decisionKindSchema,
   effortLevelSchema,
   entryIdSchema,
+  gitRefNameSchema,
   hostIdSchema,
   isoDateTimeSchema,
   paramsSchema,
@@ -43,6 +44,7 @@ import {
   type PathRules,
 } from './paths';
 import { runStateSchema, statusFactsSchema, turnOutcomeSchema, type NotificationKind } from './status';
+import { scheduledRunSchema, scheduledRunSummarySchema, scheduleSummarySchema } from './schedules';
 import { textQuestionsSchema } from './text-questions';
 
 export { turnInfoSchema, type TurnInfo } from './status';
@@ -1712,6 +1714,11 @@ export const hostFeaturesSchema = z.object({
    * ADR-311): the web shows "Questions in text" only for a host with this flag.
    */
   textQuestions: z.boolean().default(false),
+  /**
+   * `HostState.schedules`, `schedule.*`, `profile.models`, `notify.schedule` (WP-160, ADR-315): the web
+   * shows scheduled sessions only for a host with this flag.
+   */
+  schedules: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1723,6 +1730,7 @@ export const NO_HOST_FEATURES = {
   planReplace: false,
   planReview: false,
   textQuestions: false,
+  schedules: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({
@@ -1794,6 +1802,10 @@ export const hostStateSchema = z.object({
   homeDir: z.string().min(1).max(LIMITS.pathChars).nullable().default(null),
   /** WP-110: features of Ausbau 1 on this host (absent = an older host: none). */
   features: hostFeaturesSchema.default(NO_HOST_FEATURES),
+  /** WP-160 (ADR-315): the plans of this computer, without their prompts (`schedule.get` has them). */
+  schedules: z.array(scheduleSummarySchema).max(LIMITS.schedulesMax).default([]),
+  /** WP-160: the IANA zone the plans run in (the server's local zone); null = unknown or an older host. */
+  timeZone: z.string().min(1).max(100).nullable().default(null),
 });
 export type HostState = z.infer<typeof hostStateSchema>;
 
@@ -1885,26 +1897,8 @@ export type TitleSource = z.infer<typeof titleSourceSchema>;
 export const gitShaSchema = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
 export type GitSha = z.infer<typeof gitShaSchema>;
 
-/**
- * A branch or ref name the git service may pass to git: a subset of `git check-ref-format` – no
- * leading `-` (never an option), no whitespace or control characters, none of `~ ^ : ? * [ \`, no
- * `..`, `@{` or `//`, no part starting with `.`, not ending in `/`, `.` or `.lock`. `origin/main`,
- * tags and commit ids are valid ref names too.
- */
-export function isValidGitRefName(name: string): boolean {
-  if (name.length === 0 || name.length > LIMITS.gitRefChars || name === '@') return false;
-  if (name.startsWith('-') || name.startsWith('/') || name.endsWith('/')) return false;
-  if (name.endsWith('.') || name.endsWith('.lock')) return false;
-  if (name.includes('..') || name.includes('@{') || name.includes('//')) return false;
-  for (const ch of name) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (code <= 0x20 || code === 0x7f) return false;
-  }
-  if (/[~^:?*[\\]/.test(name)) return false;
-  return name.split('/').every((part) => !part.startsWith('.'));
-}
-
-export const gitRefNameSchema = z.string().refine(isValidGitRefName, { error: 'not a valid git ref name' });
+/** WP-160: moved to `common.ts` (shared by `schedules.ts`); re-exported here. */
+export { gitRefNameSchema, isValidGitRefName } from './common';
 
 /**
  * WP-110 (F2, ADR-250): the session runs in a git worktree of its own – `Entry.cwd` is `path`
@@ -2036,6 +2030,8 @@ export const entrySchema = z.object({
    */
   openTextQuestions: z.number().int().nonnegative().default(0),
   textQuestionPreview: z.string().max(LIMITS.textQuestionPreviewChars).nullable().default(null),
+  /** WP-160 (ADR-315): this session is a run of a plan; null = an ordinary session. */
+  scheduledRun: scheduledRunSchema.nullable().default(null),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -3132,6 +3128,8 @@ export const sessionSummarySchema = z.object({
   worktreeSetup: worktreeSetupSchema.nullable().default(null),
   /** WP-159: the first open "question in text" (sidebar line); null = none. Count: `status.openTextQuestions`. */
   textQuestionPreview: z.string().max(LIMITS.textQuestionPreviewChars).nullable().default(null),
+  /** WP-160 (ADR-315): a run of a plan – the badge "Scheduled · 09:00"; null = an ordinary session. */
+  scheduledRun: scheduledRunSummarySchema.nullable().default(null),
 });
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 

@@ -3,12 +3,20 @@ import type { SoundId } from '@shared/model';
 import type { NotificationKind } from '@shared/status';
 import { t, type TranslationKey } from '@web/i18n';
 import { sessionTitle } from '@web/lib/session-title';
+import { requestShell } from '@web/shell/requests';
 import { dismissNotification, dismissSessionNotifications, selectSummary } from '@web/state/hooks';
 import { dismissNotice, showNotice } from '@web/state/notices';
 import { setSelectedSession } from '@web/state/selection';
 import { selectSettings } from '@web/state/settings';
-import { clientStore, type ClientNotification, type ClientStore, type NoticeTone } from '@web/state/store';
+import {
+  clientStore,
+  type ClientNotification,
+  type ClientScheduleNotice,
+  type ClientStore,
+  type NoticeTone,
+} from '@web/state/store';
 import { chooseDeliveryChannel } from './channel';
+import { scheduleNoticeContent } from './schedule-texts';
 import { installAudioUnlock, webAudioPlayer, type SoundPlayer } from './sounds';
 import { getSystemNotifier, type SystemNotifier, type SystemToast } from './system';
 
@@ -38,6 +46,11 @@ import { getSystemNotifier, type SystemNotifier, type SystemToast } from './syst
  *   never waits behind "done". A toast counts as open until its close event or
  *   `POPUP_LIFETIME_MS` (Chrome closes web notifications after 25 s). A closed toast leaves its
  *   notification in place (the session stays marked).
+ *
+ * WP-160 (ADR-316): notices about plans (`notify.schedule`, `ClientState.scheduleNotices`) take the same
+ * path without a session: sound, toast switch and rank of the `error` event, the hint's action "Open
+ * schedules" (request `schedules`), a Web Notification with the tag `schedule:<hostId>:<id>` whose click
+ * opens the schedules. Each one is shown once per window run; nothing retracts them.
  *
  * WP-81 (ADR-211, WP-75 §4.4/§4.6): the settings of THIS computer apply to every notification, also
  * to one of a session of another computer – sound, volume, "Do not disturb", the toast switches and
@@ -112,6 +125,8 @@ interface Delivered {
   toast: SystemToast | null;
   rank: number;
   shownAt: number;
+  /** WP-160: a schedule toast (key = its tag) – no `notify` behind it, never retracted. */
+  schedule?: true;
 }
 
 interface PendingSound {
@@ -322,6 +337,67 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
     });
   }
 
+  /** WP-160: `<hostId>:<id>` of the schedule notices shown in this window run. */
+  const scheduleDelivered = new Set<string>();
+
+  function openSchedules(notice: ClientScheduleNotice): void {
+    requestShell({ kind: 'schedules', hostId: notice.hostId });
+  }
+
+  function deliverSchedule(notice: ClientScheduleNotice): void {
+    scheduleDelivered.add(`${notice.hostId}:${notice.id}`);
+    const state = store.getState();
+    const settings = selectSettings(state, LOCAL_HOST_ID).notifications;
+    const event = settings.events.error;
+    const withSound = event.sound && !settings.doNotDisturb;
+    const rank = KIND_RANK.error;
+    const content = scheduleNoticeContent(notice, now());
+    const channel = chooseDeliveryChannel({
+      delivery: notice.delivery,
+      focused: state.presence.focused,
+      visible: state.presence.visible,
+      permission: notifier.permission(),
+      focusedElsewhere: settings.focusedElsewhere,
+      osAllowed: event.toast && !settings.doNotDisturb,
+    });
+    if (withSound) ring(event.soundId, settings.volume, rank);
+    const tag = `schedule:${notice.hostId}:${notice.id}`;
+    if (channel === 'system') {
+      makeRoom(tag, rank);
+      const toast = notifier.show({
+        title: t(content.text, content.params),
+        body: t('shell.notifications.schedules.toastBody'),
+        tag,
+        silent: !withSound || sounds.state() === 'ready',
+        onClick: () => {
+          focusWindow();
+          openSchedules(notice);
+        },
+        onClose: () => {
+          const entry = delivered.get(tag);
+          if (entry?.toast === toast) delivered.delete(tag);
+        },
+      });
+      if (toast !== null) {
+        // Counted like a session toast for the popup slots of WP-145 (key = tag, never a notification id).
+        delivered.set(tag, { sessionKey: tag, noticeId: null, toast, rank, shownAt: now(), schedule: true });
+        return;
+      }
+    }
+    showNotice(content, {
+      id: `schedule:${notice.hostId}:${notice.id}`,
+      tone: notice.kind === 'failed' ? 'error' : 'warning',
+      durationMs: IN_APP_NOTIFICATION_MS,
+      store,
+      action: {
+        label: 'shell.notifications.schedules.open',
+        run: () => {
+          openSchedules(notice);
+        },
+      },
+    });
+  }
+
   function retract(id: string): void {
     const entry = delivered.get(id);
     if (entry === undefined) return;
@@ -342,7 +418,12 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       }
     }
     const current = new Set(state.notifications.map((n) => n.id));
-    for (const id of [...delivered.keys()]) if (!current.has(id)) retract(id);
+    for (const [id, entry] of [...delivered.entries()]) {
+      if (!current.has(id) && entry.schedule !== true) retract(id);
+    }
+    for (const notice of state.scheduleNotices) {
+      if (!scheduleDelivered.has(`${notice.hostId}:${notice.id}`)) deliverSchedule(notice);
+    }
     for (const notification of state.notifications) {
       if (!delivered.has(notification.id)) deliver(notification);
     }
@@ -367,6 +448,7 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
   const unsubscribe = store.subscribe((state, previous) => {
     if (
       state.notifications !== previous.notifications ||
+      state.scheduleNotices !== previous.scheduleNotices ||
       state.selectedSession !== previous.selectedSession
     ) {
       sync();
@@ -382,5 +464,6 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
     removeUnlockListener?.();
     removeUnlockListener = null;
     delivered.clear();
+    scheduleDelivered.clear();
   };
 }

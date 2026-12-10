@@ -334,6 +334,7 @@ async function createSession(
     pendingStart: null,
     openTextQuestions: 0,
     textQuestionPreview: null,
+    scheduledRun: null,
   };
   const s = engine.createEntry(entry, promptTitle);
   // CR1: the entry carries the port block now (and git has branch and folder) – reservations end.

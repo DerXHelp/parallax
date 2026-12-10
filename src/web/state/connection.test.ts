@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
-import { PROTOCOL_VERSION, type SeqOp, type SessionOp } from '@shared/protocol';
+import { PROTOCOL_VERSION, type ScheduleNotification, type SeqOp, type SessionOp } from '@shared/protocol';
 import {
   SAMPLE_IDS,
+  SAMPLE_REMOTE_HOST_ID,
   sampleHello,
   sampleHostState,
+  sampleId,
   sampleItems,
   sampleSessionSnapshot,
   sampleSummary,
@@ -936,5 +938,89 @@ describe('restart for an update (close 4504, WP-88b)', () => {
     expect(host()?.error?.code).toBe('SERVER_SHUTTING_DOWN');
     await vi.advanceTimersByTimeAsync(60_000);
     expect(checkAuth).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('notify.schedule (WP-160, ADR-316)', () => {
+  function scheduleNotice(p: Partial<ScheduleNotification> = {}): ScheduleNotification {
+    return {
+      id: 'schedule-notice-1',
+      kind: 'missed',
+      delivery: 'system',
+      at: sampleTime(),
+      scheduleIds: [sampleId('sc', 1)],
+      names: ['Nightly check'],
+      count: 2,
+      reason: null,
+      since: null,
+      limitUntil: null,
+      windowNotified: false,
+      ...p,
+    };
+  }
+
+  it('keeps the notice with its host, a repeated id replaces it; notify.clear leaves it', () => {
+    const { transport, connection, store } = setup();
+    connection.start();
+    transport.serverSend(sampleHello());
+    transport.serverSend({ type: 'notify.schedule', notification: scheduleNotice() });
+    const failed = scheduleNotice({ id: 'n2', kind: 'failed', count: 1 });
+    transport.serverSend({ type: 'notify.schedule', notification: failed });
+    expect(store.getState().scheduleNotices).toEqual([
+      { ...scheduleNotice(), hostId: 'local' },
+      { ...failed, hostId: 'local' },
+    ]);
+    transport.serverSend({ type: 'notify.schedule', notification: scheduleNotice({ count: 5 }) });
+    expect(store.getState().scheduleNotices.map((n) => [n.id, n.count])).toEqual([
+      ['n2', 1],
+      ['schedule-notice-1', 5],
+    ]);
+    // Not a session notification: notify.clear and the notification list stay apart.
+    transport.serverSend({ type: 'notify.clear', entryId: ENTRY });
+    expect(store.getState().scheduleNotices).toHaveLength(2);
+    expect(store.getState().notifications).toEqual([]);
+  });
+
+  it('defaults of an older or shorter message are filled in; another computer names its host', () => {
+    const { transport, connection, store } = setup({ hostId: SAMPLE_REMOTE_HOST_ID });
+    connection.start();
+    transport.serverSend(sampleHello());
+    const {
+      reason: _reason,
+      since: _since,
+      limitUntil: _limitUntil,
+      windowNotified: _w,
+      ...short
+    } = scheduleNotice();
+    transport.serverSendRaw(JSON.stringify({ type: 'notify.schedule', notification: short }));
+    expect(store.getState().scheduleNotices).toEqual([
+      { ...scheduleNotice(), hostId: SAMPLE_REMOTE_HOST_ID },
+    ]);
+  });
+
+  it('an invalid notice is not kept', () => {
+    const { transport, connection, store } = setup();
+    connection.start();
+    transport.serverSend(sampleHello());
+    transport.serverSendRaw(
+      JSON.stringify({ type: 'notify.schedule', notification: { ...scheduleNotice(), scheduleIds: [] } }),
+    );
+    expect(store.getState().scheduleNotices).toEqual([]);
+  });
+
+  it('keeps the newest notices only', () => {
+    const { transport, connection, store } = setup();
+    connection.start();
+    transport.serverSend(sampleHello());
+    for (let i = 0; i < 25; i++) {
+      transport.serverSend({
+        type: 'notify.schedule',
+        notification: scheduleNotice({ id: `n${String(i)}` }),
+      });
+    }
+    const ids = store.getState().scheduleNotices.map((n) => n.id);
+    expect(ids).toHaveLength(20);
+    expect(ids[0]).toBe('n5');
+    expect(ids.at(-1)).toBe('n24');
   });
 });

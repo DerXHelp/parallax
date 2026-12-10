@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { HostGate } from './HostGate';
 import { NavigationLayer } from './navigation/NavigationLayer';
@@ -7,11 +8,39 @@ import { PaneLayout } from './PaneLayout';
 import { ShellBanners } from './ShellBanners';
 import { ShortcutHelp } from './ShortcutHelp';
 import { SidebarFrame } from './SidebarFrame';
-import { useFeatureSlots } from './slots';
+import type { ShellRequestOf } from './requests';
+import { useShellRequestHandler } from './requests';
+import { DEFAULT_FEATURE_SLOTS, useFeatureSlots } from './slots';
+
+/**
+ * WP-160: the dialog "Schedules" (slot `Schedules`, features/schedules). The host takes the request
+ * `schedules` at once – the slot itself may be lazy and loads only when it opens (like the settings
+ * page). A request while open hands the new request to the open dialog (`seq` + 1), never a new mount.
+ */
+function SchedulesHost() {
+  const { Schedules } = useFeatureSlots();
+  const available = Schedules !== DEFAULT_FEATURE_SLOTS.Schedules;
+  const [open, setOpen] = useState<{ request: ShellRequestOf<'schedules'>; seq: number } | null>(null);
+  useShellRequestHandler('schedules', (request) => {
+    if (!available) return false;
+    setOpen((current) => ({ request, seq: (current?.seq ?? 0) + 1 }));
+    return true;
+  });
+  if (open === null) return null;
+  return (
+    <Schedules
+      request={open.request}
+      seq={open.seq}
+      onClose={() => {
+        setOpen(null);
+      }}
+    />
+  );
+}
 
 /**
  * WP-110 (Ausbau 1): window-wide feature dialogs that open on a shell request – the worktree cleanup
- * (`worktree.cleanup`, WP-114) and the full-text search (`search.open`, WP-115). Placeholders render
+ * (`worktree.cleanup`, WP-114), the full-text search (`search.open`, WP-115) and the schedules (WP-160). Placeholders render
  * nothing; the features register their request handlers while mounted.
  */
 function FeatureDialogs() {
@@ -20,6 +49,7 @@ function FeatureDialogs() {
     <>
       <WorktreeCleanup />
       <SearchDialog />
+      <SchedulesHost />
     </>
   );
 }

@@ -4,7 +4,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { STANDARD_PROFILE_ID, type ProfileId } from '@shared/common';
 import { HOST_COMMAND_NAMES, commandResultSchemas, type HostCommand } from '@shared/protocol';
-import { SAMPLE_IDS, sampleClaudeInstallStatus, sampleId, sampleProfileInput } from '@shared/samples';
+import {
+  SAMPLE_IDS,
+  sampleClaudeInstallStatus,
+  sampleId,
+  sampleModelOption,
+  sampleProfileInput,
+} from '@shared/samples';
 import type { RunFileOptions, RunFileResult } from '../lib/process';
 import { createMemoryFs } from '../lib/windows';
 import { createStoreWarnings } from '../store/jsonStore';
@@ -85,7 +91,35 @@ describe('createProfileCommands', () => {
     expect([...commands.names]).toEqual(
       HOST_COMMAND_NAMES.filter((name) => name.startsWith('profile.') && !name.startsWith('profile.login')),
     );
-    expect(PROFILE_COMMAND_NAMES).toHaveLength(6);
+    expect(PROFILE_COMMAND_NAMES).toHaveLength(7);
+  });
+
+  it('profile.models (WP-160): the stored catalog, null without one, PROFILE_NOT_FOUND for an unknown profile', async () => {
+    const { store, integration } = await setup();
+    const id = saveWork(store);
+    const catalog = [sampleModelOption()];
+    const commands = createProfileCommands({
+      store,
+      integration,
+      entryCount: () => 0,
+      now: () => NOW,
+      models: (profileId) => (profileId === id ? catalog : null),
+    });
+    expect(
+      commandResultSchemas['profile.models'].parse(
+        await commands.handle({ name: 'profile.models', profileId: id }, CTX),
+      ),
+    ).toEqual({ models: catalog });
+    expect(await commands.handle({ name: 'profile.models', profileId: STANDARD_PROFILE_ID }, CTX)).toEqual({
+      models: null,
+    });
+    const { handle } = await setup();
+    // Without a catalog source (`models` absent) there is never one.
+    expect(await handle({ name: 'profile.models', profileId: STANDARD_PROFILE_ID })).toEqual({
+      models: null,
+    });
+    const error = await commandError(handle({ name: 'profile.models', profileId: sampleId('pf', 99) }));
+    expect(error.error.code).toBe('PROFILE_NOT_FOUND');
   });
 
   it('profile.get: the full profile with env, fresh issues and entryCount', async () => {

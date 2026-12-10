@@ -45,6 +45,7 @@ describe('settings section "Sessions" (WP-115)', () => {
           planReplace: false,
           planReview: false,
           textQuestions: false,
+          schedules: false,
         },
       }),
     );

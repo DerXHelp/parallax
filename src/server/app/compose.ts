@@ -457,6 +457,9 @@ export function observedPublisher(
     notify: (clientId, notification) => {
       publisher.notify(clientId, notification);
     },
+    notifySchedule: (clientId, notification) => {
+      publisher.notifySchedule(clientId, notification);
+    },
     clearNotification: (entryId) => {
       publisher.clearNotification(entryId);
     },
@@ -503,6 +506,9 @@ export function terminalClosingPublisher(
     },
     notify: (clientId, notification) => {
       publisher.notify(clientId, notification);
+    },
+    notifySchedule: (clientId, notification) => {
+      publisher.notifySchedule(clientId, notification);
     },
     clearNotification: (entryId) => {
       publisher.clearNotification(entryId);
@@ -967,6 +973,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           folderIcons: true,
           // WP-159 (ADR-311): "questions in text" (tracker, card, marks, send guard).
           textQuestions: true,
+          schedules: false,
           planReplace: true,
           planReview: true,
         },
@@ -989,6 +996,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           integration: claude,
           entryCount,
           now: () => new Date(),
+          // WP-160: the schedule form's models (the catalog the engine stored for the profile).
+          models: (profileId) => stores.catalogs.models()[profileId]?.options ?? null,
         }),
         createFsCommands(),
         fileService.commands,

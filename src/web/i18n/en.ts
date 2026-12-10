@@ -211,6 +211,21 @@ export const en = {
         one: '{title} – Parallax: {count} question in Claude’s answer: {body}',
         other: '{title} – Parallax: {count} questions in Claude’s answer: {body}',
       },
+      /** WP-160: notices about schedules (`notify.schedule`); sound and toast follow the event “Error”. */
+      schedules: {
+        missedOne: {
+          one: 'Schedule “{name}” missed {count} run – computer off, asleep or Parallax not running',
+          other: 'Schedule “{name}” missed {count} runs – computer off, asleep or Parallax not running',
+        },
+        missedMany: '{plans} schedules missed {count} runs – computer off, asleep or Parallax not running',
+        skipped: 'Schedule “{name}” skipped',
+        skippedWorking: 'Schedule “{name}” skipped – the previous run has been working since {since}',
+        skippedWaiting: 'Schedule “{name}” skipped – the previous run has been waiting for you since {since}',
+        skippedLimit: 'Schedule “{name}” skipped – usage limit reached until {until}',
+        failed: 'Schedule “{name}” could not start',
+        open: 'Open schedules',
+        toastBody: 'Click to open the schedules.',
+      },
       permission: {
         title: 'Get notified when a session needs you',
         description:
