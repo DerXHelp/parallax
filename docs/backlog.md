@@ -112,8 +112,23 @@ Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Proz
 - **Geplante Sessions** (Favorit des Nutzers): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
   Zeitpunkt (einmalig, auch „nach dem Limit-Reset“, oder wiederkehrend); der Server legt dann eine neue Session an.
   Dazu „Nachricht später senden“ für eine bestehende Session. Abgrenzung: `/loop`/`CronCreate` leben nur in einer
-  laufenden Session, `/schedule` läuft in der Cloud ohne lokale Dateien. Offen: verpasste Termine, Freigaben ohne
-  Aufsicht, Limit erreicht, wo man plant.
+  laufenden Session, `/schedule` läuft in der Cloud ohne lokale Dateien; Claude Desktop hat lokale „Scheduled tasks“
+  (eigene Seite, Verlauf, ein Nachhol-Lauf, Wachhalten). Parallax bietet darüber hinaus: Start nach dem Limit-Reset
+  (in keinem Werkzeug gefunden), „Später senden“, Läufe als normale Sessions (Seitenleiste, „Wartet“, Durchgehen,
+  Profil, Worktree-Setup), Ausführung auf einem dauerhaft laufenden Rechner im Server-Modus.
+  - **Entscheidungen des Nutzers (10.12.2026):** wiederkehrende Pläne zuerst, einmalige Termine, „nach dem Reset“ und
+    „Später senden“ danach. Verpasste Termine (Rechner aus, Ruhezustand, abgemeldet) nie nachholen, nur melden (mit
+    „Jetzt ausführen“). Freigabe-Modus je Plan, vorbelegt mit Auto (sonst Profil-Standard); fragt ein Lauf, wartet er
+    mit Benachrichtigung, Parallax antwortet nie selbst. Kein Wachhalten des Rechners.
+  - **Vorschläge aus der Analyse (noch nicht entschieden):** der Plan liegt auf dem Rechner des Ordners und dessen
+    Server führt ihn aus; läuft der vorige Lauf noch (Status der echten Session), wird der neue ausgelassen; jeder
+    Termin mit Verlaufseintrag (gestartet, ausgelassen mit Grund, verpasst), nie still ausfallen; Limit zum Termin →
+    bis zum Reset verschieben, auslassen, wenn der nächste Termin vorher käme; Limit im Lauf → „Fortsetzen nach dem
+    Reset“ automatisch, höchstens 3-mal; höchstens stündlich; optional Schwelle für das 5-h-Fenster; „Jetzt testen“
+    (gemerkte Regeln gelten für spätere Läufe); Worktree je Lauf als Option. Anlegen im Dialog „Neue Session“
+    („Später starten“), am Favoriten („Planen…“) und im Composer („Später senden…“); Übersicht als Zeile
+    „Geplant (n) · nächster …“ oben in der Seitenleiste mit Verwaltungsansicht; Läufe mit Abzeichen „Geplant: <Name>“,
+    kein Auto-Archiv. Prüfen: erkennt Parallax, dass ein Lauf bezahlte Extra-Nutzung verbrauchen würde?
 - **Unterhaltungen aus dem Terminal übernehmen:** außerhalb von Parallax entstandene Unterhaltungen eines Ordners
   (`~/.claude/projects`) auflisten und als Session fortsetzen. Nachrangig.
 - **Antworten direkt aus der Benachrichtigung** („Einmal erlauben“/„Ablehnen“), als Ausbau des Durchgehens;
