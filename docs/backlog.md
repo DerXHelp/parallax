@@ -109,7 +109,7 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
 Nimbalyst u. a.) und Beschwerden über Claude Code. Gefiltert nach der Regel des Nutzers: Es bleibt nur, was mehrere
 Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Prozesse, dauerhaft laufender Server).
-- **Geplante Sessions** (Favorit des Nutzers): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
+- **Geplante Sessions** (Favorit des Nutzers; Stufe 1 „wiederkehrend“ geplant in `docs/wp/WP-160.md`): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
   Zeitpunkt (einmalig, auch „nach dem Limit-Reset“, oder wiederkehrend); der Server legt dann eine neue Session an.
   Dazu „Nachricht später senden“ für eine bestehende Session. Abgrenzung: `/loop`/`CronCreate` leben nur in einer
   laufenden Session, `/schedule` läuft in der Cloud ohne lokale Dateien; Claude Desktop hat lokale „Scheduled tasks“
@@ -129,6 +129,9 @@ Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Proz
     („Später starten“), am Favoriten („Planen…“) und im Composer („Später senden…“); Übersicht als Zeile
     „Geplant (n) · nächster …“ oben in der Seitenleiste mit Verwaltungsansicht; Läufe mit Abzeichen „Geplant: <Name>“,
     kein Auto-Archiv. Prüfen: erkennt Parallax, dass ein Lauf bezahlte Extra-Nutzung verbrauchen würde?
+  - **Nach Stufe 1 (aus dem Review von WP-160):** höchste Laufzeit je Plan (ein hängender Lauf lässt sonst alle
+    folgenden Termine aus); Warnung im Profil-Editor, wenn Pläne das Profil nutzen; Klickziel `parallax://` für
+    Plan-Meldungen; Aufräumen alter Worktrees geplanter Läufe.
 - **Unterhaltungen aus dem Terminal übernehmen:** außerhalb von Parallax entstandene Unterhaltungen eines Ordners
   (`~/.claude/projects`) auflisten und als Session fortsetzen. Nachrangig.
 - **Antworten direkt aus der Benachrichtigung** („Einmal erlauben“/„Ablehnen“), als Ausbau des Durchgehens;
