@@ -94,6 +94,9 @@ import { hostCapabilities } from '../lib/platform';
 import { errnoCode, killProcessTree } from '../lib/process';
 import { openCatalogStore } from '../sessions/catalogStore';
 import { createCommandCatalogStore, type CommandCatalogStore } from '../sessions/commandCatalog';
+import { createScheduleCommands } from '../schedules/handlers';
+import { createScheduler, type Scheduler } from '../schedules/scheduler';
+import { openScheduleStore, type ScheduleStore } from '../schedules/store';
 import { createSessionManager, SHUTDOWN_SWEEP_GRACE_MS, type SessionManager } from '../sessions/manager';
 import { createNativeToasts } from '../sessions/nativeToasts';
 import { openProcessStore } from '../sessions/processStore';
@@ -236,6 +239,8 @@ interface Stores {
   review: FileReviewStore;
   /** WP-159 (ADR-311): `entries/<id>/text-questions.json` – the "questions in text" of a session. */
   textQuestions: FileTextQuestionStore;
+  /** WP-160 (ADR-315/316): `schedules.json` – the plans and their history. */
+  schedules: ScheduleStore;
   /** Closes every store (errors are logged, never thrown). */
   close(): Promise<void>;
 }
@@ -300,6 +305,8 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
     opened.push({ name: 'review', close: () => review.close() });
     const textQuestions = createTextQuestionStore({ home, warnings });
     opened.push({ name: 'textQuestions', close: () => textQuestions.close() });
+    const schedules = await openScheduleStore({ home, warnings });
+    opened.push({ name: 'schedules', close: () => schedules.close() });
     return {
       warnings,
       registry,
@@ -316,6 +323,7 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
       drafts,
       review,
       textQuestions,
+      schedules,
       close: closeOpened,
     };
   } catch (error) {
@@ -626,6 +634,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   let terminals: TerminalService | null = null;
   /** WP-112 (ADR-255): `search.query`, `transcript.loadAround` – running searches end before the stores. */
   let search: SearchCommandHandler | null = null;
+  /** WP-160 (ADR-315/316): the planner – stopped before the sessions (no start while they shut down). */
+  let scheduler: Scheduler | null = null;
   let app: FastifyInstance | null = null;
   let lock: ServerLockHandle | null = null;
   let shutdown: ServerShutdown | null = null;
@@ -709,6 +719,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
 
   const cleanupAfterFailure = async (): Promise<void> => {
     uninstallSignals?.();
+    if (scheduler !== null) {
+      const planner = scheduler;
+      await settle(() => planner.shutdown(), 12_000, log, 'schedules');
+    }
     if (manager !== null) {
       const stopping = manager;
       await settle(() => stopping.shutdown(), 20_000, log, 'sessions');
@@ -924,6 +938,9 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       config,
       () => stores.settings.get().console.terminalEmulator,
     );
+    // WP-160 (ADR-315/316): the planner before the manager (late binding below); zone of this host.
+    const planner = createScheduler({ store: stores.schedules, ...loggerOption });
+    scheduler = planner;
     const sessions = createSessionManager({
       toasts,
       // WP22-06: the FakeBackend has no real process tree (fake PIDs) – no heartbeat snapshots.
@@ -973,7 +990,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           folderIcons: true,
           // WP-159 (ADR-311): "questions in text" (tracker, card, marks, send guard).
           textQuestions: true,
-          schedules: false,
+          // WP-160 (ADR-315/316): scheduled sessions (planner, `schedule.*`, `notify.schedule`).
+          schedules: true,
           planReplace: true,
           planReview: true,
         },
@@ -981,6 +999,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         update: () => updateService.state(),
         // WP-76/78a: role, host list (WP-79) and remote access – `remoteAccess` never leaves for a
         // remote connection (the hub redacts it).
+        // WP-160: `HostState.schedules` and `timeZone`.
+        schedules: () => planner.hostState(),
         multiHost: () => ({
           multiHost: roles.config(),
           remoteHosts: hosts.list(),
@@ -1030,7 +1050,11 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         // WP-112 (ADR-255): `search.query`, `transcript.loadAround`. `git.*`, `worktree.*` and
         // `review.*` (WP-111) are handled by the engine itself (sessions/commands.ts).
         searchCommands,
+        // WP-160: `schedule.*` (`profile.models` is one of the profile commands).
+        createScheduleCommands(planner),
       ],
+      // WP-160: the emergency stop pauses every plan (synchronously, before the new stop epoch).
+      onStopWork: () => planner.onStopWork(),
       loginState: (profileId) => loginService.state(profileId),
       // Autostart and protocol handler follow every settings.update (ADR-110).
       onSettingsChanged: (_prev, next) => {
@@ -1048,6 +1072,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       },
     });
     manager = sessions;
+    planner.attachEngine(sessions);
     // Invalid outgoing values are logged, counted and dropped – also in production, where real SDK
     // data reaches the contract for the first time (R3-05); tests and E2E: throw.
     const hub = createSyncHub({ source: sessions, instance, validation: config.validation });
@@ -1115,6 +1140,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       sessions.publishHostState();
     });
     await sessions.start();
+    // WP-160: after the sessions are restored – resolves write-ahead records, first pass, tick.
+    await planner.start();
 
     let webRoot = options.webRoot;
     if (webRoot !== null && !existsSync(webRoot)) {
@@ -1157,10 +1184,13 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   // 5. Shutdown frame before listen: a signal or `server.shutdown` always finds it.
   const logging = options.logging ?? null;
   const sessions = manager;
+  const planner = scheduler;
   const terminalService = terminals;
   shutdown = createServerShutdown({
     // WP-99: the terminals end with the sessions (also on the restart for an update).
     stopSessions: async () => {
+      // WP-160: no plan starts while the sessions shut down (waits ≤ 10 s for a running start).
+      await planner.shutdown();
       await Promise.all([sessions.shutdown(), terminalService.closeAll()]);
     },
     // CR-02 (ADR-090): the sweep of the server's child trees only after the engine's C.8 window.

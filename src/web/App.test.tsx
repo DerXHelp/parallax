@@ -23,6 +23,7 @@ import { FILES_SLOTS } from './features/files';
 import { PREFERENCES_SLOTS, SettingsPage } from './features/preferences';
 import { ProfilesSettings } from './features/profiles';
 import { startProfilesDemo } from './features/profiles/lib/demo-host';
+import { SCHEDULES_SLOTS } from './features/schedules';
 import { SEARCH_SLOTS } from './features/search';
 import { TASKS_SLOTS } from './features/tasks';
 import { UPDATES_SLOTS } from './features/updates';
@@ -401,12 +402,10 @@ const PENDING_REQUEST_KINDS: ReadonlySet<ShellRequestKind> = new Set([
   'worktree.cleanup',
   'search.open',
   'favorite.edit',
-  // WP-160: until package 160i wires the slot `Schedules` nobody takes the request.
-  'schedules',
 ]);
 
 /** Slots whose feature arrives with a later package (WP-110 scaffolding: WP-113, WP-114, WP-115). */
-const PENDING_SLOTS: ReadonlySet<string> = new Set<string>(['Schedules']);
+const PENDING_SLOTS: ReadonlySet<string> = new Set<string>();
 
 describe('wired feature slots (WP-20b, WP-40)', () => {
   it('APP_SLOTS wires every slot: the eager components of WP-16/57, every lazy slot behind a SlotBoundary (R4W-19, WP-58, WP-60)', () => {
@@ -429,6 +428,7 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
       ...Object.keys(CHANGES_SLOTS),
       ...Object.keys(WORKTREE_SLOTS),
       ...Object.keys(SEARCH_SLOTS),
+      ...Object.keys(SCHEDULES_SLOTS),
     ]) {
       expect(APP_SLOTS, key).toHaveProperty(key);
     }
