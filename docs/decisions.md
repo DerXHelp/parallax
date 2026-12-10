@@ -4062,3 +4062,60 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Der Nutzer will die Vorschläge ohne Umweg über die Einstellungen; die Mehrkosten nimmt er in Kauf.
   - Ein gespeichertes `false` lässt sich nicht von einer bewussten Abwahl unterscheiden. Eine Migration würde eine
     Abwahl überschreiben.
+
+
+## ADR-311 – Fragen im Text erkennen (WP-159 Teil A)
+- **Datum/WP:** 10.12.2026, WP-159 (Koordinator, vom Nutzer beauftragt).
+- **Entscheidung:**
+  - Parallax erkennt Fragen in Claudes Text mit festen Regeln (`@shared/text-questions` auf den nach `@shared/markdown`
+    umgezogenen Helfern), ohne Modellaufruf: Sätze mit „?“ überall, Punkte unter Fragen-Überschriften; nicht in Code,
+    Zitaten, Links. Jede erkannte Frage zählt, egal wo sie steht (Nutzer 10.12.2026), auch in Zwischentexten und
+    Folge-Turns.
+  - Der Server ist Quelle der Liste (`text-questions.json` je Eintrag, Cache im Registry-Eintrag): Status,
+    Benachrichtigung, fremde Rechner und Fenster über 150 Items sehen dieselbe Liste. Nummern vergibt der Server je
+    Fenster und verwendet sie nicht wieder.
+  - Neuer Zustand `needs-text-reply` („Fragen im Text“): zählt als wartend, bleibt bis zur eigenen Nachricht oder zum
+    Ausblenden; Anschauen beendet ihn nicht. Benachrichtigung als „Frage“ nur aus „Arbeitet“/„Im Hintergrund“, mit dem
+    Tor von „Fertig“ und nur bei neuen Fragen.
+- **Begründung:**
+  - Ein Turn, der mit Fragen im Text endet, stand bisher als „Fertig“ da und wartete unbemerkt.
+  - Feste Regeln sind kostenlos, sofort und nachvollziehbar; Fehlalarme sind mit einem Klick weg und abschaltbar.
+
+## ADR-312 – Antworten auf Fragen im Text, getrennt von Claudes Fragen (WP-159 Teil A)
+- **Datum/WP:** 10.12.2026, WP-159 (Koordinator, vom Nutzer beauftragt).
+- **Entscheidung:**
+  - „Fragen im Text“ ist ein Aufsatz von Parallax, klar getrennt von Claudes Fragen-Werkzeug (`AskUserQuestion`):
+    eigener Name, eigenes Symbol (Textsuche), eigene Farbe (Türkis statt Warnfarbe), Parallax-Kennung, Unterzeile
+    „Claude wartet nicht darauf“, Knopf „Als Nachricht senden“, eigener Benachrichtigungstext. Die Karte sitzt am
+    Eingabefeld (Feature `composer`), nie in der Entscheidungsleiste und nie in `card-shell`.
+  - Eine Karte statt Felder im Transkript; Marken im Transkript führen zur Karte. Antworten liegen beim Server; gesendet
+    wird ein Block mit Zitat je Frage als normale Nachricht. Befehle kommen nie in den Block. Vor jedem Senden und vor
+    `/exit` fragt Parallax nach, wenn Fragen offen sind. Markierte Stellen decken alles ohne „?“ ab.
+- **Begründung:**
+  - Der Nutzer will deutlich sehen, dass das nichts Claude-Internes ist: Claude hält bei seinem Werkzeug an, hier ist der
+    Turn beendet und die Antwort ist eine gewöhnliche Nachricht.
+  - Transkriptzeilen werden außerhalb des Sichtbereichs abgebaut; eine Karte hält Fokus, Eingabe und alle Antworten an
+    einem Ort.
+
+## ADR-313 – Durchgehen: eine Runde durch alles Wartende (WP-159 Teil B)
+- **Datum/WP:** 10.12.2026, WP-159 (Koordinator, vom Nutzer beauftragt).
+- **Entscheidung:**
+  - Die Runde lebt nur im Fenster (`sessionStorage`); einzige Contract-Änderung ist `decisions.oldestAt`. Reihenfolge:
+    erst alle Wartenden nach Wartezeit, danach Ungelesene, die nicht laufen (abschaltbar).
+  - Automatisch weiter nur nach einer eigenen Aktion (`shell/own-actions.ts`), ohne Resttext im Eingabefeld und ohne
+    weitere offene Entscheidung; „Weiter“ stellt eine Session zurück, bis sich bei ihr etwas ändert.
+- **Begründung:**
+  - Der Nutzer will einmal durch alles, ohne die nächste Session zu suchen; die Runde gehört zum Fenster, nicht zum
+    Server, und braucht keinen neuen Befehl.
+
+## ADR-314 – Neue Basis für das Start-Budget (Merge von WP-159)
+- **Datum/WP:** 10.12.2026, WP-159i, Nutzer (Auswahl „Basis anheben“), Koordinator.
+- **Entscheidung:** `scripts/bundle-budget.ts` misst ab jetzt gegen den Stand des Merges von WP-159 nach `main`
+  (`index` 499 440 B roh / 144 449 B gzip, Start-Chunks 1 326 475 B roh / 400 729 B gzip, 26 Dateien) statt gegen
+  `ea27dc4` (ADR-265). Das erlaubte Wachstum bleibt +10 kB roh für `index` und für die Summe der Start-Chunks.
+- **Begründung:** Schon `main` vor WP-159 lag um 130 921 B roh (Start) bzw. 98 840 B (`index`) über `ea27dc4`; die
+  Merges seit dem 02.12.2026 hatten das Budget nicht nachgezogen. WP-159 bringt weitere 33 346 B roh (Start, davon
+  21 724 B `index`: Durchgehen in der Seitenleiste, Zustand der Karte, Erkennung, Texte). Wie bei ADR-265 ist die
+  Größe für eine App vom eigenen Rechner unkritisch, und Teile der Oberfläche werden nicht nachträglich lazy geladen.
+- **Folgen:** Das Budget ist wieder eine Bremse für Wachstum; der Koordinator prüft es bei jedem Merge nach `main`
+  (nach `pnpm build`). Eine weitere Basis gibt es nur per ADR.

@@ -104,6 +104,8 @@ export function summaryOf(
     workDir: entry.workDir,
     baseSha: entry.baseSha,
     worktreeSetup: o.worktreeSetup ?? null,
+    // WP-159: the registry cache (the tracker keeps it in step with `text-questions.json`).
+    textQuestionPreview: entry.textQuestionPreview,
   };
 }
 

@@ -70,6 +70,7 @@ async function start(options: Options = {}): Promise<NewSessionDemo> {
         folderIcons: false,
         planReplace: false,
         planReview: false,
+        textQuestions: false,
       },
       settings: sampleSettings({ projects: options.projects ?? {} }),
     }),

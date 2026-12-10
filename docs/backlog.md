@@ -97,6 +97,33 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Englische Texte selten genutzter Features in eigene, nachgeladene Namensräume (Muster WP-67); `de` lädt schon nach.
 - Fließtext-Pfade: bekannte Grenzen des Erkenners (Ordner mit „Endung“ vor einem Leerzeichen, relative Pfade mit
   Leerzeichen; FIX-R5-F2); nackte Dateinamen (`README.md`) bleiben bewusst unverlinkt (FIX-R5 §3).
+- Fragen im Text: Das Nachlesen des Fensters aus dem Transkript-Log endet nach 2000 Items, ohne dass der Client es
+  erfährt (kein Feld `truncated` auf dem Draht); die Marke „schon gemeldet“ wird nicht gespeichert, nach einem
+  Server-Neustart kann ein vom Hintergrund-Agenten ausgelöster Turn dieselben Fragen einmal erneut melden (WP-159a).
+- Fragen im Text: `duplicateKey` aus `@shared/text-questions` exportieren statt im Tracker nachbauen (Contract-Wunsch);
+  ein allgemeiner JSON-Store je Eintrag für Entwurf, Review und Fragen (WP-159a).
+- Fragen im Text: Der Sprung von der Karte zur Frage hebt die ganze Transkriptzeile hervor, nicht die einzelne Marke
+  (WP-159c).
+
+## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
+Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
+Nimbalyst u. a.) und Beschwerden über Claude Code. Gefiltert nach der Regel des Nutzers: Es bleibt nur, was mehrere
+Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Prozesse, dauerhaft laufender Server).
+- **Geplante Sessions** (Favorit des Nutzers): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
+  Zeitpunkt (einmalig, auch „nach dem Limit-Reset“, oder wiederkehrend); der Server legt dann eine neue Session an.
+  Dazu „Nachricht später senden“ für eine bestehende Session. Abgrenzung: `/loop`/`CronCreate` leben nur in einer
+  laufenden Session, `/schedule` läuft in der Cloud ohne lokale Dateien. Offen: verpasste Termine, Freigaben ohne
+  Aufsicht, Limit erreicht, wo man plant.
+- **Unterhaltungen aus dem Terminal übernehmen:** außerhalb von Parallax entstandene Unterhaltungen eines Ordners
+  (`~/.claude/projects`) auflisten und als Session fortsetzen. Nachrangig.
+- **Antworten direkt aus der Benachrichtigung** („Einmal erlauben“/„Ablehnen“), als Ausbau des Durchgehens;
+  Sicherheitsabwägung nötig.
+- **Zwei Sessions nebeneinander** in einem Fenster (Split), später.
+- **Verworfen, weil mit Hook, Skill oder fertigem Werkzeug lösbar:** Warteschlange für schwere Befehle (PreToolUse-Hook
+  mit Semaphor), niedrige Priorität für `claude` (Parallax selbst niedrig starten), RAM je Session/Neustart (Claude Code
+  warnt selbst, Schlafen legen gibt frei), Übergabe statt Autocompact (Skill + `/clear`), Belege am Turn-Ende und
+  Gegenprüfen (Stop-Hook, `/code-review`), Verbrauch je Session (`ccusage`), PR/CI in der Git-Leiste (`gh` in der
+  Session), Vorschau-Knopf. Ebenfalls nicht: Best-of-N, Kanban.
 
 ## Erledigt beim Aufräumen der Liste (05.12.2026)
 Diese Punkte standen noch als offen in WP-Dokumenten, sind aber umgesetzt: Composer bei reinen Hintergrund-Agenten

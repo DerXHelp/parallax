@@ -34,6 +34,10 @@ export type TerminalId = z.infer<typeof terminalIdSchema>;
 export const reviewCommentIdSchema = hex32('rc');
 export type ReviewCommentId = z.infer<typeof reviewCommentIdSchema>;
 
+/** WP-159 (ADR-312): a passage the user marked to answer ("Questions in text"; `qp_` + 32 hex, made by the server). */
+export const textQuestionPassageIdSchema = hex32('qp');
+export type TextQuestionPassageId = z.infer<typeof textQuestionPassageIdSchema>;
+
 export const STANDARD_PROFILE_ID = 'standard' as const;
 
 /** Built-in profile `standard` or `pf_` + 32 hex. */
@@ -366,6 +370,23 @@ export const LIMITS = {
   elicitationEnumMax: 100,
   /** One string value of an elicitation answer (and a field's title/description/default). */
   elicitationValueChars: 10_000,
+  // ---- WP-159 ("Questions in text", docs/wp/WP-159.md §5.1) ----
+  /** Plain text of one question found in Claude's text. */
+  textQuestionChars: 500,
+  /** Plain text of the block (paragraph, list item, cell) around a question. */
+  textQuestionContextChars: 1_000,
+  /** The heading a question stands under. */
+  textQuestionSectionChars: 120,
+  /** Questions found per window (since the user's last own message); more are not taken. */
+  textQuestionsMax: 50,
+  /** Passages the user marked to answer, per window. */
+  textQuestionPassagesMax: 20,
+  /** Further items in which the same question appears (`alsoIn`). */
+  textQuestionAlsoInMax: 5,
+  /** Ids in one `textQuestions.dismissMany` or `session.sendPrompt.textQuestionIds`. */
+  textQuestionIdsMax: 70,
+  /** The first question in the sidebar and in notifications. */
+  textQuestionPreviewChars: 200,
 } as const;
 
 /**

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, type ReactNode, type RefObject } from 'react';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
+import type { HostState } from '@shared/model';
 import type { Command } from '@shared/protocol';
 import { NavigationLayer } from '@web/shell/navigation/NavigationLayer';
 import { NotificationCenter } from '@web/shell/NotificationCenter';
@@ -31,9 +32,12 @@ export function ComposerDemo({
   setup,
   onCommand,
   controls,
+  hostState,
 }: {
   entry?: DemoEntry;
   setup?: (data: DemoData) => DemoData;
+  /** Default `demoHostState()` (WP-159: a host with `features.textQuestions`). */
+  hostState?: HostState;
   onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
   /** Demo-only buttons (developer text); `host.current` is the running demo host. */
   controls?: (host: RefObject<DemoHost | null>) => ReactNode;
@@ -42,13 +46,14 @@ export function ComposerDemo({
   const sessionKey = makeSessionKey(LOCAL_HOST_ID, DEMO_ENTRIES[entry]);
   const prepare = useEffectEvent((data: DemoData) => setup?.(data) ?? data);
   const handleCommand = useEffectEvent((cmd: Command, host: FakeHost) => onCommand?.(cmd, host));
+  const startState = useEffectEvent(() => hostState ?? demoHostState());
 
   useEffect(() => {
     setAttachmentUploader(demoUploader);
     setProjectFilesLoader(demoProjectFiles);
     const host = startDemoHost({
       ...prepare(demoData([entry])),
-      hostState: demoHostState(),
+      hostState: startState(),
       onCommand: (cmd, fake) => handleCommand(cmd, fake),
       replyToPrompts: true,
       select: sessionKey,

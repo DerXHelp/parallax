@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { HostState } from '@shared/model';
+import { NO_HOST_FEATURES, type HostState, type SettingsPatch } from '@shared/model';
 import { sampleHostState, sampleSettings } from '@shared/samples';
 import { TooltipProvider } from '@web/ui/tooltip';
 import type { SettingsEditor } from '../state/settings-editor';
@@ -43,6 +44,7 @@ describe('settings section "Sessions" (WP-115)', () => {
           folderIcons: false,
           planReplace: false,
           planReview: false,
+          textQuestions: false,
         },
       }),
     );
@@ -53,5 +55,42 @@ describe('settings section "Sessions" (WP-115)', () => {
   it('an older computer (no overview feature) keeps the plain hint', () => {
     expect(show(sampleHostState())).not.toContain('Pinned sessions');
     expect(show(null)).not.toContain('Pinned sessions');
+  });
+});
+
+describe('settings section "Sessions": questions in text (WP-159)', () => {
+  function withFeature(): HostState {
+    return sampleHostState({ features: { ...NO_HOST_FEATURES, textQuestions: true } });
+  }
+
+  it('the switch only on a computer that detects questions in text', () => {
+    show(sampleHostState());
+    expect(screen.queryByRole('switch', { name: 'Detect questions in text' })).toBeNull();
+    show(null);
+    expect(screen.queryByRole('switch', { name: 'Detect questions in text' })).toBeNull();
+    show(withFeature());
+    const toggle = screen.getByRole('switch', { name: 'Detect questions in text' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    const hint = document.getElementById(toggle.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint).toContain('Questions in text');
+  });
+
+  it('saves the setting', async () => {
+    const saved: SettingsPatch[] = [];
+    render(
+      <TooltipProvider>
+        <SessionsSection
+          editor={{
+            ...editor,
+            save: (patch) => {
+              saved.push(patch);
+            },
+          }}
+          hostState={withFeature()}
+        />
+      </TooltipProvider>,
+    );
+    await userEvent.setup().click(screen.getByRole('switch', { name: 'Detect questions in text' }));
+    expect(saved).toEqual([{ textQuestionDetection: false }]);
   });
 });

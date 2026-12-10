@@ -31,6 +31,7 @@ const decisions = (d: Partial<StatusFacts['decisions']>): StatusFacts['decisions
   plan: 0,
   elicitation: 0,
   oldestKind: null,
+  oldestAt: null,
   expired: 0,
   ...d,
 });

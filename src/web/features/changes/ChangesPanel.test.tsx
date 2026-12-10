@@ -228,6 +228,7 @@ describe('ChangesPanel – status and list (WP-113)', () => {
           folderIcons: false,
           planReplace: false,
           planReview: false,
+          textQuestions: false,
         },
       },
     });

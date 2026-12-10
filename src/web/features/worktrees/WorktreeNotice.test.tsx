@@ -42,6 +42,7 @@ async function start(setup: WorktreeSetup | null, portBase: number | null = 4100
         folderIcons: false,
         planReplace: false,
         planReview: false,
+        textQuestions: false,
       },
     }),
     summaries: [
@@ -119,7 +120,12 @@ describe('WorktreeNotice (WP-114)', () => {
   });
 
   it('a stopped setup and a failed `git worktree add` read differently', async () => {
-    const running = await start({ state: 'failed', exitCode: null, terminalId: TERMINAL, interrupted: false });
+    const running = await start({
+      state: 'failed',
+      exitCode: null,
+      terminalId: TERMINAL,
+      interrupted: false,
+    });
     render(<WorktreeNotice sessionKey={KEY} />);
     await waitFor(() => {
       expect(notice()?.textContent).toContain('The setup command was stopped.');

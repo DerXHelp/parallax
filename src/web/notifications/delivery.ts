@@ -254,7 +254,11 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
     if (channel === 'system') {
       makeRoom(notification.sessionKey, rank);
       const toast = notifier.show({
-        title: t(textKey(notification.kind), params),
+        // WP-159: questions Parallax found in Claude's text say so (never "has a question").
+        title:
+          notification.textQuestionCount === null
+            ? t(textKey(notification.kind), params)
+            : t('shell.notifications.textQuestions', { ...params, count: notification.textQuestionCount }),
         // WP-130: a message from Claude brings its own second line.
         body: notification.body ?? t('shell.notifications.toastBody'),
         tag: notification.sessionKey,
@@ -288,9 +292,19 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       }
     }
     const noticeId = showNotice(
-      notification.body === null
-        ? { text: textKey(notification.kind), params }
-        : { text: 'shell.notifications.messageWithBody', params: { ...params, body: notification.body } },
+      notification.textQuestionCount !== null
+        ? notification.body === null
+          ? {
+              text: 'shell.notifications.textQuestions',
+              params: { ...params, count: notification.textQuestionCount },
+            }
+          : {
+              text: 'shell.notifications.textQuestionsWithBody',
+              params: { ...params, count: notification.textQuestionCount, body: notification.body },
+            }
+        : notification.body === null
+          ? { text: textKey(notification.kind), params }
+          : { text: 'shell.notifications.messageWithBody', params: { ...params, body: notification.body } },
       {
         id: noticeIdOf(notification.id),
         sessionKey: notification.sessionKey,

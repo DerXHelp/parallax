@@ -1,4 +1,4 @@
-# src/web/features/transcript – Transkript (WP-15, WP-37, WP-55, WP-63, WP-66, WP-69)
+# src/web/features/transcript – Transkript (WP-15, WP-37, WP-55, WP-63, WP-66, WP-69, WP-159c)
 
 Chat-Ansicht einer Session: virtualisierte Liste, Streaming-Markdown, Tool-Renderer, System-Items,
 Plan-Karte; seit WP-37 Lightbox für Bilder, `handoff`-Zeile, Windows-Pfade im Markdown (V2-12);
@@ -19,7 +19,7 @@ an wartenden Nachrichten; seit WP-69 der **Subagent-Verlauf** im Seitenpanel (Sl
 | `slots.tsx` | `TRANSCRIPT_SLOTS` (`Transcript`, `Markdown`, `ToolInputPreview`, WP-69 `SubagentPanel`), `TranscriptSlot`, `ToolInputPreviewSlot`, `SubagentPanelSlot` | WP-20 spreizt `TRANSCRIPT_SLOTS` in `APP_SLOTS`; Transcript, ToolInputPreview und SubagentPanel als Lazy-Chunks |
 | `TranscriptView.tsx` | `TranscriptView` (`{ sessionKey }`, `memo`) | die Liste selbst (Tests, Playground) |
 | `renderers/index.ts` | `toolRenderers: Record<string, ToolRenderer>`, `getToolRenderer(name)`, `genericToolRenderer`, Typen `ToolRenderer`, `ToolBodyProps`, `ToolPreviewProps`, `ToolFileRef` | Renderer-Registry; unbekannte und MCP-Tools → generischer Fallback |
-| `markdown/Markdown.tsx` | `Markdown` (`{ text, streaming?, sessionKey?, baseDir? }`), `preloadMarkdown()` | sicheres Markdown, Renderer lazy; mit `sessionKey` werden Dateiverweise zu `FileLink` (relativ zu `baseDir` bzw. cwd) |
+| `markdown/Markdown.tsx` | `Markdown` (`{ text, streaming?, sessionKey?, baseDir?, textQuestions? }`), `preloadMarkdown()` | sicheres Markdown, Renderer lazy; mit `sessionKey` werden Dateiverweise zu `FileLink` (relativ zu `baseDir` bzw. cwd); WP-159: `textQuestions` = Marken „Fragen im Text“ (nur im fertigen Text) |
 | `ToolInputPreview.tsx` | `ToolInputPreview` (`{ toolName, input, sessionKey? }`) | Eingabe-Vorschau für Permission-Karten (WP-16) |
 | `playground.tsx` | `demos`, `slots` | Playground `#playground=transcript/<id>` (u. a. `files`: alle Verweisarten; `compact`: lange Bash-Folge, Gruppe mit Fehler, Bild-Schub, laufende Gruppe) |
 
@@ -137,3 +137,31 @@ Scroll-Ereignisse für virtua, `startTranscriptScenario`) – nur in Tests.
   Befehls `rename`, im Verlauf `local_command_output` direkt nach der Nachricht. Ohne Titel bleibt alles wie bisher.
 - Texte im Lazy-Namensraum `i18n-lazy/` (`system.attachmentsMissing.*`, `system.peerHold.*`, `tool.*`, `user.*`,
   `group.checkingPermission`, WP-129 `delivery.*`, WP-131 `findings.*`).
+
+## Fragen im Text (WP-159c, ADR-312)
+
+Ein Aufsatz von Parallax, nie Claudes eigenes Fragen-Werkzeug (`docs/wp/WP-159.md` §3.0, §3.4). Alles nur, wenn der Rechner der
+Session `features.textQuestions` meldet und die Einstellung „Fragen im Text erkennen“ an ist (`state/text-questions.ts`
+`useTextQuestionsEnabled`; die Liste setzt es einmal als `TextQuestionsContext`, außerhalb – Subagent-Verlauf, Playground –
+ist es aus).
+
+- **Marken:** `AssistantTextRow` holt die Einträge seines Items aus `SessionDetail.textQuestions` (`useItemTextQuestionMarks`:
+  nicht ausgeblendet, auch über `alsoIn`, gleiches Array, solange sich nur der Antworttext ändert) und reicht sie an
+  `Markdown`. Der Renderer hängt `rehypeTextQuestionMarks` (`@web/lib/text-question-marks`) **nach** den Dateiverweisen an
+  jeden Block: Treffer werden zu `<mark data-text-question-id>` (Fläche `bg-text-questions-mark`, gepunktete Unterstreichung,
+  Tooltip „Von Parallax erkannt“ bzw. bei Stellen „Von dir markiert“), dahinter ein `<button data-number>` ohne Text – die
+  Ziffer kommt aus `after:content-[attr(data-number)]` und steht weder in `textContent` noch im kopierten Text; beantwortet
+  mit Haken (`data-answered`). Nicht gefunden → keine Marke. Während des Streamings keine Marken.
+- **Klick auf die Nummer:** ein Handler an der Liste (Event-Delegation über `button[data-text-question-id]`) →
+  `focusTextQuestion(sessionKey, id)` (Karte am Composer, 159b).
+- **Stelle beantworten:** `AssistantTextRow` trägt `data-item-id` und, wenn das Item im Fenster liegt
+  (`selectPassageItemIds`: `textQuestionWindow` ohne Kenntnis der Parallax-eigenen Prompts, rückwärts erweitert bis zum
+  ältesten Item mit erkannter Frage), `data-passage`. `components/PassageToolbar.tsx` zeigt bei einer Auswahl darin die
+  Leiste „Antworten (C)“ (gestrichelter Rand in der Parallax-Farbe); Knopf oder Taste C → `textQuestions.addPassage` mit
+  `quoteAt`/`spanOfRange` über den gerenderten Text (geschnitten auf das Item, in dem die Auswahl beginnt, höchstens
+  `LIMITS.textQuestionChars`), danach `focusTextQuestionWhenReady` auf die neue Stelle; Ablehnung als Notice. Bei
+  `LIMITS.textQuestionPassagesMax` Stellen gesperrt.
+- **Durchgehen:** `useRevealSinceLastVisit` (`components/SinceLastVisit.tsx`) nimmt die Anfrage
+  `transcript.revealSinceLastVisit` der eigenen Session an (auch während die Ansicht lädt), öffnet die Karte „Seit du zuletzt
+  hier warst“ wieder und setzt den Fokus auf „Zur ersten neuen Nachricht“ (ohne Sprung auf die Karte, ohne Karte auf die
+  Liste).

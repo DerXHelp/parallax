@@ -17,6 +17,7 @@ function sameDecisions(a: StatusFacts['decisions'], b: StatusFacts['decisions'])
     a.plan === b.plan &&
     a.elicitation === b.elicitation &&
     a.oldestKind === b.oldestKind &&
+    a.oldestAt === b.oldestAt &&
     a.expired === b.expired
   );
 }
@@ -38,7 +39,8 @@ function sameFacts(a: StatusFacts, b: StatusFacts): boolean {
     a.retrying === b.retrying &&
     a.wakeupAt === b.wakeupAt &&
     sameTurn(a.lastTurn, b.lastTurn) &&
-    a.errorCode === b.errorCode
+    a.errorCode === b.errorCode &&
+    a.openTextQuestions === b.openTextQuestions
   );
 }
 
@@ -170,6 +172,10 @@ export const reduceStatus: ReduceStatus = (facts, event, now, ctx) => {
     case 'wakeup':
       // Phase 2 (ADR-112): the scheduled "continue" after a rate limit; nothing else changes.
       return apply(facts, { wakeupAt: event.at });
+
+    case 'text_questions_changed':
+      // WP-159 (ADR-311): the tracker's count of open questions in text; nothing else changes.
+      return apply(facts, { openTextQuestions: Math.max(0, Math.round(event.count)) });
 
     case 'session_id':
     case 'permission_mode':

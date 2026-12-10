@@ -107,6 +107,7 @@ import {
   EMPTY_FOCUS_HISTORY,
   decisionsCleared,
   isProjectMuted,
+  isTextQuestionRoute,
   isViewedByVisibleClient,
   isWatchedByFocusedClient,
   observeFocus,
@@ -114,6 +115,7 @@ import {
   routeChannel,
   routeMessageNotification,
   routeNotification,
+  textQuestionsCleared,
   type FocusHistory,
   type NotificationRoute,
 } from './notifier';
@@ -129,6 +131,7 @@ import {
   registryFacts,
   splitOrphanRecords,
   wasActive,
+  withoutTextQuestions,
   type OrphanResult,
 } from './recovery';
 import { retryRemoteAfterLogin } from './remoteControl';
@@ -528,10 +531,19 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
   let focusHistory: FocusHistory = EMPTY_FOCUS_HISTORY;
   /** WP-130 (ADR-274): entries whose current turn notified with a message from Claude (no "done"). */
   const messagedTurns = new Set<EntryId>();
+  /**
+   * WP-159: when each entry last went to `working` – the "questions in text" notification keeps the
+   * minimum duration of "done" only for the turn that just ended (`NotificationContext.turnStartedAt`).
+   */
+  const turnStarts = new Map<EntryId, string>();
+  /** WP-159: the "questions in text" detection runs (store wired, setting on). */
+  const textQuestionDetection = (settings: Settings): boolean =>
+    stores.textQuestions !== undefined && settings.textQuestionDetection;
 
   /**
    * Delivers one routed notification: the window's `notify`, the watcher's (WP-81) and the native
    * toast. `body` (WP-130): the second line of a message from Claude; null = the kind's line alone.
+   * `textQuestionCount` (WP-159): open "questions in text" – their title instead of the kind's.
    */
   const deliverNotification = (
     s: EntryState,
@@ -539,6 +551,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     clients: readonly ClientPresence[],
     settings: Settings,
     body: string | null,
+    textQuestionCount: number | null = null,
   ): void => {
     // WP41-04: one line per notification – target, channel and why (never the title: prompt text).
     log.debug(
@@ -566,6 +579,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         entryId: s.id,
         title,
         body,
+        textQuestionCount,
         delivery: planned.delivery,
         at: now().toISOString(),
         windowNotified: false,
@@ -591,7 +605,11 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         deps.systemIntegration,
         planned.clientId !== null,
       );
-      toasts.show(s.id, planned.kind, title, body === null ? options : { ...options, body });
+      toasts.show(s.id, planned.kind, title, {
+        ...options,
+        ...(body === null ? {} : { body }),
+        ...(textQuestionCount === null ? {} : { textQuestionCount }),
+      });
     }
   };
 
@@ -842,10 +860,16 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       const settings = stores.settings.get();
       const clients = pub.presence();
       focusHistory = observeFocus(focusHistory, clients);
+      const at = now();
+      if (next.runState === 'working' && prev.runState !== 'working') {
+        // WP-130: a new turn forgets the message of the last one.
+        messagedTurns.delete(s.id);
+        turnStarts.set(s.id, at.toISOString());
+      }
       const route = routeNotification(
         prev,
         next,
-        now(),
+        at,
         clients,
         s.id,
         toasts.available(),
@@ -853,18 +877,26 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         focusHistory,
         // WP-112: a muted project gets no toast and no sound (status and counters stay).
         isProjectMuted(s.entry, settings.notifications.mutedProjects),
+        turnStarts.get(s.id) ?? null,
       );
-      // WP-130: a new turn forgets the message of the last one.
-      if (next.runState === 'working' && prev.runState !== 'working') messagedTurns.delete(s.id);
       if (route !== null) {
-        // WP-130 (ADR-274): Claude's message already said it (same tag – "done" would replace it).
-        if (route.kind === 'done' && messagedTurns.delete(s.id)) {
+        if (isTextQuestionRoute(route, next, at)) {
+          // WP-159: only new questions are reported (a background agent's turn repeats none); the
+          // body is the first open question, the title counts them. It stands in for "done".
+          const notice = s.textQuestions.claimNotification();
+          if (notice === null) {
+            log.debug({ entryId: s.id }, 'notification "questions in text" skipped – no new question');
+          } else {
+            deliverNotification(s, route, clients, settings, notice.preview, notice.count);
+          }
+        } else if (route.kind === 'done' && messagedTurns.delete(s.id)) {
+          // WP-130 (ADR-274): Claude's message already said it (same tag – "done" would replace it).
           log.debug({ entryId: s.id }, 'notification "done" skipped – the turn sent a message');
         } else {
           deliverNotification(s, route, clients, settings, null);
         }
       }
-      if (decisionsCleared(prev, next)) clearNotifications(s.id);
+      if (decisionsCleared(prev, next) || textQuestionsCleared(prev, next)) clearNotifications(s.id);
       planSleep(s, pub.presence());
     },
     claudeMessage: (s, body) => {
@@ -923,6 +955,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       s.cancelTimers();
       states.delete(s.id);
       messagedTurns.delete(s.id);
+      turnStarts.delete(s.id);
+      s.textQuestions.dispose();
       try {
         stores.registry.remove(s.id);
       } catch (error) {
@@ -934,6 +968,10 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       // WP-77: the draft goes with the entry (the only file that is deleted).
       stores.drafts?.remove(s.id).catch((error: unknown) => {
         log.warn({ err: error, entryId: s.id }, 'draft of a removed entry could not be deleted');
+      });
+      // WP-159: so do its "questions in text" (Parallax's own, like the draft).
+      stores.textQuestions?.remove(s.id).catch((error: unknown) => {
+        log.warn({ err: error, entryId: s.id }, 'text questions of a removed entry could not be deleted');
       });
       // HostState.profiles[].entryCount changed.
       publishHostState();
@@ -962,6 +1000,14 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       publishHostState();
       // ADR-105: idle sleep on/off and its minutes apply at once.
       for (const s of states.values()) planSleep(s, presence());
+      // WP-159 (§3.8): off → every list, file and cache is cleared; on → detected anew at the next load
+      // (at once for entries that are open or run – never all entries).
+      const detection = textQuestionDetection(next);
+      if (detection !== textQuestionDetection(prev)) {
+        for (const s of states.values()) {
+          s.textQuestions.setEnabled(detection, s.runtime !== null || s.mirror !== null);
+        }
+      }
     },
   };
 
@@ -1089,7 +1135,10 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       } catch (error) {
         log.error({ err: error }, 'processes.json could not be loaded – no orphan cleanup');
       }
-      for (const entry of stores.registry.list()) {
+      // WP-159: without detection the registry cache of "questions in text" counts no more.
+      const detection = textQuestionDetection(stores.settings.get());
+      for (const stored of stores.registry.list()) {
+        const entry = detection ? stored : withoutTextQuestions(stored);
         states.set(entry.id, new EntryState(core, entry, registryFacts(entry)));
       }
       startOrphanCleanup(records);
@@ -1238,6 +1287,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
           stores.catalogs.flush(),
           stores.commandCatalogs.flush(),
           stores.drafts?.flush(),
+          stores.textQuestions?.flush(),
         ]);
         for (const result of flushes) {
           if (result.status === 'rejected')

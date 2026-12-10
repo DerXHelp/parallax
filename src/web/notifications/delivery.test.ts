@@ -70,6 +70,7 @@ function notification(
     entryId,
     title: 'Auth service',
     body: null,
+    textQuestionCount: null,
     delivery,
     at: sampleTime(),
     windowNotified: false,

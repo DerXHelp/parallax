@@ -15,6 +15,7 @@ import { de as navigationDe } from '@web/shell/navigation/i18n/de';
 import { de as newSessionDe } from '@web/shell/new-session/i18n/de';
 import { de as serverShutdownDe } from '@web/shell/server-shutdown/i18n/de';
 import { de as sidePanelDe } from '@web/shell/side-panel/i18n/de';
+import { de as walkthroughDe } from '@web/shell/walkthrough/i18n/de';
 import { de } from './de';
 import type { Dictionary } from './dictionaries';
 import { errorReasonsDe, errorsDe } from './errors.de';
@@ -45,4 +46,5 @@ export const deDictionary: Dictionary = {
   changes: changesDe,
   worktrees: worktreesDe,
   search: searchDe,
+  walkthrough: walkthroughDe,
 };

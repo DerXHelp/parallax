@@ -93,6 +93,7 @@ describe('orderSessions', () => {
         plan: 0,
         elicitation: 0,
         oldestKind: 'permission',
+        oldestAt: null,
         expired: 0,
       },
     });

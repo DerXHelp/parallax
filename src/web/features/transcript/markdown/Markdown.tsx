@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense } from 'react';
 import { cn } from '@web/lib/cn';
+import type { TextQuestionMark } from '@web/lib/text-question-marks';
 
 /**
  * Markdown for assistant text, plans and option previews (also the `Markdown` feature slot for
@@ -26,6 +27,8 @@ export interface MarkdownProps {
   sessionKey?: string;
   /** Directory relative file references resolve against (Markdown file viewer); default: the cwd. */
   baseDir?: string;
+  /** WP-159: "questions in text" of the item to mark (transcript only; a stable array). */
+  textQuestions?: readonly TextQuestionMark[];
   className?: string;
 }
 
@@ -38,12 +41,19 @@ export const Markdown = memo(function Markdown({
   streaming = false,
   sessionKey,
   baseDir,
+  textQuestions,
   className,
 }: MarkdownProps) {
   return (
     <div data-slot="markdown" className={cn('text-ui min-w-0 leading-relaxed break-words', className)}>
       <Suspense fallback={<PlainText text={text} />}>
-        <MarkdownRenderer text={text} streaming={streaming} sessionKey={sessionKey} baseDir={baseDir} />
+        <MarkdownRenderer
+          text={text}
+          streaming={streaming}
+          sessionKey={sessionKey}
+          baseDir={baseDir}
+          textQuestions={textQuestions}
+        />
       </Suspense>
     </div>
   );

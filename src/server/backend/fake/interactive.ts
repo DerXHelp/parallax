@@ -27,7 +27,8 @@
  * `fake:workers` (two background agents and a background shell at once); WP-73 (claudeSettings.ts):
  * `fake:claude-model <model|none>` and `fake:model-picker [replace|off]` (Claude's own settings); WP-95 (cliNotices.ts):
  * `fake:cli-notices` (permission check, repository change, model fallback, missing files, held peer
- * message). A prompt with images, PDFs, attached files or inline pastes
+ * message); WP-159 (textQuestions.ts): `fake:rueckfragen` ("questions in text" in interim text,
+ * paragraph, list and the section „Offen für dich“, plus a repeat, a quoted question and code). A prompt with images, PDFs, attached files or inline pastes
  * gets "Fake: received …" (ADR-103, ADR-146); the first prompt of a start without resume that is
  * the engine's fresh-context prompt gets "Fake: implementing plan (N lines)"; anything else gets a
  * thought plus a streamed "Echo: …". Decisions really wait for the engine; interrupt() and
@@ -78,6 +79,7 @@ import {
   todo,
   writesLost,
 } from './phase3';
+import { FAKE_TEXT_QUESTIONS_KEYWORD, textQuestions } from './textQuestions';
 import { longBash, summaryTurn } from './overview';
 import { workers } from './workers';
 import { implementPlan, isImplementPlanPrompt, plan } from './plan';
@@ -521,6 +523,9 @@ async function handle(
       break;
     case 'fake:todo':
       await todo(ctx, c, turn);
+      break;
+    case FAKE_TEXT_QUESTIONS_KEYWORD:
+      await textQuestions(ctx, c, turn);
       break;
     case 'fake:files':
       await files(ctx, c, turn);

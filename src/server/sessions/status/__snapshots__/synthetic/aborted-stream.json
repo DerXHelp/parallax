@@ -30,6 +30,7 @@
       "plan": 0,
       "elicitation": 0,
       "oldestKind": null,
+      "oldestAt": null,
       "expired": 0
     },
     "unread": false,
@@ -44,6 +45,7 @@
       "endedAt": "2026-10-15T08:00:00.147Z",
       "durationMs": 1200
     },
-    "errorCode": null
+    "errorCode": null,
+    "openTextQuestions": 0
   }
 }

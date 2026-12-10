@@ -25,8 +25,10 @@ import {
   type Settings,
   type TranscriptItem,
 } from '@shared/model';
+import { textQuestionsFileSchema, type TextQuestionsFile } from '@shared/text-questions';
 import { sleep } from '../../lib/async';
 import { sliceAround } from '../../lib/transcriptWindow';
+import type { TextQuestionStore } from '../../store/textQuestions';
 import { isStreamingItem } from '../../store/transcripts';
 import {
   CommandError,
@@ -53,6 +55,8 @@ export interface MemoryStoresSeed {
   plans?: readonly { entryId: EntryId; version: number; text: string }[];
   /** WP-77: stored drafts (like `entries/<id>/draft.json`). */
   drafts?: readonly { entryId: EntryId; draft: Draft }[];
+  /** WP-159: stored "questions in text" (like `entries/<id>/text-questions.json`). */
+  textQuestions?: readonly { entryId: EntryId; file: TextQuestionsFile }[];
   settings?: Settings;
   warnings?: readonly HostWarning[];
 }
@@ -118,6 +122,18 @@ export interface MemoryDraftStore extends DraftStore {
   readonly flushes: number;
 }
 
+/** WP-159: "questions in text" per entry, validated like the file store; saves and removals recorded. */
+export interface MemoryTextQuestionStore extends TextQuestionStore {
+  /** The stored file of an entry (copy), null = none. */
+  file(entryId: EntryId): TextQuestionsFile | null;
+  /** Every save in order (null = cleared). */
+  readonly saves: readonly { entryId: EntryId; file: TextQuestionsFile | null }[];
+  /** Entries whose file was removed (`remove`). */
+  readonly removed: readonly EntryId[];
+  /** `load` calls per entry, in order. */
+  readonly loads: readonly EntryId[];
+}
+
 /** Fixed home of the attachment double (never touched on disk). */
 export const MEMORY_ATTACHMENTS_HOME = 'C:\\work\\sample\\.home';
 
@@ -130,6 +146,7 @@ export interface MemoryStores {
   warnings: MemoryStoreWarnings;
   attachments: MemoryAttachmentFileStore;
   drafts: MemoryDraftStore;
+  textQuestions: MemoryTextQuestionStore;
 }
 
 function lowerBound(items: readonly TranscriptItem[], order: number): number {
@@ -421,6 +438,39 @@ export function createMemoryDraftStore(
   };
 }
 
+export function createMemoryTextQuestionStore(
+  seed: readonly { entryId: EntryId; file: TextQuestionsFile }[] = [],
+): MemoryTextQuestionStore {
+  const files = new Map<EntryId, TextQuestionsFile>(
+    seed.map((s) => [s.entryId, textQuestionsFileSchema.parse(s.file)]),
+  );
+  const saves: { entryId: EntryId; file: TextQuestionsFile | null }[] = [];
+  const removed: EntryId[] = [];
+  const loads: EntryId[] = [];
+  return {
+    saves,
+    removed,
+    loads,
+    load: (entryId) => {
+      loads.push(entryId);
+      return Promise.resolve(structuredClone(files.get(entryId) ?? null));
+    },
+    save: (entryId, file) => {
+      const value = file === null ? null : textQuestionsFileSchema.parse(structuredClone(file));
+      if (value === null) files.delete(entryId);
+      else files.set(entryId, value);
+      saves.push({ entryId, file: structuredClone(value) });
+    },
+    remove: (entryId) => {
+      files.delete(entryId);
+      removed.push(entryId);
+      return Promise.resolve();
+    },
+    flush: () => Promise.resolve(),
+    file: (entryId) => structuredClone(files.get(entryId) ?? null),
+  };
+}
+
 export function createMemoryStores(
   seed: MemoryStoresSeed = {},
   options: MemoryStoresOptions = {},
@@ -435,5 +485,6 @@ export function createMemoryStores(
     warnings: createWarnings(seed.warnings ?? [], options),
     attachments: createAttachments(blobs),
     drafts: createMemoryDraftStore(seed.drafts),
+    textQuestions: createMemoryTextQuestionStore(seed.textQuestions),
   };
 }

@@ -286,6 +286,7 @@ describe('hosts service: status', () => {
       entryId: 'en_00000000000000000000000000000001',
       title: 'Session',
       body: null,
+      textQuestionCount: null,
       delivery: 'system' as const,
       at: '2026-11-18T10:00:00.000Z',
       windowNotified: false,

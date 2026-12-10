@@ -188,7 +188,8 @@ export class SessionView {
     this.pane = page.locator(`section[data-session-key="${key}"]`);
     this.header = this.pane.locator('[data-slot="session-header"]');
     this.composerRoot = this.pane.locator('[data-slot="composer"]');
-    this.composer = this.composerRoot.locator('textarea');
+    // The message field itself (WP-159: the card "Questions in text" has answer fields in the composer too).
+    this.composer = this.composerRoot.locator(`textarea[id="composer-${key}"]`);
     this.transcript = this.pane.locator('[data-slot="transcript"]');
     this.bar = this.pane.locator('[data-slot="decision-bar"]');
     this.card = this.bar.locator('[data-slot="decision-card"]');

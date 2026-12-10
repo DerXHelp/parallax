@@ -103,6 +103,7 @@ import { createReviewStore, type FileReviewStore } from '../store/review';
 import { createAttachmentFileStore } from '../store/attachments';
 import { createBlobStore } from '../store/blobs';
 import { createDraftStore, type FileDraftStore } from '../store/drafts';
+import { createTextQuestionStore, type FileTextQuestionStore } from '../store/textQuestions';
 import { registerContentRoutes } from '../http/content';
 import type { MultiHostService } from '../multihost/ports';
 import { createMultiHostService } from '../multihost/service';
@@ -233,6 +234,8 @@ interface Stores {
   drafts: FileDraftStore;
   /** WP-111 (ADR-254): `entries/<id>/review.json` – the review comments of a session. */
   review: FileReviewStore;
+  /** WP-159 (ADR-311): `entries/<id>/text-questions.json` – the "questions in text" of a session. */
+  textQuestions: FileTextQuestionStore;
   /** Closes every store (errors are logged, never thrown). */
   close(): Promise<void>;
 }
@@ -295,6 +298,8 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
     opened.push({ name: 'drafts', close: () => drafts.close() });
     const review = createReviewStore({ home, warnings });
     opened.push({ name: 'review', close: () => review.close() });
+    const textQuestions = createTextQuestionStore({ home, warnings });
+    opened.push({ name: 'textQuestions', close: () => textQuestions.close() });
     return {
       warnings,
       registry,
@@ -310,6 +315,7 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
       attachments,
       drafts,
       review,
+      textQuestions,
       close: closeOpened,
     };
   } catch (error) {
@@ -934,6 +940,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         drafts: stores.drafts,
         // WP-111 (ADR-254): review comments (`review.*` through the engine's ops).
         review: stores.review,
+        // WP-159 (ADR-311): "questions in text" – detection needs it (and the setting); flushed on shutdown.
+        textQuestions: stores.textQuestions,
       },
       host: {
         serverVersion: instance.serverVersion,
@@ -957,6 +965,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           overview: true,
           favorites: true,
           folderIcons: true,
+          // WP-159 (ADR-311): "questions in text" (tracker, card, marks, send guard).
+          textQuestions: true,
           planReplace: true,
           planReview: true,
         },

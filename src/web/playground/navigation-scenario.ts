@@ -62,7 +62,16 @@ function facts(p: Partial<StatusFacts>): StatusFacts {
 }
 
 function decisionCounts(p: Partial<StatusFacts['decisions']>): StatusFacts['decisions'] {
-  return { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 0, ...p };
+  return {
+    permission: 0,
+    question: 0,
+    plan: 0,
+    elicitation: 0,
+    oldestKind: null,
+    oldestAt: null,
+    expired: 0,
+    ...p,
+  };
 }
 
 interface Row {

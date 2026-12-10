@@ -306,7 +306,15 @@ describe('reduceStatus: server restart (A.10, R0-17)', () => {
       { type: 'server_restart', hadOpenDecisions: true },
       {
         type: 'decisions_changed',
-        decisions: { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 1 },
+        decisions: {
+          permission: 0,
+          question: 0,
+          plan: 0,
+          elicitation: 0,
+          oldestKind: null,
+          oldestAt: null,
+          expired: 1,
+        },
       },
     ]);
     expect(deriveDisplayStatus(facts, NOW)).toMatchObject({
@@ -341,7 +349,15 @@ describe('reduceStatus: flags', () => {
       { type: 'queue_changed', count: 1 },
       {
         type: 'decisions_changed',
-        decisions: { permission: 1, question: 0, plan: 1, elicitation: 0, oldestKind: 'plan', expired: 0 },
+        decisions: {
+          permission: 1,
+          question: 0,
+          plan: 1,
+          elicitation: 0,
+          oldestKind: 'plan',
+          oldestAt: null,
+          expired: 0,
+        },
       },
     ]);
     expect(facts).toMatchObject({ compacting: true, retrying: true, backgroundTasks: 2, queuedPrompts: 1 });

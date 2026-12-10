@@ -65,6 +65,15 @@
   --status-done: var(--success);
   --status-error: var(--destructive);
   --status-idle: var(--muted-foreground);
+  /*
+   * WP-159 (ADR-312): "Questions in text" is a Parallax add-on, never Claude's own question (warning
+   * tone): own teal hue for status, card (dashed border, calm surface) and transcript marks.
+   */
+  --text-questions: oklch(0.5 0.1 195);
+  --text-questions-surface: oklch(0.975 0.012 195);
+  --text-questions-border: oklch(0.5 0.1 195 / 45%);
+  --text-questions-mark: oklch(0.5 0.1 195 / 14%);
+  --status-text-questions: var(--text-questions);
 
   /*
    * Code and links (FIX-R5 V4-04, WCAG AA >= 4.5:1 at 11-12 px): keywords of the Shiki theme
@@ -168,6 +177,10 @@
   --success: oklch(0.74 0.15 150);
   --warning: oklch(0.82 0.14 80);
   --info: oklch(0.72 0.13 250);
+  --text-questions: oklch(0.78 0.11 195);
+  --text-questions-surface: oklch(0.235 0.02 195);
+  --text-questions-border: oklch(0.78 0.11 195 / 40%);
+  --text-questions-mark: oklch(0.78 0.11 195 / 20%);
 
   /* V4-04: keywords 6.7:1 on code blocks, 7.0:1 on the background (was 3.9:1); links 5.6:1 on muted. */
   --syntax-keyword: oklch(0.72 0.15 295);
@@ -267,6 +280,11 @@
   --color-status-done: var(--status-done);
   --color-status-error: var(--status-error);
   --color-status-idle: var(--status-idle);
+  --color-status-text-questions: var(--status-text-questions);
+  --color-text-questions: var(--text-questions);
+  --color-text-questions-surface: var(--text-questions-surface);
+  --color-text-questions-border: var(--text-questions-border);
+  --color-text-questions-mark: var(--text-questions-mark);
 
   --color-profile-slate: var(--profile-slate);
   --color-profile-blue: var(--profile-blue);

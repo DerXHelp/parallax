@@ -39,12 +39,14 @@ import {
 import type { Command, HostCommandName, SessionOp } from '@shared/protocol';
 import { openDecisionCount, type StatusFacts } from '@shared/status';
 import type { SessionViewState } from '@shared/sync';
+import { openTextQuestionCount, textQuestionPreview, type TextQuestion } from '@shared/text-questions';
 import { buildTaskRows, isTaskSourceItem, summarizeRunningTasks, taskSourceItems } from '@shared/tasks';
 import type { AgentBackend } from '../backend/types';
 import type { ClaudeIntegration, LaunchSpec } from '../claude/ports';
 import type { newId } from '../lib/ids';
 import { guiEnvironment, type ProcessFilter, type ProcessQueryResult } from '../lib/process';
 import { getEnvVar } from '../lib/windows';
+import type { TextQuestionStore } from '../store/textQuestions';
 import { isStreamingItem } from '../store/transcripts';
 import {
   CommandError,
@@ -89,6 +91,7 @@ import type { SessionRuntime } from './runtime';
 import type { RunningPlanReview } from './planReview/run';
 import type { PendingSideQuestion } from './sideQuestions';
 import { acceptsAiTitle, aiTitleFrom, carriedTitles, summaryOf, withCurrentConversation } from './summary';
+import { TextQuestionTracker, type TextQuestionItemPage } from './textQuestions/tracker';
 
 // =====================================================================================
 // Engine services shared by all entries (built by manager.ts)
@@ -202,6 +205,12 @@ export interface EngineStores {
    * it). Absent: comments live in memory only (lost with the server run).
    */
   review?: ReviewStore;
+  /**
+   * WP-159 (ADR-311): the "questions in text" per entry (`store/textQuestions.ts`
+   * `createTextQuestionStore`, compose.ts wires it with `features.textQuestions: true`). Absent: no
+   * detection at all (no list, no status `needs-text-reply`, commands see no entries).
+   */
+  textQuestions?: TextQuestionStore;
 }
 
 /**
@@ -209,13 +218,15 @@ export interface EngineStores {
  * decision store knows which plan versions exist (CR3-09, planIndex.ts).
  */
 export type EngineCoreStores = Required<
-  Omit<EngineStores, 'attachments' | 'decisions' | 'drafts' | 'review'>
+  Omit<EngineStores, 'attachments' | 'decisions' | 'drafts' | 'review' | 'textQuestions'>
 > & {
   readonly attachments: AttachmentFileStore | null;
   readonly decisions: PlanIndexedDecisionStore;
   readonly drafts: DraftStore | null;
   /** WP-111: missing = in memory only. */
   readonly review?: ReviewStore;
+  /** WP-159: missing = no detection of "questions in text". */
+  readonly textQuestions?: TextQuestionStore;
 };
 
 export interface NormalizerFns {
@@ -470,6 +481,8 @@ export class EntryState {
    */
   review: ReviewComment[] | null = null;
   private reviewLoading: Promise<ReviewComment[]> | null = null;
+  /** WP-159 (ADR-311): the "questions in text" of the current window (`textQuestions/tracker.ts`). */
+  readonly textQuestions: TextQuestionTracker;
   /** WP-111 (ADR-250/251): creating the worktree / its setup (`summary.worktreeSetup`; runtime only). */
   worktreeSetup: WorktreeSetup | null = null;
   /** WP-111: the start prompt of `session.create` while the setup runs (or failed); see `heldStart`. */
@@ -541,6 +554,26 @@ export class EntryState {
       onDecisionClosed: (decisionId) => {
         this.planReviews.get(decisionId)?.stop('closed');
       },
+    });
+    this.textQuestions = new TextQuestionTracker({
+      entryId: entry.id,
+      enabled: () =>
+        core.stores.textQuestions !== undefined && core.stores.settings.get().textQuestionDetection,
+      now: core.now,
+      conversation: () => {
+        const conversation = this.conversation();
+        return { id: conversation.id, lastOrder: conversation.lastOrder };
+      },
+      readRecent: () => this.textQuestionItems(),
+      readBefore: (beforeOrder, limit) =>
+        core.stores.transcripts.readBefore(this.entry.id, this.conversationId(), beforeOrder, limit),
+      queuedUuids: () => new Set(this.queue.list().map((prompt) => prompt.messageUuid)),
+      publish: (questions) => {
+        this.publishTextQuestions(questions);
+      },
+      newPassageId: () => core.ids.newId('qp'),
+      store: core.stores.textQuestions ?? null,
+      log: core.log,
     });
   }
 
@@ -658,6 +691,8 @@ export class EntryState {
     }
     // WP-71: only task-bearing items and the background list change what runs (no text delta).
     if (ops.some(touchesTasks)) this.updateRunningTasks();
+    // WP-159: after lastOrder (a reset's window starts at the conversation's end).
+    this.textQuestions.observe(ops);
   }
 
   /**
@@ -949,6 +984,34 @@ export class EntryState {
   publishQueue(): void {
     this.emit([{ op: 'detail.patch', patch: { queue: this.queue.list() } }]);
     this.reduce({ type: 'queue_changed', count: this.queue.count() });
+    // WP-159: answers whose prompt left the queue undelivered are sendable again.
+    this.textQuestions.queueChanged();
+  }
+
+  // ---- questions in text (WP-159, ADR-311) ----
+
+  /** The newest items of the current conversation for the tracker: the mirror, else the log's end. */
+  private async textQuestionItems(): Promise<TextQuestionItemPage> {
+    if (this.loading !== null) await this.loading.promise.catch(() => undefined);
+    const mirror = this.mirror;
+    if (mirror !== null && mirror.conversationId === this.conversationId()) {
+      return { items: mirror.items, hasEarlier: mirror.hasEarlier };
+    }
+    return this.core.stores.transcripts.readTail(this.entry.id, this.conversationId(), TEXT_QUESTION_TAIL);
+  }
+
+  /** The tracker's list → open views (`detail.patch`), registry cache, fact `openTextQuestions`. */
+  private publishTextQuestions(questions: readonly TextQuestion[]): void {
+    if (this.removed) return;
+    if (this.mirror !== null || this.loading !== null) {
+      this.emit([{ op: 'detail.patch', patch: { textQuestions: [...questions] } }]);
+    }
+    const count = openTextQuestionCount(questions);
+    const preview = textQuestionPreview(questions);
+    if (this.entry.openTextQuestions !== count || this.entry.textQuestionPreview !== preview) {
+      this.patch((e) => ({ ...e, openTextQuestions: count, textQuestionPreview: preview }));
+    }
+    this.reduce({ type: 'text_questions_changed', count });
   }
 
   // ---- facts ----
@@ -1117,8 +1180,15 @@ export class EntryState {
 
   // ---- mirror / loadView (§3.5.11) ----
 
-  loadView(): Promise<SessionViewState> {
-    return this.mirror === null ? this.ensureMirror() : Promise.resolve(this.mirror);
+  /**
+   * WP-159: the "questions in text" are loaded before the view goes out (their `detail.patch` reaches
+   * the mirror, so the view holds every op published so far).
+   */
+  async loadView(): Promise<SessionViewState> {
+    const view = this.mirror ?? (await this.ensureMirror());
+    if (this.textQuestions.loaded) return view;
+    await this.textQuestions.ensureLoaded();
+    return this.mirror ?? this.ensureMirror();
   }
 
   /** Builds the mirror from the log (+ history fallback); ops meanwhile go to the buffer. */
@@ -1164,7 +1234,11 @@ export class EntryState {
           availableOutputStyles: this.availableOutputStyles,
           draft: this.draft,
         });
-        const base: SessionViewState = { ...built, detail: { ...built.detail, review: [...review] } };
+        // WP-159: the "questions in text" known so far (the tracker's load patches them).
+        const base: SessionViewState = {
+          ...built,
+          detail: { ...built.detail, review: [...review], textQuestions: this.textQuestions.list() },
+        };
         // Phase 3: todos/planFile derived from the items (the base view carries them; no op).
         const { todos, planFile } = this.seedDetail(seedItems, buffer);
         const applied = applyToMirror(base, buffer);
@@ -1226,7 +1300,10 @@ export class EntryState {
       draft: this.draft,
     });
     this.detail.reset();
-    this.mirror = { ...view, detail: { ...view.detail, review: [...(this.review ?? [])] } };
+    this.mirror = {
+      ...view,
+      detail: { ...view.detail, review: [...(this.review ?? [])], textQuestions: this.textQuestions.list() },
+    };
     return this.mirror;
   }
 
@@ -1563,6 +1640,9 @@ const GIT_BRANCH_CHARS = 200;
 /** Items read to seed `todos`/`planFile` when the view's tail was cut (WP-51). */
 export const DETAIL_SEED_ITEMS = 1000;
 
+/** WP-159: items of a dormant entry's log end the "questions in text" tracker reads first. */
+const TEXT_QUESTION_TAIL = 250;
+
 /** ContextBreakdown → the gauge fields stored on the entry (WP-63: with the autocompact threshold). */
 export function gaugeOf(breakdown: ContextBreakdown): ContextGauge {
   return {
@@ -1620,6 +1700,10 @@ export const ARCHIVED_ALLOWED: ReadonlySet<EntryCommandName> = new Set<EntryComm
   'session.setDraft',
   // WP-110 (F6): the unread mark is Parallax's own.
   'session.setUnread',
+  // WP-159 (§5.1): answers to "questions in text" are Parallax's own, like the draft.
+  'textQuestions.update',
+  'textQuestions.dismissMany',
+  'textQuestions.addPassage',
 ]);
 
 /** WP-30 §4.12: open in an external console – never a second writer on the Claude session. */
@@ -1639,6 +1723,10 @@ export const EXTERNAL_ALLOWED: ReadonlySet<EntryCommandName> = new Set<EntryComm
   'session.setDraft',
   // WP-110 (F6): the unread mark is Parallax's own.
   'session.setUnread',
+  // WP-159: answers to "questions in text" are Parallax's own (the console never sees them).
+  'textQuestions.update',
+  'textQuestions.dismissMany',
+  'textQuestions.addPassage',
 ]);
 
 /** The entry is handed off to an external console (recorded, or its status says so). */

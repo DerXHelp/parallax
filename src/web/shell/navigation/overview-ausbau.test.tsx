@@ -79,6 +79,7 @@ async function start(features: { overview?: boolean; search?: boolean } = {}): P
         folderIcons: false,
         planReplace: false,
         planReview: false,
+        textQuestions: false,
       },
     });
   });
@@ -289,6 +290,7 @@ describe('unread, mute, worktrees (WP-115)', () => {
           folderIcons: false,
           planReplace: false,
           planReview: false,
+          textQuestions: false,
         },
       });
     });

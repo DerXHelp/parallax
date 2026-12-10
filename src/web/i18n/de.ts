@@ -179,6 +179,14 @@ export const de: typeof en = {
       show: 'Session anzeigen',
       toastBody: 'Klicken, um die Session anzuzeigen.',
       messageWithBody: '{title} – Nachricht von Claude: {body}',
+      textQuestions: {
+        one: '{title} – Parallax: {count} Frage in Claudes Antwort',
+        other: '{title} – Parallax: {count} Fragen in Claudes Antwort',
+      },
+      textQuestionsWithBody: {
+        one: '{title} – Parallax: {count} Frage in Claudes Antwort: {body}',
+        other: '{title} – Parallax: {count} Fragen in Claudes Antwort: {body}',
+      },
       permission: {
         title: 'Benachrichtigen, wenn eine Session dich braucht',
         description:
@@ -213,6 +221,7 @@ export const de: typeof en = {
     'needs-answer': 'Hat eine Frage',
     'needs-review': 'Plan prüfen',
     'needs-resume': 'Wartet auf Fortsetzen',
+    'needs-text-reply': 'Fragen im Text',
     error: 'Fehler',
     interrupted: 'Unterbrochen',
     'rate-limited': 'Rate-Limit erreicht',

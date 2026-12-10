@@ -1,7 +1,19 @@
+import {
+  CHECKPOINT_GROUPS,
+  CHECKPOINT_SECTION_NAMES,
+  clipText,
+  headingOf,
+  NONE_ENTRY,
+  normalizeSectionName,
+  openingFence,
+  plainInline,
+  type CheckpointGroup,
+} from '@shared/markdown';
 import type { PlanAnnotation } from '@shared/model';
-import { openingFence } from './markdown-blocks';
-import { headingOf, type PlanBlock } from './plan-blocks';
-import { clipText, plainInline } from './plain-text';
+import type { PlanBlock } from './plan-blocks';
+
+/** WP-159: the groups and section names moved to `@shared/markdown`, re-exported here. */
+export { CHECKPOINT_GROUPS, normalizeSectionName, type CheckpointGroup };
 
 /**
  * WP-140 §3 (ADR-292): the checkpoints of a plan – what the user has to decide, the open questions
@@ -11,9 +23,6 @@ import { clipText, plainInline } from './plain-text';
  * (else its paragraphs) up to the next heading of the same or a higher level; each knows its block
  * in `splitPlanBlocks(plan)`, so a jump or an answer lands on the right block. Pure.
  */
-
-export const CHECKPOINT_GROUPS = ['decisions', 'questions', 'risks'] as const;
-export type CheckpointGroup = (typeof CHECKPOINT_GROUPS)[number];
 
 export interface PlanCheckpoint {
   group: CheckpointGroup;
@@ -34,72 +43,9 @@ export interface PlanCheckpoints {
 /** Longest entry text (the list shows it clamped anyway). */
 export const CHECKPOINT_TEXT_CHARS = 300;
 
-/**
- * Section names per group, normalized (lowercase, "und"/"&"/"/"/"+" as "and", no numbering, emoji or
- * punctuation around them). Matched exactly – "Entscheidungen" counts, "Getroffene Entscheidungen"
- * (decisions already made) does not.
- */
-const SECTION_NAMES: Readonly<Record<CheckpointGroup, readonly string[]>> = {
-  decisions: [
-    'zu entscheiden',
-    'entscheidungen',
-    'offene entscheidungen',
-    'decisions',
-    'open decisions',
-    'to decide',
-    'decisions to make',
-  ],
-  questions: [
-    'offene fragen',
-    'fragen',
-    'annahmen and offene fragen',
-    'offene fragen and annahmen',
-    'annahmen and fragen',
-    'fragen and annahmen',
-    'fragen an dich',
-    'offene fragen an dich',
-    'open questions',
-    'questions',
-    'assumptions and open questions',
-    'open questions and assumptions',
-    'assumptions and questions',
-    'questions and assumptions',
-    'questions for you',
-    'open questions for you',
-  ],
-  risks: [
-    'risiken',
-    'risiken and nebenwirkungen',
-    'risiken and gegenmaßnahmen',
-    'risks',
-    'risks and side effects',
-    'risks and mitigations',
-  ],
-};
-
 const GROUP_OF_NAME: ReadonlyMap<string, CheckpointGroup> = new Map(
-  CHECKPOINT_GROUPS.flatMap((group) => SECTION_NAMES[group].map((name) => [name, group] as const)),
+  CHECKPOINT_GROUPS.flatMap((group) => CHECKPOINT_SECTION_NAMES[group].map((name) => [name, group] as const)),
 );
-
-/** "III. ", "a) ", "B: " before the name (after digits and symbols are gone; roman up to 39). */
-const LETTER_NUMBERING = /^(?:(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})|[a-z])[.):]\s+/u;
-/**
- * A remark in brackets after the name: "Offene Fragen (bitte beantworten)" – also with punctuation
- * after it ("(bitte beantworten):", WP-140 review).
- */
-const TRAILING_REMARK = /\s*[([][^()[\]]*[)\]][^\p{L}\p{N}]*$/u;
-
-/** The heading text as matched against the section names. */
-export function normalizeSectionName(heading: string): string {
-  let text = heading.normalize('NFKC').toLowerCase().replace(TRAILING_REMARK, '');
-  text = text.replace(/^[^\p{L}]+/u, '').replace(LETTER_NUMBERING, '');
-  return text
-    .replace(/[&+/]/gu, ' and ')
-    .replace(/(?<!\p{L})und(?!\p{L})/gu, ' and ')
-    .replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')
-    .replace(/[^\p{L}]+/gu, ' ')
-    .trim();
-}
 
 /**
  * WP-140 §1: the section in which Claude answers the annotations at the top of a revised plan
@@ -151,10 +97,6 @@ function entryText(block: PlanBlock): string {
   }
   return clipText(plainInline(own.join(' ')), CHECKPOINT_TEXT_CHARS);
 }
-
-/** "Keine.", "None so far", "Keine offenen Fragen." – a section that has nothing to check. */
-const NONE_ENTRY =
-  /^(?:keine|none|no|nichts|nothing|n\/a|entfällt|[-–—])(?:\s+(?:offenen?|open|weiteren?|further|bekannten?|known|besonderen?|particular))?(?:\s+(?:fragen|questions|entscheidungen|decisions|risiken|risks))?(?:\s+(?:bisher|so far|derzeit|aktuell|at the moment|at this time|for now))?[\s.!]*$/iu;
 
 interface OpenSection {
   group: CheckpointGroup;

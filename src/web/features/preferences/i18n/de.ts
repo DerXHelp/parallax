@@ -124,6 +124,10 @@ export const de: typeof en = {
       on: 'Immer an',
       off: 'Aus',
     },
+    textQuestionDetection: {
+      label: 'Fragen im Text erkennen',
+      hint: 'Parallax findet die Fragen in Claudes Antworten (Sätze mit „?“, Punkte unter „Offene Fragen“ …), zeigt sie als „Fragen im Text“ am Eingabefeld und fragt nach, bevor du ohne Antworten sendest. Aus leert die Listen; Claudes eigene Fragen sind nicht betroffen.',
+    },
   },
   server: {
     port: 'Port',

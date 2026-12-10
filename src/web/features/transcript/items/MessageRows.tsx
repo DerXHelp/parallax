@@ -28,13 +28,14 @@ import { Spinner } from '@web/ui/spinner';
 import { CappedContent } from '../components/CappedContent';
 import { Disclosure } from '../components/Disclosure';
 import { ImageThumb } from '../components/ImageThumb';
-import { QueuedIdsContext } from '../context';
+import { QueuedIdsContext, TextQuestionsContext, useTranscriptSettings } from '../context';
 import { useLazyTranscriptT } from '../i18n-lazy';
 import { renameEchoTitle, renameTitle } from '../lib/rename';
 import { collapsedPreview, countLines, foreignPreview } from '../lib/text';
 import { withdrawQueuedMessage } from '../lib/withdraw';
 import { Markdown } from '../markdown/Markdown';
 import { expansionKey, useExpanded } from '../state/expansion';
+import { useItemTextQuestionMarks, usePassageItem } from '../state/text-questions';
 
 /** User text, assistant text (streaming Markdown), thinking and queued prompts. */
 
@@ -342,6 +343,11 @@ export const QueuedPromptRow = memo(function QueuedPromptRow({
   );
 });
 
+/**
+ * Claude's text as Markdown. WP-159 (ADR-312): with "questions in text" on, its questions are marked
+ * (number buttons → the card's answer field, event delegation in TranscriptView), and a text of the
+ * current window carries `data-passage` – a selection in it may be answered ("Answer (C)").
+ */
 export const AssistantTextRow = memo(function AssistantTextRow({
   item,
   sessionKey,
@@ -350,10 +356,16 @@ export const AssistantTextRow = memo(function AssistantTextRow({
   sessionKey: string;
 }) {
   const t = useT();
+  const readOnly = useTranscriptSettings()?.readOnly === true;
+  const textQuestions = useContext(TextQuestionsContext) && !readOnly;
+  const marks = useItemTextQuestionMarks(sessionKey, item.id, textQuestions && !item.streaming);
+  const passage = usePassageItem(sessionKey, item.id, textQuestions);
   return (
     <div
       data-item-kind="assistant_text"
+      data-item-id={item.id}
       data-streaming={item.streaming ? 'true' : undefined}
+      data-passage={passage ? '' : undefined}
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1"
     >
       <span className="sr-only">{t('transcript.assistant.label')}</span>
@@ -363,7 +375,7 @@ export const AssistantTextRow = memo(function AssistantTextRow({
           {t('transcript.assistant.localCommand', { command: item.localCommand.command })}
         </span>
       )}
-      <Markdown text={item.text} streaming={item.streaming} sessionKey={sessionKey} />
+      <Markdown text={item.text} streaming={item.streaming} sessionKey={sessionKey} textQuestions={marks} />
       {item.streaming ? (
         <span
           aria-hidden

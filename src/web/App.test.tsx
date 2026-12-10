@@ -380,6 +380,11 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
   },
   // WP-151: a plan hit of the search.
   openPlan: { kind: 'openPlan', sessionKey: PLAYGROUND_SESSION_KEYS.main, version: null },
+  // WP-159: the walk-through arrived at an unread session (handled by the transcript, package 159c).
+  'transcript.revealSinceLastVisit': {
+    kind: 'transcript.revealSinceLastVisit',
+    sessionKey: PLAYGROUND_SESSION_KEYS.main,
+  },
   // WP-142: `/exit` – the sidebar archives the session (last here: the session is gone afterwards).
   'session.exit': { kind: 'session.exit', sessionKey: PLAYGROUND_SESSION_KEYS.main },
 };
@@ -622,8 +627,9 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
         await user.clear(composer);
         continue;
       }
-      if (request.kind === 'revealItem') {
-        // WP-115: the transcript of the selected session takes the jump to a search hit (no dialog).
+      if (request.kind === 'revealItem' || request.kind === 'transcript.revealSinceLastVisit') {
+        // WP-115: the transcript of the selected session takes the jump to a search hit; WP-159: the
+        // walk-through's jump to "Since you were last here" (both without a dialog).
         continue;
       }
       if (request.kind === 'session.exit') {
@@ -751,7 +757,15 @@ describe('session header (status only, ADR-041/042)', () => {
         {
           runState: 'idle',
           unread: false,
-          decisions: { permission: 0, question: 0, plan: 0, elicitation: 0, oldestKind: null, expired: 1 },
+          decisions: {
+            permission: 0,
+            question: 0,
+            plan: 0,
+            elicitation: 0,
+            oldestKind: null,
+            oldestAt: null,
+            expired: 1,
+          },
         },
       );
     });
@@ -961,6 +975,7 @@ describe('notifications (A.9, Phase-1 minimum)', () => {
           entryId: PLAYGROUND_ENTRIES.decisions,
           title: 'Three open decisions',
           body: null,
+          textQuestionCount: null,
           delivery: 'in_app',
           at: sampleTime(),
           windowNotified: false,
@@ -990,6 +1005,7 @@ describe('notifications (A.9, Phase-1 minimum)', () => {
           entryId: PLAYGROUND_ENTRIES.decisions,
           title: 'Three open decisions',
           body: null,
+          textQuestionCount: null,
           delivery: 'system',
           at: sampleTime(),
           windowNotified: false,

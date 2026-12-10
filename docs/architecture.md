@@ -1628,8 +1628,8 @@ Subagent-Messages werden immer über `parent_tool_use_id` unter das Agent-`tool_
 
 Der Server hält **Fakten** (`StatusFacts`: `runState`, Entscheidungszähler, `unread`,
 `backgroundTasks`, `queuedPrompts`, `rateLimitedUntil`, `compacting`, `retrying`, `wakeupAt`,
-`lastTurn`, `errorCode`); Server (Benachrichtigungen) und UI leiten die Anzeige mit derselben reinen
-Funktion ab. „Wartet“ ist **kein** `runState`, sondern folgt aus offenen Entscheidungen.
+`lastTurn`, `errorCode`, seit WP-159 `openTextQuestions` und `decisions.oldestAt`); Server
+(Benachrichtigungen) und UI leiten die Anzeige mit derselben reinen Funktion ab. „Wartet“ ist **kein** `runState`, sondern folgt aus offenen Entscheidungen.
 
 | runState | Bedeutung |
 |---|---|
@@ -1662,6 +1662,9 @@ User-Stop führt über `idle` zu `lastTurn.outcome = 'interrupted'`, nicht zu `i
   `sleeping`, sonst unverändert; danach `decisions_changed` mit `expired` (→ `needs-resume`).
   `unread` und `context` kommen aus dem Registry-Eintrag (R0-17).
 - `rate_limit rejected` → `rateLimitedUntil = resetsAt`.
+- `text_questions_changed` (WP-159, ADR-311) → `openTextQuestions = count`, sonst nichts. Der Tracker sendet es beim
+  Erkennen, also vor `turn_result`, damit zwischen „Arbeitet“ und „Fragen im Text“ kein „Fertig“ aufblitzt.
+  `decisions_changed` trägt `oldestAt` (Zeit der ältesten offenen Entscheidung) mit.
 
 **`deriveDisplayStatus(facts, now)`** – erste zutreffende Zeile gewinnt (`kind` ist zugleich Icon-
 und i18n-Schlüssel `status.<kind>`):
@@ -1673,6 +1676,7 @@ und i18n-Schlüssel `status.<kind>`):
 | 3 | `runState = interrupted` und `decisions.expired > 0` (ADR-016) | `needs-resume` | ja | 0 |
 | 4 | `runState = error` | `error` | nein | 1 |
 | 5 | `runState = interrupted` | `interrupted` | nein | 1 |
+| 5a | `openTextQuestions > 0`, `queuedPrompts = 0` und `runState ∈ {idle, sleeping}` (WP-159, ADR-311) | `needs-text-reply` | ja | 0 |
 | 6 | `rateLimitedUntil > now` und `runState ∈ {idle, sleeping}` | `rate-limited` | nein | 1 |
 | 7 | `runState = starting` | `starting` | nein | 2 |
 | 8 | `runState = working` | `working` | nein | 2 |
@@ -1684,7 +1688,9 @@ und i18n-Schlüssel `status.<kind>`):
 `unread` und Badges (`background`, `compacting`, `retrying`, `queued`, `expiredDecisions`) werden
 immer durchgereicht, `rateLimitedUntil` nur, wenn es in der Zukunft liegt. `needs-resume` hat ein
 eigenes Icon (nicht das der aktiven Entscheidungen) und zählt zu „Wartet“ (Filterknopf, Alt+N, Fenstertitel); die Aktion
-ist „Fortsetzen & Plan freigeben“ bzw. „Fortsetzen“.
+ist „Fortsetzen & Plan freigeben“ bzw. „Fortsetzen“. `needs-text-reply` („Fragen im Text“) ist ein Aufsatz von
+Parallax, nicht Claudes Frage-Werkzeug (`needs-answer`): eigenes Symbol (Textsuche) und eigener Farbton
+(`--status-text-questions`, Türkis statt Warnfarbe); Claude wartet dabei nicht, der Turn ist beendet.
 
 **Puls (WP-71):** in dichten Listen (Sidebar-Zeile, Rail) pulsieren `working`/`starting` kräftig
 (1,6 s) und `background` sanft (3 s): eine Scheibe in `status-working` hinter dem Symbol mit Tailwinds
@@ -1703,6 +1709,7 @@ eine aktive Remote-Control-Bridge aus (`isRemoteControlActive`: connecting/conne
 |---|---|---|
 | `needs-permission` / `needs-answer` / `needs-review` | mehr offene Entscheidungen als zuvor → Art der **neu hinzugekommenen** (R0-13); sonst bei `prev.kind ≠ next.kind` die Art von `next.kind` | `permission` / `question` / `plan` |
 | `needs-resume` | entsteht nur beim Serverstart | `null` |
+| `needs-text-reply` | `prev.kind ∈ {working, background}`; Tor wie „Fertig“ (`lastTurn.durationMs ≥ minDoneTurnMs`), außer `lastTurn` fehlt oder ist älter als `ctx.turnStartedAt` (dann ohne Tor). Ob neue Fragen dazukamen (höchste Nummer gestiegen), prüft der Server | `question` mit `notify.textQuestionCount` |
 | `done` | `prev.kind ∈ {working, background, starting}` und `lastTurn.durationMs ≥ minDoneTurnMs` | `done` |
 | `error` | `prev.kind ≠ error` | `error` |
 | `rate-limited` | `prev.kind ≠ rate-limited` | `rate_limit` |

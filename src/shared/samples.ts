@@ -112,11 +112,12 @@ import {
   type SessionSnapshot,
 } from './protocol';
 import { INITIAL_STATUS_FACTS, type StatusFacts } from './status';
+import { textQuestionIdOf, type TextQuestion } from './text-questions';
 
 // ---- Fixed ids and times ----
 
 /** Deterministic id `<prefix>_<n as 32 hex>` (e.g. `en_000…01`). */
-export function sampleId<P extends 'en' | 'cv' | 'dc' | 'cl' | 'pf' | 'rc'>(
+export function sampleId<P extends 'en' | 'cv' | 'dc' | 'cl' | 'pf' | 'rc' | 'qp'>(
   prefix: P,
   n = 1,
 ): `${P}_${string}` {
@@ -268,6 +269,7 @@ export function sampleSettings(p: Partial<Settings> = {}): Settings {
     notifications: sampleNotificationSettings(),
     idleSleep: { ...DEFAULT_IDLE_SLEEP },
     promptSuggestions: true,
+    textQuestionDetection: true,
     port: null,
     autostart: { ...DEFAULT_AUTOSTART },
     editor: sampleEditorSettings(),
@@ -661,6 +663,8 @@ export function sampleEntry(p: Partial<Entry> = {}): Entry {
     baseSha: null,
     workDir: null,
     pendingStart: null,
+    openTextQuestions: 0,
+    textQuestionPreview: null,
     ...p,
   };
 }
@@ -783,6 +787,7 @@ export function sampleSummary(p: Partial<SessionSummary> = {}): SessionSummary {
     baseSha: null,
     workDir: null,
     worktreeSetup: null,
+    textQuestionPreview: null,
     ...p,
   };
 }
@@ -1469,12 +1474,35 @@ export function sampleDetail(p: Partial<SessionDetail> = {}): SessionDetail {
     latestPlanVersion: null,
     availableOutputStyles: [],
     draft: null,
+    textQuestions: [],
     review: [],
     ...p,
   };
 }
 
 // ---- WP-110: review, git service, search ----
+
+/** WP-159: a detected "question in text" in an assistant text of the sample conversation. */
+export function sampleTextQuestion(p: Partial<TextQuestion> = {}): TextQuestion {
+  const itemId = p.itemId ?? 'it_sample_answer';
+  return {
+    id: textQuestionIdOf(itemId, 1),
+    number: 1,
+    source: 'detected',
+    kind: 'sentence',
+    itemId,
+    alsoIn: [],
+    text: 'Should finished, unread sessions be included?',
+    context: 'Should finished, unread sessions be included? Otherwise only the waiting ones count.',
+    section: 'Open',
+    quote: null,
+    dismissed: false,
+    answer: '',
+    pendingPrompt: null,
+    updatedAt: sampleTime(),
+    ...p,
+  };
+}
 
 export function sampleReviewComment(p: Partial<ReviewComment> = {}): ReviewComment {
   return {

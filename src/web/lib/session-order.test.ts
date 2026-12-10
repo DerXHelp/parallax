@@ -40,6 +40,7 @@ function entry(n: number, p: Partial<SessionSummary> & { waiting?: boolean; minu
                 plan: 0,
                 elicitation: 0,
                 oldestKind: 'permission',
+                oldestAt: null,
                 expired: 0,
               },
             }

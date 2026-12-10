@@ -1,4 +1,5 @@
-import { LIMITS, parseSessionKey, type BlobId, type PromptPriority } from '@shared/common';
+import { LIMITS, parseSessionKey, type BlobId, type MessageUuid, type PromptPriority } from '@shared/common';
+import { makeError, type ErrorPayload } from '@shared/errors';
 import type { Decision, DecisionResponse, PlanAnnotation } from '@shared/model';
 import type { TranslationKey, TranslationParams } from '@web/i18n';
 import { buildPlanFeedback } from '@web/lib/plan-feedback';
@@ -73,9 +74,41 @@ export function answerFromText(
   }
 }
 
+export type SendPromptResult = { ok: true; messageUuid: MessageUuid } | { ok: false; error: ErrorPayload };
+
 /**
  * Sends a prompt; `attachments` are blob ids of uploaded images, PDFs and files (ADR-103/146) – the
- * text may then be empty; `pastes` are pasted texts that stand verbatim in `text` (ADR-146).
+ * text may then be empty; `pastes` are pasted texts that stand verbatim in `text` (ADR-146). WP-159:
+ * `textQuestionIds` = the "questions in text" whose answers the prompt carries (only sent when there
+ * are some). The failure is returned for the caller to show (the send guard shows it in its popover).
+ */
+export async function sendPromptResult(
+  sessionKey: string,
+  text: string,
+  priority: PromptPriority,
+  attachments: readonly BlobId[] = [],
+  pastes: readonly string[] = [],
+  textQuestionIds: readonly string[] = [],
+): Promise<SendPromptResult> {
+  const parsed = parseSessionKey(sessionKey);
+  if (parsed === null) return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'sessionKey' }) };
+  try {
+    const { messageUuid } = await sendCommand(sessionKey, {
+      name: 'session.sendPrompt',
+      entryId: parsed.entryId,
+      prompt: { text, attachments: attachments.map((blobId) => ({ blobId })), pastes: [...pastes] },
+      priority,
+      ...(textQuestionIds.length === 0 ? {} : { textQuestionIds: [...textQuestionIds] }),
+    });
+    return { ok: true, messageUuid };
+  } catch (caught) {
+    return { ok: false, error: errorPayloadOf(caught) };
+  }
+}
+
+/**
+ * `sendPromptResult` with the failure as a notice; resolves the `messageUuid` of the prompt (WP-159:
+ * instead of a boolean), null after a failure.
  */
 export async function sendPrompt(
   sessionKey: string,
@@ -83,21 +116,12 @@ export async function sendPrompt(
   priority: PromptPriority,
   attachments: readonly BlobId[] = [],
   pastes: readonly string[] = [],
-): Promise<boolean> {
-  const parsed = parseSessionKey(sessionKey);
-  if (parsed === null) return false;
-  try {
-    await sendCommand(sessionKey, {
-      name: 'session.sendPrompt',
-      entryId: parsed.entryId,
-      prompt: { text, attachments: attachments.map((blobId) => ({ blobId })), pastes: [...pastes] },
-      priority,
-    });
-    return true;
-  } catch (caught) {
-    showErrorNotice(errorPayloadOf(caught), { sessionKey, id: `composer.send.${sessionKey}` });
-    return false;
-  }
+  textQuestionIds: readonly string[] = [],
+): Promise<MessageUuid | null> {
+  const result = await sendPromptResult(sessionKey, text, priority, attachments, pastes, textQuestionIds);
+  if (result.ok) return result.messageUuid;
+  showErrorNotice(result.error, { sessionKey, id: `composer.send.${sessionKey}` });
+  return null;
 }
 
 export async function interruptSession(sessionKey: string): Promise<boolean> {

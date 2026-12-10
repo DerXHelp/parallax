@@ -241,7 +241,7 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
     log.info({ hostId, entryId, kind, click: launchUri !== null, silent }, 'relay toast');
     shown.set(tag, hostId);
     const request: ToastRequest = {
-      title: toastText(language, kind, title),
+      title: toastText(language, kind, title, notification.textQuestionCount),
       body: relayToastBody(language, host.name, notification.body),
       tag,
       launchUri,

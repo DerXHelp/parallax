@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleSummary, SAMPLE_TIME } from '@shared/samples';
+import { sampleStatusFacts, sampleSummary, SAMPLE_TIME } from '@shared/samples';
 import { activityVerb, parseMcpName, sessionLine } from './activity';
 
 describe('parseMcpName', () => {
@@ -35,16 +35,30 @@ describe('activityVerb', () => {
 });
 
 describe('sessionLine (WP-65 §1.1)', () => {
-  const turnSummary = { source: 'claude' as const, text: 'Fixed the login.', category: 'completed', needsAction: false, at: SAMPLE_TIME };
+  const turnSummary = {
+    source: 'claude' as const,
+    text: 'Fixed the login.',
+    category: 'completed',
+    needsAction: false,
+    at: SAMPLE_TIME,
+  };
 
   it('while working: the CLI sentence, else the running tool, else thinking', () => {
-    expect(sessionLine(sampleSummary({ activity: { kind: 'claude', text: 'Writing tests' } }), 'working')).toEqual({
+    expect(
+      sessionLine(sampleSummary({ activity: { kind: 'claude', text: 'Writing tests' } }), 'working'),
+    ).toEqual({
       kind: 'claude',
       text: 'Writing tests',
       attention: false,
     });
     expect(
-      sessionLine(sampleSummary({ activity: { kind: 'tool', tool: 'Write', target: 'handy.txt', awaiting: false }, turnSummary }), 'working'),
+      sessionLine(
+        sampleSummary({
+          activity: { kind: 'tool', tool: 'Write', target: 'handy.txt', awaiting: false },
+          turnSummary,
+        }),
+        'working',
+      ),
     ).toEqual({ kind: 'tool', verb: 'write', tool: 'Write', target: 'handy.txt', attention: false });
     expect(sessionLine(sampleSummary({ activity: { kind: 'thinking' } }), 'working')).toEqual({
       kind: 'thinking',
@@ -58,10 +72,15 @@ describe('sessionLine (WP-65 §1.1)', () => {
       text: 'Fixed the login.',
       attention: false,
     });
-    expect(sessionLine(sampleSummary({ turnSummary: { ...turnSummary, needsAction: true } }), 'done')?.attention).toBe(true);
+    expect(
+      sessionLine(sampleSummary({ turnSummary: { ...turnSummary, needsAction: true } }), 'done')?.attention,
+    ).toBe(true);
     expect(sessionLine(sampleSummary({ turnSummary }), 'error')?.attention).toBe(true);
     expect(
-      sessionLine(sampleSummary({ activity: { kind: 'tool', tool: 'Bash', target: 'rm x', awaiting: false } }), 'needs-permission')?.attention,
+      sessionLine(
+        sampleSummary({ activity: { kind: 'tool', tool: 'Bash', target: 'rm x', awaiting: false } }),
+        'needs-permission',
+      )?.attention,
     ).toBe(true);
   });
 
@@ -80,6 +99,27 @@ describe('sessionLine (WP-65 §1.1)', () => {
     });
     expect(awaiting('WebSearch', null)).toMatchObject({ verb: 'awaiting', target: 'WebSearch' });
     expect(awaiting('mcp__github__search', null)).toMatchObject({ verb: 'awaiting', target: 'search' });
+  });
+
+  it('WP-159: "questions in text" replace the turn summary – count and first question, own kind', () => {
+    const summary = sampleSummary({
+      turnSummary,
+      textQuestionPreview: '  Should unread sessions be included? ',
+      status: sampleStatusFacts({ openTextQuestions: 3 }),
+    });
+    expect(sessionLine(summary, 'needs-text-reply')).toEqual({
+      kind: 'text-questions',
+      count: 3,
+      preview: 'Should unread sessions be included?',
+      attention: true,
+    });
+    expect(sessionLine({ ...summary, textQuestionPreview: null }, 'needs-text-reply')).toMatchObject({
+      kind: 'text-questions',
+      preview: null,
+    });
+    // Another status (a decision goes first, working shows the live line): not this line.
+    expect(sessionLine(summary, 'needs-permission')).toMatchObject({ kind: 'summary', attention: true });
+    expect(sessionLine({ ...summary, archived: true }, 'needs-text-reply')).toBeNull();
   });
 
   it('nothing without activity and summary, for archived and external sessions', () => {

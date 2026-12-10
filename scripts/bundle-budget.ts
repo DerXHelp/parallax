@@ -9,7 +9,7 @@
  * Checks (exit code 1 when one fails):
  * - `index-*.js` grows by at most 10 kB raw against the base (WP-60 §1 Nr. 11; base `7ae00c0` until
  *   WP-70, `5d85e44` until WP-89 (ADR-193), `755f607` until December 2026 (ADR-223), since then
- *   `ea27dc4` (ADR-265) – a new base only with an ADR);
+ *   `ea27dc4` (ADR-265) until WP-159, since then the merge of WP-159 (ADR-314) – a new base only with an ADR);
  * - the sum of all start chunks grows by at most 10 kB raw against the same base (R5W-01 counts
  *   every start chunk, so a module moved from `index` into a new start chunk is no saving);
  * - no `dictionary.*` chunk (the non-English dictionaries, ADR-153) is a start chunk.
@@ -27,18 +27,19 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const webRoot = path.join(repoRoot, 'dist', 'web');
 
 /**
- * Base (ADR-265): the dependency update of December 2026 `ea27dc4` (after favorites and the hardened
- * coupling) – `index` and the sum of its 25 start chunks. Before: WP-89e `755f607` (ADR-223; index
+ * Base (ADR-314): the merge of WP-159 ("questions in text", walk-through) into main – `index` and the
+ * sum of its 26 start chunks. Before: `ea27dc4` (ADR-265; index 378,876 / start 1,162,208 raw, 25 start
+ * chunks), WP-89e `755f607` (ADR-223; index
  * 259,488 / start 908,621 raw, 11 start chunks), WP-70 `5d85e44` (ADR-193; index 323,111 / start
  * 889,270 raw, 9 start chunks), WP-60 `7ae00c0` (docs/wp/WP-60.md §2.5; index 383,072 / start 879,955
  * raw, 4 start chunks).
  */
 const BASE = {
-  commit: 'ea27dc4',
-  indexRaw: 378_876,
-  indexGzip: 110_015,
-  startRaw: 1_162_208,
-  startGzip: 353_097,
+  commit: 'WP-159',
+  indexRaw: 499_440,
+  indexGzip: 144_449,
+  startRaw: 1_326_475,
+  startGzip: 400_729,
 };
 /** Allowed growth against BASE, raw bytes. */
 const GROWTH_RAW = 10_000;

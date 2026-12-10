@@ -6,6 +6,15 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ## [Unveröffentlicht]
 
 ### Neu
+- „Fragen im Text“: Stellt Claude Fragen einfach in seiner Antwort, zeigt die Session den neuen Zustand „Fragen im
+  Text“, das Transkript markiert und nummeriert die Fragen, und über dem Eingabefeld sammelt eine Karte mit
+  Parallax-Kennung ein Antwortfeld je Frage; „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine
+  Nachricht. Auch andere Stellen der Antwort lassen sich markieren und beantworten (Taste C), vor dem Senden mit offenen
+  Fragen fragt Parallax kurz nach, und die Benachrichtigung nennt die Zahl der Fragen. Abschaltbar unter Einstellungen →
+  Sessions; eine Vorlage für die eigene `CLAUDE.md` liegt in `docs/rueckfragen-vorlage.md` (WP-159).
+- „Durchgehen“ (Knopf neben „Wartet“ oder Alt+Umschalt+N) führt in einer Runde durch alle Sessions, die auf dich
+  warten, die am längsten wartende zuerst, danach die ungelesenen; nach deiner Antwort geht es von selbst weiter, Alt+N
+  springt in der Runde zur nächsten (WP-159).
 - Startet Claude Code nicht, nennt Parallax jetzt den Grund und die Abhilfe statt „Der Claude-Code-Prozess wurde
   unerwartet beendet“ – etwa noch nicht beantwortete Nutzungsbedingungen (mit Knopf „claude.ai öffnen“), eine
   Unterhaltung, die sich nicht mehr fortsetzen lässt, einen unbrauchbaren Temp-Ordner oder eine Richtlinie der

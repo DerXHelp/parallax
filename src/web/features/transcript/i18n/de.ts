@@ -316,4 +316,17 @@ export const de: typeof en = {
     input: 'Eingabe',
     structured: 'Strukturiertes Ergebnis',
   },
+  textQuestions: {
+    answer: 'Frage im Text {number} beantworten',
+    answered: 'Frage im Text {number} – beantwortet, Antwort bearbeiten',
+    answerPassage: 'Stelle {number} beantworten',
+    answeredPassage: 'Stelle {number} – beantwortet, Antwort bearbeiten',
+    detected: 'Von Parallax erkannt',
+    marked: 'Von dir markiert',
+    toolbar: 'Diese Stelle beantworten',
+    reply: 'Antworten',
+    replyKey: 'C',
+    replyHint: 'Nimmt die Stelle mit Zitat in „Fragen im Text“ am Eingabefeld auf',
+    full: 'Höchstens {max} Stellen',
+  },
 };

@@ -39,6 +39,7 @@ import type { PathRules } from '@shared/paths';
 import type { Notification } from '@shared/protocol';
 import {
   DONE_NOTIFY_MIN_TURN_MS,
+  deriveDisplayStatus,
   notificationFor,
   openDecisionCount,
   type NotificationKind,
@@ -377,7 +378,9 @@ export interface NotificationRoute {
  * `notifications` = `settings.notifications` (ADR-109; default: the defaults of the settings schema).
  * `planned` is null when nothing is delivered (the focused window shows the entry, no client, or
  * the settings filter left nothing). `history` (WP-81): the focus history for the watcher; null =
- * the watcher is never chosen (older callers, tests).
+ * the watcher is never chosen (older callers, tests). `turnStartedAt` (WP-159): when the entry last
+ * went to `working` (the manager remembers it per entry) – the "questions in text" notification keeps
+ * the minimum duration of "done" only for the turn that just ended.
  */
 export function routeNotification(
   prev: StatusFacts,
@@ -389,13 +392,14 @@ export function routeNotification(
   notifications: NotificationSettings = DEFAULT_NOTIFICATION_SETTINGS,
   history: FocusHistory | null = null,
   muted = false,
+  turnStartedAt: string | null = null,
 ): NotificationRoute | null {
   const relay = history === null ? null : relayTarget(clients, history);
   const choice = chooseChannelWithReason(clients, entryId, nativeAvailable || relay !== null, {
     focusedElsewhere: notifications.focusedElsewhere,
     focusedDoneMinMs: notifications.doneMinSeconds * 1000,
   });
-  const kind = notificationFor(prev, next, now, { minDoneTurnMs: choice.minDoneTurnMs });
+  const kind = notificationFor(prev, next, now, { minDoneTurnMs: choice.minDoneTurnMs, turnStartedAt });
   return kind === null ? null : routeOfKind(kind, choice, relay, notifications, muted);
 }
 
@@ -548,4 +552,20 @@ export function presenceSummary(
 /** The last open decision is gone → clear the entry's notification (answered elsewhere). */
 export function decisionsCleared(prev: StatusFacts, next: StatusFacts): boolean {
   return openDecisionCount(prev) > 0 && openDecisionCount(next) === 0;
+}
+
+/**
+ * WP-159: the route reports "questions in text" – kind `question` raised by Parallax' detection (the
+ * entry now shows `needs-text-reply`), not by Claude's question tool.
+ */
+export function isTextQuestionRoute(route: NotificationRoute, next: StatusFacts, now: Date): boolean {
+  return route.kind === 'question' && deriveDisplayStatus(next, now).kind === 'needs-text-reply';
+}
+
+/**
+ * WP-159: the last open "question in text" is gone (answered, dismissed, a new window) and no
+ * decision is open → clear the entry's notification.
+ */
+export function textQuestionsCleared(prev: StatusFacts, next: StatusFacts): boolean {
+  return prev.openTextQuestions > 0 && next.openTextQuestions === 0 && openDecisionCount(next) === 0;
 }

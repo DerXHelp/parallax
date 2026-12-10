@@ -43,6 +43,8 @@ export const decisionCountsSchema = z.object({
   elicitation: z.number().int().nonnegative().default(0),
   /** Kind of the oldest open decision (A.6: the bar shows the oldest one). */
   oldestKind: decisionKindSchema.nullable(),
+  /** WP-159 (ADR-313): when the oldest open decision appeared – "waiting since" of the walk-through; null = none. */
+  oldestAt: isoDateTimeSchema.nullable().default(null),
   /** A.10: read-only cards after a server restart. */
   expired: z.number().int().nonnegative(),
 });
@@ -70,6 +72,11 @@ export const statusFactsSchema = z.object({
   lastTurn: turnInfoSchema.nullable(),
   /** Set exactly when runState is 'error'. */
   errorCode: errorCodeSchema.nullable(),
+  /**
+   * WP-159 (ADR-311): open "questions in text" – questions Parallax found in Claude's text since the
+   * user's last own message (not Claude's question tool). Absent (older producers) = 0.
+   */
+  openTextQuestions: z.number().int().nonnegative().default(0),
 });
 export type StatusFacts = z.infer<typeof statusFactsSchema>;
 
@@ -81,6 +88,7 @@ export const INITIAL_STATUS_FACTS: StatusFacts = Object.freeze({
     plan: 0,
     elicitation: 0,
     oldestKind: null,
+    oldestAt: null,
     expired: 0,
   }),
   unread: false,
@@ -92,6 +100,7 @@ export const INITIAL_STATUS_FACTS: StatusFacts = Object.freeze({
   wakeupAt: null,
   lastTurn: null,
   errorCode: null,
+  openTextQuestions: 0,
 });
 
 // ---- Display (§6.2) ----
@@ -100,12 +109,16 @@ export const INITIAL_STATUS_FACTS: StatusFacts = Object.freeze({
  * The kind is also the icon and i18n key of the status (`status.<kind>`, WP-14). `needs-resume`
  * (ADR-016): interrupted by a server restart with expired decision cards – waits for the user
  * ("Fortsetzen & Plan freigeben"), but has no live decision; own icon, distinct from `needs-*`.
+ * `needs-text-reply` (WP-159, ADR-311): the turn ended with "questions in text" Parallax found in
+ * Claude's answer – Claude does not wait (unlike `needs-answer`, Claude's own question tool); own icon
+ * and color.
  */
 export const DISPLAY_STATUS_KINDS = [
   'needs-permission',
   'needs-answer',
   'needs-review',
   'needs-resume',
+  'needs-text-reply',
   'error',
   'interrupted',
   'rate-limited',
@@ -131,7 +144,7 @@ export interface DisplayStatusBadges {
 
 export interface DisplayStatus {
   kind: DisplayStatusKind;
-  /** Counts for "Wartet auf dich (n)", Ctrl+K order, window title. Only for needs-* (incl. needs-resume). */
+  /** Counts for "Wartet auf dich (n)", Ctrl+K order, window title. Only for needs-* (incl. needs-resume, needs-text-reply). */
   needsAttention: boolean;
   unread: boolean;
   /** Secondary badges (icon + text, never color only – B Barrierearmut). */
@@ -147,6 +160,7 @@ const ATTENTION_KINDS: ReadonlySet<DisplayStatusKind> = new Set<DisplayStatusKin
   'needs-answer',
   'needs-review',
   'needs-resume',
+  'needs-text-reply',
 ]);
 
 /**
@@ -199,6 +213,15 @@ function classify(facts: StatusFacts, now: Date): { kind: DisplayStatusKind; sor
   // Rows 4–6
   if (runState === 'error') return { kind: 'error', sortBucket: 1 };
   if (runState === 'interrupted') return { kind: 'interrupted', sortBucket: 1 };
+  // WP-159 (ADR-311): questions in text wait for the user once the process is idle or asleep; a queued
+  // prompt answers them anyway (then `background`).
+  if (
+    facts.openTextQuestions > 0 &&
+    facts.queuedPrompts === 0 &&
+    (runState === 'idle' || runState === 'sleeping')
+  ) {
+    return { kind: 'needs-text-reply', sortBucket: 0 };
+  }
   if (isFuture(facts.rateLimitedUntil, now) && (runState === 'idle' || runState === 'sleeping')) {
     return { kind: 'rate-limited', sortBucket: 1 };
   }
@@ -301,6 +324,34 @@ function increasedKind(prev: StatusFacts, next: StatusFacts): DecisionKind | nul
   return null;
 }
 
+export interface NotificationContext {
+  minDoneTurnMs: number;
+  /**
+   * WP-159: when the entry last went to `working` (the notifier remembers it); decides whether
+   * `lastTurn` belongs to the turn that just ended. Absent/null = unknown.
+   */
+  turnStartedAt?: string | null;
+}
+
+/**
+ * WP-159 (ADR-311): "questions in text" notify like a question, but only when a turn ends into them
+ * (from working/background, never after resume, a side question or undo) and with the same minimum
+ * turn length as "done" – unless `lastTurn` is not the turn that just ended (then without the gate).
+ * Whether new questions were added since the last notification decides the server (needs numbers).
+ */
+function textReplyNotification(
+  p: DisplayStatusKind,
+  next: StatusFacts,
+  ctx: NotificationContext,
+): NotificationKind | null {
+  if (p !== 'working' && p !== 'background') return null;
+  const turn = next.lastTurn;
+  const started = ctx.turnStartedAt ?? null;
+  const current = turn !== null && (started === null || Date.parse(turn.endedAt) >= Date.parse(started));
+  if (current && turn.durationMs < ctx.minDoneTurnMs) return null;
+  return 'question';
+}
+
 /**
  * Which notification (if any) a status transition triggers (A.9: the server decides the channel,
  * this decides the event). Pure; the server additionally applies presence rules and calls it with
@@ -312,10 +363,11 @@ export function notificationFor(
   prev: StatusFacts,
   next: StatusFacts,
   now: Date,
-  ctx: { minDoneTurnMs: number },
+  ctx: NotificationContext,
 ): NotificationKind | null {
   const p = deriveDisplayStatus(prev, now).kind;
   const n = deriveDisplayStatus(next, now).kind;
+  if (n === 'needs-text-reply') return textReplyNotification(p, next, ctx);
   const needs = NEEDS_NOTIFICATION[n];
   if (needs !== undefined) {
     if (openDecisionCount(next) > openDecisionCount(prev)) {

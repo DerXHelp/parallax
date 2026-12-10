@@ -176,6 +176,7 @@ describe('startServer (composition)', () => {
       folderIcons: true,
       planReplace: true,
       planReview: true,
+      textQuestions: true,
     });
 
     await server.shutdown.stop('command');

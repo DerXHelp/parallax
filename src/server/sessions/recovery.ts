@@ -16,7 +16,18 @@ export function registryFacts(entry: Entry): StatusFacts {
     runState: entry.lastRunState,
     unread: entry.unread,
     errorCode: entry.lastRunState === 'error' ? (entry.lastError?.code ?? 'CLAUDE_PROCESS_CRASHED') : null,
+    // WP-159: the registry cache until the tracker loads the entry's file (the source).
+    openTextQuestions: entry.openTextQuestions,
   };
+}
+
+/**
+ * WP-159: the entry without its cache of "questions in text" (the detection is off: the status must
+ * not show `needs-text-reply` from a list nobody keeps); unchanged when there is nothing to clear.
+ */
+export function withoutTextQuestions(entry: Entry): Entry {
+  if (entry.openTextQuestions === 0 && entry.textQuestionPreview === null) return entry;
+  return { ...entry, openTextQuestions: 0, textQuestionPreview: null };
 }
 
 /** The previous server ended while this entry worked (its open tool calls were cut off). */
