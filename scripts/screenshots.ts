@@ -1,5 +1,5 @@
 /**
- * README screenshots (WP-68, WP-118): the five showcase demos of the playground
+ * README screenshots (WP-68, WP-118, WP-159): the six showcase demos of the playground
  * (`src/web/playground/showcase/`) in German, light and dark, as
  * `docs/screenshots/<name>-<light|dark>.png`. No Parallax server, no `claude`: the playground runs
  * on the Vite dev server only (FakeHost over the in-memory transport, `#playground=<id>&bare`).
@@ -38,6 +38,7 @@ const SHOTS = {
   review: 'showcase-review',
   files: 'showcase-files',
   search: 'showcase-search',
+  questions: 'showcase-questions',
 } as const;
 type ShotName = keyof typeof SHOTS;
 const THEMES = ['light', 'dark'] as const;

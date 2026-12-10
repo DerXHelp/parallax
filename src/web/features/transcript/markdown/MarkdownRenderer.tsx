@@ -249,7 +249,7 @@ function TextQuestionNumber({ node }: Props<'button'>) {
       aria-label={label}
       title={passage ? t('transcript.textQuestions.marked') : t('transcript.textQuestions.detected')}
       className={cn(
-        'bg-text-questions text-background mx-0.5 inline-flex h-3.5 min-w-3.5 cursor-pointer items-center justify-center gap-px rounded-full px-1 align-[0.1em]',
+        'bg-text-questions text-background mr-0.5 ml-1 inline-flex h-3.5 min-w-3.5 cursor-pointer items-center justify-center gap-px rounded-full px-1 align-[0.1em]',
         'text-[0.625rem] leading-none font-semibold select-none after:content-[attr(data-number)] hover:opacity-85',
         'focus-visible:ring-ring/60 outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
       )}

@@ -12,8 +12,9 @@ import { numbered, transcriptBuilder } from './transcript-builder';
 
 /**
  * The showcase transcripts (WP-68): prompts and answers in German, code, commands and CLI output
- * in English. Times are seconds before "now"; the three featured sessions (PayPal, rate limiting,
- * push notifications) are the richest, the others just enough to click through.
+ * in English. Times are seconds before "now"; the featured sessions (PayPal, rate limiting, push
+ * notifications, attendance with "questions in text") are the richest, the others just enough to
+ * click through.
  */
 
 export const OPUS = 'claude-opus-5-5';
@@ -564,6 +565,125 @@ function pushTranscript(now: number): TranscriptItem[] {
   return b.items;
 }
 
+// ---- vereinsapp: attendance (done with "questions in text" – the questions shot, WP-159) ----
+
+const app = (path: string) => `${SHOWCASE_ROOTS.app}\\${path}`;
+
+const ATTENDANCE_MODEL = [
+  "import 'package:cloud_firestore/cloud_firestore.dart';",
+  '',
+  'enum AttendanceState { present, excused, absent }',
+  '',
+  'class Attendance {',
+  '  const Attendance({required this.playerId, required this.state, required this.markedBy});',
+  '',
+  '  final String playerId;',
+  '  final AttendanceState state;',
+  '  final String markedBy;',
+  '',
+  '  static CollectionReference<Map<String, dynamic>> of(String teamId, String eventId) =>',
+  '      FirebaseFirestore.instance',
+  "          .collection('teams/$teamId/events/$eventId/attendance');",
+  '}',
+].join('\n');
+
+const ATTENDANCE_SCREEN = [
+  "import 'package:flutter/material.dart';",
+  "import '../models/event.dart';",
+  "import '../widgets/attendance_list.dart';",
+  '',
+  'class AttendanceScreen extends StatelessWidget {',
+  '  const AttendanceScreen({super.key, required this.event});',
+  '',
+  '  final Event event;',
+  '',
+  '  @override',
+  '  Widget build(BuildContext context) {',
+  '    return Scaffold(',
+  "      appBar: AppBar(title: const Text('Anwesenheit')),",
+  '      body: AttendanceList(teamId: event.teamId, eventId: event.id),',
+  '    );',
+  '  }',
+  '}',
+].join('\n');
+
+/** The answer of the turn: questions in prose, in a list and under "Offen für dich" (no "?"). */
+const ATTENDANCE_ANSWER = [
+  'Die Anwesenheit ist drin: Trainer öffnen im Termin „Anwesenheit“ und haken mit einem Tipp ab, auch zu zweit gleichzeitig. Alle 9 neuen Tests sind grün. Zur Liste selbst:',
+  '',
+  '- Soll die Liste auch Gäste und Probespieler zeigen?',
+  '- Brauchst du einen CSV-Export für den Vorstand?',
+  '',
+  'Die Quote im Profil rechnet über die letzten 90 Tage. Zählen entschuldigte Abwesenheiten dabei mit? Bis dahin lasse ich sie weg.',
+  '',
+  '## Offen für dich',
+  '',
+  '- Die neuen Security Rules vor dem Deploy ansehen (`firestore.rules`, Block `attendance`)',
+  '- Termine ohne Mannschaft wie das Sommerfest bekommen vorerst keine Liste',
+].join('\n');
+
+function attendanceTranscript(now: number): TranscriptItem[] {
+  const b = transcriptBuilder('attendance', 0x689, now, OPUS);
+  b.user(
+    'Trainer sollen beim Training abhaken können, wer da war: pro Termin eine Liste der Mannschaft, im Profil die Quote je Spieler. Speichern bitte in Firestore wie die Termine.',
+    3000,
+  );
+  b.tool('Read', { file_path: SHOWCASE_FILE_PATHS.event }, 2990, {
+    output: numbered("import 'package:cloud_firestore/cloud_firestore.dart';"),
+  });
+  b.tool('Read', { file_path: app('lib\\models\\team.dart') }, 2986, {
+    output: numbered("import 'player.dart';"),
+  });
+  b.tool('Read', { file_path: app('firestore.rules') }, 2982, {
+    output: numbered("rules_version = '2';"),
+  });
+  b.text(
+    'Termine liegen unter `teams/{teamId}/events`. Die Anwesenheit kommt als Untersammlung an den Termin, ein Dokument je Spieler – so überschreiben sich zwei Trainer nicht gegenseitig.',
+    2900,
+  );
+  b.tool('Write', { file_path: app('lib\\models\\attendance.dart'), content: ATTENDANCE_MODEL }, 2500, {
+    output: `File created successfully at: ${app('lib\\models\\attendance.dart')}`,
+    structured: { type: 'create', structuredPatch: [] },
+  });
+  b.tool(
+    'Write',
+    { file_path: app('lib\\screens\\attendance_screen.dart'), content: ATTENDANCE_SCREEN },
+    1800,
+    {
+      output: `File created successfully at: ${app('lib\\screens\\attendance_screen.dart')}`,
+      structured: { type: 'create', structuredPatch: [] },
+    },
+  );
+  b.tool(
+    'Edit',
+    {
+      file_path: app('firestore.rules'),
+      old_string: '      match /events/{eventId} {',
+      new_string: [
+        '      match /events/{eventId} {',
+        '        match /attendance/{playerId} {',
+        '          allow read, write: if isCoach(teamId);',
+        '        }',
+      ].join('\n'),
+    },
+    1200,
+    { output: 'The file has been updated successfully.' },
+  );
+  b.text(
+    'Liste und Regeln stehen. Sollen Spieler ihre eigene Anwesenheit sehen können? Bis du antwortest, sieht nur der Trainer die Liste. Jetzt die Tests:',
+    600,
+  );
+  b.tool(
+    'Bash',
+    { command: 'flutter test test/attendance_test.dart', description: 'Anwesenheits-Tests ausführen' },
+    590,
+    { output: '00:03 +9: All tests passed!' },
+  );
+  b.text(ATTENDANCE_ANSWER, 200);
+  b.turn(180, { durationMs: 2_820_000, numTurns: 17, costUsdTotal: 1.12, costUsdTurn: 1.12 });
+  return b.items;
+}
+
 // ---- infra: Postgres 16 on staging (Remote Control, prompt from the Claude app) ----
 
 function postgresTranscript(now: number): TranscriptItem[] {
@@ -607,4 +727,5 @@ export const SHOWCASE_TRANSCRIPTS = {
   deps: depsTranscript,
   push: pushTranscript,
   postgres: postgresTranscript,
+  attendance: attendanceTranscript,
 } as const;

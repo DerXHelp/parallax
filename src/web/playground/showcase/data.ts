@@ -29,6 +29,7 @@ import {
   sampleSummary,
 } from '@shared/samples';
 import type { StatusFacts } from '@shared/status';
+import { openTextQuestionCount, textQuestionPreview, type TextQuestion } from '@shared/text-questions';
 import type { FakeAck, FakeHost } from '@web/state/fake-host';
 import { SHOWCASE_FILE_PATHS, SHOWCASE_FILTER_WORKTREE, SHOWCASE_ROOTS } from './files';
 import { PLAN_FILE, PLAN_V1, PLAN_V2 } from './plans';
@@ -40,13 +41,15 @@ import {
   showcaseReviewCommand,
 } from './review';
 import { showcaseSearch } from './search';
+import { showcaseTextQuestions } from './text-questions';
 import { HAIKU, OPUS, SHOWCASE_DECISION_IDS, SHOWCASE_TRANSCRIPTS, SONNET } from './transcripts';
 
 /**
  * The README showcase (WP-68): one developer's Thursday afternoon with four invented projects and
- * eight sessions in every interesting state – working, waiting for a permission and a plan, done and
- * new, Remote Control, a background agent, sleeping, archived. Times are relative to `now` (the
- * screenshot script fixes the clock at SHOWCASE_NOW). German content, English code and CLI texts.
+ * nine sessions in every interesting state – working, waiting for a permission and a plan, done and
+ * new, done with "questions in text" (WP-159), Remote Control, a background agent, sleeping, archived.
+ * Times are relative to `now` (the screenshot script fixes the clock at SHOWCASE_NOW). German content,
+ * English code and CLI texts.
  */
 
 export { SHOWCASE_NOW } from './clock';
@@ -64,6 +67,7 @@ export const SHOWCASE_ENTRIES = {
   deps: sampleId('en', 0x686),
   push: sampleId('en', 0x687),
   postgres: sampleId('en', 0x688),
+  attendance: sampleId('en', 0x689),
 } as const;
 type ShowcaseKey = keyof typeof SHOWCASE_ENTRIES;
 
@@ -72,12 +76,27 @@ export const SHOWCASE_SESSION_KEYS = {
   filter: makeSessionKey(LOCAL_HOST_ID, SHOWCASE_ENTRIES.filter),
   rateLimit: makeSessionKey(LOCAL_HOST_ID, SHOWCASE_ENTRIES.rateLimit),
   push: makeSessionKey(LOCAL_HOST_ID, SHOWCASE_ENTRIES.push),
+  attendance: makeSessionKey(LOCAL_HOST_ID, SHOWCASE_ENTRIES.attendance),
 } as const;
 
 const ARCHIVED = [sampleId('en', 0x691), sampleId('en', 0x692), sampleId('en', 0x693)] as const;
 
 function iso(ms: number): string {
   return new Date(ms).toISOString();
+}
+
+/**
+ * WP-159: answers of the attendance session's "questions in text" by number – the first answered in
+ * the card, the second with the quick answer "Entscheide du", the others still open.
+ */
+const ATTENDANCE_ANSWERS: Readonly<Record<number, string>> = {
+  1: 'Ja, aber nur die eigene, nicht die der anderen.',
+  2: 'Entscheide du',
+};
+
+/** The attendance session's questions, detected in its transcript like the server does. */
+function attendanceTextQuestions(now: number): TextQuestion[] {
+  return showcaseTextQuestions(SHOWCASE_TRANSCRIPTS.attendance(now), ATTENDANCE_ANSWERS, iso(now - MINUTE));
 }
 
 function decisionCounts(p: Partial<StatusFacts['decisions']>): StatusFacts['decisions'] {
@@ -124,6 +143,7 @@ interface Row {
 
 function rows(now: number): Row[] {
   const ago = (minutes: number) => iso(now - minutes * MINUTE);
+  const questions = attendanceTextQuestions(now);
   return [
     {
       key: 'paypal',
@@ -297,6 +317,35 @@ function rows(now: number): Row[] {
           sessionUrl: 'https://claude.ai/code/session_01ExampleShowcaseSession',
           error: null,
           wanted: true,
+        },
+      },
+    },
+    {
+      // WP-159: the turn ended with questions in Claude's text – "Fragen im Text" instead of done.
+      key: 'attendance',
+      title: 'Anwesenheit beim Training',
+      cwd: SHOWCASE_ROOTS.app,
+      minutesAgo: 3,
+      startedHoursAgo: 0.9,
+      model: OPUS,
+      modelSetting: 'opus',
+      tokens: 48_300,
+      maxTokens: 200_000,
+      status: {
+        runState: 'idle',
+        openTextQuestions: openTextQuestionCount(questions),
+        lastTurn: { outcome: 'success', endedAt: ago(3), durationMs: 2_820_000 },
+      },
+      extra: {
+        gitBranch: 'feature/attendance',
+        permissionMode: 'acceptEdits',
+        textQuestionPreview: textQuestionPreview(questions),
+        turnSummary: {
+          source: 'parallax',
+          text: 'Anwesenheitsliste für Trainer eingebaut, 9 Tests grün.',
+          category: null,
+          needsAction: false,
+          at: ago(3),
         },
       },
     },
@@ -516,6 +565,8 @@ function detailPatch(key: ShowcaseKey, now: number): Partial<SessionDetail> {
       return { review: filterReview(now) };
     case 'rateLimit':
       return { latestPlanVersion: 2 };
+    case 'attendance':
+      return { textQuestions: attendanceTextQuestions(now) };
     case 'push':
       return {
         backgroundTasks: [
@@ -655,6 +706,8 @@ function hostState(now: number, settings: Settings): HostState {
       transcriptView: 'compact',
       zoom: 85,
       notifications: { ...settings.notifications, mutedProjects: [SHOWCASE_ROOTS.infra] },
+      // WP-159: "Fragen im Text erkennen" on (the default; the questions shot relies on it).
+      textQuestionDetection: true,
       // WP-119: the four projects are favorites (symbols and letters, each its own color).
       favorites: [
         favorite(SHOWCASE_ROOTS.shop, 'Nordlicht-Shop', 'amber', { symbol: 'shopping-cart' }),
@@ -666,7 +719,7 @@ function hostState(now: number, settings: Settings): HostState {
     profiles: [
       sampleProfileSummary({
         claude: sampleClaudeInstallStatus({ version: CLI_VERSION, checkedAt: iso(now - 3 * HOUR) }),
-        entryCount: 11,
+        entryCount: 12,
       }),
     ],
     accountLimits: {

@@ -13,13 +13,13 @@ Parallax auch die Sessions anderer Rechner im selben Netz.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-  <img src="docs/screenshots/overview-light.png" alt="Parallax mit acht Sessions in vier Projekten: links die Seitenleiste mit vier Favoriten und Filter, nach Projekt gruppiert, mit dem Zustand jeder Session, einer Worktree-Session und einem stummgeschalteten Projekt; rechts das Transkript einer arbeitenden Session mit Schrittgruppe, neuer Datei, Diff und laufendem Testlauf, darunter Aufgabenleiste und Eingabefeld">
+  <img src="docs/screenshots/overview-light.png" alt="Parallax mit neun Sessions in vier Projekten: links die Seitenleiste mit vier Favoriten und Filter, nach Projekt gruppiert, mit dem Zustand jeder Session (auch „Fragen im Text“), einer Worktree-Session und einem stummgeschalteten Projekt; rechts das Transkript einer arbeitenden Session mit Schrittgruppe, neuer Datei, Diff und laufendem Testlauf, darunter Aufgabenleiste und Eingabefeld">
 </picture>
 
 **Viele Sessions auf einen Blick.** Ganz oben stehen deine Favoriten: Ein Klick startet dort eine neue Session, ihr Icon
 kennzeichnet das Projekt überall. Die Seitenleiste ordnet die Sessions nach Projekt und zeigt je Session, ob sie
-arbeitet (mit dem aktuellen Schritt), auf eine Freigabe oder einen Plan wartet, fertig und noch ungelesen ist oder
-schläft – dazu Branch, Modell, Kontext und die Abo-Limits. Der Filter darüber zeigt nur Wartende, Arbeitende oder
+arbeitet (mit dem aktuellen Schritt), auf eine Freigabe oder einen Plan wartet, Fragen im Text hat, fertig und noch
+ungelesen ist oder schläft – dazu Branch, Modell, Kontext und die Abo-Limits. Der Filter darüber zeigt nur Wartende, Arbeitende oder
 Ungelesene; eine Session im eigenen Worktree steht unter ihrem Repository. Rechts das Transkript: kompakte
 Schrittgruppen, eine neue Datei, ein Diff und ein laufender Testlauf, der sich in den Hintergrund schicken lässt.
 
@@ -33,6 +33,18 @@ alles andere blockiert; die Karte nennt die offenen Prüfpunkte. Das Seitenpanel
 Risiko, darunter den Plan mit Gliederung. Balken am Rand markieren, was sich seit v1 geändert hat, „+28 −5“ nennt den
 Umfang. Eine Anmerkung schlägt vor, das Standardlimit auf 100 Anfragen pro Minute anzuheben. Im Transkript steht v1 mit
 dem Feedback, das zu v2 geführt hat.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/questions-dark.png">
+  <img src="docs/screenshots/questions-light.png" alt="Fragen im Text: Claudes Antwort mit sechs markierten und nummerierten Fragen, zwei davon schon beantwortet; über dem Eingabefeld die Karte mit Parallax-Kennung, Fortschritt „2 von 6 beantwortet“, einem Antwortfeld je Frage mit Schnellantworten und „Als Nachricht senden“; oben die Leiste „Durchgehen · 2 von 4“, in der Seitenleiste die türkise Zeile „6 Fragen im Text“">
+</picture>
+
+**Fragen im Text beantworten, alles Wartende durchgehen.** Claude hat seine Fragen mitten in die Antwort geschrieben –
+in einen Zwischentext, in eine Liste und unter „Offen für dich“. Parallax findet sie, nummeriert sie im Transkript und
+sammelt sie in einer Karte über dem Eingabefeld: je Frage ein Antwortfeld mit „Ja“, „Nein“ und „Entscheide du“, ✕ für
+alles, was keine Frage ist. „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine Nachricht. Die Karte
+trägt die Kennung „Parallax“, denn Claude wartet nicht darauf – das unterscheidet sie von Claudes eigenen Fragen in
+der Leiste. Oben läuft „Durchgehen“: eine Runde durch alle Sessions, die auf dich warten, hier Station 2 von 4.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-dark.png">
@@ -71,6 +83,11 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   Autocompact, darunter sein Füllstand als feine Linie. Die Zahl wartender Sessions steht auch im Fenstertitel.
 - **„Wartet“** über der Liste zählt die Sessions, die eine Antwort brauchen; jeder Klick führt zur nächsten (auch mit
   Alt+N). Alt+1…9 wählt die Sessions der Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
+- **Durchgehen** (Knopf neben „Wartet“ oder Alt+Umschalt+N): eine Runde durch alles, was auf dich wartet – die am
+  längsten wartende Session zuerst, danach die ungelesenen. Die Leiste oben zeigt „2 von 5“, Zurück und Weiter (Alt+N).
+  Nach deiner Antwort, einer gesendeten Nachricht oder `/exit` geht es von selbst zur nächsten; beim Ankommen steht der
+  Fokus schon auf der Freigabe, der ersten offenen Frage oder dem Sprung zum Neuen. Ob ungelesene Sessions dazugehören,
+  stellst du im Menü der Leiste ein.
 - **Favoriten** für die Verzeichnisse, aus denen du am meisten arbeitest: mit Symbol, zwei Buchstaben oder einem
   eigenen Bild (PNG, JPEG, ICO, SVG …, wird passend verkleinert), Farbe und Name, oben in der Seitenleiste. Ein Klick
   (oder Alt+Umschalt+1…9) startet dort sofort eine Session, auf Wunsch mit einem eigenen Profil; das Icon steht überall,
@@ -121,6 +138,15 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 - **Nicht-modal:** Freigaben, Fragen von Claude und Eingabe-Anfragen von MCP-Servern (Formular oder Link) warten in
   einer Leiste über dem Eingabefeld, die übrigen Sessions laufen weiter. Geantwortet wird per Klick oder Strg+Enter –
   „Einmal erlauben“, „Immer erlauben“, „Ablehnen“, auch mit Begründung.
+- **Fragen im Text:** Stellt Claude Fragen einfach in seiner Antwort statt über sein Fragen-Werkzeug, findet Parallax
+  sie: Die Session zeigt „Fragen im Text“, im Transkript sind die Fragen markiert und nummeriert, und über dem
+  Eingabefeld steht eine Karte mit einem Antwortfeld je Frage (Schnellantworten „Ja“, „Nein“, „Entscheide du“; ✕ für
+  alles, was keine Frage ist). „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine normale Nachricht.
+  Jede andere Stelle der Antwort lässt sich markieren und ebenso beantworten (Taste C). Wer mit offenen Fragen eine
+  Nachricht schickt, wird kurz gefragt. Die Karte trägt die Kennung „Parallax“: Claude wartet nicht darauf, es ist ein
+  Aufsatz von Parallax. Abschalten unter Einstellungen → Sessions. Die Vorlage
+  [docs/rueckfragen-vorlage.md](docs/rueckfragen-vorlage.md) für die eigene `CLAUDE.md` lässt Claude seine Fragen am
+  Ende der Antwort bündeln.
 - **Pläne:** Der Tab „Plan“ zeigt alle Versionen mit Gliederung; Abschnitte lassen sich einklappen. Offene Fragen,
   Entscheidungen und Risiken stehen als Prüfpunkte oben, eine offene Frage lässt sich direkt beantworten. Ab v2 markieren
   Balken am Rand, was neu, geändert oder verschoben ist, „Änderungen hervorheben“ färbt neue Wörter; der Vergleich geht
@@ -204,6 +230,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
   Session“ eingeschaltet ist.
 - Kommen mehrere auf einmal, spielt nur ein Ton, der des wichtigsten Ereignisses. Chrome zeigt höchstens drei Popups;
   eine Freigabe, Frage oder ein Plan verdrängt dann ein älteres „Fertig“, statt dahinter zu warten.
+- „Fragen im Text“ meldet sich wie eine Frage, aber mit eigenem Text: „<Session> – Parallax: 3 Fragen in Claudes
+  Antwort“, darunter die erste Frage – und nur, wenn neue Fragen dazugekommen sind.
 
 ### Mehrere Rechner, Updates
 - **Mehrere Rechner:** Sessions anderer Rechner im selben Netz sehen und steuern, als liefen sie lokal (ab Werk aus,
@@ -216,7 +244,8 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 | Taste | Wirkung |
 |---|---|
-| Alt+N | Nächste Session, die auf dich wartet |
+| Alt+N | Nächste Session, die auf dich wartet (beim Durchgehen: weiter) |
+| Alt+Umschalt+N | Alles Wartende durchgehen |
 | Alt+1 … Alt+9 | Session 1–9 der Seitenleiste |
 | Alt+Umschalt+1 … Alt+Umschalt+9 | Neue Session im 1.–9. Favoriten |
 | Strg+K | Session suchen und öffnen, in einem Favoriten starten |
@@ -442,7 +471,8 @@ Zahnrad → „Einstellungen…“ öffnet die Einstellungen in diesen Bereichen
   Schritten.
 - **Benachrichtigungen:** Benachrichtigung und Ton je Ereignis, Lautstärke, „Nicht stören“, Mindestdauer für „Fertig“,
   Klick öffnet die Session.
-- **Sessions:** „Untätige Sessions schlafen legen“, Prompt-Vorschläge, Remote Control für neue Sessions.
+- **Sessions:** „Untätige Sessions schlafen legen“, Prompt-Vorschläge, „Fragen im Text erkennen“, Remote Control für
+  neue Sessions.
 - **Dateien** (Editor für „Im Editor öffnen“), **Konsole** (Standard-Shell, Git Bash), **Profile**, **Server** (Port,
   Autostart), **Mehrere Rechner**, **Updates**.
 - **Projekte** – alles optional, je Git-Repository und Rechner:

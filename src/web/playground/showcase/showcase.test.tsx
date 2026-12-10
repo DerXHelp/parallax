@@ -17,6 +17,8 @@ import {
   sessionOpSchema,
 } from '@shared/protocol';
 import { sampleSettings } from '@shared/samples';
+import { deriveDisplayStatus } from '@shared/status';
+import { detectTextQuestions } from '@shared/text-questions';
 import { getSidebarMode, setSidebarMode } from '@web/shell/navigation/sidebar-view';
 import { resetQuietSlotFailures } from '@web/shell/SlotBoundary';
 import { unregisterConnection } from '@web/state/connection';
@@ -37,7 +39,7 @@ import { showcaseDemos } from './demos';
 import { SHOWCASE_FILES } from './files';
 import { FILTER_FILES, filterReview } from './review';
 
-// Renders the whole app five times (docs/wp/FLAKES.md: slow when the machine is busy).
+// Renders the whole app six times (docs/wp/FLAKES.md: slow when the machine is busy).
 vi.setConfig({ testTimeout: 60_000 });
 
 const NOW = Date.parse(SHOWCASE_NOW);
@@ -98,6 +100,44 @@ describe('showcase data (WP-68)', () => {
     });
     expect(visible).not.toMatch(/\b(fake|sample|demo)\b/i);
     expect(data.hostState).toMatchObject({ backend: 'sdk', dev: false, nativeNotifications: true });
+  });
+
+  it('WP-159: the attendance session waits with the questions the real detection finds in its text', () => {
+    const data = showcaseData(NOW, sampleSettings());
+    expect(data.hostState.features.textQuestions).toBe(true);
+    expect(data.hostState.settings.textQuestionDetection).toBe(true);
+    const entryId = SHOWCASE_ENTRIES.attendance;
+    const snapshot = data.sessions.find((candidate) => candidate.entryId === entryId);
+    const summary = data.summaries.find((candidate) => candidate.entryId === entryId);
+    const questions = snapshot?.detail.textQuestions ?? [];
+    // Every assistant text since the prompt, detected on its own: the interim text before the tests
+    // (one question) and the final answer (prose, list, "Offen für dich" without "?").
+    const texts = (snapshot?.items ?? []).flatMap((item) => (item.kind === 'assistant_text' ? [item] : []));
+    const expected = texts.flatMap((item) => detectTextQuestions(item.text).map((found) => found.text));
+    expect(questions.map((question) => question.text)).toEqual(expected);
+    expect(questions.map((question) => question.number)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(questions.filter((question) => question.section === 'Offen für dich')).toHaveLength(2);
+    expect(questions.filter((question) => question.kind === 'section')).toHaveLength(2);
+    expect(questions.map((question) => question.answer !== '')).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(questions[1]?.answer).toBe('Entscheide du');
+    // Status, sidebar line and no decision (the card stays open).
+    expect(summary?.status.openTextQuestions).toBe(6);
+    expect(summary?.textQuestionPreview).toBe(questions[0]?.text);
+    expect(snapshot?.decisions).toEqual([]);
+    expect(summary === undefined ? null : deriveDisplayStatus(summary.status, new Date(NOW)).kind).toBe(
+      'needs-text-reply',
+    );
+    // No other session has questions in text.
+    for (const other of data.sessions) {
+      if (other.entryId !== entryId) expect(other.detail.textQuestions, other.entryId).toEqual([]);
+    }
   });
 });
 
@@ -209,6 +249,7 @@ describe('showcase demos', () => {
       'showcase-review',
       'showcase-files',
       'showcase-search',
+      'showcase-questions',
     ]);
   });
 
@@ -284,6 +325,23 @@ describe('showcase demos', () => {
       },
       { timeout: 15_000 },
     );
+    act(() => {
+      unregisterConnection();
+    });
+  });
+
+  it('questions: the card at the message field, the marks and the walk-through bar at "2 von 4"', async () => {
+    await open('showcase-questions');
+    await waitFor(
+      () => {
+        expect(document.querySelector('[data-slot="walkthrough-progress"]')?.textContent).toBe('2 von 4');
+        const card = document.querySelector('[data-slot="text-questions-card"]');
+        expect(card?.getAttribute('data-expanded')).toBe('true');
+        expect(card?.querySelectorAll('[data-slot="text-question"]')).toHaveLength(6);
+      },
+      { timeout: 15_000 },
+    );
+    expect(screen.getAllByText('Anwesenheit beim Training').length).toBeGreaterThanOrEqual(1);
     act(() => {
       unregisterConnection();
     });
