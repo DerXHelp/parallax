@@ -147,4 +147,5 @@ export const de: typeof en = {
     existingItem: '{branch} – {folder}',
     existingHint: 'Wähle den Worktree, in dem die Session läuft.',
   },
+  schedule: 'Regelmäßig ausführen…',
 };

@@ -199,6 +199,8 @@ function VolumeSlider({ volume, onCommit }: { volume: number; onCommit: (volume:
  * (needs the system integration, ADR-110). The server applies all but the sounds. WP-104: on Linux
  * "desktop notification" instead of "Windows notification"; without a desktop no toast column and no
  * system choice, without a link handler (`capabilities.protocolHandler`) no "click opens".
+ * WP-160 (§4.10): with plans (`features.schedules`) the description of the events adds that their
+ * notices (missed, skipped, failed) have no row of their own and follow the row "Error".
  */
 export function NotificationsSection({
   editor,
@@ -214,6 +216,16 @@ export function NotificationsSection({
   const { flavor, capabilities } = settingsHostOf(hostState);
   const linux = flavor === 'posix';
   const toast = !capabilities.desktop ? null : linux ? 'desktop' : 'windows';
+  const eventsHint =
+    toast === null
+      ? t('preferences.notifications.linux.eventsHintNoDesktop')
+      : linux
+        ? t('preferences.notifications.linux.eventsHint')
+        : t('preferences.notifications.eventsHint');
+  const schedulesHint =
+    hostState?.features.schedules === true
+      ? t('preferences.notifications.schedulesHint', { event: t('preferences.notifications.kinds.error') })
+      : null;
   const update = (patch: Partial<NotificationSettings>) => {
     save({ notifications: { ...notifications, ...patch } });
   };
@@ -226,13 +238,7 @@ export function NotificationsSection({
       <SettingField
         name="events"
         label={t('preferences.notifications.events')}
-        description={
-          toast === null
-            ? t('preferences.notifications.linux.eventsHintNoDesktop')
-            : linux
-              ? t('preferences.notifications.linux.eventsHint')
-              : t('preferences.notifications.eventsHint')
-        }
+        description={schedulesHint === null ? eventsHint : `${eventsHint} ${schedulesHint}`}
         below={({ labelId }) => (
           <div className="overflow-x-auto">
             <table aria-labelledby={labelId} className="w-full text-xs">

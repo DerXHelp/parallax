@@ -17,6 +17,8 @@ export const en = {
     earlier: 'Move earlier',
     later: 'Move later',
     remove: 'Remove favorite',
+    /** WP-160: the form of a new schedule with the favorite's folder and profile. */
+    schedule: 'Run regularly…',
   },
   actions: {
     add: 'Remember as favorite…',
