@@ -98,6 +98,13 @@ test('questions in text: status, sidebar line, card with the Parallax badge, mar
   await card.locator('[data-action="text-questions-send"]').click();
   await expect(session.userMessages()).toHaveCount(before + 1);
   const message = session.userMessages().last();
+  // Waiting in the queue the message shows in full; as a transcript item its 16 lines start collapsed
+  // (more than 14, V4-07) – wait for that and open it, otherwise the checks race the switch.
+  await expect(message).not.toHaveAttribute('data-queued', 'true');
+  const fold = message.locator('[data-slot="user-text"]');
+  await expect(fold).toHaveAttribute('data-state', 'collapsed');
+  await fold.getByRole('button', { name: /^Show all \d+ lines$/ }).click();
+  await expect(fold).toHaveAttribute('data-state', 'expanded');
   await expect(message).toContainText('Answers to your questions:');
   await expect(message).toContainText(REPEATED);
   await expect(message).toContainText('Markieren, nicht löschen.');
