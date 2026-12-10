@@ -24,6 +24,7 @@ import {
   sessionFilesFileSchema,
   settingsFileSchema,
 } from '@shared/model';
+import { textQuestionsFileSchema } from '@shared/text-questions';
 import { PROFILES_FILE } from '../claude/profileStore';
 import { SESSION_FILES_FILE } from '../files/sessionIndex';
 import { AUTH_SECRET_FILE, authSecretFileSchema } from '../http/auth';
@@ -40,6 +41,7 @@ import { DECISIONS_FILE } from './decisions';
 import { DRAFT_FILE } from './drafts';
 import { REGISTRY_FILE } from './registry';
 import { SETTINGS_FILE } from './settings';
+import { TEXT_QUESTIONS_FILE } from './textQuestions';
 import { TRANSCRIPT_SUFFIX } from './transcripts';
 
 export interface StoreSchema {
@@ -98,6 +100,8 @@ export const STORE_SCHEMAS: readonly StoreSchema[] = [
   entry(COMMANDS_FILE, commandsCacheFileSchema),
   entry(SESSION_FILES_FILE, sessionFilesFileSchema),
   entry(DRAFT_FILE, draftFileSchema),
+  // WP-159: the "questions in text" of the current window (store/textQuestions.ts).
+  entry(TEXT_QUESTIONS_FILE, textQuestionsFileSchema),
   entry(`*${TRANSCRIPT_SUFFIX}`, transcriptLogLineSchema, 'jsonl'),
 ];
 

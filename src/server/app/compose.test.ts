@@ -176,8 +176,7 @@ describe('startServer (composition)', () => {
       folderIcons: true,
       planReplace: true,
       planReview: true,
-      // WP-159: true once package 159i wires the tracker.
-      textQuestions: false,
+      textQuestions: true,
     });
 
     await server.shutdown.stop('command');
