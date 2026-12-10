@@ -83,19 +83,22 @@ test('on: icons in header and row; a prompt and an approval from the Claude app;
   own = await startE2eServer({ label: 'remote' });
   const app = await new ParallaxApp(page, own).open();
   const session = await connectedSession(app, own, 'remote');
-  await expect(remoteButton(session)).toHaveAccessibleName('Remote Control: connected – open in the Claude app');
+  await expect(remoteButton(session)).toHaveAccessibleName(
+    'Remote Control: connected – open in the Claude app',
+  );
   await expect(app.row(session.key).locator('[data-slot="row-remote"]')).toHaveAttribute(
     'data-remote-state',
     'connected',
   );
 
-  // A prompt typed in the app: its own hint, the answer follows.
-  await session.send('fake:remote-prompt Wie spät ist es?');
+  // A prompt typed in the app: its own hint, the answer follows (no "?" – WP-159 would detect the
+  // echoed question as a question in text).
+  await session.send('fake:remote-prompt Sag mir die Uhrzeit.');
   const fromApp = session.userMessages().filter({ has: page.locator('[data-slot="user-remote"]') });
   await expect(fromApp).toHaveCount(1);
-  await expect(fromApp).toContainText('Wie spät ist es?');
+  await expect(fromApp).toContainText('Sag mir die Uhrzeit.');
   await expect(fromApp.locator('[data-slot="user-remote"]')).toHaveText('From the Claude app');
-  await expect(session.assistantText('From the app: Wie spät ist es?')).toBeVisible();
+  await expect(session.assistantText('From the app: Sag mir die Uhrzeit.')).toBeVisible();
   // The own prompt shows once (its echo is dropped).
   await expect(session.userMessages().filter({ hasText: 'fake:remote-prompt' })).toHaveCount(1);
   await session.expectStatus('idle');
