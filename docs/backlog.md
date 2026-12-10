@@ -97,13 +97,18 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Englische Texte selten genutzter Features in eigene, nachgeladene Namensräume (Muster WP-67); `de` lädt schon nach.
 - Fließtext-Pfade: bekannte Grenzen des Erkenners (Ordner mit „Endung“ vor einem Leerzeichen, relative Pfade mit
   Leerzeichen; FIX-R5-F2); nackte Dateinamen (`README.md`) bleiben bewusst unverlinkt (FIX-R5 §3).
+- Fragen im Text: Das Nachlesen des Fensters aus dem Transkript-Log endet nach 2000 Items, ohne dass der Client es
+  erfährt (kein Feld `truncated` auf dem Draht); die Marke „schon gemeldet“ wird nicht gespeichert, nach einem
+  Server-Neustart kann ein vom Hintergrund-Agenten ausgelöster Turn dieselben Fragen einmal erneut melden (WP-159a).
+- Fragen im Text: `duplicateKey` aus `@shared/text-questions` exportieren statt im Tracker nachbauen (Contract-Wunsch);
+  ein allgemeiner JSON-Store je Eintrag für Entwurf, Review und Fragen (WP-159a).
+- Fragen im Text: Der Sprung von der Karte zur Frage hebt die ganze Transkriptzeile hervor, nicht die einzelne Marke
+  (WP-159c).
 
 ## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
 Nimbalyst u. a.) und Beschwerden über Claude Code. Gefiltert nach der Regel des Nutzers: Es bleibt nur, was mehrere
 Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Prozesse, dauerhaft laufender Server).
-- **Durch alles Wartende durchgehen** und **Rückfragen beantworten** (Favorit bzw. Wunsch des Nutzers): in
-  Umsetzung als WP-159 („Fragen im Text“, Durchgehen).
 - **Geplante Sessions** (Favorit des Nutzers): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
   Zeitpunkt (einmalig, auch „nach dem Limit-Reset“, oder wiederkehrend); der Server legt dann eine neue Session an.
   Dazu „Nachricht später senden“ für eine bestehende Session. Abgrenzung: `/loop`/`CronCreate` leben nur in einer
