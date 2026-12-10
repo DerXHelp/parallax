@@ -4108,3 +4108,14 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Der Nutzer will einmal durch alles, ohne die nächste Session zu suchen; die Runde gehört zum Fenster, nicht zum
     Server, und braucht keinen neuen Befehl.
 
+## ADR-314 – Neue Basis für das Start-Budget (Merge von WP-159)
+- **Datum/WP:** 10.12.2026, WP-159i, Nutzer (Auswahl „Basis anheben“), Koordinator.
+- **Entscheidung:** `scripts/bundle-budget.ts` misst ab jetzt gegen den Stand des Merges von WP-159 nach `main`
+  (`index` 499 440 B roh / 144 449 B gzip, Start-Chunks 1 326 475 B roh / 400 729 B gzip, 26 Dateien) statt gegen
+  `ea27dc4` (ADR-265). Das erlaubte Wachstum bleibt +10 kB roh für `index` und für die Summe der Start-Chunks.
+- **Begründung:** Schon `main` vor WP-159 lag um 130 921 B roh (Start) bzw. 98 840 B (`index`) über `ea27dc4`; die
+  Merges seit dem 02.12.2026 hatten das Budget nicht nachgezogen. WP-159 bringt weitere 33 346 B roh (Start, davon
+  21 724 B `index`: Durchgehen in der Seitenleiste, Zustand der Karte, Erkennung, Texte). Wie bei ADR-265 ist die
+  Größe für eine App vom eigenen Rechner unkritisch, und Teile der Oberfläche werden nicht nachträglich lazy geladen.
+- **Folgen:** Das Budget ist wieder eine Bremse für Wachstum; der Koordinator prüft es bei jedem Merge nach `main`
+  (nach `pnpm build`). Eine weitere Basis gibt es nur per ADR.

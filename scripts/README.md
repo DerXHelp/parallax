@@ -7,7 +7,7 @@
 | `preflight.ts`    | `pnpm preflight`    | 11       | fertig (WP-11)        |
 | `record.ts`       | `pnpm record <sz>`  | 01       | fertig (WP-01, Env/Auth seit WP-11 über `src/server/claude`) |
 | `cli-check.ts`    | `pnpm cli-check [--accept] [--last] [--profile=<f>]` | 62 | fertig (WP-62, Kurz-Check nach `claude`-Updates; Module in `cli-check/`) |
-| `bundle-budget.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/bundle-budget.ts [--lazy]` | FIX-R5-F6 | fertig (Start-Chunks gegen die Basis `5d85e44`, ADR-193 – vorher `7ae00c0`; nach `pnpm build`; liest nur `dist/web`) |
+| `bundle-budget.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/bundle-budget.ts [--lazy]` | FIX-R5-F6 | fertig (Start-Chunks gegen die Basis „Merge von WP-159“, ADR-314 – vorher `ea27dc4`, ADR-265; nach `pnpm build`; liest nur `dist/web`) |
 | `screenshots.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/screenshots.ts [--only=…] [--theme=…]` | 68 | fertig (README-Bilder `docs/screenshots/`, Playground + headless Chrome) |
 | `linux/Dockerfile` | `docker build -t parallax-linux:24.04 scripts/linux` (Aufruf: `linux/README.md`) | 101 | fertig (Linux-Testumgebung für den Ubuntu-Plan WP-100, nie im Release) |
 
