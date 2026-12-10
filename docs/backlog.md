@@ -98,6 +98,28 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Fließtext-Pfade: bekannte Grenzen des Erkenners (Ordner mit „Endung“ vor einem Leerzeichen, relative Pfade mit
   Leerzeichen; FIX-R5-F2); nackte Dateinamen (`README.md`) bleiben bewusst unverlinkt (FIX-R5 §3).
 
+## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
+Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
+Nimbalyst u. a.) und Beschwerden über Claude Code. Gefiltert nach der Regel des Nutzers: Es bleibt nur, was mehrere
+Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Prozesse, dauerhaft laufender Server).
+- **Durch alles Wartende durchgehen** und **Rückfragen beantworten** (Favorit bzw. Wunsch des Nutzers): in
+  Umsetzung als WP-159 („Fragen im Text“, Durchgehen).
+- **Geplante Sessions** (Favorit des Nutzers): Favorit/Ordner, Profil, Prompt, optional Worktree/Modell/Modus und ein
+  Zeitpunkt (einmalig, auch „nach dem Limit-Reset“, oder wiederkehrend); der Server legt dann eine neue Session an.
+  Dazu „Nachricht später senden“ für eine bestehende Session. Abgrenzung: `/loop`/`CronCreate` leben nur in einer
+  laufenden Session, `/schedule` läuft in der Cloud ohne lokale Dateien. Offen: verpasste Termine, Freigaben ohne
+  Aufsicht, Limit erreicht, wo man plant.
+- **Unterhaltungen aus dem Terminal übernehmen:** außerhalb von Parallax entstandene Unterhaltungen eines Ordners
+  (`~/.claude/projects`) auflisten und als Session fortsetzen. Nachrangig.
+- **Antworten direkt aus der Benachrichtigung** („Einmal erlauben“/„Ablehnen“), als Ausbau des Durchgehens;
+  Sicherheitsabwägung nötig.
+- **Zwei Sessions nebeneinander** in einem Fenster (Split), später.
+- **Verworfen, weil mit Hook, Skill oder fertigem Werkzeug lösbar:** Warteschlange für schwere Befehle (PreToolUse-Hook
+  mit Semaphor), niedrige Priorität für `claude` (Parallax selbst niedrig starten), RAM je Session/Neustart (Claude Code
+  warnt selbst, Schlafen legen gibt frei), Übergabe statt Autocompact (Skill + `/clear`), Belege am Turn-Ende und
+  Gegenprüfen (Stop-Hook, `/code-review`), Verbrauch je Session (`ccusage`), PR/CI in der Git-Leiste (`gh` in der
+  Session), Vorschau-Knopf. Ebenfalls nicht: Best-of-N, Kanban.
+
 ## Erledigt beim Aufräumen der Liste (05.12.2026)
 Diese Punkte standen noch als offen in WP-Dokumenten, sind aber umgesetzt: Composer bei reinen Hintergrund-Agenten
 (ADR-159), Live-Zeile nennt das wartende Werkzeug (WP-71), `minNode` in `latest.json` (ADR-232), deutsche Wörterbücher
