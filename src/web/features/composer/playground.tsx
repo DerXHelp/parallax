@@ -26,6 +26,12 @@ import {
   withSummary,
 } from './demo/data';
 import { addAttachmentFiles } from './state/attachments';
+import {
+  demoTextQuestions,
+  textQuestionsHostState,
+  withTextQuestions,
+  type DemoTextQuestionState,
+} from './demo/text-questions';
 
 /**
  * Playground demos of the composer (WP-16; `#playground=composer/<id>`) in the real SessionPane.
@@ -36,6 +42,14 @@ import { addAttachmentFiles } from './state/attachments';
  */
 
 const TAKE_OVER_MS = 4000;
+
+/** WP-159: the states of the card "Questions in text" (demo buttons). */
+const TEXT_QUESTION_STATES: readonly (readonly [DemoTextQuestionState, string])[] = [
+  ['fresh', 'Four questions'],
+  ['answered', 'One answered + a passage'],
+  ['queued', 'Two sent (queued)'],
+  ['many', '50 questions (scrolls, limit)'],
+];
 
 function setQueue(host: FakeHost, entryId: string, queue: QueuedPrompt[]): void {
   host.pushOps(entryId, [{ op: 'detail.patch', patch: { queue } }]);
@@ -552,6 +566,64 @@ export const demos: PlaygroundDemo[] = [
             />
           </>
         )}
+      />
+    ),
+  },
+  {
+    id: 'text-questions',
+    title: 'Composer – questions in text (WP-159): card, answers, send guard',
+    description:
+      'A Parallax add-on at the message field (badge, dashed border): answer, quick answers, ✕, "Hide all" with undo, preview, "Send as message"; Enter in the message field asks first while questions are open. The buttons switch the states.',
+    render: () => (
+      <ComposerDemo
+        hostState={textQuestionsHostState()}
+        setup={(data) => withTextQuestions(data, demoTextQuestions('fresh'))}
+        onCommand={phase2Commands}
+        controls={(host) => (
+          <>
+            {TEXT_QUESTION_STATES.map(([state, label]) => (
+              <DemoButton
+                key={state}
+                label={label}
+                onClick={() => {
+                  host.current?.host.setTextQuestions(DEMO_ENTRIES.idle, demoTextQuestions(state));
+                }}
+              />
+            ))}
+            <DemoButton
+              label="Claude works"
+              onClick={() => {
+                host.current?.host.patchSummary(DEMO_ENTRIES.idle, {}, { runState: 'working' });
+              }}
+            />
+            <DemoButton
+              label="Claude is done"
+              onClick={() => {
+                host.current?.host.patchSummary(DEMO_ENTRIES.idle, {}, { runState: 'idle' });
+              }}
+            />
+            <DemoButton
+              label="No questions"
+              onClick={() => {
+                host.current?.host.setTextQuestions(DEMO_ENTRIES.idle, []);
+              }}
+            />
+          </>
+        )}
+      />
+    ),
+  },
+  {
+    id: 'text-questions-vs-claude',
+    title: "Composer – questions in text next to Claude's own question (WP-159 §3.0)",
+    description:
+      'Claude\'s question waits in the decision bar (Claude stops); the Parallax card at the message field is collapsed until it is answered – open it to compare: other place, badge, border, color, button "Send as message".',
+    render: () => (
+      <ComposerDemo
+        entry="question"
+        hostState={textQuestionsHostState()}
+        setup={(data) => withTextQuestions(data, demoTextQuestions('answered'))}
+        onCommand={phase2Commands}
       />
     ),
   },

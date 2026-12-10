@@ -1,6 +1,7 @@
 import { parseSessionKey, type DecisionId } from '@shared/common';
 import { makeError, type ErrorCode, type ErrorPayload } from '@shared/errors';
 import type { Decision, DecisionResponse } from '@shared/model';
+import { reportOwnAction } from '@web/shell/own-actions';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
@@ -39,7 +40,10 @@ export function failsBeforeResolving(code: ErrorCode): boolean {
 
 /**
  * Sends the answer. On a failure the "answered by this window" mark is dropped when the decision is
- * still open (`stillOpen`), so a later resolution elsewhere is reported again.
+ * still open (`stillOpen`), so a later resolution elsewhere is reported again. WP-159 (ADR-313): an
+ * accepted answer is an own action (`shell/own-actions.ts`) – every answer of a card, of the plan tab
+ * and of the composer (text as the answer) goes through here, so the walk-through moves on and no
+ * longer counts this decision.
  */
 async function send(
   sessionKey: string,
@@ -57,6 +61,7 @@ async function send(
       decisionId: decision.id,
       response,
     });
+    reportOwnAction(sessionKey, 'decision', [decision.id]);
     return { ok: true };
   } catch (caught) {
     const error = errorPayloadOf(caught);

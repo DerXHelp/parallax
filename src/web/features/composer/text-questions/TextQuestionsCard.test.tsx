@@ -1,0 +1,449 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LIMITS } from '@shared/common';
+import type { HostState } from '@shared/model';
+import { sampleItems, sampleTextQuestion, sampleTime, sampleUuid } from '@shared/samples';
+import { textQuestionIdOf, type TextQuestion } from '@shared/text-questions';
+import { subscribeOwnActions, type OwnAction } from '@web/shell/own-actions';
+import { registerShellRequestHandler } from '@web/shell/requests';
+import { focusTextQuestion } from '@web/shell/text-question-focus';
+import { resetClientStore } from '@web/state/store';
+import { DecisionBar } from '../../decisions/DecisionBar';
+import { DEMO_ENTRIES, demoHostState, type DemoEntry } from '../../decisions/lib/demo-data';
+import { renderWithHost, type Harness } from '../../decisions/lib/testing';
+import { resetDecisionBarState } from '../../decisions/state/bar-store';
+import { Composer } from '../Composer';
+import { resetAttachments } from '../state/attachments';
+import { resetDraftStore } from '../state/drafts';
+import { resetTextQuestionAnswers } from './state';
+
+// UI tests with many key strokes (docs/wp/FLAKES.md): keep a margin under parallel load.
+vi.setConfig({ testTimeout: 60_000 });
+
+let harness: Harness | null = null;
+const removers: (() => void)[] = [];
+
+afterEach(() => {
+  harness?.stop();
+  harness = null;
+  for (const remove of removers.splice(0)) remove();
+  resetClientStore();
+  resetDecisionBarState();
+  resetDraftStore();
+  resetAttachments();
+  resetTextQuestionAnswers();
+  localStorage.clear();
+});
+
+const ITEM = 'it_answer_with_questions';
+
+function withFeature(): HostState {
+  const base = demoHostState();
+  return { ...base, features: { ...base.features, textQuestions: true } };
+}
+
+function question(number: number, p: Partial<TextQuestion> = {}): TextQuestion {
+  return sampleTextQuestion({
+    id: textQuestionIdOf(ITEM, number),
+    number,
+    itemId: ITEM,
+    text: `Question ${String(number)}?`,
+    context: '',
+    section: null,
+    ...p,
+  });
+}
+
+function passage(number: number, p: Partial<TextQuestion> = {}): TextQuestion {
+  return question(number, {
+    id: `qp_${String(number).padStart(32, '0')}`,
+    source: 'passage',
+    kind: 'passage',
+    text: `Passage ${String(number)}.`,
+    quote: { quote: `Passage ${String(number)}.`, prefix: '', suffix: '' },
+    ...p,
+  });
+}
+
+async function start(
+  entry: DemoEntry,
+  questions: readonly TextQuestion[],
+  options: { hostState?: HostState } = {},
+): Promise<Harness> {
+  const h = renderWithHost(
+    (key) => (
+      <>
+        <DecisionBar sessionKey={key(entry)} />
+        <Composer sessionKey={key(entry)} />
+      </>
+    ),
+    { entries: [entry], hostState: options.hostState ?? withFeature() },
+  );
+  harness = h;
+  await screen.findByRole('button', { name: 'Model: Haiku' });
+  act(() => {
+    h.host.pushOps(DEMO_ENTRIES[entry], [
+      {
+        op: 'item.upsert',
+        item: sampleItems.assistantText({ id: ITEM, order: 10_000, text: 'Answer with questions?' }),
+      },
+    ]);
+    h.host.setTextQuestions(DEMO_ENTRIES[entry], questions);
+  });
+  return h;
+}
+
+function setQuestions(entry: DemoEntry, questions: readonly TextQuestion[]): void {
+  act(() => {
+    harness?.host.setTextQuestions(DEMO_ENTRIES[entry], questions);
+  });
+}
+
+function card(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: /^Questions in text/ });
+}
+
+function field(number: number, text = `Question ${String(number)}?`): HTMLTextAreaElement {
+  return screen.getByRole<HTMLTextAreaElement>('textbox', {
+    name: `Answer to question ${String(number)}: ${text}`,
+  });
+}
+
+function textbox(): HTMLTextAreaElement {
+  return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message to Claude' });
+}
+
+function sendButton(region: HTMLElement): HTMLButtonElement {
+  return within(region).getByRole<HTMLButtonElement>('button', { name: /^Send as message/ });
+}
+
+function ownActions(): OwnAction[] {
+  const seen: OwnAction[] = [];
+  removers.push(subscribeOwnActions((action) => seen.push(action)));
+  return seen;
+}
+
+describe('card "Questions in text" (WP-159 §3.3)', () => {
+  it('sits in the composer, not in the decision bar: badge, progress, subline, dashed border', async () => {
+    await start('idle', [question(1), question(2, { answer: 'Yes' })]);
+    const region = await card();
+    expect(region.closest('[data-slot="composer"]')).not.toBeNull();
+    expect(region.closest('[data-slot="decision-bar"]')).toBeNull();
+    expect(region.closest('[data-slot="decision-card"]')).toBeNull();
+    expect(region.querySelector('[data-slot="parallax-badge"]')?.textContent).toBe('Parallax');
+    expect(region.className).toContain('border-dashed');
+    expect(region.className).toContain('max-h-[40vh]');
+    expect(within(region).getByText('1 of 2 answered')).toBeTruthy();
+    expect(
+      within(region).getByText('Found by Parallax in Claude’s answer · Claude is not waiting for it'),
+    ).toBeTruthy();
+    expect(within(region).queryByText(/Claude asks/)).toBeNull();
+    expect(document.querySelector('[data-slot="text-questions-announce"]')?.textContent).toBe(
+      'Parallax found 2 questions in Claude’s answer.',
+    );
+    expect(textbox().placeholder).toBe('Message Claude… (free text goes along as “Also”)');
+  });
+
+  it('ⓘ explains what it is', async () => {
+    await start('idle', [question(1)]);
+    const region = await card();
+    await userEvent.setup().click(within(region).getByRole('button', { name: 'About “Questions in text”' }));
+    expect(await screen.findByText(/lists every sentence that ends in “\?”/)).toBeTruthy();
+    expect(screen.getByText(/this is not Claude’s own question mode/)).toBeTruthy();
+  });
+
+  it('is collapsed while Claude works; a click opens it', async () => {
+    await start('working', [question(1), question(2)]);
+    const region = await card();
+    expect(region.getAttribute('data-expanded')).toBe('false');
+    expect(within(region).queryByRole('textbox')).toBeNull();
+    expect(within(region).getByText('(2)')).toBeTruthy();
+    await userEvent.setup().click(within(region).getByRole('button', { name: 'Show the questions in text' }));
+    expect(region.getAttribute('data-expanded')).toBe('true');
+    expect(field(1)).toBeTruthy();
+  });
+
+  it('is collapsed while one of Claude’s decisions waits', async () => {
+    await start('question', [question(1)]);
+    const region = await card();
+    expect(region.getAttribute('data-expanded')).toBe('false');
+  });
+
+  it('shows nothing without the host feature or with the setting off', async () => {
+    await start('idle', [question(1)], { hostState: demoHostState() });
+    expect(screen.queryByRole('region', { name: /^Questions in text/ })).toBeNull();
+    expect(document.querySelector('[data-slot="text-questions-announce"]')).toBeNull();
+    harness?.stop();
+    harness = null;
+    const host = withFeature();
+    await start('idle', [question(1)], {
+      hostState: { ...host, settings: { ...host.settings, textQuestionDetection: false } },
+    });
+    expect(screen.queryByRole('region', { name: /^Questions in text/ })).toBeNull();
+    expect(textbox().placeholder).not.toContain('Also');
+  });
+
+  it('quick answers fill the field (still editable) and save at once; typing saves debounced', async () => {
+    const h = await start('idle', [
+      question(1, { section: 'Open questions', context: 'Some context. Question 1?' }),
+    ]);
+    const region = await card();
+    expect(within(region).getByText('under “Open questions”')).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole('button', { name: 'Context' }));
+    expect(within(region).getByText('Some context. Question 1?')).toBeTruthy();
+    await user.click(within(region).getByRole('button', { name: 'Your call' }));
+    expect(field(1).value).toBe('Your call');
+    expect(document.activeElement).toBe(field(1));
+    expect(h.commands('textQuestions.update').map((cmd) => cmd.answer)).toEqual(['Your call']);
+    await user.keyboard(', but soon');
+    expect(field(1).value).toBe('Your call, but soon');
+    await waitFor(() => {
+      expect(h.commands('textQuestions.update').map((cmd) => cmd.answer)).toEqual([
+        'Your call',
+        'Your call, but soon',
+      ]);
+    });
+    expect(within(region).getByText('1 of 1 answered')).toBeTruthy();
+  });
+
+  it('Enter goes to the next unanswered question, after the last to "Send as message" – it does not send', async () => {
+    const h = await start('idle', [question(1), question(2, { answer: 'done' }), question(3)]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(field(1));
+    await user.keyboard('a{Shift>}{Enter}{/Shift}b');
+    expect(field(1).value).toBe('a\nb');
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(field(3));
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(sendButton(region));
+    expect(h.commands('session.sendPrompt')).toEqual([]);
+  });
+
+  it('Ctrl+Enter sends the block with the ids; an own action', async () => {
+    const seen = ownActions();
+    const h = await start('idle', [
+      question(1, { answer: 'Yes' }),
+      question(2),
+      passage(3, { answer: 'Fine.' }),
+    ]);
+    await card();
+    const user = userEvent.setup();
+    await user.type(textbox(), 'one more thing');
+    await user.click(field(2));
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => {
+      expect(h.commands('session.sendPrompt')).toHaveLength(1);
+    });
+    const sent = h.commands('session.sendPrompt')[0];
+    expect(sent?.priority).toBe('next');
+    expect(sent?.textQuestionIds).toEqual([question(1).id, passage(3).id]);
+    expect(sent?.prompt.text).toBe(
+      [
+        'Answers to your questions:',
+        '',
+        '1. > Question 1?',
+        '   Yes',
+        '',
+        'On other passages of your answer:',
+        '',
+        '3. > Passage 3.',
+        '   Fine.',
+        '',
+        'Not answered yet:',
+        '2. > Question 2?',
+        '',
+        'Also:',
+        'one more thing',
+      ].join('\n'),
+    );
+    expect(seen).toEqual([{ sessionKey: h.key('idle'), kind: 'message', decisionIds: [] }]);
+    // The free text went along: the field is empty.
+    await waitFor(() => {
+      expect(textbox().value).toBe('');
+    });
+  });
+
+  it('a command in the field stays there; the answers go alone', async () => {
+    const h = await start('idle', [question(1, { answer: 'Yes' })]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.type(textbox(), '/compact');
+    await user.click(sendButton(region));
+    await waitFor(() => {
+      expect(h.commands('session.sendPrompt').map((cmd) => cmd.prompt.text)).toEqual([
+        'Answers to your questions:\n\n1. > Question 1?\n   Yes',
+      ]);
+    });
+    expect(textbox().value).toBe('/compact');
+  });
+
+  it('"Send as message" needs an answer', async () => {
+    await start('idle', [question(1)]);
+    const region = await card();
+    expect(sendButton(region).disabled).toBe(true);
+    expect(within(region).getByRole<HTMLButtonElement>('button', { name: 'Preview' }).disabled).toBe(true);
+  });
+
+  it('✕ hides a question, undo shows it again; "Hidden (n)" lists it', async () => {
+    const h = await start('idle', [question(1), question(2)]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole('button', { name: 'No question – hide question 1' }));
+    expect(await within(region).findByText('Question 1 hidden.')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /^Answer to question 1/ })).toBeNull();
+    expect(h.commands('textQuestions.update')).toEqual([
+      expect.objectContaining({ textQuestionId: question(1).id, dismissed: true }),
+    ]);
+    await user.click(within(region).getByRole('button', { name: 'Undo' }));
+    expect(h.commands('textQuestions.dismissMany')).toEqual([
+      expect.objectContaining({ textQuestionIds: [question(1).id], dismissed: false }),
+    ]);
+    expect(await screen.findByRole('textbox', { name: /^Answer to question 1/ })).toBeTruthy();
+    await user.click(within(region).getByRole('button', { name: 'No question – hide question 2' }));
+    await user.click(await within(region).findByRole('button', { name: /^Hidden \(1\)/ }));
+    await user.click(within(region).getByRole('button', { name: 'Show again' }));
+    await waitFor(() => {
+      expect(h.commands('textQuestions.update').at(-1)).toEqual(
+        expect.objectContaining({ textQuestionId: question(2).id, dismissed: false }),
+      );
+    });
+  });
+
+  it('"Hide all" hides the detected ones (undo); a marked passage is deleted and can come back', async () => {
+    const h = await start('idle', [question(1), question(2), passage(3)]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole('button', { name: 'Hide all' }));
+    expect(await within(region).findByText('2 questions hidden.')).toBeTruthy();
+    expect(h.commands('textQuestions.dismissMany')).toEqual([
+      expect.objectContaining({ textQuestionIds: [question(1).id, question(2).id], dismissed: true }),
+    ]);
+    expect(within(region).getByText('Passage 3.')).toBeTruthy();
+    await user.click(within(region).getByRole('button', { name: 'Undo' }));
+    expect(h.commands('textQuestions.dismissMany').at(-1)).toEqual(
+      expect.objectContaining({ dismissed: false }),
+    );
+    await user.click(await within(region).findByRole('button', { name: 'Delete passage 3' }));
+    expect(await within(region).findByText('Passage 3 deleted.')).toBeTruthy();
+    await user.click(within(region).getByRole('button', { name: 'Undo' }));
+    expect(h.commands('textQuestions.addPassage')).toEqual([
+      expect.objectContaining({
+        itemId: ITEM,
+        quote: { quote: 'Passage 3.', prefix: '', suffix: '' },
+      }),
+    ]);
+  });
+
+  it('"Preview" shows exactly what is sent, read only', async () => {
+    await start('idle', [question(1, { answer: 'Yes' })]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.type(textbox(), 'thanks');
+    await user.click(within(region).getByRole('button', { name: 'Preview' }));
+    const dialog = await screen.findByRole('dialog', { name: /Message with your answers/ });
+    expect(dialog.querySelector('[data-slot="text-questions-preview-text"]')?.textContent).toBe(
+      'Answers to your questions:\n\n1. > Question 1?\n   Yes\n\nAlso:\nthanks',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Copy text' })).toBeTruthy();
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+  });
+
+  it('over the message limit: sending is off with a hint; the detection limit is named', async () => {
+    const long = 'a'.repeat(LIMITS.answerChars);
+    const questions = Array.from({ length: LIMITS.textQuestionsMax }, (_, index) =>
+      question(index + 1, { answer: index < 21 ? long : '' }),
+    );
+    await start('idle', questions);
+    const region = await card();
+    expect(sendButton(region).disabled).toBe(true);
+    expect(within(region).getByRole('alert').textContent).toMatch(
+      /^Too long for one message – at most 200,?000 characters/,
+    );
+    expect(
+      within(region).getByText(
+        `Only the first ${String(LIMITS.textQuestionsMax)} questions were detected – further ones were not.`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('entries on their way in a queued prompt show "sent (queued)" and no field', async () => {
+    const h = await start('idle', [
+      question(1, { answer: 'Yes', pendingPrompt: sampleUuid(3) }),
+      question(2),
+    ]);
+    const region = await card();
+    const row = region.querySelector<HTMLElement>(`[data-id="${question(1).id}"]`);
+    expect(row === null ? null : within(row).getByText('sent (queued)')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /^Answer to question 1/ })).toBeNull();
+    expect(within(region).getByText('1 of 2 answered')).toBeTruthy();
+    // Nothing else answered: the queued answer is not sent again.
+    expect(sendButton(region).disabled).toBe(true);
+    const user = userEvent.setup();
+    // The queued entry has no field: Enter skips it; "Send as message" is off, the focus stays.
+    await user.click(field(2));
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(field(2));
+    expect(h.commands('session.sendPrompt')).toEqual([]);
+  });
+
+  it('a focused field ignores incoming values; unfocused it follows the server', async () => {
+    const h = await start('idle', [question(1)]);
+    await card();
+    const user = userEvent.setup();
+    await user.click(field(1));
+    await user.keyboard('mine');
+    setQuestions('idle', [question(1, { answer: 'theirs', updatedAt: sampleTime(50) })]);
+    expect(field(1).value).toBe('mine');
+    await waitFor(() => {
+      expect(h.commands('textQuestions.update').map((cmd) => cmd.answer)).toEqual(['mine']);
+    });
+    await user.click(textbox());
+    setQuestions('idle', [question(1, { answer: 'from another window', updatedAt: sampleTime(5_000) })]);
+    await waitFor(() => {
+      expect(field(1).value).toBe('from another window');
+    });
+  });
+
+  it('a focused field scrolls the transcript to a loaded question only; the focus stays', async () => {
+    const revealed: (string | null)[] = [];
+    removers.push(
+      registerShellRequestHandler('revealItem', (request) => {
+        revealed.push(request.itemId);
+        return true;
+      }),
+    );
+    const other = question(2, { id: textQuestionIdOf('it_not_loaded', 1), itemId: 'it_not_loaded' });
+    await start('idle', [question(1), other]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(field(1));
+    expect(revealed).toEqual([ITEM]);
+    expect(document.activeElement).toBe(field(1));
+    await user.click(field(2));
+    expect(revealed).toEqual([ITEM]);
+    expect(document.activeElement).toBe(field(2));
+    // The number loads earlier items: always asked.
+    await user.click(within(region).getByRole('button', { name: 'Show question 2 in the transcript' }));
+    expect(revealed).toEqual([ITEM, 'it_not_loaded']);
+  });
+
+  it('the focus handler opens a collapsed card and focuses the field', async () => {
+    const h = await start('working', [question(1), question(2)]);
+    const region = await card();
+    let handled = false;
+    act(() => {
+      handled = focusTextQuestion(h.key('working'), question(2).id);
+    });
+    expect(handled).toBe(true);
+    expect(region.getAttribute('data-expanded')).toBe('true');
+    expect(document.activeElement).toBe(field(2));
+    // null: the first unanswered one.
+    act(() => {
+      focusTextQuestion(h.key('working'), null);
+    });
+    expect(document.activeElement).toBe(field(1));
+  });
+});

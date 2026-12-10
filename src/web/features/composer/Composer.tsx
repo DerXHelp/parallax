@@ -31,27 +31,32 @@ import {
 } from 'react';
 import {
   LIMITS,
+  LOCAL_HOST_ID,
   parseSessionKey,
   type DecisionId,
   type PermissionMode,
   type PromptPriority,
 } from '@shared/common';
 import type { EntryId } from '@shared/common';
+import type { ErrorPayload } from '@shared/errors';
 import type { Decision, ModelOption, SlashCommandInfo, WorktreeSetup } from '@shared/model';
 import type { RunState } from '@shared/status';
+import type { TextQuestion } from '@shared/text-questions';
 import { useT, type t as translateFn } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { feedbackOverhead } from '@web/lib/plan-feedback';
 import { transferFiles, type IncomingFiles } from '@web/lib/transfer-files';
 import { isHandoffPending, openExternalConsole, useHandoffPending } from '@web/shell/navigation/handoff';
 import { continueInTerminal } from '@web/shell/navigation/session-actions';
+import { reportOwnAction } from '@web/shell/own-actions';
 import { useShellRequestHandler } from '@web/shell/requests';
 import { useEscapeHandler } from '@web/shell/shortcuts';
 import { SlotBoundary } from '@web/shell/SlotBoundary';
+import { focusTextQuestion } from '@web/shell/text-question-focus';
 import { followTranscript } from '@web/shell/transcript-follow';
 import { errorPayloadOf } from '@web/state/connection';
 import { useSessionCapabilities } from '@web/state/host-platform';
-import { useTerminalAvailable } from '@web/state/hosts';
+import { useSessionFeature, useTerminalAvailable } from '@web/state/hosts';
 import {
   useDecisions,
   useSessionConnectionStatus,
@@ -60,6 +65,7 @@ import {
 } from '@web/state/hooks';
 import { showErrorNotice, showTextNotice } from '@web/state/notices';
 import { reportTyping } from '@web/state/presence';
+import { useSettings } from '@web/state/settings';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { commandOptionId, handleCommandKey } from '@web/ui/command-list';
@@ -71,6 +77,7 @@ import {
 } from '@web/ui/dropdown-menu';
 import { IconButton } from '@web/ui/icon-button';
 import { Kbd } from '@web/ui/kbd';
+import { Popover, PopoverAnchor, PopoverContent } from '@web/ui/popover';
 import { Spinner } from '@web/ui/spinner';
 import { Textarea } from '@web/ui/textarea';
 import { DecisionArmDelayContext } from '../decisions/components/card-shell';
@@ -92,7 +99,7 @@ import {
   answerFromText,
   interruptSession,
   isSingleQuestion,
-  sendPrompt,
+  sendPromptResult,
   textLimit,
   type ComposerDecision,
 } from './lib/commands';
@@ -135,6 +142,13 @@ import {
   type NativeCommand,
   type SlashCatalog,
 } from './lib/slash';
+import {
+  answerCounts,
+  buildAnswerBlock,
+  sendGuard,
+  type SendGuardVariant,
+  type SendKind,
+} from './lib/text-question-answers';
 import { lastTurnEnded, workOnlyInBackground } from './lib/turn';
 import { ModelPicker, type ModelPickerSection } from './ModelPicker';
 import { ModePicker } from './ModePicker';
@@ -150,11 +164,53 @@ import {
 import { useDraftSync } from './state/draft-sync';
 import { clearDraft, getDraftInput, getPastes, setDraft, useDraftInput, usePastes } from './state/drafts';
 import { useComposerFocusTarget } from './state/focus';
+import type { AutoCollapse } from './text-questions/TextQuestionsCard';
+import {
+  flushTextQuestionAnswers,
+  getTextQuestionEntries,
+  markTextQuestionsSending,
+  markTextQuestionsSent,
+  unmarkTextQuestionsSending,
+  useTextQuestionEntries,
+  useTextQuestionSync,
+} from './text-questions/state';
 
 /** `primary` = Enter / main button, `answer` = explicit "Send as answer" (decision not the Enter target). */
 type Via = 'primary' | 'answer' | 'message' | 'now';
 
 type TargetKind = 'permission' | 'question' | 'questions' | 'plan';
+
+/** WP-159 §3.5: what the send guard held back – it goes out unchanged after "Send anyway". */
+type GuardRequest =
+  | { kind: 'message'; message: string; priority: PromptPriority }
+  /** A slash command passed to Claude Code (`/compact`, a skill). */
+  | { kind: 'command'; message: string; priority: PromptPriority }
+  /** A native command that sends a prompt (`/plan <text>`): asked before the mode switches. */
+  | { kind: 'native'; command: NativeCommand; args: string }
+  | { kind: 'exit' };
+
+interface GuardState {
+  sessionKey: string;
+  request: GuardRequest;
+  variant: SendGuardVariant;
+  busy: boolean;
+  error: ErrorPayload | null;
+}
+
+interface SendOptions {
+  /** The send guard asked already (or must not, e.g. the answers themselves): no question. */
+  bypassGuard?: boolean;
+  /** A command passed to Claude Code: never mixed into the answers. */
+  command?: boolean;
+  /** WP-159: the "questions in text" whose answers this prompt carries. */
+  textQuestionIds?: readonly string[];
+  /** Only this text goes: the field (a command, a side question, an answer) and the attachments stay. */
+  keepDraft?: boolean;
+  /** The failure for the caller to show (the guard's popover); default a notice. */
+  onError?: (error: ErrorPayload) => void;
+}
+
+const NO_TEXT_QUESTIONS: readonly TextQuestion[] = Object.freeze([]);
 
 /** The counter appears from this share of the limit on. */
 const COUNTER_FROM = 0.8;
@@ -198,6 +254,17 @@ const RateLimitBanner = lazy(() =>
   import('./RateLimitBanner').then((module) => ({ default: module.RateLimitBanner })),
 );
 const loadNative = () => import('./lib/native');
+/*
+ * WP-159 (start-chunk budget): the card "Questions in text" (only while the session has some) and the
+ * content of the send guard (only while it asks) are chunks of their own, preloaded once a session
+ * shows the card.
+ */
+const loadTextQuestionsCard = () => import('./text-questions/TextQuestionsCard');
+const loadSendGuard = () => import('./text-questions/SendGuard');
+const TextQuestionsCard = lazy(() =>
+  loadTextQuestionsCard().then((module) => ({ default: module.TextQuestionsCard })),
+);
+const SendGuardContent = lazy(() => loadSendGuard().then((module) => ({ default: module.SendGuardContent })));
 /** The error card of the @ list stands where the list would (above the field). */
 const MENTION_ERROR_CLASS = 'bg-popover absolute inset-x-0 bottom-full z-20 mb-1 rounded-md border shadow-lg';
 
@@ -314,6 +381,14 @@ function hasFiles(event: DragEvent): boolean {
  * - Sending needs an open connection; failures restore the text (caret at its end, also in a field
  *   mounted later) and show a notice. While "Open in external console" is on its way (here or from
  *   a session menu, `shell/navigation/handoff.ts`) nothing is sent – the text stays (WP41-07).
+ * - WP-159 (ADR-312, only with `HostState.features.textQuestions` and the setting
+ *   `textQuestionDetection`): the card "Questions in text" above the field (`text-questions/`, a lazy
+ *   chunk) – "Send as message" sends the answer block (`lib/text-question-answers.ts`) with
+ *   `textQuestionIds`, the free text of the field as "Also" (a command, a side question or a decision
+ *   answer stays in the field). The send guard asks in a popover at the send button before a
+ *   message, a passed slash command, `/plan <text>` (before the mode switches) or `/exit` (also from
+ *   the menu, `/quit`) goes out while questions are open or answers unsent; only answered ones and a
+ *   message go together without a question. Every sent prompt is an own action (`own-actions.ts`).
  */
 export const Composer = memo(function Composer({ sessionKey }: { sessionKey: string }) {
   const archived = useSummarySelector<boolean>(sessionKey, (s) => s.archived, false);
@@ -417,6 +492,8 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   const pendingCaretRef = useRef<number | null>(null);
   /** The model picker was opened by `/model` or `/effort`: the focus returns to the field. */
   const pickerFromSlashRef = useRef(false);
+  /** WP-159: the send guard was closed with Escape – the focus returns to the field. */
+  const guardEscapeRef = useRef(false);
   /** The decision Enter answers – fixed when the draft begins (R2W-01). */
   const [lockedId, setLockedId] = useState<DecisionId | null>(null);
   const [sending, setSending] = useState(0);
@@ -454,6 +531,22 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   const setupRunning = setupState === 'creating' || setupState === 'setup';
   /** A turn runs: queue mode, "Send now", Stop. Not while only background tasks work (B18, ADR-159). */
   const working = isWorking(runState) && !(backgroundWork && turnEnded);
+  // ---- WP-159: questions in text ----
+  const textQuestionsFeature = useSessionFeature(sessionKey, 'textQuestions');
+  const textQuestionsSetting = useSettings(parsedKey?.hostId ?? LOCAL_HOST_ID).textQuestionDetection;
+  const textQuestionsOn = textQuestionsFeature && textQuestionsSetting;
+  const serverTextQuestions = useSessionSelector<readonly TextQuestion[]>(
+    sessionKey,
+    (v) => v.detail.textQuestions,
+    NO_TEXT_QUESTIONS,
+  );
+  const textQuestions = textQuestionsOn ? serverTextQuestions : NO_TEXT_QUESTIONS;
+  useTextQuestionSync(sessionKey, textQuestions);
+  const textEntries = useTextQuestionEntries(sessionKey, textQuestions);
+  const textQuestionsShown = textEntries.length > 0;
+  const openTextQuestions = textEntries.filter((q) => q.source === 'detected' && !q.dismissed).length;
+  const [guardState, setGuardState] = useState<GuardState | null>(null);
+  const guard = guardState?.sessionKey === sessionKey ? guardState : null;
 
   useEffect(() => {
     if (targetId !== null && shownRef.current?.id !== targetId) {
@@ -625,6 +718,54 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       ? promptSuggestion.trim()
       : null;
 
+  // ---- WP-159: what "Send as message" of the card would send now ----
+  const answersKeepDraft = sideMode || answerTarget !== null || draftAction !== null;
+  const answersFree = answersKeepDraft ? '' : value;
+  const answersBlock = useMemo(
+    () => (textQuestionsShown ? buildAnswerBlock(textEntries, answersFree, t) : null),
+    [textQuestionsShown, textEntries, answersFree, t],
+  );
+  const answersLength = useMemo(
+    () => (answersBlock === null ? 0 : expandPrompt(answersBlock.text, pastes).text.length),
+    [answersBlock, pastes],
+  );
+  const answersTooLong = answersLength > LIMITS.promptChars;
+  const answersSend = {
+    disabled:
+      !online ||
+      handoffPending ||
+      setupRunning ||
+      answersBlock === null ||
+      answersTooLong ||
+      (!answersKeepDraft && attachmentsBlocked),
+    hint: answersTooLong
+      ? t('composer.textQuestions.tooLong', { max: LIMITS.promptChars, length: answersLength })
+      : null,
+  };
+  const autoCollapse: AutoCollapse = decisions.some((decision) => decision.state === 'open')
+    ? 'decision'
+    : working
+      ? 'working'
+      : null;
+  let guardTooLong: string | null = null;
+  if (guard !== null && (guard.variant === 'answered' || guard.variant === 'command')) {
+    const block = buildAnswerBlock(
+      textEntries,
+      guard.request.kind === 'message' ? guard.request.message : '',
+      t,
+    );
+    const length = block === null ? 0 : expandPrompt(block.text, pastes).text.length;
+    if (length > LIMITS.promptChars) {
+      guardTooLong = t('composer.textQuestions.tooLong', { max: LIMITS.promptChars, length });
+    }
+  }
+
+  useEffect(() => {
+    if (!textQuestionsShown) return;
+    loadTextQuestionsCard().catch(() => undefined);
+    loadSendGuard().catch(() => undefined);
+  }, [textQuestionsShown]);
+
   useComposerFocusTarget(sessionKey, (decisionId) => {
     // "Keep planning" chose the decision explicitly: Enter answers it.
     if (decisionId !== null) setLockedId(decisionId);
@@ -638,7 +779,14 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   };
 
   useEscapeHandler(
-    () => {
+    (event) => {
+      // WP-159: Esc in an answer field of the card never stops Claude.
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[data-slot="text-questions-card"]') !== null
+      ) {
+        return false;
+      }
       if (getDraftInput(sessionKey) !== '' || !online) return false;
       stop();
       return true;
@@ -687,30 +835,85 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     return current.some((a) => a.status !== 'done') || attachmentsOverTotal(current).size > 0;
   };
 
+  /** WP-159: the questions in text as this window shows them right now. */
+  const currentTextEntries = () => getTextQuestionEntries(sessionKey, textQuestions);
+
+  /** WP-159: the send guard asks first (popover at the send button). */
+  const openGuard = (request: GuardRequest, variant: SendGuardVariant) => {
+    setGuardState({ sessionKey, request, variant, busy: false, error: null });
+  };
+
+  /**
+   * WP-159 §3.5: true when the guard asks before `request` goes out (the caller stops); a command or
+   * `/exit` is never combined with the answers.
+   */
+  const askGuard = (request: GuardRequest, kind: SendKind): boolean => {
+    if (!textQuestionsOn) return false;
+    const decision = sendGuard(answerCounts(currentTextEntries()), kind);
+    if (decision.action !== 'ask') return false;
+    openGuard(request, decision.variant);
+    return true;
+  };
+
   /**
    * Sends text (+ the finished attachments) as a prompt – paste tokens replaced, their texts in
    * `pastes` (ADR-146); a text that starts with `/` only because of a paste never goes as a command
-   * (R5W-03, `expandPrompt`). Restores text, pastes and attachments when it fails.
+   * (R5W-03, `expandPrompt`). Restores text, pastes and attachments when it fails. WP-159: the send
+   * guard comes first (unless `bypassGuard`) – only answered questions and a message go together as
+   * one message; otherwise it asks and nothing is sent yet. A sent prompt is an own action.
    */
-  const sendMessage = (message: string, priority: PromptPriority): Promise<boolean> => {
-    const ready = getAttachments(sessionKey).filter((a) => a.status === 'done');
+  const sendMessage = (
+    message: string,
+    priority: PromptPriority,
+    options: SendOptions = {},
+  ): Promise<boolean> => {
+    const keepDraft = options.keepDraft === true;
+    const ready = keepDraft ? [] : getAttachments(sessionKey).filter((a) => a.status === 'done');
     const previousPastes = getPastes(sessionKey);
     const expanded = expandPrompt(message, previousPastes);
     if (
       !online ||
       isHandoffPending(sessionKey) ||
-      attachmentsHold() ||
+      (!keepDraft && attachmentsHold()) ||
       (expanded.text === '' && ready.length === 0) ||
       expanded.text.length > LIMITS.promptChars
     ) {
       return Promise.resolve(false);
     }
+    if (options.bypassGuard !== true && textQuestionsOn) {
+      const textEntriesNow = currentTextEntries();
+      const command = options.command === true;
+      const decision = sendGuard(answerCounts(textEntriesNow), command ? 'command' : 'message');
+      const request: GuardRequest = command
+        ? { kind: 'command', message, priority }
+        : { kind: 'message', message, priority };
+      if (decision.action === 'combine') {
+        const block = buildAnswerBlock(textEntriesNow, message, t);
+        if (block !== null && expandPrompt(block.text, previousPastes).text.length <= LIMITS.promptChars) {
+          return sendMessage(block.text, priority, {
+            ...options,
+            bypassGuard: true,
+            textQuestionIds: block.ids,
+          });
+        }
+        // Together too long: the guard says so and offers the other ways.
+        openGuard(request, 'answered');
+        return Promise.resolve(false);
+      }
+      if (decision.action === 'ask') {
+        openGuard(request, decision.variant);
+        return Promise.resolve(false);
+      }
+    }
+    const textQuestionIds = options.textQuestionIds ?? [];
     const previous = getDraftInput(sessionKey).trim();
-    clearDraft(sessionKey);
-    setLockedId(null);
+    if (!keepDraft) {
+      clearDraft(sessionKey);
+      setLockedId(null);
+    }
     // V2-06: the own message (and Claude's answer) must appear in view, even when scrolled up.
     followTranscript(sessionKey);
-    const taken = takeAttachments(sessionKey);
+    const taken = keepDraft ? null : takeAttachments(sessionKey);
     const blobIds = ready.flatMap((a) => (a.ref === null ? [] : [a.ref.blobId]));
     if (priority === 'now') {
       // "Send now" cancels the main agent's open decisions (WP-13 §3.4).
@@ -718,16 +921,40 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
         decisions.filter((d) => d.state === 'open' && d.requester.kind === 'main').map((d) => d.id),
       );
     }
+    if (textQuestionIds.length > 0) {
+      // The server keeps the answers too (other windows); "sent (queued)" shows at once.
+      flushTextQuestionAnswers(sessionKey);
+      markTextQuestionsSending(sessionKey, textQuestionIds);
+    }
     setSending((count) => count + 1);
-    return sendPrompt(sessionKey, expanded.text, priority, blobIds, expanded.pastes).then((ok) => {
+    return sendPromptResult(
+      sessionKey,
+      expanded.text,
+      priority,
+      blobIds,
+      expanded.pastes,
+      textQuestionIds,
+    ).then((result) => {
       setSending((count) => count - 1);
-      if (ok) {
-        releaseAttachments(taken);
-      } else {
+      if (result.ok) {
+        if (taken !== null) releaseAttachments(taken);
+        if (textQuestionIds.length > 0) {
+          markTextQuestionsSent(sessionKey, textQuestionIds, result.messageUuid);
+        }
+        reportOwnAction(sessionKey, 'message');
+        return true;
+      }
+      if (textQuestionIds.length > 0) unmarkTextQuestionsSending(sessionKey, textQuestionIds);
+      if (taken !== null) {
         restoreDraft(previous, null, previousPastes);
         restoreAttachments(sessionKey, taken);
       }
-      return ok;
+      if (options.onError === undefined) {
+        showErrorNotice(result.error, { sessionKey, id: `composer.send.${sessionKey}` });
+      } else {
+        options.onError(result.error);
+      }
+      return false;
     });
   };
 
@@ -736,9 +963,15 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     setPicker({ open: true, section });
   };
 
-  /** Runs a command Parallax handles itself; the draft goes only when it worked (WP-37 §2). */
-  const runNative = (command: NativeCommand, args: string) => {
+  /**
+   * Runs a command Parallax handles itself; the draft goes only when it worked (WP-37 §2). WP-159:
+   * `/exit` (typed, `/quit` or from the menu) asks the send guard first – not while Claude works (the
+   * command refuses then anyway); `/plan <text>` was asked in `submit`, its text goes without a second
+   * question.
+   */
+  const runNative = (command: NativeCommand, args: string, bypassGuard = false) => {
     if (entryId === null) return;
+    if (command === 'exit' && !bypassGuard && !working && askGuard({ kind: 'exit' }, 'exit')) return;
     const before = getDraftInput(sessionKey);
     const context: NativeContext = {
       sessionKey,
@@ -753,7 +986,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
         setHelpMounted(true);
         setHelpOpen(true);
       },
-      sendText: (message) => sendMessage(message, 'next'),
+      sendText: (message) => sendMessage(message, 'next', { bypassGuard: true }),
       startSideMode: () => {
         setSideFor(sessionKey);
         textareaRef.current?.focus();
@@ -912,6 +1145,13 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     if (action?.kind === 'native') {
       // `/plan text` waits for the images like a message – no mode switch with the text left behind.
       if (sendsPrompt(action) && attachmentsHold()) return;
+      // WP-159: the guard asks before the mode switches ("Review answers" leaves mode and text).
+      if (
+        sendsPrompt(action) &&
+        askGuard({ kind: 'native', command: action.command, args: action.args }, 'command')
+      ) {
+        return;
+      }
       runNative(action.command, action.args);
       return;
     }
@@ -920,7 +1160,133 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       setTerminalHint(action.name);
       return;
     }
-    void sendMessage(action?.kind === 'pass' ? action.text : message, priority);
+    if (action?.kind === 'pass') {
+      void sendMessage(action.text, priority, { command: true });
+      return;
+    }
+    void sendMessage(message, priority);
+  };
+
+  // ---- WP-159: "Send as message" of the card and the guard's choices ----
+
+  /**
+   * The free text that goes along as "Also": the field – unless it holds a command, a side question
+   * or the answer to a decision; those stay in the field (and the attachments with them).
+   */
+  const answersFreeText = (): { text: string; keepDraft: boolean } => {
+    const draft = getDraftInput(sessionKey).trim();
+    if (sideMode || answerTarget !== null) return { text: '', keepDraft: true };
+    if (draft.startsWith('/') && classifySlash(draft, entries, terminal) !== null) {
+      return { text: '', keepDraft: true };
+    }
+    return { text: draft, keepDraft: false };
+  };
+
+  const sendAnswers = () => {
+    if (isHandoffPending(sessionKey) || setupRunning) return;
+    const free = answersFreeText();
+    const block = buildAnswerBlock(currentTextEntries(), free.text, t);
+    if (block === null) return;
+    void sendMessage(block.text, 'next', {
+      bypassGuard: true,
+      textQuestionIds: block.ids,
+      keepDraft: free.keepDraft,
+    });
+  };
+
+  const closeGuard = () => {
+    setGuardState(null);
+  };
+
+  const guardBusy = (busy: boolean, error: ErrorPayload | null = null) => {
+    setGuardState((current) => (current === null ? null : { ...current, busy, error }));
+  };
+
+  /** What the guard held back, unchanged (after "Send anyway", or after the answers went first). */
+  const runGuardRequest = (request: GuardRequest, afterAnswers: boolean) => {
+    switch (request.kind) {
+      case 'message':
+        void sendMessage(request.message, request.priority, { bypassGuard: true });
+        return;
+      case 'command':
+        // After the answers the command waits behind them as a second message.
+        void sendMessage(request.message, afterAnswers ? 'next' : request.priority, {
+          bypassGuard: true,
+          command: true,
+        });
+        return;
+      case 'native':
+        runNative(request.command, request.args, true);
+        return;
+      case 'exit':
+        runNative('exit', '', true);
+        return;
+    }
+  };
+
+  /** "Send with answers": the answers plus the message as one message. */
+  const guardSendWithAnswers = () => {
+    const request = guard?.request;
+    if (request?.kind !== 'message') return;
+    const block = buildAnswerBlock(currentTextEntries(), request.message, t);
+    if (block === null) {
+      closeGuard();
+      runGuardRequest(request, false);
+      return;
+    }
+    guardBusy(true);
+    let failed: ErrorPayload | null = null;
+    void sendMessage(block.text, request.priority, {
+      bypassGuard: true,
+      textQuestionIds: block.ids,
+      onError: (error) => {
+        failed = error;
+      },
+    }).then((ok) => {
+      if (ok) closeGuard();
+      else guardBusy(false, failed);
+    });
+  };
+
+  /** "Send answers first": the answers alone, then the command (never mixed into them). */
+  const guardAnswersFirst = () => {
+    if (guard === null) return;
+    const request = guard.request;
+    const block = buildAnswerBlock(currentTextEntries(), '', t);
+    if (block === null) return;
+    guardBusy(true);
+    let failed: ErrorPayload | null = null;
+    void sendMessage(block.text, 'next', {
+      bypassGuard: true,
+      textQuestionIds: block.ids,
+      keepDraft: true,
+      onError: (error) => {
+        failed = error;
+      },
+    }).then((ok) => {
+      if (!ok) {
+        guardBusy(false, failed);
+        return;
+      }
+      closeGuard();
+      runGuardRequest(request, true);
+    });
+  };
+
+  const guardSendAnyway = () => {
+    if (guard === null) return;
+    closeGuard();
+    runGuardRequest(guard.request, false);
+  };
+
+  const guardReview = () => {
+    closeGuard();
+    focusTextQuestion(sessionKey, null);
+  };
+
+  const guardArchive = () => {
+    closeGuard();
+    runNative('exit', '', true);
   };
 
   /** Tab/Enter/click in the menu: native commands without argument run, others are inserted. */
@@ -1143,7 +1509,10 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   if (sideMode) placeholder = t('composer.side.placeholder');
   else if (answerTarget !== null) placeholder = t(`composer.placeholder.${targetKind(answerTarget)}`);
   else if (suggestion !== null) placeholder = suggestion;
-  else placeholder = working ? t('composer.placeholder.working') : t('composer.placeholder.idle');
+  else if (working) placeholder = t('composer.placeholder.working');
+  // WP-159: free text goes along with the answers as "Also".
+  else if (openTextQuestions > 0) placeholder = t('composer.textQuestions.placeholder');
+  else placeholder = t('composer.placeholder.idle');
 
   const answerLabel = (decision: Decision) =>
     decision.kind === 'plan' ? t('composer.answerPlan') : t('composer.answer');
@@ -1171,6 +1540,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   // An answer (and a side question, WP-66) carries no images: the chips stay for the next message (R4W-26).
   const imagesWaitForMessage = (answerTarget !== null || sideMode) && attachments.length > 0;
   const setupHintId = `${inputId}-worktree-setup`;
+  const guardHeadingId = `${inputId}-text-questions-guard`;
   const describedBy = [
     setupRunning ? setupHintId : null,
     hintTarget === null ? null : hintId,
@@ -1313,6 +1683,27 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
           )}
         </Alert>
       )}
+      {textQuestionsOn ? (
+        <span data-slot="text-questions-announce" aria-live="polite" className="sr-only">
+          {openTextQuestions > 0 ? t('composer.textQuestions.announce', { count: openTextQuestions }) : null}
+        </span>
+      ) : null}
+      {textQuestionsShown ? (
+        <SlotBoundary resetKey={sessionKey} className="mb-1.5 p-0">
+          <Suspense fallback={null}>
+            <TextQuestionsCard
+              sessionKey={sessionKey}
+              entries={textEntries}
+              autoCollapse={autoCollapse}
+              send={answersSend}
+              onSend={sendAnswers}
+              previewText={() =>
+                answersBlock === null ? null : expandPrompt(answersBlock.text, getPastes(sessionKey)).text
+              }
+            />
+          </Suspense>
+        </SlotBoundary>
+      ) : null}
       {attachments.length === 0 ? null : (
         <SlotBoundary resetKey={sessionKey} className="mb-1.5 p-0">
           <Suspense fallback={null}>
@@ -1602,53 +1993,105 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
               <MessageCircleQuestionIcon aria-hidden />
             </IconButton>
           )}
-          <span className="inline-flex items-center gap-px">
-            <Button
-              size="sm"
-              data-action="send"
-              disabled={!canSend}
-              className={cn(answerTarget !== null && 'rounded-r-none')}
-              onClick={() => {
-                submit('primary');
-              }}
-            >
-              {sending > 0 ? <Spinner className="size-3" /> : <SendHorizontalIcon aria-hidden />}
-              {sendLabel}
-            </Button>
-            {answerTarget === null ? null : (
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    aria-label={t('composer.moreSend')}
-                    title={t('composer.moreSend')}
-                    disabled={!canSend}
-                    className="rounded-l-none"
-                  >
-                    <ChevronDownIcon aria-hidden />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      submit('message');
-                    }}
-                  >
-                    {t('composer.sendAsMessage')}
-                  </DropdownMenuItem>
-                  {working ? (
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        submit('now');
-                      }}
-                    >
-                      {t('composer.sendNow')}
-                    </DropdownMenuItem>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
+          {/* WP-159: the send guard's popover hangs at the send button (non-modal, like "Implement"). */}
+          <Popover
+            open={guard !== null}
+            onOpenChange={(open) => {
+              if (!open) closeGuard();
+            }}
+            modal={false}
+          >
+            <PopoverAnchor asChild>
+              <span className="inline-flex items-center gap-px">
+                <Button
+                  size="sm"
+                  data-action="send"
+                  disabled={!canSend}
+                  className={cn(answerTarget !== null && 'rounded-r-none')}
+                  onClick={() => {
+                    submit('primary');
+                  }}
+                >
+                  {sending > 0 ? <Spinner className="size-3" /> : <SendHorizontalIcon aria-hidden />}
+                  {sendLabel}
+                </Button>
+                {answerTarget === null ? null : (
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        aria-label={t('composer.moreSend')}
+                        title={t('composer.moreSend')}
+                        disabled={!canSend}
+                        className="rounded-l-none"
+                      >
+                        <ChevronDownIcon aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          submit('message');
+                        }}
+                      >
+                        {t('composer.sendAsMessage')}
+                      </DropdownMenuItem>
+                      {working ? (
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            submit('now');
+                          }}
+                        >
+                          {t('composer.sendNow')}
+                        </DropdownMenuItem>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </span>
+            </PopoverAnchor>
+            {guard === null ? null : (
+              <PopoverContent
+                side="top"
+                align="end"
+                data-slot="text-questions-guard-popover"
+                aria-labelledby={guardHeadingId}
+                className="w-80"
+                onOpenAutoFocus={(event) => {
+                  // The content focuses its first choice itself (also when its chunk comes later).
+                  event.preventDefault();
+                }}
+                onEscapeKeyDown={() => {
+                  guardEscapeRef.current = true;
+                }}
+                onCloseAutoFocus={(event) => {
+                  // "Review answers" moves the focus into the card; Escape returns to the field.
+                  event.preventDefault();
+                  if (!guardEscapeRef.current) return;
+                  guardEscapeRef.current = false;
+                  textareaRef.current?.focus();
+                }}
+              >
+                <SlotBoundary resetKey={sessionKey} className="p-0">
+                  <Suspense fallback={<Spinner className="size-3" />}>
+                    <SendGuardContent
+                      headingId={guardHeadingId}
+                      variant={guard.variant}
+                      counts={answerCounts(textEntries)}
+                      tooLong={guardTooLong}
+                      busy={guard.busy}
+                      error={guard.error}
+                      onSendWithAnswers={guardSendWithAnswers}
+                      onAnswersFirst={guardAnswersFirst}
+                      onSendAnyway={guardSendAnyway}
+                      onReview={guardReview}
+                      onArchive={guardArchive}
+                    />
+                  </Suspense>
+                </SlotBoundary>
+              </PopoverContent>
             )}
-          </span>
+          </Popover>
         </div>
       </div>
       {helpMounted ? (

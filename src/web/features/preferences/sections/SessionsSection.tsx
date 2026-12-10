@@ -10,10 +10,17 @@ import type { SettingsEditor } from '../state/settings-editor';
 
 /**
  * Sessions: idle sleep (ADR-105, the server re-plans at once), prompt suggestions (ADR-117, one
- * extra request per turn, from the next process start) and Remote Control for new sessions (WP-64:
- * "like the Claude setting" names the value Claude reported – `HostState.remoteControlDefault`).
+ * extra request per turn, from the next process start), WP-159 "Detect questions in text" (ADR-311,
+ * per computer, only with `HostState.features.textQuestions`) and Remote Control for new sessions
+ * (WP-64: "like the Claude setting" names the value Claude reported – `HostState.remoteControlDefault`).
  */
-export function SessionsSection({ editor, hostState }: { editor: SettingsEditor; hostState: HostState | null }) {
+export function SessionsSection({
+  editor,
+  hostState,
+}: {
+  editor: SettingsEditor;
+  hostState: HostState | null;
+}) {
   const t = useT();
   const { settings, save } = editor;
   const { idleSleep } = settings;
@@ -80,6 +87,24 @@ export function SessionsSection({ editor, hostState }: { editor: SettingsEditor;
           />
         )}
       />
+      {/* WP-159 (ADR-311): only a computer that detects questions in text has the switch. */}
+      {hostState?.features.textQuestions === true ? (
+        <SettingField
+          name="textQuestionDetection"
+          label={t('preferences.sessions.textQuestionDetection.label')}
+          description={t('preferences.sessions.textQuestionDetection.hint')}
+          control={({ id, describedBy }) => (
+            <Switch
+              id={id}
+              aria-describedby={describedBy}
+              checked={settings.textQuestionDetection}
+              onCheckedChange={(textQuestionDetection) => {
+                save({ textQuestionDetection });
+              }}
+            />
+          )}
+        />
+      ) : null}
       <SettingField
         name="remoteControl"
         label={t('preferences.sessions.remoteControl')}
