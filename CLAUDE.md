@@ -29,6 +29,7 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
 | `$env:PARALLAX_LIVE='1'; pnpm e2e e2e/live` | Live-Smoke gegen das echte `claude` – nur mit Nutzer-Freigabe; SDK-/CLI-Upgrade: `docs/sdk-upgrade.md` |
 | `pnpm preflight` / `pnpm record <szenario>` | Umgebungscheck (WP-11) / Fixture-Recorder (WP-01) |
 | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/public-check.ts [--refs <bereich>]` | Prüfung auf private Daten: Dateien bzw. was ein Push veröffentlicht (WP-84) |
+| `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/start-chunks.ts` | Nach `pnpm build`, bei jedem Merge nach `main`: nichts Lazy-Geladenes in den Start-Chunks (ADR-317) |
 | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/release-notes.ts --check \| --extract <version>` | `CHANGELOG.md` prüfen bzw. Notizen einer Version ausgeben (WP-85) |
 | `… scripts/release-pack.ts --out <ordner>`, dann `… scripts/release/smoke.ts --dir <paket> --work <ordner>` | Release-Paket lokal bauen und prüfen (schwer, Netz; sonst CI `release.yml`). `scripts/release-key.ts` führt nur der Nutzer aus |
 

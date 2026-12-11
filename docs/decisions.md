@@ -4159,3 +4159,18 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
     Feature-Flag (R0-16).
 - **Begründung:** Termine, die nicht laufen, dürfen weder stapeln noch unbemerkt fehlen. Ein Takt gegen die Wanduhr
   erkennt den Ruhezustand. Die Fakten der Session sind die einzige verlässliche Quelle, ob ein Lauf noch aktiv ist.
+
+## ADR-317 – Unfall-Schutz statt Wachstumsgrenze für die Start-Chunks (ersetzt ADR-314)
+- **Datum/WP:** 11.12.2026, WP-160i, Nutzer (Auswahl „Durch Unfall-Schutz ersetzen“), Koordinator.
+- **Entscheidung:** `scripts/bundle-budget.ts` (+10 kB roh gegen eine feste Basis, FIX-R5-F6) entfällt;
+  `scripts/start-chunks.ts` zeigt die Größe der Start-Chunks nur noch an und schlägt fehl, wenn ein Start-Chunk etwas
+  enthält, das lazy laden soll: ein Modul, das der Web-Code per `import('…')` lädt (aus `src/web` abgeleitet, ohne
+  Tests und Playground), ein schweres Paket (Shiki, xterm, Markdown-Stapel, diff, Bild-Decoder – `HEAVY_PACKAGES` –
+  oder ein per `import('paket')` geladenes) oder ein nicht-englisches Wörterbuch (ADR-153). Die Module eines Chunks
+  kommen aus seiner Source-Map. Der Koordinator lässt das Skript bei jedem Merge nach `main` nach `pnpm build` laufen.
+- **Begründung:** Die Basis wurde fünfmal angehoben (ADR-193, ADR-223, ADR-265, ADR-314, zuletzt für WP-160 mit
+  +16 933 B roh): Jedes größere Feature bringt zu Recht Code in den Start (Contracts, Seitenleiste, Texte), die Grenze
+  war damit ein Ritual. Teuer sind die Unfälle – ein statischer Import, der einen Dialog, Shiki oder xterm in den Start
+  zieht (Vite warnt nur); genau die erkennt der neue Schutz ohne Pflege, weil jeder neue Lazy-Import automatisch zählt.
+- **Folgen:** Keine Basis mehr, keine ADR je Feature. Was bewusst in den Start soll, bleibt ein statischer Import; was
+  lazy geladen wird, darf nirgends statisch importiert werden. Neue schwere Bibliotheken kommen in `HEAVY_PACKAGES`.
