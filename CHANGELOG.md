@@ -6,6 +6,15 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ## [Unveröffentlicht]
 
 ### Neu
+- Geplante Sessions: Ein Plan startet zu festen Zeiten eine neue Session in einem Ordner – an gewählten Wochentagen zu
+  bis zu vier Uhrzeiten oder alle 1–12 Stunden in einem Zeitfenster, mit Profil, Prompt, Modell, Modus (vorgewählt
+  „Auto“) und auf Wunsch einem neuen Worktree je Lauf. Anlegen über Zahnrad → „Pläne…“, „Regelmäßig ausführen…“ in
+  „Neue Session“ oder im Menü eines Favoriten; „Speichern und jetzt testen“ startet sofort einen Lauf. Läufe sind normale
+  Sessions mit dem Abzeichen „Geplant · 09:00“, die Zeile „Geplant (n) · nächster …“ oben in der Seitenleiste öffnet die
+  Pläne mit Verlauf. Verpasste Termine (Rechner aus oder im Ruhezustand) holt Parallax nicht nach, sondern meldet sie;
+  läuft der vorige Lauf noch oder wartet er auf dich, wird der Termin ausgelassen, bei bekanntem Limit verschoben oder
+  ausgelassen, und ein Lauf im Limit setzt nach dem Reset von selbst fort (höchstens dreimal). Die Meldungen folgen der
+  Benachrichtigung „Fehler“; „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne (WP-160).
 - „Fragen im Text“: Stellt Claude Fragen einfach in seiner Antwort, zeigt die Session den neuen Zustand „Fragen im
   Text“, das Transkript markiert und nummeriert die Fragen, und über dem Eingabefeld sammelt eine Karte mit
   Parallax-Kennung ein Antwortfeld je Frage; „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine

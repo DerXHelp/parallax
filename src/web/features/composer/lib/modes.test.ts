@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cycleModes, nextPermissionMode, offeredModes } from './modes';
+import * as shared from '@web/lib/permission-modes';
+import { OFFERED_PERMISSION_MODES, cycleModes, nextPermissionMode, offeredModes } from './modes';
 
 describe('permission mode cycle (WP-91, Shift+Tab)', () => {
   it('follows the picker order; bypass only when allowed, auto only when supported', () => {
@@ -33,5 +34,14 @@ describe('permission mode cycle (WP-91, Shift+Tab)', () => {
     expect(nextPermissionMode('auto', modes)).toBe('default');
     expect(nextPermissionMode('plan', modes)).toBe('default');
     expect(nextPermissionMode('plan', [])).toBeNull();
+  });
+});
+
+describe('re-export (WP-160: the modes live in @web/lib/permission-modes)', () => {
+  it('the composer uses the shared helpers, not copies', () => {
+    expect(OFFERED_PERMISSION_MODES).toBe(shared.OFFERED_PERMISSION_MODES);
+    expect(offeredModes).toBe(shared.offeredModes);
+    expect(cycleModes).toBe(shared.cycleModes);
+    expect(nextPermissionMode).toBe(shared.nextPermissionMode);
   });
 });

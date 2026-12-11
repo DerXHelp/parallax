@@ -23,6 +23,7 @@ import { FILES_SLOTS } from './features/files';
 import { PREFERENCES_SLOTS, SettingsPage } from './features/preferences';
 import { ProfilesSettings } from './features/profiles';
 import { startProfilesDemo } from './features/profiles/lib/demo-host';
+import { SCHEDULES_SLOTS } from './features/schedules';
 import { SEARCH_SLOTS } from './features/search';
 import { TASKS_SLOTS } from './features/tasks';
 import { UPDATES_SLOTS } from './features/updates';
@@ -385,6 +386,8 @@ const EVERY_REQUEST: { [K in ShellRequestKind]: ShellRequestOf<K> } = {
     kind: 'transcript.revealSinceLastVisit',
     sessionKey: PLAYGROUND_SESSION_KEYS.main,
   },
+  // WP-160: the dialog "Schedules" (slot `Schedules`, features/schedules).
+  schedules: { kind: 'schedules', draft: { cwd: 'D:\\work\\sample' } },
   // WP-142: `/exit` – the sidebar archives the session (last here: the session is gone afterwards).
   'session.exit': { kind: 'session.exit', sessionKey: PLAYGROUND_SESSION_KEYS.main },
 };
@@ -425,6 +428,7 @@ describe('wired feature slots (WP-20b, WP-40)', () => {
       ...Object.keys(CHANGES_SLOTS),
       ...Object.keys(WORKTREE_SLOTS),
       ...Object.keys(SEARCH_SLOTS),
+      ...Object.keys(SCHEDULES_SLOTS),
     ]) {
       expect(APP_SLOTS, key).toHaveProperty(key);
     }

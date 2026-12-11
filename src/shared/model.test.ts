@@ -183,6 +183,7 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
       pendingStart: null,
       openTextQuestions: 0,
       textQuestionPreview: null,
+      scheduledRun: null,
     } satisfies Entry);
   });
 

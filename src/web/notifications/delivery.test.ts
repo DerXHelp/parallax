@@ -10,7 +10,14 @@ import {
   sampleTime,
 } from '@shared/samples';
 import type { NotificationKind } from '@shared/status';
-import { createClientStore, updateHost, type ClientNotification, type ClientStore } from '@web/state/store';
+import { registerShellRequestHandler, type ShellRequestOf } from '@web/shell/requests';
+import {
+  createClientStore,
+  updateHost,
+  type ClientNotification,
+  type ClientScheduleNotice,
+  type ClientStore,
+} from '@web/state/store';
 import type { NotificationPermissionState } from './channel';
 import {
   IN_APP_NOTIFICATION_MS,
@@ -586,5 +593,215 @@ describe('sessions of another computer: the settings of this computer apply (WP-
     expect(store.getState().selectedSession).toBe(REMOTE_KEY);
     expect(window.location.hash).toBe(`#session=${REMOTE_KEY}`);
     expect(store.getState().notifications).toHaveLength(0);
+  });
+});
+
+describe('notices about plans (WP-160, ADR-316)', () => {
+  const HOST = SAMPLE_REMOTE_HOST_ID;
+  let opened: ShellRequestOf<'schedules'>[];
+  let unregister: (() => void) | null = null;
+
+  beforeEach(() => {
+    opened = [];
+    unregister = registerShellRequestHandler('schedules', (request) => {
+      opened.push(request);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    unregister?.();
+    unregister = null;
+  });
+
+  function scheduleNotice(
+    id: string,
+    kind: ClientScheduleNotice['kind'] = 'missed',
+    delivery: ClientScheduleNotice['delivery'] = 'system',
+    hostId: ClientScheduleNotice['hostId'] = LOCAL_HOST_ID,
+  ): ClientScheduleNotice {
+    return {
+      id,
+      kind,
+      delivery,
+      at: sampleTime(),
+      scheduleIds: [sampleId('sc', 1)],
+      names: ['Nightly check'],
+      count: 2,
+      reason: null,
+      since: null,
+      limitUntil: null,
+      windowNotified: false,
+      hostId,
+    };
+  }
+
+  function pushSchedule(target: ClientStore, ...items: ClientScheduleNotice[]): void {
+    target.setState((state) => ({
+      scheduleNotices: [...state.scheduleNotices.filter((n) => !items.some((i) => i.id === n.id)), ...items],
+    }));
+  }
+
+  const MISSED_EN = 'Schedule “Nightly check” missed 2 runs – computer off, asleep or Parallax not running';
+
+  it('a focused window shows an in-app hint with the action "Open schedules"', () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, true);
+    pushSchedule(store, scheduleNotice('s1', 'missed', 'in_app', HOST));
+    expect(notifier.shown).toHaveLength(0);
+    expect(store.getState().notices).toHaveLength(1);
+    expect(store.getState().notices[0]).toMatchObject({
+      id: `schedule:${HOST}:s1`,
+      tone: 'warning',
+      content: {
+        text: 'shell.notifications.schedules.missedOne',
+        params: { name: 'Nightly check', count: 2 },
+      },
+      sessionKey: null,
+      durationMs: IN_APP_NOTIFICATION_MS,
+      action: { label: 'shell.notifications.schedules.open' },
+    });
+    store.getState().notices[0]?.action?.run();
+    expect(opened).toEqual([{ kind: 'schedules', hostId: HOST }]);
+    // A failed start is an error.
+    pushSchedule(store, scheduleNotice('s2', 'failed', 'in_app'));
+    expect(store.getState().notices.find((n) => n.id === `schedule:${LOCAL_HOST_ID}:s2`)?.tone).toBe('error');
+  });
+
+  it('delivers each notice once per window run (also when the host sends the id again)', () => {
+    const notifier = fakeNotifier('granted');
+    // A notice in the store before the start is delivered at once.
+    pushSchedule(store, scheduleNotice('s0', 'missed', 'in_app'));
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1'));
+    expect(store.getState().notices.map((n) => n.id)).toEqual([`schedule:${LOCAL_HOST_ID}:s0`]);
+    expect(notifier.shown).toHaveLength(1);
+    store.setState({ notices: [] });
+    // Repeated id (replaced in the store), other store changes, a session notification: nothing again.
+    pushSchedule(store, scheduleNotice('s1'), scheduleNotice('s0', 'missed', 'in_app'));
+    push(store, notification('n1', 'done'));
+    store.setState({ selectedSession: OTHER_KEY });
+    expect(notifier.shown.map((toast) => toast.tag)).toEqual([`schedule:${LOCAL_HOST_ID}:s1`, KEY]);
+    expect(store.getState().notices).toEqual([]);
+  });
+
+  it('a background window: a Web Notification (tag schedule:<hostId>:<id>); its click focuses and opens the schedules', () => {
+    const notifier = fakeNotifier('granted');
+    const focusWindow = vi.fn();
+    stop = startNotificationDelivery({ store, notifier, focusWindow, sounds: fakeSounds().player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1', 'missed', 'system', HOST));
+    expect(notifier.shown).toMatchObject([
+      { title: MISSED_EN, body: 'Click to open the schedules.', tag: `schedule:${HOST}:s1` },
+    ]);
+    expect(store.getState().notices).toEqual([]);
+    notifier.shown[0]?.onClick();
+    expect(focusWindow).toHaveBeenCalledOnce();
+    expect(opened).toEqual([{ kind: 'schedules', hostId: HOST }]);
+    // No session is selected and no notification touched.
+    expect(store.getState().selectedSession).toBeNull();
+  });
+
+  it('without permission, with the error toast off or "Do not disturb": the in-app hint instead', () => {
+    const denied = fakeNotifier('denied');
+    stop = startNotificationDelivery({ store, notifier: denied, sounds: fakeSounds().player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1'));
+    expect(store.getState().notices.map((n) => n.id)).toEqual([`schedule:${LOCAL_HOST_ID}:s1`]);
+    stop();
+
+    const notifier = fakeNotifier('granted');
+    store = createClientStore();
+    setNotificationSettings(store, {
+      events: {
+        ...sampleNotificationSettings().events,
+        error: { toast: false, sound: true, soundId: 'alert' },
+      },
+    });
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s2'));
+    setNotificationSettings(store, { doNotDisturb: true });
+    pushSchedule(store, scheduleNotice('s3', 'failed'));
+    expect(notifier.shown).toEqual([]);
+    expect(store.getState().notices.map((n) => n.id)).toEqual([
+      `schedule:${LOCAL_HOST_ID}:s2`,
+      `schedule:${LOCAL_HOST_ID}:s3`,
+    ]);
+  });
+
+  it('the sound of the event error; none when it is off or with "Do not disturb"', async () => {
+    vi.useFakeTimers();
+    const notifier = fakeNotifier('granted');
+    const sounds = fakeSounds();
+    setNotificationSettings(store, { volume: 0.25 });
+    stop = startNotificationDelivery({ store, notifier, sounds: sounds.player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1'));
+    await vi.advanceTimersByTimeAsync(SOUND_GATHER_MS);
+    expect(sounds.played).toEqual([{ id: 'alert', volume: 0.25 }]);
+    // The window plays the sound: its own Web Notification is silent.
+    expect(notifier.shown[0]?.silent).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(SOUND_QUIET_MS);
+    setNotificationSettings(store, {
+      events: {
+        ...sampleNotificationSettings().events,
+        error: { toast: true, sound: false, soundId: 'alert' },
+      },
+    });
+    pushSchedule(store, scheduleNotice('s2'));
+    await vi.advanceTimersByTimeAsync(SOUND_QUIET_MS);
+    setNotificationSettings(store, { doNotDisturb: true });
+    pushSchedule(store, scheduleNotice('s3', 'missed', 'in_app'));
+    await vi.advanceTimersByTimeAsync(SOUND_QUIET_MS);
+    expect(sounds.played).toHaveLength(1);
+    expect(notifier.shown.map((toast) => toast.silent)).toEqual([true, true]);
+  });
+
+  it('a locked sound leaves the sound to the Web Notification', async () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds('locked').player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1'));
+    await settle();
+    expect(notifier.shown[0]?.silent).toBe(false);
+  });
+
+  it('nothing takes a plan notice back: neither notify.clear nor removing it from the store', () => {
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1'));
+    push(store, notification('n1', 'permission'));
+    setFocus(store, true);
+    pushSchedule(store, scheduleNotice('s2', 'skipped', 'in_app'));
+    expect(notifier.shown.map((toast) => toast.tag)).toEqual([`schedule:${LOCAL_HOST_ID}:s1`, KEY]);
+    // notify.clear of the session and an empty notification list.
+    store.setState({ notifications: [] });
+    expect(notifier.shown.map((toast) => toast.closed)).toEqual([false, true]);
+    store.setState({ scheduleNotices: [] });
+    expect(notifier.shown[0]?.closed).toBe(false);
+    expect(store.getState().notices.map((n) => n.id)).toEqual([`schedule:${LOCAL_HOST_ID}:s2`]);
+  });
+
+  it('counts for the popup slots like an error toast of a session (WP-145)', () => {
+    vi.useFakeTimers();
+    const notifier = fakeNotifier('granted');
+    stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1'));
+    vi.advanceTimersByTime(10);
+    push(store, notification('n1', 'done'), notification('n2', 'done', OTHER));
+    // "Waiting for you" outranks the plan notice (error): the least important, oldest goes first.
+    push(store, notification('n3', 'permission', sampleId('en', 3)));
+    expect(notifier.shown.map((toast) => [toast.tag, toast.closed])).toEqual([
+      [`schedule:${LOCAL_HOST_ID}:s1`, false],
+      [KEY, true],
+      [OTHER_KEY, false],
+      [makeSessionKey(LOCAL_HOST_ID, sampleId('en', 3)), false],
+    ]);
   });
 });

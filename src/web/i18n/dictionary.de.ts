@@ -4,6 +4,7 @@ import { de as decisionsDe } from '@web/features/decisions/i18n/de';
 import { de as filesDe } from '@web/features/files/i18n/de';
 import { de as preferencesDe } from '@web/features/preferences/i18n/de';
 import { de as profilesDe } from '@web/features/profiles/i18n/de';
+import { de as schedulesDe } from '@web/features/schedules/i18n/de';
 import { de as searchDe } from '@web/features/search/i18n/de';
 import { de as tasksDe } from '@web/features/tasks/i18n/de';
 import { de as transcriptDe } from '@web/features/transcript/i18n/de';
@@ -47,4 +48,5 @@ export const deDictionary: Dictionary = {
   worktrees: worktreesDe,
   search: searchDe,
   walkthrough: walkthroughDe,
+  schedules: schedulesDe,
 };

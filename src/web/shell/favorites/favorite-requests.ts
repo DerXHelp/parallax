@@ -18,6 +18,18 @@ export function editFavorite(hostId: HostId, path: string): void {
   requestShell({ kind: 'favorite.edit', hostId, path, bar: true });
 }
 
+/**
+ * WP-160: "Run regularly…" – the form of a new plan with the favorite's computer, folder and profile
+ * (the dialog "Schedules" of features/schedules).
+ */
+export function scheduleFavorite({ hostId, favorite }: HostFavorite): void {
+  requestShell({
+    kind: 'schedules',
+    hostId,
+    draft: { cwd: favorite.path, ...(favorite.profileId === null ? {} : { profileId: favorite.profileId }) },
+  });
+}
+
 /** WP-128: the dialog for a folder as a look only ("Folder icon…"). */
 export function editFolderIcon(hostId: HostId, path: string): void {
   requestShell({ kind: 'favorite.edit', hostId, path, bar: false });

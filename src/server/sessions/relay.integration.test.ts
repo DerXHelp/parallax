@@ -77,6 +77,7 @@ function toastDouble(): { toasts: NativeToasts; shown: { entryId: EntryId; kind:
         shown.push({ entryId, kind });
       },
       clear: () => undefined,
+      showSchedule: () => undefined,
       idle: () => Promise.resolve(),
     },
   };

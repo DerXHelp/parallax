@@ -45,11 +45,13 @@ import {
   sampleProfileInput,
   sampleProfileIssue,
   sampleResponses,
+  sampleSchedule,
   sampleSessionFile,
   sampleSessionSnapshot,
   sampleSummary,
   sampleTime,
 } from './samples';
+import { scheduleInputSchema } from './schedules';
 
 const entryId = SAMPLE_IDS.entry;
 
@@ -273,6 +275,15 @@ const commands: Command[] = [
   },
   { name: 'search.query', text: 'login', includeArchived: true, includeToolOutput: false, projects: [] },
   { name: 'git.branches', entryId },
+  // WP-160: scheduled sessions.
+  { name: 'schedule.save', schedule: scheduleInputSchema.parse(sampleSchedule()) },
+  { name: 'schedule.get', scheduleId: SAMPLE_IDS.schedule },
+  { name: 'schedule.delete', scheduleId: SAMPLE_IDS.schedule },
+  { name: 'schedule.setPaused', scheduleId: SAMPLE_IDS.schedule, paused: true },
+  { name: 'schedule.setAllPaused', paused: false },
+  { name: 'schedule.runNow', scheduleId: SAMPLE_IDS.schedule },
+  { name: 'schedule.markSeen', scheduleId: SAMPLE_IDS.schedule },
+  { name: 'profile.models', profileId: SAMPLE_IDS.profile },
   {
     name: 'transcript.loadAround',
     entryId,
@@ -372,6 +383,22 @@ const serverMessages: ServerMessage[] = [
     },
   },
   { type: 'notify.clear', entryId },
+  {
+    type: 'notify.schedule',
+    notification: {
+      id: 'sn-1',
+      kind: 'skipped',
+      delivery: 'in_app',
+      at: sampleTime(),
+      scheduleIds: [SAMPLE_IDS.schedule],
+      names: ['Check dependencies'],
+      count: 1,
+      reason: 'previous_waiting',
+      since: sampleTime(-600),
+      limitUntil: null,
+      windowNotified: false,
+    },
+  },
 ];
 
 describe('client messages', () => {

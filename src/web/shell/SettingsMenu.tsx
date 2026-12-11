@@ -1,4 +1,11 @@
-import { BellRingIcon, KeyboardIcon, PowerIcon, SettingsIcon, SlidersHorizontalIcon } from 'lucide-react';
+import {
+  BellRingIcon,
+  ClockIcon,
+  KeyboardIcon,
+  PowerIcon,
+  SettingsIcon,
+  SlidersHorizontalIcon,
+} from 'lucide-react';
 import { lazy, Suspense, useId, useRef, useState } from 'react';
 import { languageSchema, themeSchema } from '@shared/common';
 import { useT } from '@web/i18n';
@@ -19,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from '@web/ui/dropdown-menu';
 import { IconButton } from '@web/ui/icon-button';
+import { openSchedules, useSchedulesAvailable } from './navigation/schedules';
 import { enableNotifications } from './NotificationPermissionBanner';
 import { requestShell, useShellRequestHandler, type SettingsSection } from './requests';
 import { ServerShutdownDialog, openServerShutdown } from './server-shutdown/ServerShutdownDialog';
@@ -87,6 +95,7 @@ function SettingsPageHost() {
  * full page, WP-38) + "Enable notifications" (while the browser has not been asked yet; a click
  * is the user gesture) + shortcut help + "Stop server" + the server facts (versions, data folder,
  * backend).
+ * WP-160: "Schedules…" (the dialog of the plans; only while a computer of the window has plans).
  *
  * WP-90: the rail of the collapsed sidebar has a second menu (`placement="rail"`). The sidebar
  * stays mounted (hidden) beside the rail, so the "Stop server" dialog and the settings page live
@@ -103,10 +112,14 @@ export function SettingsMenu({
   const settings = useSettings();
   const permission = useNotificationPermission();
   const { SettingsPage } = useFeatureSlots();
+  const schedules = useSchedulesAvailable();
   const themeLabelId = useId();
   const languageLabelId = useId();
-  /** "Settings…" opens the page once the menu has closed and returned the focus to its button. */
-  const openPageAfterMenu = useRef(false);
+  /**
+   * "Settings…" (and WP-160 "Schedules…") open their dialog once the menu has closed and returned the
+   * focus to its button.
+   */
+  const openAfterMenu = useRef<'settings' | 'schedules' | null>(null);
   return (
     <>
       <DropdownMenu>
@@ -125,11 +138,13 @@ export function SettingsMenu({
           side={rail ? 'right' : undefined}
           className="w-72"
           onCloseAutoFocus={() => {
-            if (!openPageAfterMenu.current) return;
-            openPageAfterMenu.current = false;
+            const target = openAfterMenu.current;
+            if (target === null) return;
+            openAfterMenu.current = null;
             // The menu focuses its button right after this: the page's dialog then remembers the
             // button (not the vanished menu item) and gives the focus back to it when closed.
-            requestShell({ kind: 'settings' });
+            if (target === 'schedules') openSchedules();
+            else requestShell({ kind: 'settings' });
           }}
         >
           <DropdownMenuLabel id={themeLabelId}>{t('settings.theme')}</DropdownMenuLabel>
@@ -167,13 +182,24 @@ export function SettingsMenu({
             <DropdownMenuItem
               data-action="open-settings"
               onSelect={() => {
-                openPageAfterMenu.current = true;
+                openAfterMenu.current = 'settings';
               }}
             >
               <SlidersHorizontalIcon aria-hidden />
               {t('preferences.menuItem')}
             </DropdownMenuItem>
           )}
+          {schedules ? (
+            <DropdownMenuItem
+              data-action="menu-schedules"
+              onSelect={() => {
+                openAfterMenu.current = 'schedules';
+              }}
+            >
+              <ClockIcon aria-hidden />
+              {t('navigation.schedules.menuItem')}
+            </DropdownMenuItem>
+          ) : null}
           {permission === 'default' ? (
             <DropdownMenuItem onSelect={enableNotifications}>
               <BellRingIcon aria-hidden />

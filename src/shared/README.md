@@ -25,6 +25,7 @@ Isomorpher Code, den Server **und** Web importieren (Alias `@shared/*`). Design:
 | `setup.ts` | WP-146: Einrichtungsdatei von `parallax setup` (`setupDocumentSchema`, streng), Antwort (Änderungen, Befunde) und Marker `setup.json` (ADR-299) |
 | `markdown.ts` | WP-159 §5.1 (aus `web/lib`): reine Markdown-Helfer für Server und Web – `plainInline`, `clipText`, `splitMarkdownBlocks`, `openingFence`/`closesFence`, `atxHeadingOf`/`headingOf`, Abschnittsnamen der Plan-Prüfpunkte (`CHECKPOINT_GROUPS`, `CHECKPOINT_SECTION_NAMES`, `normalizeSectionName`, `NONE_ENTRY`); die Web-Module re-exportieren sie |
 | `text-questions.ts` | WP-159 (ADR-311): „Fragen im Text“ – Schemas der Einträge und der Datei `text-questions.json`, Hilfen (`isOpenTextQuestion` …) und die Erkennung (§4): `detectTextQuestions`, `textQuestionWindow`, `mergeDetectedTextQuestions`, `normalizeTextQuestion`, `QUESTION_SECTION_NAMES` |
+| `schedules.ts` | WP-160 (ADR-315/316): geplante Sessions – Schemas von Plan, Lauf, Datei `schedules.json` und Zusammenfassung (`scheduleSummaryOf`), `Entry.scheduledRun`; reine Zeitregeln mit IANA-Zeitzone als Parameter (`wallTimeOf`, `instantOfWallTime`, `nextOccurrence`, `occurrencesBetween`; Sommerzeit wie eine Uhr), `timesFarEnoughApart`, `scheduleBranchName` |
 
 **Contracts v2 (Phase 2, `docs/wp/WP-30.md` §4):** `PROTOCOL_VERSION` 2, `REGISTRY_SCHEMA_VERSION` 2;
 Settings (Benachrichtigungen, Leerlauf, `promptSuggestions`, Port, Autostart), Profil-Eingabe und

@@ -371,4 +371,25 @@ export const de: typeof en = {
     transcript: 'Verlauf',
     transcriptLabel: 'Verlauf von „{name}“ öffnen',
   },
+  schedules: {
+    line: { one: 'Geplant ({count})', other: 'Geplant ({count})' },
+    next: 'nächster {when}',
+    problems: {
+      missed: { one: '{count} verpasst', other: '{count} verpasst' },
+      skipped: { one: '{count} ausgelassen', other: '{count} ausgelassen' },
+      failed: { one: '{count} gescheitert', other: '{count} gescheitert' },
+      mixed: { one: '{count} Problem', other: '{count} Probleme' },
+    },
+    rail: 'Pläne',
+    railProblems: { one: 'Pläne, {count} Problem', other: 'Pläne, {count} Probleme' },
+    at: {
+      today: '{time}',
+      week: '{weekday} {time}',
+      date: '{date} {time}',
+    },
+    badge: 'Geplant · {when}',
+    detail: 'Plan „{name}“, Termin {weekday} {date} {time}',
+    detailDeleted: 'Geplanter Lauf, Termin {weekday} {date} {time}',
+    menuItem: 'Pläne…',
+  },
 };

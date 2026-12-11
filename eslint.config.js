@@ -149,6 +149,8 @@ const FEATURES = [
   'changes',
   'worktrees',
   'search',
+  // WP-160: scheduled sessions (dialog "Schedules").
+  'schedules',
 ];
 /** Every feature except the given ones (a feature group may import its own members). */
 const otherFeatures = (/** @type {string[]} */ own) => FEATURES.filter((f) => !own.includes(f));
@@ -291,6 +293,16 @@ export default defineConfig([
     ]),
   },
   {
+    // WP-160: scheduled sessions.
+    files: ['src/web/features/schedules/**/*.{ts,tsx}'],
+    rules: restrictImports([
+      ...webBase,
+      radixOnlyInUi,
+      noStoreWriters,
+      featureBoundary(otherFeatures(['schedules'])),
+    ]),
+  },
+  {
     // Feature tests may reset/inspect the store (resetClientStore in afterEach).
     files: ['src/web/features/transcript/**/*.test.{ts,tsx}'],
     rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['transcript']))]),
@@ -322,6 +334,10 @@ export default defineConfig([
   {
     files: ['src/web/features/terminal/**/*.test.{ts,tsx}'],
     rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['terminal']))]),
+  },
+  {
+    files: ['src/web/features/schedules/**/*.test.{ts,tsx}'],
+    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['schedules']))]),
   },
   {
     files: ['src/server/**/*.ts'],

@@ -49,6 +49,7 @@ import { MultiHostIndicator } from './hosts/MultiHostIndicator';
 import { AccountLimits } from './navigation/AccountLimits';
 import { useExitSession } from './navigation/exit-session';
 import { openArchiveCleanup } from './navigation/remove-session';
+import { SchedulesLine, useScheduleNames } from './navigation/schedules';
 import {
   FolderGroupSection,
   GroupByControl,
@@ -195,6 +196,7 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>): void {
  * WP-58 (V3-14): SidebarFrame keeps it mounted while collapsed (the shortcuts stay registered);
  * `onCollapse` adds the collapse button, `onChoose` follows a chosen row (the overlay closes).
  * WP-119: the favorites bar under the title row, Alt+Shift+1…9 starts a session in the n-th favorite.
+ * WP-160: the line of the plans below it (only with plans), the badge of a run names its plan.
  */
 export function Sidebar({
   onCollapse,
@@ -226,6 +228,7 @@ export function Sidebar({
   const { layout, grouping, hostOrder, hasRemoteHosts, filterActive } = useSidebarLayout(entries, now);
   const pathKey = useHostPathKey();
   const favorites = useFavorites();
+  const scheduleNames = useScheduleNames();
 
   const archived: Ordered[] = useMemo(() => archivedOrder(entries, new Date(now)), [entries, now]);
   const mainOrder = layout.order;
@@ -333,6 +336,7 @@ export function Sidebar({
     selectedGroups,
     favorites,
     onStartFavorite: startFavoriteHere,
+    scheduleNames,
     requiredCli: knownVersion(hostState?.sdkClaudeCodeVersion ?? null),
     onSelect:
       onChoose === undefined
@@ -431,6 +435,8 @@ export function Sidebar({
       <FavoritesBar variant="bar" onChoose={onChoose} />
       {/* A row of its own: the title row of the w-72 sidebar has no room for a text button. */}
       <SidebarUpdateNotice compact={false} />
+      {/* WP-160: "Scheduled (3) · next 09:00" – only with plans; opens the dialog "Schedules". */}
+      <SchedulesLine />
       {/* WP-115: status and text filter of the list; WP-127: "Waiting" also goes to the next waiting
           session (the former "Waiting for you (n)" button). */}
       <SidebarFilterBar

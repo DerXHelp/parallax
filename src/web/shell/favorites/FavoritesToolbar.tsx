@@ -1,6 +1,7 @@
 import {
   ChevronDownIcon,
   ChevronUpIcon,
+  ClockIcon,
   PencilIcon,
   PlusIcon,
   SlidersHorizontalIcon,
@@ -31,12 +32,13 @@ import {
 } from '@web/ui/context-menu';
 import { Kbd } from '@web/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
+import { useCanCreateSchedule } from '../navigation/schedules';
 import { requestShell } from '../requests';
 import { shortcutKeyLabels } from '../shortcuts';
 import { moveFavorite, removeFavorite } from './favorite-actions';
 import { FavoriteIcon } from './FavoriteIcon';
 import { favoriteKeys } from './favorite-keys';
-import { editFavorite } from './favorite-requests';
+import { editFavorite, scheduleFavorite } from './favorite-requests';
 import { BAR_CLASS, type FavoritesBarProps } from './FavoritesBar';
 import { startFavorite, startFavoriteWithOptions } from './quick-start';
 
@@ -96,6 +98,8 @@ function FavoriteTile({
 }) {
   const t = useT();
   const canEdit = useCanEditFavorites(item.hostId);
+  // WP-160: "Run regularly…" where the favorite's computer has plans and lets this window create one.
+  const canSchedule = useCanCreateSchedule(item.hostId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [tooltip, setTooltip] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
@@ -194,6 +198,17 @@ function FavoriteTile({
           <SlidersHorizontalIcon aria-hidden />
           {t('favorites.menu.startWith')}
         </ContextMenuItem>
+        {canSchedule ? (
+          <ContextMenuItem
+            data-action="favorite-schedule"
+            onSelect={() => {
+              scheduleFavorite(item);
+            }}
+          >
+            <ClockIcon aria-hidden />
+            {t('favorites.menu.schedule')}
+          </ContextMenuItem>
+        ) : null}
         {canEdit ? (
           <>
             <ContextMenuSeparator />

@@ -280,6 +280,9 @@ export function createHostsService(options: HostsServiceOptions): Hosts {
     clear(hostId, entryId) {
       for (const listener of [...relayListeners]) listener.clear(hostId, entryId);
     },
+    notifySchedule(hostId, notification) {
+      for (const listener of [...relayListeners]) listener.notifySchedule(hostId, notification);
+    },
   };
 
   const requireActive = (): void => {

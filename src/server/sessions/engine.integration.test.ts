@@ -718,6 +718,7 @@ describe('presence and notifications', () => {
       available: () => true,
       show: (entryId: string, kind: string, title: string) => shown.push({ entryId, kind, title }),
       clear: (entryId: string) => cleared.push(entryId),
+      showSchedule: () => undefined,
       idle: () => Promise.resolve(),
     };
     const blocked = viewer(null, { focused: false, visible: false, systemNotifications: false });

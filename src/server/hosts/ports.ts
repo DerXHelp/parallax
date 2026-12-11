@@ -14,7 +14,7 @@ import type { WebSocket } from 'ws';
 import type { EntryId, HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { PendingRemoval, RemoteHost } from '@shared/model';
-import type { Notification } from '@shared/protocol';
+import type { Notification, ScheduleNotification } from '@shared/protocol';
 import type { RoleSide } from '../multihost/ports';
 import type { HostCommandHandler } from '../sync/ports';
 
@@ -65,6 +65,8 @@ export interface HostForwarder {
 export interface RelayEvents {
   notify(hostId: HostId, notification: Notification): void;
   clear(hostId: HostId, entryId: EntryId): void;
+  /** WP-160: a notice about plans of that computer (`notify.schedule` to the watcher). */
+  notifySchedule(hostId: HostId, notification: ScheduleNotification): void;
 }
 
 /** The controlling side of the role switch (`RoleSide.role === 'control'`). */

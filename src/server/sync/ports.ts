@@ -45,6 +45,7 @@ import type {
   HostCommandName,
   Notification,
   PresenceState,
+  ScheduleNotification,
   SessionOp,
 } from '@shared/protocol';
 import type { SessionViewState } from '@shared/sync';
@@ -93,6 +94,8 @@ export interface SessionPublisher {
   removeSummary(entryId: EntryId): void;
   publishHostState(host: HostState): void;
   notify(clientId: ClientId, notification: Notification): void;
+  /** WP-160 (ADR-316): a notice about plans (`notify.schedule`) to one window or watcher. */
+  notifySchedule(clientId: ClientId, notification: ScheduleNotification): void;
   clearNotification(entryId: EntryId): void;
   presence(): readonly ClientPresence[];
   /** Shutdown. */

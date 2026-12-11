@@ -92,6 +92,13 @@ import {
 } from './model';
 import { NAME_MAX_CHARS } from './paths';
 import { notificationKindSchema } from './status';
+import {
+  scheduleIdSchema,
+  scheduleInputSchema,
+  scheduleRunSchema,
+  scheduleSchema,
+  scheduleSkipReasonSchema,
+} from './schedules';
 import { textQuestionIdSchema, textQuestionQuoteSchema, textQuestionSchema } from './text-questions';
 
 /**
@@ -1033,6 +1040,28 @@ export const commandSchema = z.discriminatedUnion('name', [
     itemId: itemIdSchema,
     around: z.number().int().min(0).max(LIMITS.loadAroundMax),
   }),
+  // ---- WP-160 (ADR-315): scheduled sessions, host commands (`HostState.features.schedules`) ----
+  /**
+   * Creates (`id` missing) or replaces a plan. Checks the folder (CWD_NOT_FOUND …), the profile
+   * (PROFILE_NOT_FOUND), the mode (MODE_NOT_ALLOWED), a worktree only in a repository (NOT_A_GIT_REPO),
+   * the number of plans (SCHEDULE_LIMIT_REACHED); SCHEDULE_NOT_FOUND for an unknown `id`. Editing drops
+   * the plan's queued starts; `nextDueAt` is computed from now.
+   */
+  z.object({ name: z.literal('schedule.save'), schedule: scheduleInputSchema }),
+  /** The plan with its prompt and history (not in `HostState`). */
+  z.object({ name: z.literal('schedule.get'), scheduleId: scheduleIdSchema }),
+  /** Deletes the plan and its history; its sessions stay. */
+  z.object({ name: z.literal('schedule.delete'), scheduleId: scheduleIdSchema }),
+  /** Pauses / resumes one plan; resuming computes the next due time from now (no missed runs). */
+  z.object({ name: z.literal('schedule.setPaused'), scheduleId: scheduleIdSchema, paused: z.boolean() }),
+  /** Pauses / resumes every plan of this computer ("Pause all", also after the emergency stop). */
+  z.object({ name: z.literal('schedule.setAllPaused'), paused: z.boolean() }),
+  /** Starts a run now, without the checks for lateness, a busy previous run or a known limit. */
+  z.object({ name: z.literal('schedule.runNow'), scheduleId: scheduleIdSchema }),
+  /** The plan's problems so far count as seen (`problemsSeenAt` = now). */
+  z.object({ name: z.literal('schedule.markSeen'), scheduleId: scheduleIdSchema }),
+  /** The stored model catalog of a profile (null = none fetched yet) – the model choice of a plan. */
+  z.object({ name: z.literal('profile.models'), profileId: profileIdSchema }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 export type CommandName = Command['name'];
@@ -1107,6 +1136,15 @@ export const HOST_COMMAND_NAMES = [
   'review.markSent',
   'search.query',
   'transcript.loadAround',
+  // WP-160: scheduled sessions.
+  'schedule.save',
+  'schedule.get',
+  'schedule.delete',
+  'schedule.setPaused',
+  'schedule.setAllPaused',
+  'schedule.runNow',
+  'schedule.markSeen',
+  'profile.models',
 ] as const satisfies readonly CommandName[];
 export type HostCommandName = (typeof HOST_COMMAND_NAMES)[number];
 export type HostCommand = Extract<Command, { name: HostCommandName }>;
@@ -1200,6 +1238,11 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'textQuestions.update',
   'textQuestions.dismissMany',
   'textQuestions.addPassage',
+  // WP-160: looking at plans and starting a run now – like starting a session (`session.create`).
+  'schedule.get',
+  'schedule.runNow',
+  'schedule.markSeen',
+  'profile.models',
 ] as const satisfies readonly CommandName[];
 
 /**
@@ -1231,6 +1274,11 @@ export const REMOTE_MANAGE_COMMANDS = [
   'remoteAccess.events',
   'remoteAccess.eventsSeen',
   'remoteAccess.setPeerLevel',
+  // WP-160 (WP-76 §B.13): a plan starts work later without anybody watching – a lasting effect.
+  'schedule.save',
+  'schedule.delete',
+  'schedule.setPaused',
+  'schedule.setAllPaused',
 ] as const satisfies readonly CommandName[];
 
 /**
@@ -1448,6 +1496,14 @@ export const commandResultSchemas = {
     hasEarlier: z.boolean(),
     hasLater: z.boolean(),
   }),
+  'schedule.save': z.object({ scheduleId: scheduleIdSchema, nextDueAt: isoDateTimeSchema.nullable() }),
+  'schedule.get': z.object({ schedule: scheduleSchema, runs: z.array(scheduleRunSchema) }),
+  'schedule.delete': z.object({}),
+  'schedule.setPaused': z.object({ nextDueAt: isoDateTimeSchema.nullable() }),
+  'schedule.setAllPaused': z.object({}),
+  'schedule.runNow': z.object({ entryId: entryIdSchema }),
+  'schedule.markSeen': z.object({}),
+  'profile.models': z.object({ models: z.array(modelOptionSchema).nullable() }),
 } as const satisfies Record<CommandName, z.ZodType>;
 export type CommandResult<N extends CommandName> = z.infer<(typeof commandResultSchemas)[N]>;
 
@@ -1505,6 +1561,33 @@ export const notifySchema = z.object({
 });
 export type Notification = z.infer<typeof notifySchema>['notification'];
 
+/**
+ * WP-160 (ADR-316): a notice about plans – no session behind it (`notify` needs an `entryId`). `missed`:
+ * all plans of one gap together (`count` due times, `scheduleIds`/`names` of the plans, names capped);
+ * `skipped`: one plan, the first time per cause (`reason`, `since`, `limitUntil`); `failed`: one plan
+ * could not start (the text is in the plan's history). Toast and sound follow the `error` event setting.
+ */
+export const notifyScheduleSchema = z.object({
+  type: z.literal('notify.schedule'),
+  notification: z.object({
+    id: z.string().min(1),
+    kind: z.enum(['missed', 'skipped', 'failed']),
+    /** in_app = hint in the window, system = Web Notification (tag `schedule:<hostId>:<id>` on the client). */
+    delivery: z.enum(['in_app', 'system']),
+    at: isoDateTimeSchema,
+    scheduleIds: z.array(scheduleIdSchema).min(1).max(LIMITS.schedulesMax),
+    names: z.array(z.string().max(LIMITS.scheduleNameChars)).max(LIMITS.scheduleNoticeNamesMax),
+    /** `missed`: due times of the gap over all plans (capped at `LIMITS.scheduleMissedCountMax`); else 1. */
+    count: z.number().int().min(1),
+    reason: scheduleSkipReasonSchema.nullable().default(null),
+    since: isoDateTimeSchema.nullable().default(null),
+    limitUntil: isoDateTimeSchema.nullable().default(null),
+    /** Like `notify.windowNotified` (WP-150): a window already played the sound. */
+    windowNotified: z.boolean().default(false),
+  }),
+});
+export type ScheduleNotification = z.infer<typeof notifyScheduleSchema>['notification'];
+
 /** E.g. the decision was answered elsewhere. */
 export const notifyClearSchema = z.object({ type: z.literal('notify.clear'), entryId: entryIdSchema });
 
@@ -1535,6 +1618,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   errorMessageSchema,
   notifySchema,
   notifyClearSchema,
+  notifyScheduleSchema,
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 export type ServerMessageType = ServerMessage['type'];
@@ -1553,6 +1637,7 @@ export const SERVER_MESSAGE_TYPES = [
   'error',
   'notify',
   'notify.clear',
+  'notify.schedule',
 ] as const satisfies readonly ServerMessageType[];
 
 const KNOWN_SERVER_TYPES: ReadonlySet<string> = new Set(SERVER_MESSAGE_TYPES);

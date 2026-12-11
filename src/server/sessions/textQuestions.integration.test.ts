@@ -662,6 +662,7 @@ describe('notifications', () => {
         shown.push({ kind, options });
       },
       clear: () => undefined,
+      showSchedule: () => undefined,
       idle: () => Promise.resolve(),
     };
     return { shown, toasts };

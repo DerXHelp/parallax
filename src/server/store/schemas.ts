@@ -24,6 +24,7 @@ import {
   sessionFilesFileSchema,
   settingsFileSchema,
 } from '@shared/model';
+import { SCHEDULES_FILE, schedulesFileSchema } from '@shared/schedules';
 import { textQuestionsFileSchema } from '@shared/text-questions';
 import { PROFILES_FILE } from '../claude/profileStore';
 import { SESSION_FILES_FILE } from '../files/sessionIndex';
@@ -84,6 +85,8 @@ export const STORE_SCHEMAS: readonly StoreSchema[] = [
   home(PROCESSES_FILE, processesFileSchema, { backup: false }),
   home(MODEL_CATALOGS_FILE, modelCatalogsFileSchema),
   home(ACCOUNT_LIMITS_FILE, accountLimitsFileSchema),
+  // WP-160: plans of scheduled sessions and their history.
+  home(SCHEDULES_FILE, schedulesFileSchema),
   home(AUTH_SECRET_FILE, authSecretFileSchema, { backup: false }),
   // WP-78a/79 "Several computers": never rolled back – a restore could bring back a revoked coupling,
   // a removed key or the sharing role the user switched off (WP-76 §B.8). Literal ids: the folders

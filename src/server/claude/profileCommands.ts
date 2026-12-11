@@ -5,11 +5,13 @@
  *   + entryCount;
  * - profile.save → {profileId}; profile.delete (PROFILE_NOT_DELETABLE before PROFILE_IN_USE {count});
  *   profile.setDefault; profile.test ("Profil testen": checkProfile, the result lands in the store →
- *   onChange → HostState); profile.validate (issues only, nothing is written).
+ *   onChange → HostState); profile.validate (issues only, nothing is written);
+ * - WP-160: profile.models → the stored model catalog of the profile (`model-catalogs.json`, ADR-114), null when
+ *   none was fetched yet – the schedule form offers its models without starting a session.
  */
 import type { ProfileId } from '@shared/common';
 import { makeError } from '@shared/errors';
-import type { Profile } from '@shared/model';
+import type { ModelOption, Profile } from '@shared/model';
 import type { CommandResult, HostCommandName } from '@shared/protocol';
 import { CommandError, type HostCommandHandler } from '../sync/ports';
 import type { ClaudeIntegration } from './ports';
@@ -22,6 +24,7 @@ export const PROFILE_COMMAND_NAMES = [
   'profile.setDefault',
   'profile.test',
   'profile.validate',
+  'profile.models',
 ] as const satisfies readonly HostCommandName[];
 
 export interface ProfileCommandDeps {
@@ -30,6 +33,8 @@ export interface ProfileCommandDeps {
   /** Entries bound to the profile, archived ones included (registry; delete protection). */
   entryCount(profileId: ProfileId): number;
   now(): Date;
+  /** WP-160: the stored model catalog of a profile (null = none yet); absent = never one. */
+  models?: (profileId: ProfileId) => ModelOption[] | null;
 }
 
 export function createProfileCommands(deps: ProfileCommandDeps): HostCommandHandler {
@@ -84,6 +89,11 @@ export function createProfileCommands(deps: ProfileCommandDeps): HostCommandHand
         }
         case 'profile.validate': {
           const result: CommandResult<'profile.validate'> = { issues: store.issuesOf(cmd.profile) };
+          return result;
+        }
+        case 'profile.models': {
+          const profile = requireProfile(cmd.profileId);
+          const result: CommandResult<'profile.models'> = { models: deps.models?.(profile.id) ?? null };
           return result;
         }
         default:

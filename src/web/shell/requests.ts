@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react';
-import type { HostId, ProfileId } from '@shared/common';
+import type { HostId, ProfileId, ScheduleId } from '@shared/common';
 
 /**
  * Shell request channel (Phase 2 scaffold, WP-30 §4.14 C, ADR-115): cross links between shell parts
@@ -134,7 +134,19 @@ export type ShellRequest =
    * The walk-through arrived at an unread session: the transcript of the (already selected) session
    * jumps to "Since you were last here" and focuses it. Handled by the transcript feature.
    */
-  | { kind: 'transcript.revealSinceLastVisit'; sessionKey: string };
+  | { kind: 'transcript.revealSinceLastVisit'; sessionKey: string }
+  // ---- WP-160 ----
+  /**
+   * The dialog "Schedules" (slot `Schedules`, features/schedules; host: `SchedulesHost` in AppShell). Plain:
+   * the list. `scheduleId` (with its `hostId`): that plan, its history open. `draft`: the form of a new plan,
+   * pre-filled from the "New session" dialog or a favorite (`worktree`: a new worktree per run).
+   */
+  | {
+      kind: 'schedules';
+      hostId?: HostId;
+      scheduleId?: ScheduleId;
+      draft?: { cwd?: string; profileId?: ProfileId; worktree?: boolean };
+    };
 
 export type ShellRequestKind = ShellRequest['kind'];
 export type ShellRequestOf<K extends ShellRequestKind> = Extract<ShellRequest, { kind: K }>;

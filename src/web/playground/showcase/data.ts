@@ -34,6 +34,13 @@ import type { FakeAck, FakeHost } from '@web/state/fake-host';
 import { SHOWCASE_FILE_PATHS, SHOWCASE_FILTER_WORKTREE, SHOWCASE_ROOTS } from './files';
 import { PLAN_FILE, PLAN_V1, PLAN_V2 } from './plans';
 import {
+  SHOWCASE_RUN_MINUTES_AGO,
+  SHOWCASE_ZONE,
+  showcasePlans,
+  showcaseScheduledRun,
+  showcaseScheduleSummaries,
+} from './schedules';
+import {
   FILTER_BRANCH,
   filterReview,
   filterWorktree,
@@ -70,6 +77,13 @@ export const SHOWCASE_ENTRIES = {
   attendance: sampleId('en', 0x689),
 } as const;
 type ShowcaseKey = keyof typeof SHOWCASE_ENTRIES;
+
+/** WP-160: the sessions that are runs of a plan. */
+const SHOWCASE_RUN_ENTRIES = {
+  lighthouse: SHOWCASE_ENTRIES.lighthouse,
+  deps: SHOWCASE_ENTRIES.deps,
+  flaky: SHOWCASE_ENTRIES.flaky,
+} as const;
 
 export const SHOWCASE_SESSION_KEYS = {
   paypal: makeSessionKey(LOCAL_HOST_ID, SHOWCASE_ENTRIES.paypal),
@@ -167,7 +181,8 @@ function rows(now: number): Row[] {
       title: 'Lighthouse: Bilder der Startseite',
       cwd: SHOWCASE_ROOTS.shop,
       minutesAgo: 2,
-      startedHoursAgo: 0.4,
+      // WP-160: the run of the plan "Lighthouse-Check der Startseite" (14:00), waiting for a permission.
+      startedHoursAgo: SHOWCASE_RUN_MINUTES_AGO.lighthouse / 60,
       model: SONNET,
       modelSetting: 'sonnet',
       tokens: 61_800,
@@ -179,6 +194,8 @@ function rows(now: number): Row[] {
       extra: {
         gitBranch: 'perf/hero-images',
         permissionMode: 'default',
+        createdAt: ago(SHOWCASE_RUN_MINUTES_AGO.lighthouse),
+        scheduledRun: showcaseScheduledRun(now, 'lighthouse'),
         activity: { kind: 'tool', tool: 'Bash', target: 'Produktionsbuild erstellen', awaiting: false },
       },
     },
@@ -239,7 +256,8 @@ function rows(now: number): Row[] {
       title: 'Flaky Test test_departures_timezone',
       cwd: SHOWCASE_ROOTS.api,
       minutesAgo: 81,
-      startedHoursAgo: 3,
+      // WP-160: the 10:00 run of the (now paused) plan "Flaky-Tests aufspüren".
+      startedHoursAgo: SHOWCASE_RUN_MINUTES_AGO.flaky / 60,
       model: SONNET,
       modelSetting: 'sonnet',
       tokens: 27_500,
@@ -248,6 +266,8 @@ function rows(now: number): Row[] {
       extra: {
         gitBranch: 'fix/flaky-timezone',
         lastSeenAt: ago(140),
+        createdAt: ago(SHOWCASE_RUN_MINUTES_AGO.flaky),
+        scheduledRun: showcaseScheduledRun(now, 'flaky'),
         turnSummary: {
           source: 'parallax',
           text: 'Ursache: Die Fixture frozen_departure baut ein naives datetime.now() ohne Zeitzone. Läuft die CI kurz vor Mitternacht UTC, liegt die Abfahrt in Berlin schon am nächsten Tag. Die Fixture nutzt jetzt Europe/Berlin – 50 von 50 Läufen grün.',
@@ -262,7 +282,8 @@ function rows(now: number): Row[] {
       title: 'Abhängigkeiten aktualisieren',
       cwd: SHOWCASE_ROOTS.api,
       minutesAgo: 26 * 60,
-      startedHoursAgo: 27,
+      // WP-160: Wednesday's run of the weekly plan "Abhängigkeiten aktualisieren" (11:00).
+      startedHoursAgo: SHOWCASE_RUN_MINUTES_AGO.deps / 60,
       model: HAIKU,
       modelSetting: 'haiku',
       tokens: 18_200,
@@ -270,6 +291,8 @@ function rows(now: number): Row[] {
       status: { runState: 'sleeping' },
       extra: {
         gitBranch: 'chore/deps',
+        createdAt: ago(SHOWCASE_RUN_MINUTES_AGO.deps),
+        scheduledRun: showcaseScheduledRun(now, 'deps'),
         turnSummary: {
           source: 'parallax',
           text: '12 Pakete aktualisiert, darunter FastAPI 0.121 und Pydantic 2.12 – keine Breaking Changes für uns. Alle 214 Tests sind grün.',
@@ -694,7 +717,11 @@ function hostState(now: number, settings: Settings): HostState {
       planReplace: true,
       planReview: true,
       textQuestions: true,
+      schedules: true,
     },
+    // WP-160: the plans (the zone decides their wall-clock times).
+    timeZone: SHOWCASE_ZONE,
+    schedules: showcaseScheduleSummaries(now, SHOWCASE_RUN_ENTRIES),
     // German, light/dark from the system (the screenshot script emulates the color scheme); the
     // infra project is muted (bell in its group header, WP-115). Zoom 85 % (WP-96 made 100 % look
     // like the former 110 %): every session and the German filter labels fit the sidebar, and the
@@ -819,11 +846,13 @@ export function showcasePlanVersions(now: number): { info: PlanVersionInfo; text
 }
 
 /**
- * The FakeHost parts outside the snapshots: plan versions (plan.list/plan.read) and the "Files of
- * this session" index of the featured sessions. Called right after the scenario starts.
+ * The FakeHost parts outside the snapshots: plan versions (plan.list/plan.read), the schedules
+ * (WP-160) and the "Files of this session" index of the featured sessions. Called right after the scenario starts.
  */
 export function prepareShowcaseHost(host: FakeHost, now: number): void {
   host.planVersions = showcasePlanVersions(now);
+  // WP-160: the plans with prompt and history (`schedule.get`, the history in the dialog).
+  host.setSchedules(showcasePlans(now, SHOWCASE_RUN_ENTRIES));
   const shopConversation = sampleId('cv', 0x681);
   host.sessionFiles.set(SHOWCASE_ENTRIES.paypal, [
     sessionFile(SHOWCASE_FILE_PATHS.paymentStep, ['read', 'edited'], 4, 2, now, shopConversation),

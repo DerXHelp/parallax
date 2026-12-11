@@ -159,4 +159,6 @@ export const en = {
     existingItem: '{branch} – {folder}',
     existingHint: 'Choose the worktree the session runs in.',
   },
+  /** WP-160: opens the form of a new schedule with the computer, folder, profile and worktree choice above. */
+  schedule: 'Run regularly…',
 };

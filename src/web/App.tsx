@@ -6,6 +6,7 @@ import { PlanSidePanel } from './features/decisions/PlanSidePanel';
 import { CHANGES_SLOTS } from './features/changes';
 import { FILES_SLOTS } from './features/files';
 import { defaultFileLinkLabel, PlainReference } from './features/files/components/PlainReference';
+import { SCHEDULES_SLOTS } from './features/schedules';
 import { SEARCH_SLOTS } from './features/search';
 import { TASKS_SLOTS } from './features/tasks';
 import { TERMINAL_SLOTS } from './features/terminal';
@@ -182,6 +183,8 @@ export const APP_SLOTS: Partial<FeatureSlots> = {
   WorktreeCleanup: bounded(WORKTREE_SLOTS.WorktreeCleanup, undefined, quietNothing),
   // WP-115 (ADR-255): the full-text search (Ctrl+Shift+F, request `search.open`).
   SearchDialog: bounded(SEARCH_SLOTS.SearchDialog, undefined, quietNothing),
+  // WP-160 (ADR-315/316): the dialog "Schedules" (request `schedules`; lazy, rendered only while open).
+  Schedules: bounded(SCHEDULES_SLOTS.Schedules, (props) => props.seq, quietNothing),
 };
 
 /**

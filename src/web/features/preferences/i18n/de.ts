@@ -102,6 +102,8 @@ export const de: typeof en = {
       openOnClickForeign:
         'Für „parallax:“-Links ist bei deinem Benutzer schon ein anderes Programm registriert. Parallax ersetzt es nicht.',
     },
+    schedulesHint:
+      'Meldungen zu Plänen (verpasste, ausgelassene oder gescheiterte Termine) folgen der Zeile „{event}“.',
   },
   sessions: {
     idleSleep: 'Untätige Sessions schlafen legen',
@@ -564,6 +566,8 @@ export const de: typeof en = {
       manageHint:
         'Dazu Einstellungen, Profile (mit ihren Umgebungswerten), Updates, der Server und diese Kopplung. Nur nötig, wenn dieser Rechner ohne eigenen Desktop läuft.',
     },
+    schedulesAfterUnpair:
+      'Pläne, die ein verwaltender Rechner hier angelegt hat, laufen nach dem Aufheben der Kopplung weiter. „{stopWork}“ pausiert alle Pläne dieses Rechners.',
   },
   files: {
     editor: 'Editor für „Im Editor öffnen“',

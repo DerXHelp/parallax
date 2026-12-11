@@ -6,7 +6,7 @@
 import type { Logger } from 'pino';
 import type { ClientId, EntryId, HostId } from '@shared/common';
 import type { RemoteHost, RemoteHostStatus } from '@shared/model';
-import type { Notification } from '@shared/protocol';
+import type { Notification, ScheduleNotification } from '@shared/protocol';
 import { makeTempHome } from '../http/testServer';
 import type { RegisterRemoteContent } from '../remote/peerHttp';
 import type { RemoteHubAttach } from '../remote/ports';
@@ -117,6 +117,8 @@ export async function startSharing(
 export interface Relayed {
   notify: { hostId: HostId; notification: Notification }[];
   clear: { hostId: HostId; entryId: EntryId }[];
+  /** WP-160: `notify.schedule` of the computers. */
+  schedules: { hostId: HostId; notification: ScheduleNotification }[];
 }
 
 export interface ControlSide {
@@ -143,7 +145,7 @@ export async function startControl(
   const home = options.home ?? (await makeTempHome('wp79-hosts-'));
   const keyStore = givenKeyStore ?? createMemoryKeyStore();
   const version = givenVersion ?? testInstance().serverVersion;
-  const relayed: Relayed = { notify: [], clear: [] };
+  const relayed: Relayed = { notify: [], clear: [], schedules: [] };
   const service = createHostsService({
     home,
     instance: { serverVersion: version, buildId: 'test' },
@@ -158,6 +160,7 @@ export async function startControl(
   service.onRelay({
     notify: (hostId, notification) => relayed.notify.push({ hostId, notification }),
     clear: (hostId, entryId) => relayed.clear.push({ hostId, entryId }),
+    notifySchedule: (hostId, notification) => relayed.schedules.push({ hostId, notification }),
   });
   await service.prepare();
   if (activate !== false) await service.activate({ role: 'control', port: 4713, bindAddress: '0.0.0.0' });

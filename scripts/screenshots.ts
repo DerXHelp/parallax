@@ -39,6 +39,7 @@ const SHOTS = {
   files: 'showcase-files',
   search: 'showcase-search',
   questions: 'showcase-questions',
+  schedules: 'showcase-schedules',
 } as const;
 type ShotName = keyof typeof SHOTS;
 const THEMES = ['light', 'dark'] as const;

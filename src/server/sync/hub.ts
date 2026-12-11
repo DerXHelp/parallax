@@ -21,6 +21,7 @@ import {
   REMOTE_MANAGE_COMMANDS,
   commandResultSchemas,
   isRemoteAllowedCommand,
+  notifyScheduleSchema,
   notifySchema,
   parseClientMessage,
   sessionOpSchema,
@@ -33,6 +34,7 @@ import {
   type ConnectionAccess,
   type Notification,
   type PresenceState,
+  type ScheduleNotification,
   type ServerMessage,
   type SessionOp,
   type SessionSnapshot,
@@ -1246,6 +1248,14 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
     for (const conn of conns) if (conn.state === 'open' && conn.clientId === clientId) sendText(conn, text);
   }
 
+  /** WP-160: like `notify`, without a session behind it. */
+  function notifySchedule(clientId: ClientId, notification: ScheduleNotification): void {
+    const message: z.infer<typeof notifyScheduleSchema> = { type: 'notify.schedule', notification };
+    if (!checkOutgoing(notifyScheduleSchema, message, 'schedule notification')) return;
+    const text = JSON.stringify(message);
+    for (const conn of conns) if (conn.state === 'open' && conn.clientId === clientId) sendText(conn, text);
+  }
+
   function clearNotification(entryId: EntryId): void {
     broadcast({ type: 'notify.clear', entryId });
   }
@@ -1274,6 +1284,7 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
     removeSummary,
     publishHostState,
     notify,
+    notifySchedule,
     clearNotification,
     presence: presenceList,
     closeAll,

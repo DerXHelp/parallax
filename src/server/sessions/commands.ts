@@ -30,7 +30,7 @@
  * `decision.reviewPlan`/`cancelPlanReview` (planReview/run.ts) and `decision.resolvePlanFinding` (broker).
  */
 import { rm, rmdir } from 'node:fs/promises';
-import { LIMITS, type ClientId, type ProfileId } from '@shared/common';
+import { LIMITS, type ClientId, type PermissionMode, type ProfileId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import {
   currentSessionId,
@@ -42,6 +42,8 @@ import {
   type SettingsPatch,
 } from '@shared/model';
 import type { PathRules } from '@shared/paths';
+import type { ScheduledRun } from '@shared/schedules';
+import * as repo from '../git/repo';
 import { HOST_PATH_RULES, pathModuleOf } from '../lib/paths';
 import {
   isHostCommand,
@@ -88,14 +90,17 @@ import { setUnread } from './unread';
 import {
   addSessionWorktree,
   createSessionWorktree,
+  engineGitRunner,
   finishSessionWorktree,
   handleGitCommand,
+  hostGitEnv,
   releaseHeldStart,
   scriptArrival,
   scriptOrigin,
   sessionBaseSha,
   setupBusy,
   setupRunning,
+  type ScriptArrival,
   type WorktreePlan,
 } from './worktrees';
 
@@ -212,6 +217,37 @@ function assertModeAllowed(core: EngineCore, profileId: ProfileId, mode: string 
   }
 }
 
+/** WP-160: where a plan starts its runs (`schedule.save`). */
+export interface ScheduleTarget {
+  cwd: string;
+  profileId: ProfileId;
+  /** null = the profile's default mode. */
+  permissionMode: PermissionMode | null;
+  /** Every run in a new worktree (the folder must be in a git repository). */
+  worktree: boolean;
+}
+
+/**
+ * WP-160 (`schedule.save`): the checks of `session.create` for a plan – the profile (PROFILE_NOT_FOUND),
+ * the folder (`checkCwd`: CWD_NOT_FOUND …), the mode (MODE_NOT_ALLOWED) and, with the worktree option, a
+ * git repository (NOT_A_GIT_REPO). Throws CommandError.
+ */
+export async function checkScheduleTarget(core: EngineCore, target: ScheduleTarget): Promise<void> {
+  const profile = core.profile(target.profileId);
+  if (profile === undefined) throw commandError('PROFILE_NOT_FOUND', { profileId: target.profileId });
+  await core.checkCwd(target.cwd);
+  assertModeAllowed(core, target.profileId, target.permissionMode ?? profile.defaults.permissionMode);
+  if (!target.worktree) return;
+  const ctx: repo.GitContext = { runner: engineGitRunner(), env: hostGitEnv(), rules: HOST_PATH_RULES };
+  let root: string | null = null;
+  try {
+    root = await repo.worktreeRoot(ctx, target.cwd);
+  } catch (error) {
+    core.log.debug({ err: error }, 'schedule target: git could not tell the repository');
+  }
+  if (root === null) throw commandError('NOT_A_GIT_REPO', { path: target.cwd });
+}
+
 async function controlCall<T>(
   method: string,
   call: () => Promise<T>,
@@ -233,10 +269,29 @@ async function createSession(
   cmd: CommandOf<'session.create'>,
   ctx: CommandContext,
 ): Promise<CommandResult<'session.create'>> {
-  const core = engine.core;
-  const { clientId } = ctx;
   // WP-123: what arrived before an emergency stop starts nothing after it.
-  const arrival = scriptArrival(core, ctx);
+  const arrival = scriptArrival(engine.core, ctx);
+  return createSessionCore(engine, cmd, { clientId: ctx.clientId, arrival });
+}
+
+/**
+ * WP-160: what `session.create` and the run of a plan have in common – the command's fields plus
+ * `scheduledRun` (`Entry.scheduledRun`; absent = an ordinary session).
+ */
+export type NewSessionInput = Omit<CommandOf<'session.create'>, 'name'> & { scheduledRun?: ScheduledRun };
+
+/**
+ * WP-160 (ADR-315): the shared core of `session.create` – checks, worktree, entry, start prompt. `clientId`
+ * null = no window sent it (a scheduled run); `arrival` = the stop epoch and origin taken when the
+ * command (or the plan's start) arrived. The run of a plan writes the registry at once after its entry
+ * exists (write-ahead of the planner, WP-160 §5.2).
+ */
+export async function createSessionCore(
+  engine: CommandEngine,
+  cmd: NewSessionInput,
+  { clientId, arrival }: { clientId: ClientId | null; arrival: ScriptArrival },
+): Promise<CommandResult<'session.create'>> {
+  const core = engine.core;
   const profileId = cmd.profileId ?? core.claude.profiles.getDefault().id;
   const profile = core.profile(profileId);
   if (profile === undefined) throw commandError('PROFILE_NOT_FOUND', { profileId });
@@ -334,10 +389,17 @@ async function createSession(
     pendingStart: null,
     openTextQuestions: 0,
     textQuestionPreview: null,
+    scheduledRun: cmd.scheduledRun ?? null,
   };
   const s = engine.createEntry(entry, promptTitle);
   // CR1: the entry carries the port block now (and git has branch and folder) – reservations end.
   plan?.release();
+  if (entry.scheduledRun !== null) {
+    // WP-160 (§5.2): the run's entry is on disk before its start – a crash now resolves `queued` to it.
+    core.stores.registry.flush().catch((error: unknown) => {
+      core.log.warn({ err: error, entryId }, 'registry not flushed after a scheduled run was created');
+    });
+  }
   s.followClaudeDefault = newSessions === 'follow_claude';
   if (plan?.create === true) {
     // WP-111 (ADR-251): the worktree is finished (and set up) now; the first prompt waits for it.
@@ -850,6 +912,11 @@ async function sendPrompt(
   const accept = (): void => {
     s.cancelRetry();
     cancelContinue(s);
+    // WP-160 (§4.7): the user took over this run – no automatic "continue" for it any more.
+    const run = s.entry.scheduledRun;
+    if (run !== null && !run.autoContinueEnded) {
+      s.patch((e) => ({ ...e, scheduledRun: { ...run, autoContinueEnded: true } }));
+    }
     if (s.entry.titleSource === 'none') {
       const title = titleFromPrompt(text);
       if (title !== null) {

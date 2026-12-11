@@ -112,12 +112,13 @@ import {
   type SessionSnapshot,
 } from './protocol';
 import { INITIAL_STATUS_FACTS, type StatusFacts } from './status';
+import type { Schedule, ScheduleRun, ScheduleSummary } from './schedules';
 import { textQuestionIdOf, type TextQuestion } from './text-questions';
 
 // ---- Fixed ids and times ----
 
 /** Deterministic id `<prefix>_<n as 32 hex>` (e.g. `en_000…01`). */
-export function sampleId<P extends 'en' | 'cv' | 'dc' | 'cl' | 'pf' | 'rc' | 'qp'>(
+export function sampleId<P extends 'en' | 'cv' | 'dc' | 'cl' | 'pf' | 'rc' | 'qp' | 'sc' | 'sr'>(
   prefix: P,
   n = 1,
 ): `${P}_${string}` {
@@ -155,6 +156,8 @@ export const SAMPLE_IDS = {
   toolUseId: 'toolu_01SampleToolUseId',
   blob: sampleBlobId(1),
   reviewComment: sampleId('rc'),
+  schedule: sampleId('sc'),
+  scheduleRun: sampleId('sr'),
 } as const;
 
 /** WP-110: deterministic 40-hex commit id. */
@@ -371,6 +374,8 @@ export function sampleHostState(p: Partial<HostState> = {}): HostState {
     terminalAvailable: false,
     homeDir: null,
     features: { ...NO_HOST_FEATURES },
+    schedules: [],
+    timeZone: null,
     ...p,
   };
 }
@@ -665,6 +670,7 @@ export function sampleEntry(p: Partial<Entry> = {}): Entry {
     pendingStart: null,
     openTextQuestions: 0,
     textQuestionPreview: null,
+    scheduledRun: null,
     ...p,
   };
 }
@@ -788,6 +794,7 @@ export function sampleSummary(p: Partial<SessionSummary> = {}): SessionSummary {
     workDir: null,
     worktreeSetup: null,
     textQuestionPreview: null,
+    scheduledRun: null,
     ...p,
   };
 }
@@ -1710,6 +1717,71 @@ export function sampleRemotePairResponse(p: Partial<RemotePairResponse> = {}): R
     hostName: 'COMPUTER-B',
     appVersion: '0.0.0',
     protocolVersion: PROTOCOL_VERSION,
+    ...p,
+  };
+}
+
+// ---- WP-160: scheduled sessions ----
+
+/** WP-160: a weekly plan (weekdays 09:00) in the sample folder, active, next due time set. */
+export function sampleSchedule(p: Partial<Schedule> = {}): Schedule {
+  return {
+    id: SAMPLE_IDS.schedule,
+    name: 'Check dependencies',
+    cwd: 'D:\\work\\sample',
+    profileId: STANDARD_PROFILE_ID,
+    prompt: 'Check the dependencies for updates and summarize what changed.',
+    model: null,
+    permissionMode: 'auto',
+    worktree: null,
+    recurrence: { kind: 'weekly', days: [1, 2, 3, 4, 5], times: ['09:00'] },
+    paused: false,
+    pausedBy: null,
+    createdAt: sampleTime(),
+    updatedAt: sampleTime(),
+    nextDueAt: sampleTime(3600),
+    deferred: null,
+    problemsSeenAt: null,
+    ...p,
+  };
+}
+
+/** WP-160: an every-two-hours plan (08:00–18:00 on weekdays). */
+export function sampleIntervalSchedule(p: Partial<Schedule> = {}): Schedule {
+  return sampleSchedule({
+    id: sampleId('sc', 2),
+    name: 'Run the tests',
+    recurrence: { kind: 'interval', everyHours: 2, from: '08:00', until: '18:00', days: [1, 2, 3, 4, 5] },
+    worktree: {},
+    ...p,
+  });
+}
+
+/** WP-160: one history entry – a started run with its session. */
+export function sampleScheduleRun(p: Partial<ScheduleRun> = {}): ScheduleRun {
+  return {
+    id: SAMPLE_IDS.scheduleRun,
+    dueAt: sampleTime(-3600),
+    at: sampleTime(-3600),
+    outcome: 'started',
+    reason: null,
+    since: null,
+    missed: null,
+    limitUntil: null,
+    entryId: SAMPLE_IDS.entry,
+    error: null,
+    ...p,
+  };
+}
+
+/** WP-160: a plan as in `HostState.schedules` (without its prompt). */
+export function sampleScheduleSummary(p: Partial<ScheduleSummary> = {}): ScheduleSummary {
+  const { prompt, ...schedule } = sampleSchedule();
+  return {
+    ...schedule,
+    promptPreview: prompt.slice(0, 200),
+    lastRun: sampleScheduleRun(),
+    problems: 0,
     ...p,
   };
 }

@@ -256,16 +256,20 @@ function systemChannel(
   return { clientId: target.clientId, delivery: 'system', native: false, minDoneTurnMs };
 }
 
-/** The channel and why (see ChannelReason); a watcher in `clients` is ignored (WP-81). */
+/**
+ * The channel and why (see ChannelReason); a watcher in `clients` is ignored (WP-81). WP-160: `entryId`
+ * null = a notice of the host without a session (`notify.schedule`) – no window "views" it, so the
+ * check `viewing_focused` is skipped.
+ */
 export function chooseChannelWithReason(
   all: readonly ClientPresence[],
-  entryId: EntryId,
+  entryId: EntryId | null,
   nativeAvailable = false,
   rules: ChannelRules = DEFAULT_CHANNEL_RULES,
 ): ChannelChoice {
   const clients = windowClients(all);
   const active = clients.filter((c) => c.presence.focused && c.presence.visible);
-  if (active.some((c) => c.presence.viewingEntryId === entryId)) {
+  if (entryId !== null && active.some((c) => c.presence.viewingEntryId === entryId)) {
     return {
       channel: null,
       reason: 'viewing_focused',
@@ -422,6 +426,26 @@ export function routeMessageNotification(
     focusedDoneMinMs: notifications.doneMinSeconds * 1000,
   });
   return routeOfKind('message', choice, relay, notifications, muted);
+}
+
+/**
+ * WP-160 (ADR-316): the route of a notice of the host about plans (`notify.schedule`) – no session behind
+ * it (`entryId` null in the channel choice), the toast switch and "Do not disturb" of the event `error`,
+ * the same watcher rule as a session's notification. Muted projects are filtered by the caller (the
+ * scheduler knows the plans' folders); `planned.kind` is `error`.
+ */
+export function routeHostNotice(
+  clients: readonly ClientPresence[],
+  nativeAvailable = false,
+  notifications: NotificationSettings = DEFAULT_NOTIFICATION_SETTINGS,
+  history: FocusHistory | null = null,
+): NotificationRoute {
+  const relay = history === null ? null : relayTarget(clients, history);
+  const choice = chooseChannelWithReason(clients, null, nativeAvailable || relay !== null, {
+    focusedElsewhere: notifications.focusedElsewhere,
+    focusedDoneMinMs: notifications.doneMinSeconds * 1000,
+  });
+  return routeOfKind('error', choice, relay, notifications, false);
 }
 
 /** Settings filter, watcher and channel for one notification of `kind` (both routes above). */

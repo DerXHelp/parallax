@@ -106,6 +106,10 @@ export function summaryOf(
     worktreeSetup: o.worktreeSetup ?? null,
     // WP-159: the registry cache (the tracker keeps it in step with `text-questions.json`).
     textQuestionPreview: entry.textQuestionPreview,
+    scheduledRun:
+      entry.scheduledRun === null
+        ? null
+        : { scheduleId: entry.scheduledRun.scheduleId, dueAt: entry.scheduledRun.dueAt },
   };
 }
 

@@ -187,6 +187,21 @@ export const de: typeof en = {
         one: '{title} – Parallax: {count} Frage in Claudes Antwort: {body}',
         other: '{title} – Parallax: {count} Fragen in Claudes Antwort: {body}',
       },
+      schedules: {
+        missedOne: {
+          one: 'Plan „{name}“ hat {count} Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+          other:
+            'Plan „{name}“ hat {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        },
+        missedMany: '{plans} Pläne haben {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        skipped: 'Plan „{name}“ ausgelassen',
+        skippedWorking: 'Plan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
+        skippedWaiting: 'Plan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
+        skippedLimit: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}',
+        failed: 'Plan „{name}“ konnte nicht starten',
+        open: 'Pläne öffnen',
+        toastBody: 'Klicken, um die Pläne zu öffnen.',
+      },
       permission: {
         title: 'Benachrichtigen, wenn eine Session dich braucht',
         description:

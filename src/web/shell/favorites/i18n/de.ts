@@ -16,6 +16,7 @@ export const de: typeof en = {
     earlier: 'Weiter nach vorn',
     later: 'Weiter nach hinten',
     remove: 'Favorit entfernen',
+    schedule: 'Regelmäßig ausführen…',
   },
   actions: {
     add: 'Als Favorit merken…',

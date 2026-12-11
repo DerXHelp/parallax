@@ -157,6 +157,41 @@ export class ParallaxApp {
     await chooseMenuItem((await this.rowMenu(sessionKey)).locator(`[data-action="${action}"]`));
   }
 
+  // ---- WP-160 (scheduled sessions) ----
+
+  /** The sidebar rows titled `title` (the runs of a plan carry its name). */
+  rowsTitled(title: string): Locator {
+    return this.page
+      .locator('[data-session-row]')
+      .filter({ has: this.page.locator('[data-slot="row-title"]', { hasText: title }) });
+  }
+
+  /** The line "Scheduled (n) · next …" at the top of the sidebar (only while there are plans). */
+  schedulesLine(): Locator {
+    return this.page.locator('[data-slot="schedules-line"]');
+  }
+
+  /** The dialog "Schedules" (the list or the form of a plan). */
+  schedulesDialog(): Locator {
+    return this.page.locator('[data-slot="schedules-dialog"]');
+  }
+
+  /** The row of the plan `name` in the list of the dialog "Schedules". */
+  scheduleRow(name: string): Locator {
+    return this.schedulesDialog()
+      .locator('[data-slot="schedule-row"]')
+      .filter({ has: this.page.getByText(name, { exact: true }) });
+  }
+
+  /** Opens the history of a plan's row (the dialog opens it itself after "Save and test now"). */
+  async scheduleHistory(row: Locator): Promise<Locator> {
+    const toggle = row.getByRole('button', { name: 'History', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    const history = row.locator('[data-slot="schedule-history"]');
+    await expect(history).toBeVisible();
+    return history;
+  }
+
   /** "Settings…" in the settings menu → the settings page (WP-38), optionally on a section. */
   async openSettingsPage(section?: string): Promise<Locator> {
     const menu = await this.openSettings();

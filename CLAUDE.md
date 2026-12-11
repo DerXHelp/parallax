@@ -29,6 +29,7 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
 | `$env:PARALLAX_LIVE='1'; pnpm e2e e2e/live` | Live-Smoke gegen das echte `claude` – nur mit Nutzer-Freigabe; SDK-/CLI-Upgrade: `docs/sdk-upgrade.md` |
 | `pnpm preflight` / `pnpm record <szenario>` | Umgebungscheck (WP-11) / Fixture-Recorder (WP-01) |
 | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/public-check.ts [--refs <bereich>]` | Prüfung auf private Daten: Dateien bzw. was ein Push veröffentlicht (WP-84) |
+| `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/start-chunks.ts` | Nach `pnpm build`, bei jedem Merge nach `main`: nichts Lazy-Geladenes in den Start-Chunks (ADR-317) |
 | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/release-notes.ts --check \| --extract <version>` | `CHANGELOG.md` prüfen bzw. Notizen einer Version ausgeben (WP-85) |
 | `… scripts/release-pack.ts --out <ordner>`, dann `… scripts/release/smoke.ts --dir <paket> --work <ordner>` | Release-Paket lokal bauen und prüfen (schwer, Netz; sonst CI `release.yml`). `scripts/release-key.ts` führt nur der Nutzer aus |
 
@@ -132,6 +133,19 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
   - 159c: `src/web/features/transcript/**`, `src/web/lib/text-question-marks{,.test}.ts`.
   - 159d: `src/web/shell/walkthrough/**`, `src/web/shell/navigation/**`, `src/web/shell/{Sidebar,SidebarFrame}.tsx`,
     `src/web/lib/{walkthrough,activity}{,.test}.ts`, `src/web/state/walkthrough.ts`.
+- **Geplante Sessions (WP-160, `docs/wp/WP-160.md` §6):** Koordinator `src/shared/**`, alle `ports.ts`,
+  `src/server/{lib/ids,store/schemas}.ts`, `src/server/sessions/{nativeToasts,notifier}.ts`,
+  `src/server/sync/{hub,memorySource}.ts`, `src/server/hosts/{link,relayToasts}.ts`, `src/web/notifications/**`,
+  `src/web/state/{store,connection,fake-host}.ts`, `src/web/shell/{requests,slots,placeholders}.ts(x)`,
+  `src/web/shell/AppShell.tsx`, `src/web/lib/permission-modes.ts`, `src/web/i18n/**`, `eslint.config.js`, Komposition,
+  `e2e/**`.
+  - 160a: `src/server/schedules/**` (neu), betroffene Stellen in `sessions/{commands,manager,summary,continuePlan,
+    entryState,recovery}.ts`, `sessions/testing/**`.
+  - 160b: `src/web/features/schedules/**`.
+  - 160c: `src/web/shell/{Sidebar,SidebarFrame,NewSessionForm,SettingsMenu}.tsx`, `src/web/shell/navigation/**`,
+    `src/web/shell/favorites/**`, `src/web/shell/new-session/i18n/**`, `src/web/lib/schedules{,.test}.ts`,
+    `features/preferences/sections/NotificationsSection.tsx` + Unterbaum `notifications`, ein Satz in
+    `features/preferences/sections/multi-host/`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.

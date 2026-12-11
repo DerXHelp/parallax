@@ -243,6 +243,14 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
       case 'textQuestions.update':
       case 'textQuestions.dismissMany':
       case 'textQuestions.addPassage':
+      case 'schedule.save':
+      case 'schedule.get':
+      case 'schedule.delete':
+      case 'schedule.setPaused':
+      case 'schedule.setAllPaused':
+      case 'schedule.runNow':
+      case 'schedule.markSeen':
+      case 'profile.models':
         throw new CommandError(makeError('NOT_IMPLEMENTED', { command: cmd.name }));
     }
   }

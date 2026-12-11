@@ -966,6 +966,27 @@ Normativ ist `docs/wp/WP-76.md` §B.15. A = steuernder, B = freigebender Rechner
 - **Offene Entfernungen** (`hosts/removals.ts`): was B noch nicht bestätigt hat, fragt A weiter, nur mit `DELETE peer/self`.
 - **Dateien:** A `hosts-security.json`, B `remote/security.json` – streng geprüft, dauerhaft geschrieben, nie in einer Sicherung.
 
+### 3.16 Geplante Sessions (WP-160, ADR-315/316)
+
+Normativ ist `docs/wp/WP-160.md` §4/§5. Ein Plan startet zu festen Zeiten eine normale Session.
+
+- **Contracts:** `@shared/schedules` (Plan, Lauf, Datei, Zusammenfassung, reine Zeitregeln mit IANA-Zeitzone als
+  Parameter). `HostState.schedules` (ohne Prompt), `HostState.timeZone`, `features.schedules`; `Entry.scheduledRun`
+  bzw. `SessionSummary.scheduledRun` markieren Läufe.
+- **Server** (`src/server/schedules/`, Paket 160a): Speicher `schedules.json` (Verlauf je Plan ≤ 50), Takt alle 30 s
+  gegen `core.now()` in einer seriellen Warteschlange, Write-ahead `queued` vor jedem Start; Prüfungen der Reihe nach:
+  pausiert → zu spät (Frist 5 min, verpasst) → voriger Lauf aktiv (`isRunActive` über die Fakten aller nicht
+  archivierten Läufe) → bekanntes Limit (verschoben oder ausgelassen) → Start über den Kern von `session.create`.
+  Befehle `schedule.*` und `profile.models` als Host-Befehle. Der Notaus (`onStopWork`) pausiert alle Pläne.
+- **Meldungen:** `notify.schedule` (keine Session dahinter): Kanalwahl `routeHostNotice` (`sessions/notifier.ts`, ohne
+  „Session wird angesehen“), Hub `SessionPublisher.notifySchedule`, native Toasts `NativeToasts.showSchedule` (eigener
+  Tag, ohne Klickziel), Beobachter `RelayEvents.notifySchedule` → `hosts/relayToasts.ts`. Ton und Toast folgen der
+  Einstellung „Fehler“. Im Web: `ClientState.scheduleNotices`, Zustellung in `notifications/delivery.ts` (Aktion „Pläne
+  öffnen“), Texte `notifications/schedule-texts.ts`.
+- **Web:** Dialog über die Anfrage `schedules` (`SchedulesHost` im AppShell nimmt sie sofort an, der Slot `Schedules`
+  lädt lazy; features/schedules, Paket 160b). Zeile der Seitenleiste, Abzeichen der Läufe und Einstiege (Paket 160c).
+  Angebotene Modi in `web/lib/permission-modes.ts` (Formular: Auto zuerst, dazu `dontAsk`).
+
 ## 4. Source of Truth (A.3)
 
 | Daten | maßgeblich | persistiert in | live über |
@@ -1740,6 +1761,8 @@ settings.json                         settingsFileSchema (Phase 2: notifications
                                       WP-64: remoteControl.newSessions; WP-65: transcriptView; WP-69:
                                       hookDisplay – Felder mit Default)
 model-catalogs.json                   Phase 2 (ADR-114): supportedModels() je Profil (Server-intern)
+schedules.json                        WP-160 (ADR-315/316): schedulesFileSchema v1 – Pläne und Verlauf je Plan
+                                      (≤ LIMITS.schedulesMax Pläne, je ≤ LIMITS.scheduleRunsMax Läufe)
 account-limits.json                   Phase 2 (ADR-114): letzte Abo-Limits je Profil (Server-intern)
 auth-secret.json                      Secret des Geräte-Cookies (WP-10, rotierbar, §5.1; ohne .bak, R1-11)
 server.lock.json                      serverLockFileSchema (@shared/http; WP-21 schreibt/liest, §5.1; Retry ADR-050)

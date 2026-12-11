@@ -115,6 +115,7 @@ async function connect(
       planReplace: false,
       planReview: false,
       textQuestions: false,
+      schedules: false,
     },
     settings: sampleSettings({ favorites: options.favorites ?? [] }),
   });

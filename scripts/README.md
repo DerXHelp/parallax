@@ -7,7 +7,7 @@
 | `preflight.ts`    | `pnpm preflight`    | 11       | fertig (WP-11)        |
 | `record.ts`       | `pnpm record <sz>`  | 01       | fertig (WP-01, Env/Auth seit WP-11 über `src/server/claude`) |
 | `cli-check.ts`    | `pnpm cli-check [--accept] [--last] [--profile=<f>]` | 62 | fertig (WP-62, Kurz-Check nach `claude`-Updates; Module in `cli-check/`) |
-| `bundle-budget.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/bundle-budget.ts [--lazy]` | FIX-R5-F6 | fertig (Start-Chunks gegen die Basis „Merge von WP-159“, ADR-314 – vorher `ea27dc4`, ADR-265; nach `pnpm build`; liest nur `dist/web`) |
+| `start-chunks.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/start-chunks.ts [--lazy]` | ADR-317 | fertig (Unfall-Schutz nach `pnpm build`: zeigt die Start-Chunks, schlägt fehl, wenn ein per `import('…')` geladenes Modul, ein schweres Paket oder ein nicht-englisches Wörterbuch im Start landet; liest `dist/web` mit Source-Maps und `src/web`; ersetzt `bundle-budget.ts`, ADR-314) |
 | `screenshots.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/screenshots.ts [--only=…] [--theme=…]` | 68 | fertig (README-Bilder `docs/screenshots/`, Playground + headless Chrome) |
 | `linux/Dockerfile` | `docker build -t parallax-linux:24.04 scripts/linux` (Aufruf: `linux/README.md`) | 101 | fertig (Linux-Testumgebung für den Ubuntu-Plan WP-100, nie im Release) |
 
@@ -74,7 +74,7 @@ Regeln (`public-check/rules.ts`, Tests in `rules.test.ts` mit zur Laufzeit zusam
 
 ## `scripts/screenshots.ts` (WP-68)
 
-Erzeugt die README-Bilder `docs/screenshots/{overview,plan,review,files,search,questions}-{light,dark}.png` aus den
+Erzeugt die README-Bilder `docs/screenshots/{overview,plan,review,files,search,questions,schedules}-{light,dark}.png` aus den
 Showcase-Demos des Playgrounds (`src/web/playground/showcase/`, erfundene Daten). Kein
 Parallax-Server, kein `claude`: Das Skript startet Vite programmatisch mit der Repo-Konfiguration
 auf einem freien Port (ohne Watcher und HMR) und öffnet `#playground=<demo>&bare` in **headless**
