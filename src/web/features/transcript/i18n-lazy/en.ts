@@ -27,6 +27,9 @@ export const en = {
   agent: {
     openTranscript: 'Transcript',
     openTranscriptLabel: 'Open the transcript of the agent “{title}”',
+    /** fix/ablehnung-im-agenten: calls of this agent the CLI denied without asking (marker in the card head). */
+    blocked: { one: '{count} blocked', other: '{count} blocked' },
+    blockedLabel: { one: 'Show the blocked action', other: 'Show the {count} blocked actions' },
   },
   system: {
     /** Failed hook runs (exit code 2 = blocking). */
@@ -35,6 +38,25 @@ export const en = {
     hookFailed: 'Hook {name} failed',
     hookFailedCode: 'Hook {name} failed (exit code {code})',
     hookOutput: 'Output',
+    /**
+     * fix/ablehnung-im-agenten: a tool call the CLI denied without asking – the title names who decided
+     * (`decision_reason_type`), `unknown` for any other or no reason type.
+     */
+    denied: {
+      classifier: 'Blocked by auto mode: {tool}',
+      rule: 'Blocked by a permission rule: {tool}',
+      mode: 'Blocked by the permission mode: {tool}',
+      asyncAgent: 'Blocked – a background agent cannot ask: {tool}',
+      hook: 'Blocked by a hook: {tool}',
+      safetyCheck: 'Blocked by a safety check: {tool}',
+      workingDir: 'Blocked – outside the allowed folders: {tool}',
+      unknown: 'Blocked: {tool}',
+      reason: 'Reason: {reason}',
+      /** An older entry at top level whose call ran in a subagent. */
+      subagent: 'In the subagent “{name}”',
+      /** The rejection text the CLI returned to Claude (instructions for the model). */
+      message: 'Message to Claude',
+    },
     /** WP-95: files a message sent by reference (Remote Control, the Claude app) did not arrive. */
     attachmentsMissing: {
       /** Some of them: {count} missing of {sent}. */

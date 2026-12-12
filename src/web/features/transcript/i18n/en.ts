@@ -308,7 +308,6 @@ export const en = {
     preventContinuation: 'The turn was stopped by this message.',
     hook: 'Hook {name}',
     hookOutcome: '{event} · {outcome}',
-    permissionDenied: 'Blocked: {tool}',
     memoryRecall: { one: 'Recalled {count} memory', other: 'Recalled {count} memories' },
     localCommandOutput: 'Command output',
     modelFallback: 'Switched model: {from} → {to}',

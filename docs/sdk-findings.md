@@ -673,7 +673,8 @@ Task-Ausgaben unter `%TEMP%\claude\C--Users-<USER>-…-parallax-spike-…` (5 Or
 - `conversation_reset` mit `trigger:'plan_mode_exit'` per SDK (kein Request vorhanden; Fallback C.4).
 - Waisen nach **hartem** Server-Abbruch (nur `close()`/EOF getestet).
 - `aborted:true` an Assistant-Messages, `task_progress`, `api_retry`, `compact_boundary`,
-  `prompt_suggestion`, `permission_denied` (Auto-Modus) – nicht ausgelöst.
+  `prompt_suggestion`, `permission_denied` (Auto-Modus) – nicht ausgelöst (`permission_denied` live gesehen am
+  12.12.2026, Nachtrag unten).
 - Verhalten mit Auto-Modus als CLI-Default (auf diesem Konto nicht aktiv).
 
 > **Nachtrag 16.10.2026 (WP-22):** „Waisen nach hartem Server-Abbruch“ ist live geprüft (Punkt 16);
@@ -883,3 +884,15 @@ SDK 0.3.327 → **0.3.335**, CLI 2.1.337, Haiku, Abo-Login (`apiKeySource: none`
 | Live-Smoke `live.spec.ts` (6/6) | 1 | – | 0,0096 |
 | Live-Smoke `worktree-findings.spec.ts` (1/1) | 1 | – | 0,0063 |
 | **Summe** | **12** | | **0,2184** |
+
+## Nachtrag 12.12.2026 (fix/ablehnung-im-agenten, live in einer Arbeits-Session)
+
+- `system/permission_denied` kommt live, wenn der Auto-Modus-Klassifizierer einen Aufruf ablehnt (CLI 2.1.337,
+  `decision_reason_type: 'classifier'`). Der Frame trägt `tool_name`, `tool_use_id`, `agent_id` (nur im Subagenten),
+  `decision_reason_type`, `decision_reason_code`, `decision_reason` (Klartext-Grund der entscheidenden Stelle) und
+  `message` (der Text an das Modell), aber kein `parent_tool_use_id`.
+- Bei einem **Hintergrund**-Agenten kommt der Frame nach dem `result` des Turns, der den Agenten gestartet hat. Der
+  abgelehnte `tool_use` (mit `parent_tool_use_id`) kommt immer davor.
+- Folge: Der Normalizer hängt das Item an den Parent des abgelehnten Aufrufs, nicht an die oberste Ebene (ADR-318).
+- Claude Codes eigenes Transkript hält am Fehler-`tool_result` zusätzlich `toolDenialKind: 'automode-blocked'` und
+  `permissionDecision {reasonType, classifierCategory}`. Diese Felder kommen nicht über das SDK.

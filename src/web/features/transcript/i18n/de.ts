@@ -290,7 +290,6 @@ export const de: typeof en = {
     preventContinuation: 'Diese Meldung hat den Durchgang gestoppt.',
     hook: 'Hook {name}',
     hookOutcome: '{event} · {outcome}',
-    permissionDenied: 'Blockiert: {tool}',
     memoryRecall: { one: '{count} Erinnerung abgerufen', other: '{count} Erinnerungen abgerufen' },
     localCommandOutput: 'Befehlsausgabe',
     modelFallback: 'Modell gewechselt: {from} → {to}',

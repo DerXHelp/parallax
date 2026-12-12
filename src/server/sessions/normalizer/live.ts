@@ -1302,19 +1302,24 @@ class LiveNormalizerImpl implements LiveNormalizer {
         }
         const toolUseId = p.data.tool_use_id ?? '';
         if (toolUseId !== '') this.deniedByCli.add(toolUseId);
+        // The denial belongs where the denied call is: inside its subagent (the tool_use always comes before the
+        // permission check, so the call is known). A background agent's denial can arrive after the turn's
+        // `result` – at top level it would hang below the turn footer without context.
+        const call = this.toolCall(toolUseId);
+        const reason = (p.data.decision_reason ?? '').trim();
         this.put(
           {
-            ...this.uuidBase(msg.uuid, at),
+            ...this.uuidBase(msg.uuid, at, call?.parentToolUseId ?? null),
             kind: 'system',
             event: 'permission_denied',
             toolName: p.data.tool_name ?? '',
             toolUseId,
             message: (p.data.message ?? '').slice(0, LIMITS.itemTextChars),
             reasonType: p.data.decision_reason_type ?? null,
+            reason: reason === '' ? null : reason.slice(0, LIMITS.itemTextChars),
           },
           out,
         );
-        const call = this.toolCall(toolUseId);
         if (call?.result?.isError === true && call.status === 'error')
           this.put({ ...call, status: 'denied' }, out);
         return;

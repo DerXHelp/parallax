@@ -2361,8 +2361,14 @@ export const systemItemSchema = z.discriminatedUnion('event', [
     event: z.literal('permission_denied'),
     toolName: z.string(),
     toolUseId: z.string(),
+    /** The rejection text the CLI returned to the model (instructions for Claude, not for the user). */
     message: z.string(),
     reasonType: z.string().nullable(),
+    /**
+     * fix/ablehnung-im-agenten: human-readable reason of the deciding component (`decision_reason`, e.g. the auto
+     * mode classifier's verdict); null when the CLI sent none (older logs).
+     */
+    reason: z.string().nullable().default(null),
   }),
   systemBase.extend({
     event: z.literal('memory_recall'),

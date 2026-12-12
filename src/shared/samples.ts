@@ -961,6 +961,7 @@ export const sampleSystemItems: SystemItemFactories = {
     toolUseId: SAMPLE_IDS.toolUseId,
     message: 'Denied by auto mode',
     reasonType: 'classifier',
+    reason: 'Unauthorized Access',
     ...p,
   }),
   memory_recall: (p = {}) => ({

@@ -1572,7 +1572,7 @@ Bilder immer als Blob. Assistant-Text wird nie gekappt.
 | `system/init` | – (→ `detail.init`) | `init` |
 | `system/status` | – | `permission_mode`, `compacting` |
 | `system/session_state_changed` | – | `session_state` |
-| `system/compact_boundary`, `notification`, `informational`, `permission_denied`, `memory_recall`, `local_command_output` | gleichnamiges `system`-Item | – |
+| `system/compact_boundary`, `notification`, `informational`, `permission_denied`, `memory_recall`, `local_command_output` | gleichnamiges `system`-Item (`permission_denied`: am Parent des abgelehnten Aufrufs, also in der Agent-Karte eines Subagenten; `reason` = `decision_reason`, ADR-318) | – |
 | `system/api_retry` | `system/api_retry` (ein Item je Serie, `upsert`) | `retry` |
 | `system/hook_*` | `system/hook` (`upsert` je `hook_id`; WP-69: `exitCode` aus `hook_response.exit_code`, seit `includeHookEvents` alle Hook-Ereignisse) | – |
 | `rate_limit_event` | `system/rate_limit` nur bei `rejected` (WP-63; `allowed_warning` speist nur die Limit-Leiste, alte Logs mit Warnungen blendet das Web aus) | `rate_limit`; bei `rejected` zusätzlich `assistant_error` (`RATE_LIMIT_REJECTED`, `credits_required` → `CLAUDE_BILLING`) |

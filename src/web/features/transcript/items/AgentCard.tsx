@@ -1,5 +1,5 @@
-import { BotIcon, ScrollTextIcon } from 'lucide-react';
-import { memo } from 'react';
+import { BotIcon, ScrollTextIcon, ShieldXIcon } from 'lucide-react';
+import { memo, useRef, type RefObject } from 'react';
 import type { TaskInfo } from '@shared/model';
 import { useI18n } from '@web/i18n';
 import { shortPath } from '@web/lib/path-display';
@@ -20,7 +20,8 @@ import { useLazyTranscriptT } from '../i18n-lazy';
 import { readAgentInput, readAgentResult } from '../lib/tool-input';
 import { ToolResultImages, ToolResultText } from '../renderers/parts';
 import type { ToolBodyProps } from '../renderers/types';
-import { expansionKey } from '../state/expansion';
+import { expansionKey, setExpanded } from '../state/expansion';
+import { useDeniedChildIds } from '../state/item-index';
 
 /**
  * Agent card (Plan "Agent: Subagent-Karte mit Status und Laufzeit", F.11, B "Message-Routing"):
@@ -33,6 +34,8 @@ import { expansionKey } from '../state/expansion';
  * WP-69: "Open transcript" once the agent id is known (`agentIdOf`) – the agent's whole transcript
  * in the side panel tab "Agent" (request `openSubagent`; only with a side panel host). A read-only
  * transcript (the subagent panel itself) shows no "Background".
+ * fix/ablehnung-im-agenten: calls of the agent the CLI denied without asking show as a red "N blocked" in
+ * the head – also while the steps are closed; a click opens the steps and scrolls to the first denial.
  */
 
 function finishedDuration(task: TaskInfo | null): number | null {
@@ -85,6 +88,39 @@ function OpenTranscriptButton({
   );
 }
 
+/** "N blocked": the agent's denied calls (their `permission_denied` rows nested in the steps). */
+function BlockedMarker({
+  sessionKey,
+  item,
+  cardRef,
+}: ToolBodyProps & {
+  cardRef: RefObject<HTMLDivElement | null>;
+}) {
+  const lt = useLazyTranscriptT();
+  const ids = useDeniedChildIds(sessionKey, item.toolUseId);
+  const first = ids[0];
+  if (first === undefined) return null;
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      data-slot="agent-blocked"
+      className="text-destructive hover:text-destructive"
+      aria-label={lt('agent.blockedLabel', { count: ids.length })}
+      onClick={() => {
+        setExpanded(expansionKey(sessionKey, item.id, 'steps'), true);
+        requestAnimationFrame(() => {
+          const row = cardRef.current?.querySelector(`[data-item-id="${CSS.escape(first)}"]`);
+          row?.scrollIntoView({ block: 'nearest' });
+        });
+      }}
+    >
+      <ShieldXIcon aria-hidden className="size-3" />
+      {lt('agent.blocked', { count: ids.length })}
+    </Button>
+  );
+}
+
 function AgentSteps({ item, sessionKey }: ToolBodyProps) {
   const { t } = useI18n();
   const settings = useTranscriptSettings();
@@ -130,8 +166,10 @@ export const AgentCard = memo(function AgentCard({ item, sessionKey }: ToolBodyP
   const model = result?.resolvedModel ?? null;
   const outputFile = task?.outputFile ?? null;
   const agentId = hostMounted ? agentIdOf(item) : null;
+  const cardRef = useRef<HTMLDivElement>(null);
   return (
     <div
+      ref={cardRef}
       data-item-kind="tool_call"
       data-tool={item.toolName}
       data-status={item.status}
@@ -143,6 +181,7 @@ export const AgentCard = memo(function AgentCard({ item, sessionKey }: ToolBodyP
         <span className="sr-only">{t('transcript.agent.label')}</span>
         <span className="min-w-0 truncate font-medium">{title}</span>
         {type === null ? null : <Badge variant="outline">{type}</Badge>}
+        <BlockedMarker sessionKey={sessionKey} item={item} cardRef={cardRef} />
         <span className="flex-1" />
         <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-2xs">
           {running && startedAt !== null ? (

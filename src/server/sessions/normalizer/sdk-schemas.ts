@@ -238,12 +238,20 @@ export const notificationMessageSchema = z.looseObject({
   priority: opt(str),
 });
 
+/**
+ * `system/permission_denied`: the CLI denied a tool call without asking (auto mode classifier, rule, mode, a
+ * background agent that cannot ask …). Seen live: a background subagent's denial arrives after the turn's `result`.
+ * `agent_id` = the call ran inside a subagent (the item takes the parent of the denied call instead);
+ * `decision_reason` = the human-readable reason of the deciding component.
+ */
 export const permissionDeniedMessageSchema = z.looseObject({
   subtype: z.literal('permission_denied'),
   tool_name: opt(str),
   tool_use_id: opt(str),
+  agent_id: opt(str),
   message: opt(str),
   decision_reason_type: opt(str),
+  decision_reason: opt(str),
 });
 
 export const memoryRecallMessageSchema = z.looseObject({
