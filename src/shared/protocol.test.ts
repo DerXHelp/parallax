@@ -64,6 +64,13 @@ const commands: Command[] = [
     prompt: { text: 'Next', attachments: [], pastes: ['Next'] },
     priority: 'now',
   },
+  {
+    name: 'session.schedulePrompt',
+    entryId,
+    prompt: { text: 'Later', attachments: [], pastes: [] },
+    when: { kind: 'at', sendAt: sampleTime(3600) },
+  },
+  { name: 'session.laterPrompt', entryId, laterId: sampleId('lp'), action: 'take' },
   { name: 'session.interrupt', entryId },
   { name: 'session.setModel', entryId, model: null },
   { name: 'session.setPermissionMode', entryId, mode: 'acceptEdits' },
@@ -377,6 +384,7 @@ const serverMessages: ServerMessage[] = [
       title: 'Sample session',
       body: null,
       textQuestionCount: null,
+      laterPrompt: null,
       delivery: 'system',
       at: sampleTime(),
       windowNotified: false,
@@ -396,6 +404,10 @@ const serverMessages: ServerMessage[] = [
       reason: 'previous_waiting',
       since: sampleTime(-600),
       limitUntil: null,
+      limitKind: null,
+      thresholdPercent: null,
+      stoppedMinutes: null,
+      entryId: null,
       windowNotified: false,
     },
   },
@@ -1115,5 +1127,67 @@ describe('command results', () => {
     expect(parseCommandResult('update.check', { available: null })).toEqual({ available: null });
     expect(parseCommandResult('update.check', { available: '1.0.1' })).toEqual({ available: '1.0.1' });
     expect(WS_CLOSE.SERVER_RESTARTING).toBe(4504);
+  });
+});
+
+describe('WP-161: commands of stage 2', () => {
+  const entryId = SAMPLE_IDS.entry;
+  const prompt = { text: 'Later, please.' };
+
+  it('takes git.branches with exactly one of entryId and cwd', () => {
+    expect(commandSchema.safeParse({ name: 'git.branches', entryId }).success).toBe(true);
+    expect(commandSchema.safeParse({ name: 'git.branches', cwd: 'D:/work/sample' }).success).toBe(true);
+    expect(commandSchema.safeParse({ name: 'git.branches' }).success).toBe(false);
+    expect(commandSchema.safeParse({ name: 'git.branches', entryId, cwd: 'D:/work' }).success).toBe(false);
+  });
+
+  it('schedules a prompt for a time or after the limit', () => {
+    const at = { kind: 'at', sendAt: sampleTime(60) };
+    expect(commandSchema.safeParse({ name: 'session.schedulePrompt', entryId, prompt, when: at }).success).toBe(true);
+    const afterReset = { kind: 'afterReset' };
+    expect(commandSchema.safeParse({ name: 'session.schedulePrompt', entryId, prompt, when: afterReset }).success).toBe(
+      true,
+    );
+    const empty = { text: ' ' };
+    expect(
+      commandSchema.safeParse({ name: 'session.schedulePrompt', entryId, prompt: empty, when: afterReset }).success,
+    ).toBe(false);
+    const soon = { kind: 'soon' };
+    expect(commandSchema.safeParse({ name: 'session.schedulePrompt', entryId, prompt, when: soon }).success).toBe(false);
+  });
+
+  it('classifies the new commands for remote access', () => {
+    expect(isRemoteAllowedCommand('session.laterPrompt', 'control')).toBe(true);
+    expect(isRemoteAllowedCommand('session.schedulePrompt', 'control')).toBe(false);
+    expect(isRemoteAllowedCommand('session.schedulePrompt', 'manage')).toBe(true);
+  });
+
+  it('answers take with the prompt, other actions with null', () => {
+    expect(parseCommandResult('session.laterPrompt', { prompt: null })).toEqual({ prompt: null });
+    const taken = { prompt: { text: 'x', attachments: [], pastes: [] } };
+    expect(parseCommandResult('session.laterPrompt', taken)?.prompt?.text).toBe('x');
+  });
+
+  it('parses the notice of a stopped run and fills the other new fields', () => {
+    const parsed = parseServerMessage(
+      JSON.stringify({
+        type: 'notify.schedule',
+        notification: {
+          id: 'sn-2',
+          kind: 'stopped',
+          delivery: 'system',
+          at: sampleTime(),
+          scheduleIds: [SAMPLE_IDS.schedule],
+          names: ['Check dependencies'],
+          count: 1,
+          stoppedMinutes: 60,
+          entryId,
+        },
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok === true && parsed.message.type === 'notify.schedule') {
+      expect(parsed.message.notification).toMatchObject({ kind: 'stopped', stoppedMinutes: 60, limitKind: null });
+    }
   });
 });

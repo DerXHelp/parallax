@@ -2,6 +2,7 @@
  * WP-160 (ADR-315/316): scheduled sessions, stage 1 – recurring plans. A plan starts a new session in
  * a folder at fixed times (weekdays + times of day, or every n hours within a day window), evaluated in
  * the local time of the computer that runs it (IANA zone as a parameter, never the runtime's zone).
+ * WP-161 (ADR-319/320): one-off plans (`once`), a maximum run time, a threshold for the 5-hour window.
  *
  * Pure: zod schemas and time rules only (no Node APIs). The server keeps `schedules.json`, the web
  * shows `HostState.schedules` and computes previews with `HostState.timeZone`.
@@ -113,6 +114,38 @@ export function timesOfDay(recurrence: ScheduleRecurrence): TimeOfDay[] {
   return times;
 }
 
+// ---- One-off plans (WP-161) ----
+
+/** `YYYY-MM-DD`, a real calendar day. */
+export const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
+  .refine(
+    (date) => {
+      const [y, m, d] = date.split('-').map(Number);
+      const utc = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1));
+      return utc.getUTCFullYear() === y && utc.getUTCMonth() + 1 === m && utc.getUTCDate() === d;
+    },
+    { error: 'not a calendar day' },
+  );
+export type CalendarDate = z.infer<typeof calendarDateSchema>;
+
+/** A one-off plan: one wall time in the computer's zone (WP-161 §A). */
+export const scheduleOnceSchema = z.object({ date: calendarDateSchema, time: timeOfDaySchema });
+export type ScheduleOnce = z.infer<typeof scheduleOnceSchema>;
+
+/** "Run at most": the choices of the form (minutes). */
+export const SCHEDULE_MAX_RUNTIME_MINUTES = [15, 30, 60, 120, 240, 480] as const;
+export const scheduleMaxRuntimeSchema = z
+  .number()
+  .int()
+  .refine((minutes) => (SCHEDULE_MAX_RUNTIME_MINUTES as readonly number[]).includes(minutes), {
+    error: 'not a maximum run time choice',
+  });
+
+/** "Only start while the 5-hour window is below n %": 50 … 95 in steps of 5. */
+export const scheduleStartBelowSchema = z.number().int().min(50).max(95).multipleOf(5);
+
 // ---- Plans, runs, the file ----
 
 /** What the form sends (`schedule.save`); `id` missing = a new plan. */
@@ -129,8 +162,19 @@ export const scheduleInputSchema = z.object({
   permissionMode: permissionModeSchema.nullable().default(null),
   /** null = in the folder; set = every run in a new worktree from `baseRef` (missing = current branch). */
   worktree: z.object({ baseRef: gitRefNameSchema.optional() }).nullable().default(null),
+  /**
+   * With `once` (WP-161) the server derives this from the one-off time (`fallbackRecurrence`) and never
+   * uses it itself – it is what an older web shows.
+   */
   recurrence: scheduleRecurrenceSchema,
   paused: z.boolean().default(false),
+  /**
+   * WP-161: the fields of stage 2 are optional without a default – missing (an older web) keeps the
+   * plan's stored value, null clears it. Offered only for a host with `features.schedulesV2`.
+   */
+  once: scheduleOnceSchema.nullable().optional(),
+  maxRuntimeMinutes: scheduleMaxRuntimeSchema.nullable().optional(),
+  startBelowPercent: scheduleStartBelowSchema.nullable().optional(),
 });
 export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
 
@@ -149,6 +193,14 @@ export const scheduleSchema = scheduleInputSchema.omit({ id: true }).extend({
   deferred: z.object({ dueAt: isoDateTimeSchema, until: isoDateTimeSchema }).nullable().default(null),
   /** History entries skipped/missed/failed after this count as problems (sidebar, list). */
   problemsSeenAt: isoDateTimeSchema.nullable().default(null),
+  /** WP-161: a one-off plan; null = recurring (`recurrence`). */
+  once: scheduleOnceSchema.nullable().default(null),
+  /** WP-161: an unattended run that still works after this many minutes is stopped; null = never. */
+  maxRuntimeMinutes: scheduleMaxRuntimeSchema.nullable().default(null),
+  /** WP-161: start only while the 5-hour window is below this percentage; null = no threshold. */
+  startBelowPercent: scheduleStartBelowSchema.nullable().default(null),
+  /** WP-161: a one-off plan whose time is over (run, missed or skipped); null = not done. */
+  completedAt: isoDateTimeSchema.nullable().default(null),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 
@@ -164,6 +216,22 @@ export type ScheduleRunOutcome = z.infer<typeof scheduleRunOutcomeSchema>;
 export const SCHEDULE_SKIP_REASONS = ['previous_working', 'previous_waiting', 'limit'] as const;
 export const scheduleSkipReasonSchema = z.enum(SCHEDULE_SKIP_REASONS);
 export type ScheduleSkipReason = z.infer<typeof scheduleSkipReasonSchema>;
+
+/**
+ * WP-161: which limit a `reason: 'limit'` means (the reason stays `limit` for older webs): a reached
+ * window (`limit`), a reached window while paid extra usage is on (`overage`), or the plan's threshold
+ * for the 5-hour window (`threshold`).
+ */
+export const SCHEDULE_LIMIT_KINDS = ['limit', 'overage', 'threshold'] as const;
+export const scheduleLimitKindSchema = z.enum(SCHEDULE_LIMIT_KINDS);
+export type ScheduleLimitKind = z.infer<typeof scheduleLimitKindSchema>;
+
+/** WP-161: a run stopped by Parallax after the plan's maximum run time. */
+export const scheduleRunStoppedSchema = z.object({
+  at: isoDateTimeSchema,
+  minutes: z.number().int().positive(),
+});
+export type ScheduleRunStopped = z.infer<typeof scheduleRunStoppedSchema>;
 
 export const scheduleRunSchema = z.object({
   id: scheduleRunIdSchema,
@@ -187,6 +255,12 @@ export const scheduleRunSchema = z.object({
     .default(null),
   /** `limit`: the end of the known limit. */
   limitUntil: isoDateTimeSchema.nullable().default(null),
+  /** WP-161: `limit`: which one (null = a reached window, also from older servers). */
+  limitKind: scheduleLimitKindSchema.nullable().default(null),
+  /** WP-161: `threshold`: the 5-hour window's use when it was checked (0–1). */
+  limitUtilization: z.number().min(0).max(1).nullable().default(null),
+  /** WP-161: `started`/`manual`: Parallax stopped the run after the plan's maximum run time. */
+  stopped: scheduleRunStoppedSchema.nullable().default(null),
   /** The session of `started`/`manual` (and of a `failed` start that created one). */
   entryId: entryIdSchema.nullable().default(null),
   error: errorPayloadSchema.nullable().default(null),
@@ -245,11 +319,22 @@ export const scheduledRunSchema = z.object({
   autoContinues: z.number().int().min(0).max(3).default(0),
   /** An own prompt of the user ended the automatic continue for this run for good. */
   autoContinueEnded: z.boolean().default(false),
+  /**
+   * WP-161: the user took part (a decision or question in text was open, an own prompt or answer, any own
+   * command on the session) – Parallax never stops the run for its maximum run time.
+   */
+  attended: z.boolean().default(false),
+  /** WP-161: when the run first worked (the maximum run time counts from here). */
+  workStartedAt: isoDateTimeSchema.nullable().default(null),
+  /** WP-161: when the maximum run time is over (moved by every wait for a limit); null = no maximum. */
+  deadlineAt: isoDateTimeSchema.nullable().default(null),
+  /** WP-161: Parallax stopped the run after the maximum run time. */
+  stopped: scheduleRunStoppedSchema.nullable().default(null),
 });
 export type ScheduledRun = z.infer<typeof scheduledRunSchema>;
 
-/** `SessionSummary.scheduledRun`: the badge "Scheduled · 09:00". */
-export const scheduledRunSummarySchema = scheduledRunSchema.pick({ scheduleId: true, dueAt: true });
+/** `SessionSummary.scheduledRun`: the badge "Scheduled · 09:00" (WP-161: and the stop hint). */
+export const scheduledRunSummarySchema = scheduledRunSchema.pick({ scheduleId: true, dueAt: true, stopped: true });
 export type ScheduledRunSummary = z.infer<typeof scheduledRunSummarySchema>;
 
 // ---- Time in a zone (Intl; no runtime zone) ----
@@ -399,6 +484,67 @@ export function occurrencesBetween(
     times.push(next);
     cursor = next;
   }
+}
+
+// ---- One-off plans and the next due time (WP-161) ----
+
+function partsOf(date: CalendarDate): { year: number; month: number; day: number } {
+  const [year, month, day] = date.split('-').map(Number);
+  return { year: year ?? 1970, month: month ?? 1, day: day ?? 1 };
+}
+
+/** The instant of a one-off plan's time in `timeZone`. */
+export function onceDueAt(once: ScheduleOnce, timeZone: string): Date {
+  const minutes = minutesOf(once.time);
+  return instantOfWallTime({ ...partsOf(once.date), hour: Math.floor(minutes / 60), minute: minutes % 60 }, timeZone);
+}
+
+/** The weekly recurrence an older web shows for a one-off plan (its weekday and time). */
+export function fallbackRecurrence(once: ScheduleOnce): ScheduleRecurrence {
+  const { year, month, day } = partsOf(once.date);
+  const weekday = ((new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7) + 1;
+  return { kind: 'weekly', days: [weekday], times: [once.time] };
+}
+
+/** A one-off time to save: at least one minute ahead, at most `LIMITS.onceMaxDaysAhead` days. */
+export function validateOnce(once: ScheduleOnce, now: Date, timeZone: string): 'past' | 'too_far' | null {
+  const due = onceDueAt(once, timeZone).getTime();
+  if (due < now.getTime() + MS_PER_MINUTE) return 'past';
+  if (due > now.getTime() + LIMITS.onceMaxDaysAhead * MS_PER_DAY) return 'too_far';
+  return null;
+}
+
+type DuePlan = Pick<Schedule, 'recurrence' | 'once' | 'completedAt'>;
+
+/**
+ * The first due time strictly after `after` – the only source of a plan's next time (a one-off plan
+ * never reads its fallback `recurrence`). null: a done or past one-off plan (or an invalid recurrence).
+ */
+export function nextDueOf(plan: DuePlan, after: Date, timeZone: string): Date | null {
+  if (plan.once === null) return nextOccurrence(plan.recurrence, after, timeZone);
+  if (plan.completedAt !== null) return null;
+  const due = onceDueAt(plan.once, timeZone);
+  return due.getTime() > after.getTime() ? due : null;
+}
+
+/** `occurrencesBetween` for any plan (a one-off plan: its time, if it falls in the range). */
+export function dueTimesBetween(
+  plan: DuePlan,
+  after: Date,
+  until: Date,
+  timeZone: string,
+  max: number,
+): { times: Date[]; capped: boolean } {
+  if (plan.once === null) return occurrencesBetween(plan.recurrence, after, until, timeZone, max);
+  if (plan.completedAt !== null) return { times: [], capped: false };
+  const due = onceDueAt(plan.once, timeZone);
+  const inside = due.getTime() > after.getTime() && due.getTime() <= until.getTime();
+  return inside && max > 0 ? { times: [due], capped: false } : { times: [], capped: inside };
+}
+
+/** A one-off plan whose time is over: it never runs again by itself (not counted as "scheduled"). */
+export function isScheduleDone(plan: Pick<Schedule, 'once' | 'completedAt'>): boolean {
+  return plan.once !== null && plan.completedAt !== null;
 }
 
 // ---- Worktree branch of a run ----

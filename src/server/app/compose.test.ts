@@ -98,6 +98,7 @@ function systemHook(hook: () => Promise<void> | void): SystemIntegration {
       await hook();
     },
     toastLaunchUri: () => null,
+    schedulesLaunchUri: () => null,
     warnings: () => [],
     onChange: () => () => undefined,
   };
@@ -533,6 +534,7 @@ describe('startServer: Phase-2 wiring (WP-40)', () => {
         return Promise.resolve();
       },
       toastLaunchUri: () => null,
+      schedulesLaunchUri: () => null,
       warnings: () => warnings,
       onChange: (listener) => {
         listeners.add(listener);

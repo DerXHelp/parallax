@@ -10,6 +10,7 @@
  *   `parallax:`; only on the productive server (`available`), never in tests/dev/fake.
  */
 import type { EntryId } from '@shared/common';
+import type { SchedulesTarget } from '@shared/http';
 import type { HostWarning, Settings } from '@shared/model';
 import type { ConsoleLaunchSpec } from '../claude/ports';
 
@@ -38,6 +39,8 @@ export interface SystemIntegration {
   apply(settings: Settings): Promise<void>;
   /** `parallax://session/<id>` if `openOnClick` is on and the handler is registered, else null. */
   toastLaunchUri(entryId: EntryId): string | null;
+  /** WP-161: `parallax://schedules[/…]` (the dialog "Plans") under the same conditions, else null. */
+  schedulesLaunchUri(target: SchedulesTarget): string | null;
   /** Warnings of the last apply (merged into HostState.warnings). */
   warnings(): HostWarning[];
   /** After every apply that changed the warnings or the registration. */

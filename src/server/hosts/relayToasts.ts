@@ -109,8 +109,8 @@ export interface RelayToastsOptions {
   enabled: boolean;
   /** The engine's channel (`NativeToasts.available`): its permanent failure holds here too. */
   available?: () => boolean;
-  /** Click target (ADR-109); absent/null → a click only dismisses. */
-  system?: Pick<SystemIntegration, 'toastLaunchUri'> | null;
+  /** Click target (ADR-109; WP-161 also of plan notices); absent/null → a click only dismisses. */
+  system?: (Pick<SystemIntegration, 'toastLaunchUri'> & Partial<Pick<SystemIntegration, 'schedulesLaunchUri'>>) | null;
   logger?: Logger;
   /** Test seams (default lib/toast.ts, Date.now). */
   show?: (request: ToastRequest) => Promise<ToastResult>;
@@ -258,7 +258,7 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
     log.info({ hostId, entryId, kind, click: launchUri !== null, silent }, 'relay toast');
     shown.set(tag, hostId);
     const request: ToastRequest = {
-      title: toastText(language, kind, title, notification.textQuestionCount),
+      title: toastText(language, kind, title, notification.textQuestionCount, notification.laterPrompt),
       body: relayToastBody(language, host.name, notification.body),
       tag,
       launchUri,
@@ -293,13 +293,20 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
     const language = settings.language;
     const silent = notification.windowNotified || !rules.events.error.sound;
     const tag = relayScheduleToastTag(hostId, notification.id);
-    log.info({ hostId, kind: notification.kind, silent }, 'relay schedule toast');
+    // WP-161: the click opens the dialog "Plans" of that computer (with one plan its history).
+    const [only, ...more] = notification.scheduleIds;
+    const launchUri =
+      options.system?.schedulesLaunchUri?.({
+        hostId,
+        scheduleId: only !== undefined && more.length === 0 ? only : null,
+      }) ?? null;
+    log.info({ hostId, kind: notification.kind, click: launchUri !== null, silent }, 'relay schedule toast');
     shown.set(tag, hostId);
     const request: ToastRequest = {
       title: scheduleToastText(language, notification, now()).slice(0, LIMITS.notificationBodyChars),
       body: RELAY_SCHEDULE_TOAST_BODY[language].replace('{host}', () => host.name),
       tag,
-      launchUri: null,
+      launchUri,
       silent,
     };
     enqueue('show', () => show(request));

@@ -139,13 +139,14 @@ export type ShellRequest =
   /**
    * The dialog "Schedules" (slot `Schedules`, features/schedules; host: `SchedulesHost` in AppShell). Plain:
    * the list. `scheduleId` (with its `hostId`): that plan, its history open. `draft`: the form of a new plan,
-   * pre-filled from the "New session" dialog or a favorite (`worktree`: a new worktree per run).
+   * pre-filled from the "New session" dialog or a favorite (`worktree`: a new worktree per run; WP-161
+   * `once`: a one-off plan in an hour, the start of "Start later or regularly…").
    */
   | {
       kind: 'schedules';
       hostId?: HostId;
       scheduleId?: ScheduleId;
-      draft?: { cwd?: string; profileId?: ProfileId; worktree?: boolean };
+      draft?: { cwd?: string; profileId?: ProfileId; worktree?: boolean; once?: boolean };
     };
 
 export type ShellRequestKind = ShellRequest['kind'];

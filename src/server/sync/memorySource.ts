@@ -118,6 +118,13 @@ export function createMemorySessionSource(options: { host?: HostState } = {}): M
         return { entryId: newId('en'), messageUuid: cmd.prompt === undefined ? null : newUuid() };
       case 'session.sendPrompt':
         return { messageUuid: newUuid() };
+      case 'session.schedulePrompt':
+        return {
+          laterId: newId('lp'),
+          sendAt: cmd.when.kind === 'at' ? cmd.when.sendAt : new Date(Date.now() + 3_600_000).toISOString(),
+        };
+      case 'session.laterPrompt':
+        return { prompt: null };
       case 'session.interrupt':
         return { stillQueued: [] };
       case 'transcript.loadEarlier': {

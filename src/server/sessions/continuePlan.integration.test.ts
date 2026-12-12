@@ -51,6 +51,10 @@ async function scheduledRun(h: EngineHarness, prompt: string): Promise<EntryId> 
         dueAt: sampleTime(),
         autoContinues: 0,
         autoContinueEnded: false,
+        attended: false,
+        workStartedAt: null,
+        deadlineAt: null,
+        stopped: null,
       },
     },
     h.manager.scriptArrival(),
@@ -83,6 +87,10 @@ describe('automatic continue of a scheduled run (WP-160 §4.7)', () => {
     expect(h.stores.registry.get(entryId)?.scheduledRun).toMatchObject({
       autoContinues: 1,
       autoContinueEnded: false,
+      attended: false,
+      workStartedAt: null,
+      deadlineAt: null,
+      stopped: null,
     });
     expect(h.stores.registry.get(entryId)?.continueAt).toBeNull();
     expect(sentTexts(h, normal)).not.toContain(CONTINUE_PROMPT);
@@ -99,6 +107,10 @@ describe('automatic continue of a scheduled run (WP-160 §4.7)', () => {
     expect(h.stores.registry.get(entryId)?.continueAt).toBeNull();
     expect(h.stores.registry.get(entryId)?.scheduledRun).toMatchObject({
       autoContinueEnded: true,
+      attended: false,
+      workStartedAt: null,
+      deadlineAt: null,
+      stopped: null,
       autoContinues: 0,
     });
     await h.waitFor(

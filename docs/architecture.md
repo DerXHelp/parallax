@@ -986,6 +986,14 @@ Normativ ist `docs/wp/WP-160.md` §4/§5. Ein Plan startet zu festen Zeiten eine
 - **Web:** Dialog über die Anfrage `schedules` (`SchedulesHost` im AppShell nimmt sie sofort an, der Slot `Schedules`
   lädt lazy; features/schedules, Paket 160b). Zeile der Seitenleiste, Abzeichen der Läufe und Einstiege (Paket 160c).
   Angebotene Modi in `web/lib/permission-modes.ts` (Formular: Auto zuerst, dazu `dontAsk`).
+- **Stufe 2 (WP-161, ADR-319/320):** Einmal-Pläne (`once`, danach `completedAt`), Schwelle für das 5-h-Fenster, höchste
+  Laufzeit unbeaufsichtigter Läufe (`scheduledRun.attended`/`deadlineAt`/`stopped`, Stopp über die Notaus-Variante je
+  Eintrag). Der Planer rechnet den nächsten Termin nur über `nextDueOf`; ein Einmal-Plan trägt in `recurrence` einen
+  Rückfall-Rhythmus nur für ältere Webs. Limits für Pläne: jedes Fenster ≥ 100 % mit künftigem Reset (auch bei
+  Extra-Nutzung). Neue Eingaben bietet das Web nur bei `features.schedulesV2`; `save` übernimmt fehlende Felder.
+  „Später senden“: `session.schedulePrompt`/`session.laterPrompt`, Speicher `entries/<id>/later-prompts.json`,
+  Zeitgeber je Eintrag in `sessions/laterPrompts.ts`, Senden über den Kern von `session.send` (prüfen → entnehmen →
+  `flush` → senden). Klickziel `parallax://schedules[/<hostId>][/<scheduleId>]` → Hash `schedules=` → Dialog „Pläne“.
 
 ## 4. Source of Truth (A.3)
 
@@ -1785,6 +1793,9 @@ entries/<entryId>/attachments/<blob16>/<name>   Phase 3 (ADR-146): Kopien von Da
                                       sync/ports.ts; <blob16> = erste 16 Zeichen der blobId, Name bereinigt,
                                       idempotent); der Ordner ist bei jedem Start additionalDirectory (C.11);
                                       Bild-/PDF-Uploads liegen nur als Blobs in blobs/ (ADR-103)
+entries/<entryId>/later-prompts.json  WP-161 (ADR-319): laterPromptsFileSchema v1 – Nachrichten „später senden“
+                                      (≤ LIMITS.laterPromptsMax, Text, BlobRef-Anhänge, Pastes); registry.json trägt
+                                      nur Entry.laterPromptAt/laterPromptsHeld
 logs/parallax.<datum>.<n>.log         pino-roll (lib/logger.ts)
 logs/update-<zeit>.log                WP-87: Protokoll eines Versionswechsels (Orchestrator; die fünf neuesten bleiben)
 update-result.json                    WP-87: Ergebnis des letzten Wechsels (pending/failed/installed; der Server liest

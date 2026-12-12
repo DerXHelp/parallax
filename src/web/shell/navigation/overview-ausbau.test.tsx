@@ -81,6 +81,7 @@ async function start(features: { overview?: boolean; search?: boolean } = {}): P
         planReview: false,
         textQuestions: false,
         schedules: false,
+        schedulesV2: false,
       },
     });
   });
@@ -293,6 +294,7 @@ describe('unread, mute, worktrees (WP-115)', () => {
           planReview: false,
           textQuestions: false,
           schedules: false,
+          schedulesV2: false,
         },
       });
     });

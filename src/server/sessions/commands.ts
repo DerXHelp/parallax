@@ -390,6 +390,8 @@ export async function createSessionCore(
     openTextQuestions: 0,
     textQuestionPreview: null,
     scheduledRun: cmd.scheduledRun ?? null,
+    laterPromptAt: null,
+    laterPromptsHeld: 0,
   };
   const s = engine.createEntry(entry, promptTitle);
   // CR1: the entry carries the port block now (and git has branch and folder) – reservations end.
@@ -482,6 +484,10 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
       // "Start anyway" after a failed setup: the held prompt first.
       if (s.worktreeSetup?.state === 'failed') await releaseHeldStart(core, s, since, clientId);
       return sendPrompt(core, s, cmd, clientId, since);
+    // WP-161 stubs (Teil 1): implemented by 161a (`laterPrompts.ts`).
+    case 'session.schedulePrompt':
+    case 'session.laterPrompt':
+      throw commandError('NOT_IMPLEMENTED', { command: cmd.name });
     case 'session.interrupt':
       return interrupt(core, s);
     case 'session.setModel': {

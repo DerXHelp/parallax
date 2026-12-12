@@ -443,6 +443,7 @@ describe('checks before a start', () => {
     expect(scheduleOf(s)?.deferred).toBeNull();
     expect(s.h.manager.listSummaries()[0]?.scheduledRun).toEqual({
       scheduleId: PLAN.id,
+      stopped: null,
       dueAt: sampleTime(3600),
     });
   });
@@ -551,6 +552,10 @@ describe('write-ahead', () => {
         dueAt: run.dueAt,
         autoContinues: 0,
         autoContinueEnded: false,
+        attended: false,
+        workStartedAt: null,
+        deadlineAt: null,
+        stopped: null,
       },
     });
     const s = await setup({
@@ -567,7 +572,7 @@ describe('write-ahead', () => {
     const [entryId] = entryIds(s);
     if (entryId === undefined) throw new Error('no run');
     expect(runs(s)).toMatchObject([{ id: run.id, outcome: 'started', entryId, dueAt: sampleTime(-120) }]);
-    expect(s.h.summary(entryId).scheduledRun).toEqual({ scheduleId: PLAN.id, dueAt: sampleTime(-120) });
+    expect(s.h.summary(entryId).scheduledRun).toEqual({ scheduleId: PLAN.id, dueAt: sampleTime(-120), stopped: null });
 
     const old = sampleScheduleRun({ outcome: 'queued', dueAt: sampleTime(-600), entryId: null });
     const t = await setup({ schedules: { schedules: [PLAN], runs: { [PLAN.id]: [old] } } });
@@ -749,15 +754,19 @@ describe('sessions of a plan', () => {
       dueAt: sampleTime(60),
       autoContinues: 0,
       autoContinueEnded: false,
+      attended: false,
+      workStartedAt: null,
+      deadlineAt: null,
+      stopped: null,
     });
     const again = await restart(s);
-    expect(again.h.summary(entryId).scheduledRun).toEqual({ scheduleId: PLAN.id, dueAt: sampleTime(60) });
+    expect(again.h.summary(entryId).scheduledRun).toEqual({ scheduleId: PLAN.id, dueAt: sampleTime(60), stopped: null });
     expect(runs(again)).toMatchObject([{ outcome: 'started', entryId }]);
 
     await again.h.cmd({ name: 'schedule.delete', scheduleId: PLAN.id });
     expect(again.store.get()).toMatchObject({ schedules: [], runs: {} });
     expect(entryIds(again)).toEqual([entryId]);
-    expect(again.h.summary(entryId).scheduledRun).toEqual({ scheduleId: PLAN.id, dueAt: sampleTime(60) });
+    expect(again.h.summary(entryId).scheduledRun).toEqual({ scheduleId: PLAN.id, dueAt: sampleTime(60), stopped: null });
   });
 
   it(`the history keeps the newest ${LIMITS.scheduleRunsMax} runs`, async () => {

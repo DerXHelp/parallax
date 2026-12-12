@@ -467,3 +467,49 @@ describe('WP-76: several computers', () => {
     expect(http.REMOTE_HEADERS.version).toBe(http.REMOTE_HEADERS.version.toLowerCase());
   });
 });
+
+describe('WP-161: the dialog "Plans" as a target', () => {
+  const plan = SAMPLE_IDS.schedule;
+
+  it('builds and parses the protocol URI for this and another computer', () => {
+    const cases: [http.SchedulesTarget, string][] = [
+      [{ hostId: LOCAL_HOST_ID, scheduleId: null }, 'parallax://schedules'],
+      [{ hostId: LOCAL_HOST_ID, scheduleId: plan }, `parallax://schedules/${plan}`],
+      [{ hostId: 'computer-b', scheduleId: null }, 'parallax://schedules/computer-b'],
+      [{ hostId: 'computer-b', scheduleId: plan }, `parallax://schedules/computer-b/${plan}`],
+    ];
+    for (const [target, uri] of cases) {
+      expect(http.schedulesProtocolUri(target)).toBe(uri);
+      expect(http.parseSchedulesProtocolUri(uri)).toEqual(target);
+    }
+  });
+
+  it.each([
+    'parallax://schedules/local',
+    `parallax://schedules/local/${plan}`,
+    `parallax://schedules/${plan}/computer-b`,
+    'parallax://schedules/Computer_B',
+    'parallax://schedules/sc_123',
+    `parallax://schedules/computer-b/${plan}/x`,
+    `parallax://schedules?x=1`,
+    `parallax://session/${plan}`,
+    '',
+  ])('rejects %s', (uri) => {
+    expect(http.parseSchedulesProtocolUri(uri)).toBeNull();
+  });
+
+  it('accepts the scheme case-insensitively and a trailing slash', () => {
+    expect(http.parseSchedulesProtocolUri('PARALLAX:schedules/')).toEqual({ hostId: LOCAL_HOST_ID, scheduleId: null });
+  });
+
+  it('puts the target into the hash next to the code', () => {
+    const code = 'A'.repeat(43);
+    expect(http.appUrlWithCode('http://127.0.0.1:4711', code, { schedules: { hostId: LOCAL_HOST_ID, scheduleId: plan } })).toBe(
+      `http://127.0.0.1:4711/#code=${code}&schedules=local:${plan}`,
+    );
+    expect(http.parseSchedulesHashValue(`computer-b:${plan}`)).toEqual({ hostId: 'computer-b', scheduleId: plan });
+    expect(http.parseSchedulesHashValue('local')).toEqual({ hostId: LOCAL_HOST_ID, scheduleId: null });
+    expect(http.parseSchedulesHashValue('local:sc_1')).toBeNull();
+    expect(http.parseSchedulesHashValue(`a:${plan}:x`)).toBeNull();
+  });
+});

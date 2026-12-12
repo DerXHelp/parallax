@@ -146,6 +146,18 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
     `src/web/shell/favorites/**`, `src/web/shell/new-session/i18n/**`, `src/web/lib/schedules{,.test}.ts`,
     `features/preferences/sections/NotificationsSection.tsx` + Unterbaum `notifications`, ein Satz in
     `features/preferences/sections/multi-host/`.
+- **Geplante Sessions, Stufe 2 (WP-161, `docs/wp/WP-161.md` §4):** Koordinator `src/shared/**`, alle `ports.ts`,
+  `src/server/{lib/ids,store/schemas}.ts`, `src/server/sessions/nativeToasts.ts`, `src/server/sync/{hub,memorySource}.ts`,
+  `src/server/hosts/{link,relayToasts}.ts`, `src/web/notifications/**`, `src/web/state/{store,connection,fake-host,
+  selection}.ts`, `src/web/shell/{requests,slots,AppShell}.ts(x)`, `src/web/i18n/**`, `src/web/lib/worktree-cleanup.ts`,
+  Komposition, `e2e/**`, README, CHANGELOG.
+  - 161a: `src/server/schedules/**`, `src/server/sessions/**` (ohne `ports.ts`, `nativeToasts.ts`), neu
+    `src/server/store/laterPrompts.ts`, `src/server/backend/fake/**`.
+  - 161b: `src/server/git/**`, `src/server/launcher/{args,cli,launcher}.ts`, `src/server/lib/toast.ts`,
+    `src/server/system/**` (ohne `ports.ts`).
+  - 161c: `src/web/features/{schedules,profiles}/**`.
+  - 161d: `src/web/features/composer/**`, `src/web/shell/navigation/**`, `src/web/shell/NewSessionForm.tsx`,
+    `src/web/shell/new-session/i18n/**`, `src/web/lib/schedules{,.test}.ts`, Navigation in `src/web/playground/**`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.

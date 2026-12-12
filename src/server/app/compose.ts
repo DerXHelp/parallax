@@ -992,6 +992,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           textQuestions: true,
           // WP-160 (ADR-315/316): scheduled sessions (planner, `schedule.*`, `notify.schedule`).
           schedules: true,
+          // WP-161: on with the integration (161i), once stage 2 is implemented.
+          schedulesV2: false,
           planReplace: true,
           planReview: true,
         },

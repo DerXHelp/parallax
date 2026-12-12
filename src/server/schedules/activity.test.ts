@@ -24,7 +24,7 @@ function run(
     entry: sampleEntry({
       createdAt: sampleTime(-600),
       lastActivityAt: sampleTime(-300),
-      scheduledRun: { ...RUN_OF, autoContinues: 0, autoContinueEnded: false },
+      scheduledRun: { ...RUN_OF, autoContinues: 0, autoContinueEnded: false, attended: false, workStartedAt: null, deadlineAt: null, stopped: null },
       ...entry,
     }),
     facts: sampleStatusFacts({ runState: 'idle', ...facts }),
@@ -121,7 +121,7 @@ describe('isRunActive (WP-160 §4.4 step 3)', () => {
 
 describe('blockingRun (every run of the plan)', () => {
   it('looks at every not archived run of the plan – a waiting one first, then the oldest', () => {
-    const other = { ...RUN_OF, scheduleId: sampleId('sc', 9), autoContinues: 0, autoContinueEnded: false };
+    const other = { ...RUN_OF, scheduleId: sampleId('sc', 9), autoContinues: 0, autoContinueEnded: false, attended: false, workStartedAt: null, deadlineAt: null, stopped: null };
     const otherPlan = run({ runState: 'working' }, { entry: { id: sampleId('en', 3), scheduledRun: other } });
     const runs = [
       run({ runState: 'working' }, { entry: { id: sampleId('en', 1), createdAt: sampleTime(-100) } }),

@@ -1,5 +1,10 @@
 import { LOCAL_HOST_ID, entryIdSchema, makeSessionKey, parseSessionKey } from '@shared/common';
-import { SESSION_HASH_PARAM } from '@shared/http';
+import {
+  SCHEDULES_HASH_PARAM,
+  SESSION_HASH_PARAM,
+  parseSchedulesHashValue,
+  type SchedulesTarget,
+} from '@shared/http';
 import { getHashParam, setHashParam } from '@web/lib/hash';
 import { clientStore, type ClientStore } from './store';
 
@@ -17,6 +22,25 @@ export function sessionKeyFromHash(hash: string): string | null {
   if (parseSessionKey(value) !== null) return value;
   const entryId = entryIdSchema.safeParse(value);
   return entryId.success ? makeSessionKey(LOCAL_HOST_ID, entryId.data) : null;
+}
+
+/** WP-161: the target of `#schedules=<hostId>[:<scheduleId>]` (dialog "Plans"), or null if absent/invalid. */
+export function schedulesTargetFromHash(hash: string): SchedulesTarget | null {
+  const value = getHashParam(hash, SCHEDULES_HASH_PARAM);
+  return typeof value === 'string' && value !== '' ? parseSchedulesHashValue(value) : null;
+}
+
+/**
+ * WP-161: takes `#schedules=` out of the URL and returns its target – one-shot (a reload must not open the
+ * dialog again); the click on a plan notice opens a window with it (launcher, `appUrlWithCode`).
+ */
+export function takeSchedulesFromHash(win: Window = window): SchedulesTarget | null {
+  const target = schedulesTargetFromHash(win.location.hash);
+  const next = setHashParam(win.location.hash, SCHEDULES_HASH_PARAM, undefined);
+  if (next !== win.location.hash) {
+    win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}${next}`);
+  }
+  return target;
 }
 
 /** The hash with the session parameter set (or removed for null); other parameters stay. */

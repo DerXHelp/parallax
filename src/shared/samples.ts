@@ -118,7 +118,7 @@ import { textQuestionIdOf, type TextQuestion } from './text-questions';
 // ---- Fixed ids and times ----
 
 /** Deterministic id `<prefix>_<n as 32 hex>` (e.g. `en_000…01`). */
-export function sampleId<P extends 'en' | 'cv' | 'dc' | 'cl' | 'pf' | 'rc' | 'qp' | 'sc' | 'sr'>(
+export function sampleId<P extends 'en' | 'cv' | 'dc' | 'cl' | 'pf' | 'rc' | 'qp' | 'sc' | 'sr' | 'lp'>(
   prefix: P,
   n = 1,
 ): `${P}_${string}` {
@@ -671,6 +671,8 @@ export function sampleEntry(p: Partial<Entry> = {}): Entry {
     openTextQuestions: 0,
     textQuestionPreview: null,
     scheduledRun: null,
+    laterPromptAt: null,
+    laterPromptsHeld: 0,
     ...p,
   };
 }
@@ -795,6 +797,8 @@ export function sampleSummary(p: Partial<SessionSummary> = {}): SessionSummary {
     worktreeSetup: null,
     textQuestionPreview: null,
     scheduledRun: null,
+    laterPromptAt: null,
+    laterPromptsHeld: 0,
     ...p,
   };
 }
@@ -1483,6 +1487,7 @@ export function sampleDetail(p: Partial<SessionDetail> = {}): SessionDetail {
     availableOutputStyles: [],
     draft: null,
     textQuestions: [],
+    laterPrompts: [],
     review: [],
     ...p,
   };
@@ -1743,6 +1748,10 @@ export function sampleSchedule(p: Partial<Schedule> = {}): Schedule {
     nextDueAt: sampleTime(3600),
     deferred: null,
     problemsSeenAt: null,
+    once: null,
+    maxRuntimeMinutes: null,
+    startBelowPercent: null,
+    completedAt: null,
     ...p,
   };
 }
@@ -1769,6 +1778,9 @@ export function sampleScheduleRun(p: Partial<ScheduleRun> = {}): ScheduleRun {
     since: null,
     missed: null,
     limitUntil: null,
+    limitKind: null,
+    limitUtilization: null,
+    stopped: null,
     entryId: SAMPLE_IDS.entry,
     error: null,
     ...p,

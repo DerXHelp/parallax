@@ -30,7 +30,7 @@
 import type { Logger } from 'pino';
 import type { EntryId } from '@shared/common';
 import { makeError, type ErrorCode } from '@shared/errors';
-import { sessionProtocolUri } from '@shared/http';
+import { schedulesProtocolUri, sessionProtocolUri, type SchedulesTarget } from '@shared/http';
 import type { HostWarning, Settings } from '@shared/model';
 import { pathFlavorOf, pathRules } from '@shared/paths';
 import { defaultHome } from '../config';
@@ -417,6 +417,8 @@ export function createSystemIntegration(opts: SystemIntegrationOptions): SystemI
     },
     toastLaunchUri: (entryId: EntryId) =>
       available && openOnClick && registered ? sessionProtocolUri(entryId) : null,
+    schedulesLaunchUri: (target: SchedulesTarget) =>
+      available && openOnClick && registered ? schedulesProtocolUri(target) : null,
     warnings: () => [...warnings.values()],
     onChange: (listener) => {
       listeners.add(listener);

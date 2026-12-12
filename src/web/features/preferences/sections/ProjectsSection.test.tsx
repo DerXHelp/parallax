@@ -38,6 +38,7 @@ const GIT: HostFeatures = {
   planReview: false,
   textQuestions: false,
   schedules: false,
+  schedulesV2: false,
 };
 
 let demo: NewSessionDemo | null = null;
@@ -182,6 +183,7 @@ describe('settings section "Projects" (WP-114)', () => {
       planReview: false,
       textQuestions: false,
       schedules: false,
+      schedulesV2: false,
     });
     await waitFor(() => {
       expect(document.querySelector('[data-slot="projects-unavailable"]')).not.toBeNull();

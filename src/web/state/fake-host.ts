@@ -5,6 +5,7 @@ import {
   IDLE_PROFILE_LOGIN,
   draftTotalChars,
   isDefaultProgramAllowed,
+  laterPromptViewOf,
   shellKindsFor,
   type AssistantTextItem,
   type Decision,
@@ -15,6 +16,7 @@ import {
   type FileStatResult,
   type GitBranch,
   type HostState,
+  type LaterPrompt,
   type ModelOption,
   type PlanAnnotation,
   type PlanDecision,
@@ -63,7 +65,7 @@ import {
 } from '@shared/samples';
 import { applySessionOp, trimItems, viewStateFromSnapshot, type SessionViewState } from '@shared/sync';
 import {
-  nextOccurrence,
+  nextDueOf,
   scheduleSummaryOf,
   type Schedule,
   type ScheduleId,
@@ -1327,10 +1329,10 @@ export class FakeHost {
     this.setHostState({ ...this.hostState, schedules });
   }
 
-  private nextDueAtOf(schedule: Pick<Schedule, 'recurrence' | 'paused'>): string | null {
+  private nextDueAtOf(schedule: Pick<Schedule, 'recurrence' | 'paused' | 'once'>): string | null {
     if (schedule.paused) return null;
     const zone = this.hostState.timeZone ?? 'UTC';
-    return nextOccurrence(schedule.recurrence, new Date(this.now()), zone)?.toISOString() ?? null;
+    return nextDueOf({ ...schedule, completedAt: null }, new Date(this.now()), zone)?.toISOString() ?? null;
   }
 
   private scheduleCommand(
@@ -1371,16 +1373,22 @@ export class FakeHost {
         if (existing === undefined && this.schedulePlans.size >= LIMITS.schedulesMax) {
           return { ok: false, error: makeError('SCHEDULE_LIMIT_REACHED', { max: LIMITS.schedulesMax }) };
         }
-        const { id: _id, ...fields } = input;
+        const { id: _id, once, maxRuntimeMinutes, startBelowPercent, ...fields } = input;
         const id = existing?.schedule.id ?? sampleId('sc', this.nextSchedule++);
+        const kept = existing?.schedule;
         const schedule: Schedule = {
           ...fields,
+          // WP-161: like the server – a missing field (older web) keeps the stored value.
+          once: once === undefined ? (kept?.once ?? null) : once,
+          maxRuntimeMinutes: maxRuntimeMinutes === undefined ? (kept?.maxRuntimeMinutes ?? null) : maxRuntimeMinutes,
+          startBelowPercent: startBelowPercent === undefined ? (kept?.startBelowPercent ?? null) : startBelowPercent,
+          completedAt: null,
           id,
           // A plan paused by the emergency stop stays so until it is resumed.
           pausedBy: input.paused ? (existing?.schedule.pausedBy ?? 'user') : null,
           createdAt: existing?.schedule.createdAt ?? now,
           updatedAt: now,
-          nextDueAt: this.nextDueAtOf(input),
+          nextDueAt: this.nextDueAtOf({ ...input, once: once === undefined ? (kept?.once ?? null) : once }),
           deferred: null,
           problemsSeenAt: existing?.schedule.problemsSeenAt ?? null,
         };
@@ -1451,7 +1459,7 @@ export class FakeHost {
           outcome: 'manual',
           entryId,
         };
-        this.patchSummary(entryId, { scheduledRun: { scheduleId: schedule.id, dueAt: now } });
+        this.patchSummary(entryId, { scheduledRun: { scheduleId: schedule.id, dueAt: now, stopped: null } });
         plan.runs = [...plan.runs, run].slice(-LIMITS.scheduleRunsMax);
         this.publishSchedules();
         return this.ok({ entryId });
@@ -1584,6 +1592,10 @@ export class FakeHost {
         this.upsertReview(cmd.entryId, target.decision, { ...review, findings });
         return this.ok({});
       }
+      case 'session.schedulePrompt':
+        return this.schedulePrompt(cmd);
+      case 'session.laterPrompt':
+        return this.laterPromptAction(cmd);
       case 'session.sendPrompt': {
         const messageUuid = this.acceptPrompt(cmd.entryId, cmd.prompt.text, cmd.priority);
         // WP-159: the fake delivers at once – the user's own message starts a new window.
@@ -1919,6 +1931,11 @@ export class FakeHost {
       }
       // WP-151: a few sample branches (the playground's branch menu); tests may answer via `onCommand`.
       case 'git.branches': {
+        // WP-161: `cwd` (the plan form) – the same sample branches.
+        if (cmd.entryId === undefined) {
+          const any = this.summaries.values().next().value;
+          return this.ok({ branches: any === undefined ? [] : this.sampleBranches(any), truncated: false });
+        }
         const summary = this.summaries.get(cmd.entryId);
         if (summary === undefined) return { ok: false, error: makeError('ENTRY_NOT_FOUND') };
         return this.ok({ branches: this.sampleBranches(summary), truncated: false });
@@ -2145,6 +2162,85 @@ export class FakeHost {
   }
 
   /** Adds the user message (and optionally a streamed reply); returns its messageUuid. */
+  // ---- WP-161: messages scheduled for later (no timer: `sendDueLaterPrompts` sends what is due) ----
+
+  /** Full prompts per message (the detail only carries the view). */
+  private readonly laterPrompts = new Map<string, { entryId: EntryId; prompt: LaterPrompt }>();
+  private nextLaterPrompt = 100;
+
+  private publishLaterPrompts(entryId: EntryId): void {
+    const prompts = [...this.laterPrompts.values()]
+      .filter((p) => p.entryId === entryId)
+      .map((p) => p.prompt)
+      .sort((a, b) => Date.parse(a.sendAt) - Date.parse(b.sendAt));
+    const waiting = prompts.filter((p) => p.held === null);
+    this.pushOps(entryId, [{ op: 'detail.patch', patch: { laterPrompts: prompts.map(laterPromptViewOf) } }]);
+    this.patchSummary(entryId, {
+      laterPromptAt: waiting[0]?.sendAt ?? null,
+      laterPromptsHeld: prompts.length - waiting.length,
+    });
+  }
+
+  /** WP-161: messages scheduled for later for tests and the playground (`held` etc. as given). */
+  setLaterPrompts(entryId: EntryId, prompts: readonly LaterPrompt[]): void {
+    for (const [id, p] of this.laterPrompts) if (p.entryId === entryId) this.laterPrompts.delete(id);
+    for (const prompt of prompts) this.laterPrompts.set(prompt.id, { entryId, prompt });
+    this.publishLaterPrompts(entryId);
+  }
+
+  /** WP-161: sends every message whose time has come (the fake has no timer). */
+  sendDueLaterPrompts(): void {
+    const now = Date.parse(this.now());
+    for (const [id, { entryId, prompt }] of [...this.laterPrompts]) {
+      if (prompt.held !== null || Date.parse(prompt.sendAt) > now) continue;
+      this.laterPrompts.delete(id);
+      this.acceptPrompt(entryId, prompt.text, 'next');
+      this.publishLaterPrompts(entryId);
+    }
+  }
+
+  private schedulePrompt(cmd: CommandOf<'session.schedulePrompt'>): FakeAck {
+    const summary = this.summaries.get(cmd.entryId);
+    if (summary === undefined) return { ok: false, error: makeError('ENTRY_NOT_FOUND', { entryId: cmd.entryId }) };
+    const count = [...this.laterPrompts.values()].filter((p) => p.entryId === cmd.entryId).length;
+    if (count >= LIMITS.laterPromptsMax) {
+      return { ok: false, error: makeError('VALIDATION_FAILED', { field: 'laterPrompts', reason: 'max' }) };
+    }
+    const now = this.now();
+    const reset = this.sessions.get(cmd.entryId)?.view.detail.rateLimit?.resetsAt ?? null;
+    if (cmd.when.kind === 'afterReset' && reset === null) {
+      return { ok: false, error: makeError('VALIDATION_FAILED', { field: 'when', reason: 'no_limit' }) };
+    }
+    const sendAt = cmd.when.kind === 'at' ? cmd.when.sendAt : new Date(Date.parse(reset ?? now) + 120_000).toISOString();
+    const prompt: LaterPrompt = {
+      id: sampleId('lp', this.nextLaterPrompt++),
+      text: cmd.prompt.text,
+      attachments: [],
+      pastes: cmd.prompt.pastes,
+      sendAt,
+      afterReset: cmd.when.kind === 'afterReset',
+      createdAt: now,
+      held: null,
+      error: null,
+    };
+    this.laterPrompts.set(prompt.id, { entryId: cmd.entryId, prompt });
+    this.patchSummary(cmd.entryId, { hasDraft: false });
+    this.publishLaterPrompts(cmd.entryId);
+    return this.ok({ laterId: prompt.id, sendAt });
+  }
+
+  private laterPromptAction(cmd: CommandOf<'session.laterPrompt'>): FakeAck {
+    const found = this.laterPrompts.get(cmd.laterId);
+    if (found?.entryId !== cmd.entryId) {
+      return { ok: false, error: makeError('VALIDATION_FAILED', { field: 'laterId', reason: 'unknown' }) };
+    }
+    this.laterPrompts.delete(cmd.laterId);
+    if (cmd.action === 'sendNow') this.acceptPrompt(cmd.entryId, found.prompt.text, 'next');
+    this.publishLaterPrompts(cmd.entryId);
+    const { text, attachments, pastes } = found.prompt;
+    return this.ok({ prompt: cmd.action === 'take' ? { text, attachments, pastes } : null });
+  }
+
   private acceptPrompt(entryId: EntryId, text: string, priority: 'next' | 'now'): string {
     const messageUuid = crypto.randomUUID();
     const order = this.nextOrder(entryId);

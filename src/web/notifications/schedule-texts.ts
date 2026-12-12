@@ -29,14 +29,22 @@ export function scheduleNoticeContent(notice: ClientScheduleNotice, now: number)
           };
     case 'failed':
       return { text: 'shell.notifications.schedules.failed', params: { name } };
+    case 'stopped':
+      return { text: 'shell.notifications.schedules.stopped', params: { name, minutes: notice.stoppedMinutes ?? 0 } };
     case 'skipped':
       if (notice.reason === 'limit') {
-        return notice.limitUntil === null
-          ? { text: 'shell.notifications.schedules.skipped', params: { name } }
-          : {
-              text: 'shell.notifications.schedules.skippedLimit',
-              params: { name, until: scheduleNoticeTime(notice.limitUntil, now) },
-            };
+        if (notice.limitUntil === null) return { text: 'shell.notifications.schedules.skipped', params: { name } };
+        const until = scheduleNoticeTime(notice.limitUntil, now);
+        if (notice.limitKind === 'overage') {
+          return { text: 'shell.notifications.schedules.skippedOverage', params: { name, until } };
+        }
+        if (notice.limitKind === 'threshold') {
+          return {
+            text: 'shell.notifications.schedules.skippedThreshold',
+            params: { name, until, percent: notice.thresholdPercent ?? 0 },
+          };
+        }
+        return { text: 'shell.notifications.schedules.skippedLimit', params: { name, until } };
       }
       if (notice.reason === null || notice.since === null) {
         return { text: 'shell.notifications.schedules.skipped', params: { name } };

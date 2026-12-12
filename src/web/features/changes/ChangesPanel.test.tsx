@@ -230,6 +230,7 @@ describe('ChangesPanel – status and list (WP-113)', () => {
           planReview: false,
           textQuestions: false,
           schedules: false,
+          schedulesV2: false,
         },
       },
     });

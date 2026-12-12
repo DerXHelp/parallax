@@ -241,6 +241,8 @@ export function createGitCommands(deps?: GitCommandDeps): HostCommandHandler {
         return {} satisfies CommandResult<'git.branchSwitch'>;
       }
       case 'git.branches': {
+        // WP-161 stub (Teil 1): `cwd` without a session is implemented by 161b.
+        if (cmd.entryId === undefined) throw notImplemented(cmd.name);
         const { entry, ctx } = await contextOf(cmd.entryId);
         return (await listBranches(ctx, entry.cwd)) satisfies CommandResult<'git.branches'>;
       }

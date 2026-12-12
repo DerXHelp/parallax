@@ -207,6 +207,7 @@ describe('sample factories satisfy their schemas', () => {
             planReview: true,
             textQuestions: true,
             schedules: true,
+            schedulesV2: true,
           },
         }),
     ],

@@ -128,6 +128,10 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
     reason: null,
     since: null,
     limitUntil: null,
+    limitKind: null,
+    thresholdPercent: null,
+    stoppedMinutes: null,
+    entryId: null,
   });
 
   return {

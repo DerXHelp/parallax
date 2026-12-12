@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Logger } from 'pino';
 import {
+  LOCAL_HOST_ID,
   jsonValueSchema,
   type ClientId,
   type EntryId,
@@ -288,7 +289,7 @@ export interface SessionManagerDeps {
    */
   terminal?: EngineTerminal;
   /** Phase 2 (ADR-109, WP-34): click target of native toasts (`toastLaunchUri`); absent → none. */
-  systemIntegration?: Pick<SystemIntegration, 'toastLaunchUri'>;
+  systemIntegration?: Pick<SystemIntegration, 'toastLaunchUri'> & Partial<Pick<SystemIntegration, 'schedulesLaunchUri'>>;
   /** WP-70: the login state of a profile (`ProfileSummary.login`; host/login.ts); absent → idle. */
   loginState?: (profileId: ProfileId) => ProfileLogin;
   // Defaults = the real modules (tests override):
@@ -706,6 +707,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         title,
         body,
         textQuestionCount,
+        laterPrompt: null,
         delivery: planned.delivery,
         at: now().toISOString(),
         windowNotified: false,
@@ -781,8 +783,12 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       });
     }
     if (planned.native) {
+      // WP-161: the click opens the dialog "Plans" – with one plan its history.
+      const [only, ...more] = notification.scheduleIds;
+      const scheduleId = only !== undefined && more.length === 0 ? only : null;
       toasts.showSchedule(notification, {
         silent: planned.clientId !== null || !settings.notifications.events.error.sound,
+        launchUri: deps.systemIntegration?.schedulesLaunchUri?.({ hostId: LOCAL_HOST_ID, scheduleId }) ?? null,
       });
     }
   };

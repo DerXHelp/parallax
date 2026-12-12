@@ -12,9 +12,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Jede Zeile nennt die Quelle (WP oder Dokument), damit die Einzelheiten auffindbar bleiben.
 
 ## 1. Terminiert
-- **`standardwebhooks` 1.4.2 ab 08.12.2026 16:26 UTC:** den Block `overrides` (`standardwebhooks: 1.3.0`) aus
-  `pnpm-workspace.yaml` entfernen und `pnpm update` laufen lassen; 1.4.2 kommt ohne `@stablelib/ed25519`
-  (GHSA-x3ff-w252-2g7j, mittel, nicht erreichbar). `pnpm audit` muss danach leer bleiben (DEPS-2026-12 §5).
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).

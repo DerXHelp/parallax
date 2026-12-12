@@ -52,12 +52,33 @@ interface ShowcasePlan {
 
 function plan(
   now: number,
-  p: Omit<Schedule, 'nextDueAt' | 'deferred' | 'pausedBy' | 'problemsSeenAt'> & Partial<Schedule>,
+  p: Omit<
+    Schedule,
+    | 'nextDueAt'
+    | 'deferred'
+    | 'pausedBy'
+    | 'problemsSeenAt'
+    | 'once'
+    | 'maxRuntimeMinutes'
+    | 'startBelowPercent'
+    | 'completedAt'
+  > &
+    Partial<Schedule>,
 ): Schedule {
   const nextDueAt = p.paused
     ? null
     : (nextOccurrence(p.recurrence, new Date(now), SHOWCASE_ZONE)?.toISOString() ?? null);
-  return { nextDueAt, deferred: null, pausedBy: p.paused ? 'user' : null, problemsSeenAt: null, ...p };
+  return {
+    nextDueAt,
+    deferred: null,
+    pausedBy: p.paused ? 'user' : null,
+    problemsSeenAt: null,
+    once: null,
+    maxRuntimeMinutes: null,
+    startBelowPercent: null,
+    completedAt: null,
+    ...p,
+  };
 }
 
 function startedRun(now: number, key: RunKey, entryId: EntryId, index: number): ScheduleRun {
@@ -71,6 +92,9 @@ function startedRun(now: number, key: RunKey, entryId: EntryId, index: number): 
     since: null,
     missed: null,
     limitUntil: null,
+    limitKind: null,
+    limitUtilization: null,
+    stopped: null,
     entryId,
     error: null,
   };
@@ -131,6 +155,9 @@ export function showcasePlans(now: number, entries: Readonly<Record<RunKey, Entr
           since: null,
           missed: { count: 1, capped: false, from: iso(missedAt), until: iso(missedAt) },
           limitUntil: null,
+          limitKind: null,
+          limitUtilization: null,
+          stopped: null,
           entryId: null,
           error: null,
         },
@@ -188,5 +215,6 @@ export function showcaseScheduledRun(now: number, key: RunKey): ScheduledRunSumm
   return {
     scheduleId: SHOWCASE_SCHEDULE_IDS[key],
     dueAt: iso(now - SHOWCASE_RUN_MINUTES_AGO[key] * MINUTE),
+    stopped: null,
   };
 }

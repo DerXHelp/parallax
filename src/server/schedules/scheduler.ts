@@ -292,6 +292,9 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       since: null,
       missed: null,
       limitUntil: null,
+      limitKind: null,
+      limitUtilization: null,
+      stopped: null,
       entryId: null,
       error: null,
       ...run,
@@ -795,9 +798,14 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       const atIso = at.toISOString();
       const existing = input.id === undefined ? undefined : find(input.id);
       const id = existing?.id ?? newScheduleId();
-      const { id: _id, ...fields } = input;
+      const { id: _id, once, maxRuntimeMinutes, startBelowPercent, ...fields } = input;
       const schedule: Schedule = {
         ...fields,
+        // WP-161: a field an older web does not send (undefined) keeps the stored value.
+        once: once === undefined ? (existing?.once ?? null) : once,
+        maxRuntimeMinutes: maxRuntimeMinutes === undefined ? (existing?.maxRuntimeMinutes ?? null) : maxRuntimeMinutes,
+        startBelowPercent: startBelowPercent === undefined ? (existing?.startBelowPercent ?? null) : startBelowPercent,
+        completedAt: null,
         id,
         pausedBy: !input.paused
           ? null

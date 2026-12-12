@@ -93,9 +93,13 @@ describe('summaryOf', () => {
       dueAt: SAMPLE_TIME,
       autoContinues: 2,
       autoContinueEnded: true,
+      attended: false,
+      workStartedAt: null,
+      deadlineAt: null,
+      stopped: null,
     };
     const run = summaryOf(sampleEntry({ scheduledRun }), sampleStatusFacts());
-    expect(run.scheduledRun).toEqual({ scheduleId: SAMPLE_IDS.schedule, dueAt: SAMPLE_TIME });
+    expect(run.scheduledRun).toEqual({ scheduleId: SAMPLE_IDS.schedule, dueAt: SAMPLE_TIME, stopped: null });
     expect(sessionSummarySchema.parse(run)).toEqual(run);
     expect(summaryOf(sampleEntry(), sampleStatusFacts()).scheduledRun).toBeNull();
   });

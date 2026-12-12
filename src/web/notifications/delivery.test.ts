@@ -78,6 +78,7 @@ function notification(
     title: 'Auth service',
     body: null,
     textQuestionCount: null,
+    laterPrompt: null,
     delivery,
     at: sampleTime(),
     windowNotified: false,
@@ -631,6 +632,10 @@ describe('notices about plans (WP-160, ADR-316)', () => {
       reason: null,
       since: null,
       limitUntil: null,
+      limitKind: null,
+      thresholdPercent: null,
+      stoppedMinutes: null,
+      entryId: null,
       windowNotified: false,
       hostId,
     };
@@ -663,7 +668,7 @@ describe('notices about plans (WP-160, ADR-316)', () => {
       action: { label: 'shell.notifications.schedules.open' },
     });
     store.getState().notices[0]?.action?.run();
-    expect(opened).toEqual([{ kind: 'schedules', hostId: HOST }]);
+    expect(opened).toEqual([{ kind: 'schedules', hostId: HOST, scheduleId: sampleId('sc', 1) }]);
     // A failed start is an error.
     pushSchedule(store, scheduleNotice('s2', 'failed', 'in_app'));
     expect(store.getState().notices.find((n) => n.id === `schedule:${LOCAL_HOST_ID}:s2`)?.tone).toBe('error');
@@ -699,7 +704,7 @@ describe('notices about plans (WP-160, ADR-316)', () => {
     expect(store.getState().notices).toEqual([]);
     notifier.shown[0]?.onClick();
     expect(focusWindow).toHaveBeenCalledOnce();
-    expect(opened).toEqual([{ kind: 'schedules', hostId: HOST }]);
+    expect(opened).toEqual([{ kind: 'schedules', hostId: HOST, scheduleId: sampleId('sc', 1) }]);
     // No session is selected and no notification touched.
     expect(store.getState().selectedSession).toBeNull();
   });

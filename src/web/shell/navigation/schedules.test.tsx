@@ -250,17 +250,17 @@ describe('the badge of a run', () => {
   const TODAY = sampleSummary({
     entryId: sampleId('en', 1),
     title: 'Check dependencies',
-    scheduledRun: { scheduleId: PLAN.id, dueAt: iso(at(14, 9)) },
+    scheduledRun: { scheduleId: PLAN.id, dueAt: iso(at(14, 9)), stopped: null },
   });
   const FRIDAY = sampleSummary({
     entryId: sampleId('en', 2),
     title: 'Earlier run',
-    scheduledRun: { scheduleId: PLAN.id, dueAt: iso(at(11, 9)) },
+    scheduledRun: { scheduleId: PLAN.id, dueAt: iso(at(11, 9)), stopped: null },
   });
   const DELETED = sampleSummary({
     entryId: sampleId('en', 3),
     title: 'Run of a deleted plan',
-    scheduledRun: { scheduleId: sampleId('sc', 9), dueAt: iso(at(14, 6)) },
+    scheduledRun: { scheduleId: sampleId('sc', 9), dueAt: iso(at(14, 6)), stopped: null },
   });
   const PLAIN = sampleSummary({ entryId: sampleId('en', 4), title: 'Plain session' });
 
