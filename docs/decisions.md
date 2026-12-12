@@ -4174,3 +4174,20 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   zieht (Vite warnt nur); genau die erkennt der neue Schutz ohne Pflege, weil jeder neue Lazy-Import automatisch zählt.
 - **Folgen:** Keine Basis mehr, keine ADR je Feature. Was bewusst in den Start soll, bleibt ein statischer Import; was
   lazy geladen wird, darf nirgends statisch importiert werden. Neue schwere Bibliotheken kommen in `HEAVY_PACKAGES`.
+
+## ADR-318 – Abgelehnte Aufrufe mit Kontext, die eines Subagenten in seiner Agent-Karte
+- **Datum/WP:** 12.12.2026, fix/ablehnung-im-agenten, Nutzer (Auswahl „Im Agenten + Marker“), Koordinator.
+- **Entscheidung:**
+  - Ein `permission_denied`-Item hängt am Parent des abgelehnten Aufrufs. Die Ablehnung eines Subagenten steht also
+    in seiner Agent-Karte beim Aufruf, auch wenn sie nach dem Turn-Ende kommt.
+  - Der Kopf der Karte zeigt rot „N blockiert“. Ein Klick öffnet die Schritte und scrollt zur ersten Ablehnung.
+  - Die Zeile nennt, wer entschieden hat (Auto-Modus, Regel, Modus …), die Uhrzeit, die Zusammenfassung des
+    Aufrufs und den Grund (neues Contract-Feld `reason` = `decision_reason`, Default `null`).
+  - Den Text der CLI an Claude zeigt sie nur zugeklappt („Nachricht an Claude“).
+  - Alte Einträge oben nennen den Subagenten ihres Aufrufs. Es gibt keine Migration.
+- **Begründung:** Ein Hintergrund-Agent arbeitet nach dem `result` weiter. Seine Ablehnung landete bisher lose unter
+  dem Turn-Fuß. Sie zeigte nur „Blocked: Bash“ und den Text an das Modell, ohne Absender, Zeit oder Befehl. Alles
+  andere, was ein Subagent tut, steht in seiner Karte. Der Marker hält die Ablehnung trotzdem sichtbar, wenn die
+  Schritte zu sind.
+- **Folgen:** Unter dem Turn-Fuß erscheinen keine Ablehnungen von Subagenten mehr. Die Zeile der Haupt-Session
+  bleibt an ihrer Stelle direkt nach dem Aufruf.

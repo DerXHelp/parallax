@@ -5,6 +5,7 @@
 import type { FixtureEvent } from '../../../backend/fixture';
 import { events as abortedStream } from './aborted-stream';
 import { events as autoModeDenied } from './auto-mode-denied';
+import { events as autoModeDeniedSubagent } from './auto-mode-denied-subagent';
 import { events as compactRetry } from './compact-retry';
 import { events as elicitation } from './elicitation';
 import { events as errors } from './errors';
@@ -21,6 +22,7 @@ import { events as unknownTypes } from './unknown-types';
 export const SYNTHETIC_STREAMS: Readonly<Record<string, FixtureEvent[]>> = {
   'aborted-stream': abortedStream,
   'auto-mode-denied': autoModeDenied,
+  'auto-mode-denied-subagent': autoModeDeniedSubagent,
   'compact-retry': compactRetry,
   elicitation,
   errors,

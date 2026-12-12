@@ -36,9 +36,13 @@ import { Disclosure } from '../components/Disclosure';
 import { ToolFileLink } from '../components/ToolFileLink';
 import { useLazyTranscriptT, type LazyTranscriptKey, type LazyTranscriptT } from '../i18n-lazy';
 import { isBlockingHook, isFailedHook, isHookShown } from '../lib/grouping';
+import { deniedTitleKey } from '../lib/permission-denied';
 import { isKnownRateLimitWindow } from '../lib/rate-limit';
-import { TerminalOutput } from '../renderers/parts';
+import { readAgentInput } from '../lib/tool-input';
+import { getToolRenderer } from '../renderers';
+import { TerminalOutput, toolLabel } from '../renderers/parts';
 import { expansionKey } from '../state/expansion';
+import { useToolCall } from '../state/item-index';
 
 /**
  * System items (Plan "System-Elemente", architecture §6). Transcript notices have no live-region
@@ -53,8 +57,19 @@ const NOTICE_TONE: Readonly<Record<AlertTone, string>> = {
   success: 'border-success/30 bg-success/8 [&>svg]:text-success',
 };
 
-function Notice({ tone, title, children }: { tone: AlertTone; title: ReactNode; children?: ReactNode }) {
-  const Icon = TONE_ICON[tone];
+function Notice({
+  tone,
+  title,
+  icon,
+  children,
+}: {
+  tone: AlertTone;
+  title: ReactNode;
+  /** Instead of the tone's icon. */
+  icon?: LucideIcon;
+  children?: ReactNode;
+}) {
+  const Icon = icon ?? TONE_ICON[tone];
   return (
     <div
       data-tone={tone}
@@ -103,6 +118,76 @@ function Divider({ icon: Icon, children, slot }: { icon: LucideIcon; children: R
     </div>
   );
 }
+
+type DeniedItem = Extract<SystemItem, { event: 'permission_denied' }>;
+
+/**
+ * fix/ablehnung-im-agenten: a tool call the CLI denied without asking (auto mode, a rule, a background agent
+ * that cannot ask …): who decided (title) and when, what was attempted (the summary of the denied call), the
+ * reason, and – folded – the text the CLI returned to Claude (instructions for the model, not for the user).
+ * A subagent's denial is nested in its Agent card next to the call; an older entry stored at top level
+ * names the subagent its call ran in.
+ */
+const PermissionDeniedRow = memo(function PermissionDeniedRow({
+  item,
+  sessionKey,
+}: {
+  item: DeniedItem;
+  sessionKey: string;
+}) {
+  const { t, format } = useI18n();
+  const lt = useLazyTranscriptT();
+  const call = useToolCall(sessionKey, item.toolUseId);
+  const agent = useToolCall(sessionKey, item.parentToolUseId === null ? (call?.parentToolUseId ?? '') : '');
+  const tool = toolLabel(item.toolName === '' ? (call?.toolName ?? '') : item.toolName, t);
+  const summary = call === null ? null : (getToolRenderer(call.toolName).summary?.(call, t) ?? null);
+  const agentName =
+    agent === null
+      ? null
+      : (readAgentInput(agent.input)?.description ?? agent.task?.description ?? agent.toolName);
+  const reason = item.reason?.trim() ?? '';
+  const message = item.message.trim();
+  return (
+    <div data-slot="permission-denied" data-item-id={item.id} data-reason-type={item.reasonType ?? undefined}>
+      <Notice
+        tone="error"
+        icon={ShieldXIcon}
+        title={
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="min-w-0">{lt(deniedTitleKey(item.reasonType), { tool })}</span>
+            <time dateTime={item.at} className="text-muted-foreground text-2xs font-normal tabular-nums">
+              {format.time(item.at)}
+            </time>
+          </span>
+        }
+      >
+        {agentName === null ? null : (
+          <span data-slot="permission-denied-agent" className="block">
+            {lt('system.denied.subagent', { name: agentName })}
+          </span>
+        )}
+        {summary === null || summary === '' ? null : (
+          <span data-slot="permission-denied-call" className="text-foreground block truncate">
+            {summary}
+          </span>
+        )}
+        {reason === '' ? null : (
+          <span data-slot="permission-denied-reason" className="block">
+            {lt('system.denied.reason', { reason })}
+          </span>
+        )}
+        {message === '' ? null : (
+          <Disclosure
+            stateKey={expansionKey(sessionKey, item.id)}
+            header={<span className="text-muted-foreground text-xs">{lt('system.denied.message')}</span>}
+          >
+            <p className="mt-1 whitespace-pre-wrap">{message}</p>
+          </Disclosure>
+        )}
+      </Notice>
+    </div>
+  );
+});
 
 type HookItem = Extract<SystemItem, { event: 'hook' }>;
 
@@ -430,14 +515,7 @@ export const SystemRow = memo(function SystemRow({
     case 'hook':
       return <HookRow item={item} sessionKey={sessionKey} />;
     case 'permission_denied':
-      return (
-        <Line icon={ShieldXIcon} className="text-destructive">
-          <span className="font-medium">
-            {t('transcript.system.permissionDenied', { tool: item.toolName })}
-          </span>
-          {item.message === '' ? null : <span className="text-muted-foreground block">{item.message}</span>}
-        </Line>
-      );
+      return <PermissionDeniedRow item={item} sessionKey={sessionKey} />;
     case 'memory_recall':
       return (
         <Disclosure

@@ -15,6 +15,8 @@ export const de: typeof en = {
   agent: {
     openTranscript: 'Verlauf',
     openTranscriptLabel: 'Verlauf des Agenten „{title}“ öffnen',
+    blocked: { one: '{count} blockiert', other: '{count} blockiert' },
+    blockedLabel: { one: 'Blockierte Aktion zeigen', other: 'Die {count} blockierten Aktionen zeigen' },
   },
   system: {
     hookBlockedTool: 'Hook {event} hat {tool} blockiert',
@@ -22,6 +24,19 @@ export const de: typeof en = {
     hookFailed: 'Hook {name} ist fehlgeschlagen',
     hookFailedCode: 'Hook {name} ist fehlgeschlagen (Exit-Code {code})',
     hookOutput: 'Ausgabe',
+    denied: {
+      classifier: 'Vom Auto-Modus blockiert: {tool}',
+      rule: 'Durch eine Berechtigungsregel blockiert: {tool}',
+      mode: 'Durch den Berechtigungsmodus blockiert: {tool}',
+      asyncAgent: 'Blockiert – ein Hintergrund-Agent kann nicht fragen: {tool}',
+      hook: 'Durch einen Hook blockiert: {tool}',
+      safetyCheck: 'Durch eine Sicherheitsprüfung blockiert: {tool}',
+      workingDir: 'Blockiert – außerhalb der erlaubten Ordner: {tool}',
+      unknown: 'Blockiert: {tool}',
+      reason: 'Grund: {reason}',
+      subagent: 'Im Subagenten „{name}“',
+      message: 'Nachricht an Claude',
+    },
     attachmentsMissing: {
       some: {
         one: '{count} von {sent} angehängten Dateien kam nicht an',

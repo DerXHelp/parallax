@@ -54,6 +54,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ### Behoben
 - „Im Editor öffnen“ gibt es nur noch für Textdateien: PDFs, Bilder und andere Binärdateien öffnen nicht mehr sinnlos im
   Editor; Strg- oder Mittelklick auf einen solchen Verweis zeigt sie im Viewer (fix/editor-nur-textdateien).
+- Eine abgelehnte Aktion zeigt jetzt, wer sie blockiert hat (etwa der Auto-Modus), wann, was versucht wurde und warum;
+  der lange Text an Claude ist zugeklappt. Lehnt der Auto-Modus etwas in einem Subagenten ab, steht das in dessen
+  Karte, mit „1 blockiert“ im Kopf, statt lose unter dem Ende des Turns (fix/ablehnung-im-agenten).
 
 ### Sicherheit
 - Eine bekannte Lücke (niedrig) in `minimatch`, das `@fastify/static` mitbringt, ist geschlossen: `minimatch` 11.0.10;

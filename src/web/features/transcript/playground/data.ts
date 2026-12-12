@@ -763,6 +763,28 @@ function subagentSession(now: number): DemoSession {
       input: { file_path: 'src/shared/sync.test.ts' },
       result: null,
     }),
+    // fix/ablehnung-im-agenten: auto mode denies a call of the background agent – nested in its card,
+    // the card head shows "1 blocked".
+    tool('msg_child4', 0, 8, {
+      toolName: 'Bash',
+      toolUseId: 'toolu_demo_denied',
+      parentToolUseId: agentRunning,
+      status: 'denied',
+      input: { command: 'curl -A "Mozilla/5.0" https://shop.example/', description: 'Fetch the shop page' },
+      result: textResult('Permission for this action was denied by the Claude Code auto mode classifier.', {
+        isError: true,
+      }),
+    }),
+    sampleSystemItems.permission_denied({
+      id: 'px:demo:denied',
+      order: 9,
+      at: new Date(now - 20_000).toISOString(),
+      parentToolUseId: agentRunning,
+      toolUseId: 'toolu_demo_denied',
+      reason: 'Unauthorized Access',
+      message:
+        'Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Unauthorized Access]. If you have other tasks that don’t depend on this action, continue working on those.',
+    }),
   ];
   return { summary: summaryOf(entryId, 'Subagents'), snapshot: snapshotOf(entryId, items) };
 }

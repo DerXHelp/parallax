@@ -138,6 +138,26 @@ Scroll-Ereignisse für virtua, `startTranscriptScenario`) – nur in Tests.
 - Texte im Lazy-Namensraum `i18n-lazy/` (`system.attachmentsMissing.*`, `system.peerHold.*`, `tool.*`, `user.*`,
   `group.checkingPermission`, WP-129 `delivery.*`, WP-131 `findings.*`).
 
+## Abgelehnte Aufrufe (fix/ablehnung-im-agenten, ADR-318)
+
+- `SystemRow` → `PermissionDeniedRow` für `permission_denied`: Fehler-Notice mit Schild. Der Titel nennt, wer
+  entschieden hat (`lib/permission-denied.ts`, `deniedTitleKey(reasonType)`: Auto-Modus, Regel, Modus,
+  Hintergrund-Agent, Hook, Sicherheitsprüfung, Ordner; sonst „Blockiert“). Dazu kommen:
+  - die Uhrzeit (`at`);
+  - die Zusammenfassung des abgelehnten Aufrufs (Renderer-`summary`, Aufruf über `state/item-index.ts`,
+    `useToolCall`);
+  - der Grund (`reason`);
+  - zugeklappt „Nachricht an Claude“ (der Text der CLI an das Modell).
+
+  Ein alter Eintrag oben, dessen Aufruf in einem Subagenten lief, nennt den Subagenten.
+- Der Server hängt die Ablehnung an den Parent des abgelehnten Aufrufs. Die eines Subagenten steht also in seiner
+  Agent-Karte, auch wenn sie nach dem Turn-Ende kommt.
+- `AgentCard` zeigt im Kopf rot „N blockiert“ (`useDeniedChildIds`). Ein Klick öffnet die Schritte und scrollt zur
+  ersten Ablehnung.
+- `state/item-index.ts` enthält `itemIndex` je `view.items`: nach Id, Tool-Aufrufe nach `toolUseId`, Ablehnungen je
+  Parent. `state/reveal.ts` nutzt ihn mit.
+- Texte stehen im Lazy-Namensraum (`system.denied.*`, `agent.blocked*`). Tests: `items/permission-denied.test.tsx`.
+
 ## Fragen im Text (WP-159c, ADR-312)
 
 Ein Aufsatz von Parallax, nie Claudes eigenes Fragen-Werkzeug (`docs/wp/WP-159.md` §3.0, §3.4). Alles nur, wenn der Rechner der

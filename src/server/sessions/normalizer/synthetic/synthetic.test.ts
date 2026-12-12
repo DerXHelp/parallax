@@ -162,10 +162,34 @@ describe('synthetic behaviour', () => {
   it('auto mode denial: permission_denied item, tool status denied, denial counted', () => {
     const r = run('auto-mode-denied');
     expect(systems(r, 'permission_denied')).toMatchObject([
-      { toolName: 'Bash', toolUseId: 'toolu_syn_denied_1', reasonType: 'classifier' },
+      {
+        toolName: 'Bash',
+        toolUseId: 'toolu_syn_denied_1',
+        reasonType: 'classifier',
+        reason: 'Destructive command',
+        parentToolUseId: null,
+      },
     ]);
     expect(toolCall(r, 'toolu_syn_denied_1').status).toBe('denied');
     expect(items(r).find((i) => i.kind === 'turn_result')).toMatchObject({ permissionDenials: 1 });
+  });
+
+  it('auto mode denial in a background agent after the result: nested under the Agent, next to the call', () => {
+    const r = run('auto-mode-denied-subagent');
+    const call = toolCall(r, 'toolu_syn_bg_denied_1');
+    expect(call).toMatchObject({ parentToolUseId: 'toolu_syn_bg_agent_1', status: 'denied' });
+    const [denial] = systems(r, 'permission_denied');
+    expect(denial).toMatchObject({
+      toolUseId: 'toolu_syn_bg_denied_1',
+      parentToolUseId: 'toolu_syn_bg_agent_1',
+      reasonType: 'classifier',
+      reason: 'Unauthorized Access',
+    });
+    // Arrives after the turn footer – but nested, so it is not a top-level row below it.
+    const footer = items(r).find((i) => i.kind === 'turn_result');
+    expect(footer).toBeDefined();
+    expect(denial?.order).toBeGreaterThan(footer?.order ?? Infinity);
+    expect(denial?.order).toBeGreaterThan(call.order);
   });
 
   it('tasks: background agent ends with its task (failed → error), tool_progress, orphan notification', () => {

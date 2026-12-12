@@ -1,0 +1,288 @@
+{
+  "name": "auto-mode-denied-subagent",
+  "conversations": [
+    "cv_00000000000000000000000000000001"
+  ],
+  "timeline": [
+    "#3 system/session_state_changed: !session_id | !session_state:running",
+    "#4 command_lifecycle/started: upsert 00000000-0000-4000-9000-0000000001f4 user_message o1 | !prompt_lifecycle:started",
+    "#5 system/init: detail.patch {init} | !init",
+    "#6 assistant: upsert msg_syn_bg_1:0 tool_call o2 Agent pending | !assistant_model",
+    "#7 system/task_started: upsert msg_syn_bg_1:0 tool_call o2 Agent running task=running",
+    "#8 user: upsert msg_syn_bg_1:0 tool_call o2 Agent background result task=running",
+    "#9 assistant: upsert msg_syn_bg_2:0 assistant_text o3 final 39ch",
+    "#10 result/success: upsert 00000000-0000-4000-9000-000000000008 turn_result o4 success | !turn_result:success",
+    "#11 command_lifecycle/completed: !prompt_lifecycle:completed",
+    "#12 system/session_state_changed: !session_state:idle",
+    "#13 assistant: upsert msg_syn_bg_3:0 tool_call o5 Bash pending",
+    "#14 system/permission_denied: upsert 00000000-0000-4000-9000-00000000000c system/permission_denied o6",
+    "#15 user: upsert msg_syn_bg_3:0 tool_call o5 Bash denied result(error)"
+  ],
+  "signals": [
+    {
+      "seq": 3,
+      "type": "session_id",
+      "sessionId": "5e550000-0000-4000-8000-000000000001"
+    },
+    {
+      "seq": 3,
+      "type": "session_state",
+      "state": "running"
+    },
+    {
+      "seq": 4,
+      "type": "prompt_lifecycle",
+      "messageUuid": "00000000-0000-4000-9000-0000000001f4",
+      "state": "started"
+    },
+    {
+      "seq": 5,
+      "type": "init",
+      "sessionId": "5e550000-0000-4000-8000-000000000001",
+      "model": "claude-haiku-5-5",
+      "permissionMode": "auto",
+      "cliVersion": "2.1.300",
+      "apiKeySource": "none",
+      "capabilities": [
+        "msg_lifecycle_v1"
+      ]
+    },
+    {
+      "seq": 6,
+      "type": "assistant_model",
+      "model": "claude-haiku-5-5"
+    },
+    {
+      "seq": 10,
+      "type": "turn_result",
+      "outcome": "success",
+      "durationMs": 1200,
+      "costUsdTotal": 0.001,
+      "error": null,
+      "resultExcerpt": "OK",
+      "userMessageUuids": [],
+      "synthetic": false,
+      "startupFailure": false,
+      "contextWindows": {
+        "claude-haiku-5-5": 1000000
+      }
+    },
+    {
+      "seq": 11,
+      "type": "prompt_lifecycle",
+      "messageUuid": "00000000-0000-4000-9000-0000000001f4",
+      "state": "completed"
+    },
+    {
+      "seq": 12,
+      "type": "session_state",
+      "state": "idle"
+    }
+  ],
+  "items": {
+    "cv_00000000000000000000000000000001": [
+      {
+        "id": "00000000-0000-4000-9000-0000000001f4",
+        "order": 1,
+        "at": "2026-10-15T07:59:59.964Z",
+        "parentToolUseId": null,
+        "kind": "user_message",
+        "text": {
+          "text": "Collect the material in the background",
+          "truncated": null
+        },
+        "attachments": [],
+        "origin": "human",
+        "originKind": null,
+        "slashCommand": null,
+        "priority": "next",
+        "source": "local"
+      },
+      {
+        "id": "msg_syn_bg_1:0",
+        "order": 2,
+        "at": "2026-10-15T08:00:00.004Z",
+        "parentToolUseId": null,
+        "kind": "tool_call",
+        "messageId": "msg_syn_bg_1",
+        "blockIndex": 0,
+        "model": "claude-haiku-5-5",
+        "toolUseId": "toolu_syn_bg_agent_1",
+        "toolName": "Agent",
+        "input": {
+          "subagent_type": "general-purpose",
+          "description": "Collect material",
+          "prompt": "Download the product pages",
+          "run_in_background": true
+        },
+        "inputTruncated": null,
+        "inputPartial": null,
+        "status": "background",
+        "result": {
+          "isError": false,
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "text": "Async agent launched successfully.",
+                "truncated": null
+              }
+            }
+          ],
+          "structured": {
+            "isAsync": true,
+            "status": "async_launched",
+            "agentId": "task-bg"
+          },
+          "structuredTruncated": null,
+          "at": "2026-10-15T08:00:01.006Z"
+        },
+        "elapsedSeconds": null,
+        "task": {
+          "taskId": "task-bg",
+          "taskType": "local_agent",
+          "status": "running",
+          "description": "Collect material",
+          "subagentType": "general-purpose",
+          "isBackgrounded": true,
+          "summary": null,
+          "usage": null,
+          "startedAt": "2026-10-15T08:00:00.014Z",
+          "endedAt": null,
+          "outputFile": null,
+          "activity": null,
+          "activityAt": null
+        },
+        "decision": null,
+        "permissionCheck": false
+      },
+      {
+        "id": "msg_syn_bg_2:0",
+        "order": 3,
+        "at": "2026-10-15T08:00:00.007Z",
+        "parentToolUseId": null,
+        "kind": "assistant_text",
+        "messageId": "msg_syn_bg_2",
+        "blockIndex": 0,
+        "model": "claude-haiku-5-5",
+        "text": "The agent is working in the background.",
+        "streaming": false,
+        "aborted": false,
+        "localCommand": null
+      },
+      {
+        "id": "00000000-0000-4000-9000-000000000008",
+        "order": 4,
+        "at": "2026-10-15T08:00:00.044Z",
+        "parentToolUseId": null,
+        "kind": "turn_result",
+        "outcome": "success",
+        "subtype": "success",
+        "terminalReason": "completed",
+        "stopReason": "end_turn",
+        "durationMs": 1200,
+        "durationApiMs": 1000,
+        "numTurns": 1,
+        "usage": {
+          "input": 2,
+          "output": 10,
+          "cacheRead": 20000,
+          "cacheCreation": 500
+        },
+        "costUsdTotal": 0.001,
+        "costUsdTurn": null,
+        "permissionDenials": 0,
+        "errors": [],
+        "userMessageUuids": [],
+        "synthetic": false
+      },
+      {
+        "id": "msg_syn_bg_3:0",
+        "order": 5,
+        "at": "2026-10-15T08:00:00.011Z",
+        "parentToolUseId": "toolu_syn_bg_agent_1",
+        "kind": "tool_call",
+        "messageId": "msg_syn_bg_3",
+        "blockIndex": 0,
+        "model": "claude-haiku-5-5",
+        "toolUseId": "toolu_syn_bg_denied_1",
+        "toolName": "Bash",
+        "input": {
+          "command": "curl -A \"Mozilla/5.0\" https://shop.example/",
+          "description": "Fetch the shop page"
+        },
+        "inputTruncated": null,
+        "inputPartial": null,
+        "status": "denied",
+        "result": {
+          "isError": true,
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "text": "Permission for this action was denied by the Claude Code auto mode classifier.",
+                "truncated": null
+              }
+            }
+          ],
+          "structured": null,
+          "structuredTruncated": null,
+          "at": "2026-10-15T08:00:01.013Z"
+        },
+        "elapsedSeconds": null,
+        "task": null,
+        "decision": null,
+        "permissionCheck": false
+      },
+      {
+        "id": "00000000-0000-4000-9000-00000000000c",
+        "order": 6,
+        "at": "2026-10-15T08:00:00.084Z",
+        "parentToolUseId": "toolu_syn_bg_agent_1",
+        "kind": "system",
+        "event": "permission_denied",
+        "toolName": "Bash",
+        "toolUseId": "toolu_syn_bg_denied_1",
+        "message": "Permission for this action was denied by the Claude Code auto mode classifier.",
+        "reasonType": "classifier",
+        "reason": "Unauthorized Access"
+      }
+    ]
+  },
+  "detail": {
+    "init": {
+      "sessionId": "5e550000-0000-4000-8000-000000000001",
+      "cwd": "D:\\work\\synthetic",
+      "model": "claude-haiku-5-5",
+      "permissionMode": "auto",
+      "apiKeySource": "none",
+      "cliVersion": "2.1.300",
+      "tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Agent"
+      ],
+      "slashCommands": [
+        "clear",
+        "compact"
+      ],
+      "terminalSlashCommands": [],
+      "mcpServers": [],
+      "skills": [],
+      "agents": [
+        "general-purpose"
+      ],
+      "plugins": [],
+      "capabilities": [
+        "msg_lifecycle_v1"
+      ],
+      "outputStyle": "default",
+      "fastModeState": "off",
+      "effort": null
+    }
+  },
+  "unknownCounts": {},
+  "ignoredCounts": {}
+}

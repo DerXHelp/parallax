@@ -7,6 +7,7 @@ import { loadEarlier } from '@web/state/actions';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand, useSessionSelector } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
+import { itemIndex } from './item-index';
 
 /**
  * The jump to a search hit (WP-115, shell request `revealItem`): the transcript of that session takes
@@ -54,27 +55,6 @@ export interface RevealHandle {
   marked: string | null;
   excerpt: RevealExcerpt | null;
   closeExcerpt: () => void;
-}
-
-interface ItemIndex {
-  byId: ReadonlyMap<string, TranscriptItem>;
-  byToolUseId: ReadonlyMap<string, TranscriptItem>;
-}
-
-const indexCache = new WeakMap<readonly TranscriptItem[], ItemIndex>();
-
-function itemIndex(items: readonly TranscriptItem[]): ItemIndex {
-  const cached = indexCache.get(items);
-  if (cached !== undefined) return cached;
-  const byId = new Map<string, TranscriptItem>();
-  const byToolUseId = new Map<string, TranscriptItem>();
-  for (const item of items) {
-    byId.set(item.id, item);
-    if (item.kind === 'tool_call') byToolUseId.set(item.toolUseId, item);
-  }
-  const index = { byId, byToolUseId };
-  indexCache.set(items, index);
-  return index;
 }
 
 /**
