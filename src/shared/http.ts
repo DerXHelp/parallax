@@ -550,7 +550,7 @@ export const SESSION_HASH_PARAM = 'session';
 
 /**
  * WP-161: `#schedules=<hostId>[:<scheduleId>]` opens the dialog "Plans" of that computer (`local` = this
- * one), with one plan's history open (launcher `--open-schedules`, the click on a plan notice).
+ * one), with one plan's history open (launcher `--open parallax://schedules…`, the click on a plan notice).
  */
 export const SCHEDULES_HASH_PARAM = 'schedules';
 

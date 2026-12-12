@@ -12,7 +12,8 @@
  *
  * Phase 2: `entryId` (`--open`, ADR-109) adds `&session=<entryId>` to the window URL (WP-81: with
  * the `hostId` of another computer `&session=<hostId>:<entryId>`, `appUrlWithCode`) – for a new and
- * for an already running server alike;
+ * for an already running server alike; WP-161: `schedules` (a plan link) adds
+ * `&schedules=<hostId>[:<scheduleId>]` the same way (the window opens the dialog "Plans");
  * `openWindow: false` (`--autostart` with `settings.autostart.openWindow` off, ADR-110) stops after
  * step 2 – the server runs, no code is requested and no window opens.
  *
@@ -26,6 +27,7 @@ import {
   type BackendKind,
   type HealthResponse,
   type LauncherToken,
+  type SchedulesTarget,
   type ServerLockFile,
 } from '@shared/http';
 import { sleep } from '../lib/async';
@@ -182,6 +184,11 @@ export interface LauncherOptions {
    * selects `#session=<hostId>:<entryId>`. null/absent/`local` = this computer.
    */
   hostId?: HostId | null;
+  /**
+   * WP-161 (`--open parallax://schedules…`): the window opens the dialog "Plans" of that computer, with
+   * one plan's history (`#schedules=<hostId>[:<scheduleId>]`). Ignored when `entryId` is set.
+   */
+  schedules?: SchedulesTarget | null;
   /** WP-85 `--install-root`: working directory of server and Chrome (null/absent = repo root / inherited). */
   installRoot?: string | null;
   /**
@@ -583,6 +590,15 @@ async function requestCodeWithRetry(lock: ServerLockFile, deps: LauncherDeps): P
   return code;
 }
 
+/** What the window selects (`appUrlWithCode` options): a session (`--open`), else the plans (WP-161). */
+function windowTarget(options: LauncherOptions): Parameters<typeof appUrlWithCode>[2] {
+  const entryId = options.entryId ?? undefined;
+  const hostId = options.hostId ?? undefined;
+  if (entryId !== undefined) return { entryId, ...(hostId === undefined ? {} : { hostId }) };
+  const schedules = options.schedules ?? undefined;
+  return schedules === undefined ? {} : { schedules };
+}
+
 async function openWindow(
   lock: ServerLockFile,
   mode: LauncherResult['mode'],
@@ -603,13 +619,7 @@ async function openWindow(
         : `No sign-in code from the server on port ${String(lock.port)} (${code.reason}). Start Parallax again.`,
     );
   }
-  const entryId = options.entryId ?? undefined;
-  const hostId = options.hostId ?? undefined;
-  const url = appUrlWithCode(
-    serverOrigin(lock.port),
-    code.response.code,
-    entryId === undefined ? {} : { entryId, ...(hostId === undefined ? {} : { hostId }) },
-  );
+  const url = appUrlWithCode(serverOrigin(lock.port), code.response.code, windowTarget(options));
   if (options.printUrl) {
     deps.out(`Open this address within 60 seconds (one-time sign-in code): ${url}`);
     return { ...base, url, chromePid: null, window: true };

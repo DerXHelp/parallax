@@ -180,6 +180,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     await integration.apply(settings(true, true));
     expect(w.m.calls).toEqual([]);
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBeNull();
+    expect(integration.schedulesLaunchUri({ hostId: 'local', scheduleId: null })).toBeNull();
     expect(integration.warnings()).toEqual([]);
     expect(integration.available).toBe(false);
   });
@@ -213,6 +214,13 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     expect(w.m.hkcu.get(`${PROTOCOL_KEY}|`)).toBe('URL:Parallax');
     expect(w.m.hkcu.get(`${PROTOCOL_KEY}|URL Protocol`)).toBe('');
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBe(`parallax://session/${SAMPLE_IDS.entry}`);
+    // WP-161: the handler serves the whole scheme – plan links go through the same command.
+    expect(integration.schedulesLaunchUri({ hostId: 'local', scheduleId: SAMPLE_IDS.schedule })).toBe(
+      `parallax://schedules/${SAMPLE_IDS.schedule}`,
+    );
+    expect(integration.schedulesLaunchUri({ hostId: 'computer-b', scheduleId: null })).toBe(
+      'parallax://schedules/computer-b',
+    );
     expect(integration.warnings()).toEqual([]);
     expect(changes).toBe(1);
     // The same settings again: nothing to do (no PowerShell per unrelated setting).
@@ -260,6 +268,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     expect(w.m.calls.filter((c) => c.tool === 'reg').map((c) => c.args[0])).toEqual(['query', 'delete']);
     expect(w.m.hkcu.size).toBe(0);
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBeNull();
+    expect(integration.schedulesLaunchUri({ hostId: 'local', scheduleId: null })).toBeNull();
   });
 
   it('off with nothing installed: no PowerShell at all (only the registry query)', async () => {
@@ -883,6 +892,10 @@ describe('createSystemIntegration on Linux (WP-106)', () => {
     ]);
     expect(d.mime.handler).toBe(URL_HANDLER_FILE);
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBe(`parallax://session/${SAMPLE_IDS.entry}`);
+    // WP-161: `x-scheme-handler/parallax` covers plan links too (xdg-open → launcher --open).
+    expect(integration.schedulesLaunchUri({ hostId: 'computer-b', scheduleId: SAMPLE_IDS.schedule })).toBe(
+      `parallax://schedules/computer-b/${SAMPLE_IDS.schedule}`,
+    );
     // No program entry for a clone.
     expect(d.fs.files.has(PROGRAM)).toBe(false);
   });

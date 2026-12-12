@@ -10,7 +10,8 @@
  * unchanged, a start runs neither PowerShell nor reg.exe.
  *
  * `available: false` (tests, dev, fake, another data directory – `systemIntegrationAvailable` in
- * config.ts) → `apply` does nothing, `toastLaunchUri` is null, no process is started. When the
+ * config.ts) → `apply` does nothing, `toastLaunchUri` and `schedulesLaunchUri` (WP-161, plan links over the
+ * same scheme-wide handler) are null, no process is started. When the
  * server does not run on the default data directory (only with `--system-integration=on`), the
  * registered commands carry `--home=<home>`. A test run never reaches the real runner or
  * environment (system/run.ts, R6).

@@ -114,13 +114,55 @@ describe('launcher command line flow (cli.ts)', () => {
     ['an extra segment', `parallax://session/computer-b/${SAMPLE_IDS.entry}/more`],
     ['a malformed computer', `parallax://session/Computer_B/${SAMPLE_IDS.entry}`],
     ['"local" as a computer', `parallax://session/local/${SAMPLE_IDS.entry}`],
+    // WP-161: plan links are as strict.
+    ['a malformed plan id', 'parallax://schedules/sc_xyz'],
+    ['a plan link with an extra segment', `parallax://schedules/computer-b/${SAMPLE_IDS.schedule}/more`],
+    ['"local" as the computer of a plan link', `parallax://schedules/local/${SAMPLE_IDS.schedule}`],
+    ['a malformed computer of a plan link', 'parallax://schedules/Computer_B'],
+    ['a path traversal after schedules', 'parallax://schedules/../../x'],
+    ['an entry id as a plan', `parallax://schedules/${SAMPLE_IDS.entry}`],
+    ['a query after schedules', 'parallax://schedules?x=1'],
   ])('--open with %s: exit 2, nothing started', async (_name, uri) => {
     const h = harness();
     expect(await runLauncherCli([`--home=${HOME}`, '--open', uri], h.deps)).toBe(2);
     expect(h.launches).toEqual([]);
     expect(h.err.join('\n')).toMatch(/Invalid Parallax link/);
-    // The message names both forms.
-    expect(h.err.join('\n')).toContain('parallax://session/<id> or parallax://session/<computer>/<id>');
+    // The message names every form.
+    expect(h.err.join('\n')).toContain(
+      'parallax://session/<id>, parallax://session/<computer>/<id> or parallax://schedules[/<computer>][/<plan>]',
+    );
+  });
+
+  it.each([
+    ['the plans of this computer', 'parallax://schedules', { hostId: 'local', scheduleId: null }],
+    ['the scheme without //', 'PARALLAX:schedules/', { hostId: 'local', scheduleId: null }],
+    [
+      'one plan of this computer',
+      `parallax://schedules/${SAMPLE_IDS.schedule}`,
+      { hostId: 'local', scheduleId: SAMPLE_IDS.schedule },
+    ],
+    [
+      'the plans of another computer',
+      'parallax://schedules/computer-b',
+      { hostId: 'computer-b', scheduleId: null },
+    ],
+    [
+      'one plan of another computer',
+      `parallax://schedules/computer-b/${SAMPLE_IDS.schedule}`,
+      { hostId: 'computer-b', scheduleId: SAMPLE_IDS.schedule },
+    ],
+  ])('WP-161: --open with %s: normal start, the window opens the plans', async (_name, uri, schedules) => {
+    const h = harness();
+    expect(await runLauncherCli([`--home=${HOME}`, '--open', uri], h.deps)).toBe(0);
+    expect(h.launches).toHaveLength(1);
+    expect(h.launches[0]).toMatchObject({ home: HOME, entryId: null, schedules, openWindow: true });
+    expect(h.err).toEqual([]);
+  });
+
+  it('WP-161: a session link opens no plans', async () => {
+    const h = harness();
+    expect(await runLauncherCli([`--home=${HOME}`, '--open', URI], h.deps)).toBe(0);
+    expect(h.launches[0]).toMatchObject({ entryId: SAMPLE_IDS.entry, schedules: null });
   });
 
   it('R5: options smuggled after the link: exit 2, nothing started', async () => {
@@ -323,7 +365,16 @@ describe('WP-107: --server, parallax service, parallax remote', () => {
     // --print-url: the sign-in address (runLauncher prints it), still no Chrome.
     const url = extended();
     expect(await runLauncherCli(['--server', '--print-url', `--home=${HOME}`], url.deps)).toBe(0);
-    expect(url.serves[0]?.options).toMatchObject({ printUrl: true, openWindow: true, entryId: null });
+    expect(url.serves[0]?.options).toMatchObject({
+      printUrl: true,
+      openWindow: true,
+      entryId: null,
+      schedules: null,
+    });
+    // A link cannot ride along (args.ts refuses `--open` with `--server`).
+    const link = extended();
+    expect(await runLauncherCli(['--server', '--open', 'parallax://schedules'], link.deps)).toBe(2);
+    expect(link.serves).toEqual([]);
   });
 
   it('--server with a server of this home already running: exit 1, nothing started', async () => {

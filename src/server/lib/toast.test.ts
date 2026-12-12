@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
+import { SAMPLE_IDS } from '@shared/samples';
 import type { RunFileFn, RunFileOptions, RunFileResult } from './process';
 import {
   TOAST_APP_ID,
@@ -36,6 +37,7 @@ function fakeRun(stdout = 'shown', exitCode = 0): { run: RunFileFn; calls: Call[
 }
 
 const ENV = { SystemRoot: 'C:\\Windows', PATH: 'C:\\Windows', PARALLAX_TOAST_TITLE: 'inherited' };
+const PLAN = SAMPLE_IDS.schedule;
 
 describe('native Windows toast helper (WP22-03/-15, A.9)', () => {
   it('runs the constant script as -EncodedCommand; data only in the environment (no injection)', async () => {
@@ -180,12 +182,34 @@ describe('native Windows toast helper (WP22-03/-15, A.9)', () => {
   });
 
   it.each([
+    ['the plans of this computer', 'PARALLAX:schedules/', 'parallax://schedules'],
+    ['one plan', `parallax://schedules/${PLAN}/`, `parallax://schedules/${PLAN}`],
+    ['the plans of another computer', 'Parallax:schedules/computer-b', 'parallax://schedules/computer-b'],
+    [
+      'one plan of another computer',
+      `parallax:schedules/computer-b/${PLAN}`,
+      `parallax://schedules/computer-b/${PLAN}`,
+    ],
+  ])('WP-161: a plan link (%s) goes into the toast, canonical', async (_name, launchUri, canonical) => {
+    const { run, calls } = fakeRun();
+    await showToast({ title: 't', body: 'b', tag: 'x', launchUri }, { run, platform: 'win32', env: ENV });
+    const env = calls[0]?.options.env ?? {};
+    expect(env.PARALLAX_TOAST_LAUNCH).toBe(canonical);
+    expect(env.PARALLAX_TOAST_XML).toBe(toastTemplateXml({ launch: true, silent: false }));
+  });
+
+  it.each([
     ['no launchUri', undefined],
     ['null', null],
     ['another scheme', 'https://evil.example/session/x'],
     ['a malformed id', 'parallax://session/en_1"/><x'],
     ['a malformed computer', 'parallax://session/Computer B/en_0123456789abcdef0123456789abcdef'],
     ['"local" as a computer', 'parallax://session/local/en_0123456789abcdef0123456789abcdef'],
+    ['a malformed plan id', 'parallax://schedules/sc_1"/><x'],
+    ['"local" as the computer of a plan', `parallax://schedules/local/${PLAN}`],
+    ['a plan link with an extra segment', `parallax://schedules/computer-b/${PLAN}/x`],
+    ['a plan link with a query', 'parallax://schedules?--home=x'],
+    ['another word than schedules', 'parallax://schedulesx'],
   ])(
     'without a valid launchUri (%s): plain toast as in Phase 1, no launch variable',
     async (_name, launchUri) => {
@@ -378,6 +402,34 @@ describe('Linux toasts over the notification server (WP-106, WP-100 §5.7)', () 
     await notifier.show({ title: 'T', body: 'B', tag: 'en_2', launchUri: 'https://example.invalid' });
     expect(calls.at(-1)?.file).toBe('/usr/bin/notify-send');
     expect(started).toHaveLength(3);
+  });
+
+  it('WP-161: a plan link gets the click too – xdg-open with the canonical link (→ launcher --open)', async () => {
+    const { run, calls } = linuxRun();
+    const { spawn, started, children } = linuxSpawn();
+    const notifier = createLinuxNotifier({ env: DESKTOP, run, tool, spawn });
+    const shown = notifier.show({
+      title: 'Plan',
+      body: 'B',
+      tag: SAMPLE_IDS.schedule,
+      launchUri: `PARALLAX:schedules/computer-b/${PLAN}/`,
+      actionLabel: 'Öffnen',
+    });
+    await settle();
+    children[0]?.print('42');
+    expect(await shown).toEqual({ kind: 'shown' });
+    expect(started[0]?.args).toContain('--action=default=Öffnen');
+    children[0]?.print('default');
+    await settle();
+    expect(started[1]).toEqual({
+      file: '/usr/bin/xdg-open',
+      args: [`parallax://schedules/computer-b/${PLAN}`],
+      stdio: 'ignore',
+    });
+    // A malformed plan link: no click, one plain notify-send.
+    await notifier.show({ title: 'T', body: 'B', tag: 'sc_2', launchUri: 'parallax://schedules/local' });
+    expect(calls.at(-1)?.file).toBe('/usr/bin/notify-send');
+    expect(started).toHaveLength(2);
   });
 
   it('fallbacks: an old notify-send (no --wait/--print-id) and a missing one → gdbus Notify', async () => {

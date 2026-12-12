@@ -7,7 +7,9 @@
  * else 1. Phase 2: `--open <uri>` is checked with `parseHostSessionProtocolUri` BEFORE anything
  * starts (ADR-109, R5) – `parallax://session/<id>` (this computer) or, WP-81 (ADR-211), the toast of
  * a controlling computer `parallax://session/<hostId>/<id>`; the window then selects
- * `<hostId>:<id>`. `--autostart` opens a window only if `settings.autostart.openWindow` (settings
+ * `<hostId>:<id>`. WP-161: or, with `parseSchedulesProtocolUri`, a plan link
+ * `parallax://schedules[/<hostId>][/<scheduleId>]` (the toast of a plan) – the window opens the dialog
+ * "Plans" (`#schedules=`). `--autostart` opens a window only if `settings.autostart.openWindow` (settings
  * read-only, ADR-110).
  *
  * WP-87b: `--apply-update` branches off before `launch` into the orchestrator
@@ -30,6 +32,8 @@ import { LIMITS } from '@shared/common';
 import {
   serverOrigin,
   parseHostSessionProtocolUri,
+  parseSchedulesProtocolUri,
+  type SchedulesTarget,
   type LauncherRemoteRequest,
   type LauncherRemoteResponse,
   type LauncherSetupRequestInput,
@@ -181,16 +185,19 @@ export async function runLauncherCli(argv: readonly string[], deps: LauncherCliD
   }
   let entryId: EntryId | null = null;
   let hostId: HostId | null = null;
+  let schedules: SchedulesTarget | null = null;
   if (args.open !== null) {
-    const target = parseHostSessionProtocolUri(args.open);
-    if (target === null) {
+    const session = parseHostSessionProtocolUri(args.open);
+    // WP-161: a plan link (the toast of a plan) opens the dialog "Plans" instead.
+    schedules = session === null ? parseSchedulesProtocolUri(args.open) : null;
+    if (session === null && schedules === null) {
       deps.fail(
         `Invalid Parallax link "${args.open.slice(0, LINK_ECHO_CHARS)}" - expected ${OPEN_LINK_FORMS}. ` +
           'Nothing was started.',
       );
       return 2;
     }
-    ({ entryId, hostId } = target);
+    if (session !== null) ({ entryId, hostId } = session);
   }
   const loaded = loadCliConfig(args, deps);
   if (typeof loaded === 'number') return loaded;
@@ -219,6 +226,7 @@ export async function runLauncherCli(argv: readonly string[], deps: LauncherCliD
     portExplicit: portRequested(args.serverArgv, deps.env) || (peek.settings?.port ?? null) !== null,
     entryId,
     hostId,
+    schedules,
     openWindow,
   };
   // WP-109: the server of `--server` has no desktop (no console window, editor, toasts …).
@@ -295,7 +303,14 @@ async function serverModeCli(
   try {
     const outcome = await deps.serve({
       // The address only with --print-url; never Chrome (printUrl suppresses the window).
-      options: { ...options, printUrl: true, openWindow: options.printUrl, entryId: null, hostId: null },
+      options: {
+        ...options,
+        printUrl: true,
+        openWindow: options.printUrl,
+        entryId: null,
+        hostId: null,
+        schedules: null,
+      },
       onStarted: (result) => {
         deps.out(
           `Parallax server runs on ${serverOrigin(result.port)} (PID ${String(result.pid)}, data: ${config.home}) - ` +
