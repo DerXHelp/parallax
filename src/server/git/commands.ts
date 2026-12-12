@@ -162,6 +162,9 @@ export function createGitCommands(deps?: GitCommandDeps): HostCommandHandler {
     return { entry, ctx: { runner: deps.runner, env: await deps.env(entryId), rules } };
   };
 
+  /** Calls without an entry (`worktree.list`, `git.branches {cwd}`): the host's environment. */
+  const hostContext = (): GitContext => ({ runner: deps.runner, env: deps.hostEnv(), rules });
+
   const specOf = async (
     entryId: EntryId,
     entry: GitEntry,
@@ -241,20 +244,26 @@ export function createGitCommands(deps?: GitCommandDeps): HostCommandHandler {
         return {} satisfies CommandResult<'git.branchSwitch'>;
       }
       case 'git.branches': {
-        // WP-161 stub (Teil 1): `cwd` without a session is implemented by 161b.
-        if (cmd.entryId === undefined) throw notImplemented(cmd.name);
-        const { entry, ctx } = await contextOf(cmd.entryId);
-        return (await listBranches(ctx, entry.cwd)) satisfies CommandResult<'git.branches'>;
+        if (cmd.entryId !== undefined) {
+          const { entry, ctx } = await contextOf(cmd.entryId);
+          return (await listBranches(ctx, entry.cwd)) satisfies CommandResult<'git.branches'>;
+        }
+        // WP-161 (plan form): the repository of `cwd` without a session, checked like `worktree.list`
+        // (`worktreeRoot`: the host's path rules – UNC/device/ADS on Windows, pseudo file systems on
+        // Linux – and a real folder) with the host's environment. A path that fails: NOT_A_GIT_REPO.
+        // The schema allows exactly one of `entryId` and `cwd`.
+        if (cmd.cwd === undefined) {
+          throw new CommandError(makeError('VALIDATION_FAILED', { field: 'cwd', reason: 'missing' }));
+        }
+        return (await listBranches(hostContext(), cmd.cwd)) satisfies CommandResult<'git.branches'>;
       }
       case 'git.push': {
         const { entry, ctx } = await contextOf(cmd.entryId);
         await push(ctx, entry.cwd);
         return {} satisfies CommandResult<'git.push'>;
       }
-      case 'worktree.list': {
-        const ctx: GitContext = { runner: deps.runner, env: deps.hostEnv(), rules };
-        return (await listWorktrees(ctx, cmd.cwd)) satisfies CommandResult<'worktree.list'>;
-      }
+      case 'worktree.list':
+        return (await listWorktrees(hostContext(), cmd.cwd)) satisfies CommandResult<'worktree.list'>;
       case 'worktree.inspect': {
         const { entry, ctx } = await contextOf(cmd.entryId);
         const worktree = entry.worktree;

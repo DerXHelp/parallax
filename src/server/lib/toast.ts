@@ -11,7 +11,8 @@
  *   click starts the opt-in protocol handler (system/protocol.ts). Only URIs accepted by
  *   `parseHostSessionProtocolUri` are used (re-generated from the parsed ids), anything else is
  *   ignored – WP-81: also `parallax://session/<hostId>/<entryId>` (the toast of a controlling
- *   computer for a session of another computer).
+ *   computer for a session of another computer); WP-161: also the plan links of
+ *   `parseSchedulesProtocolUri` (`parallax://schedules[/<hostId>][/<scheduleId>]`).
  *   `silent` adds `<audio silent="true"/>` (sound off for the event, ADR-109).
  * - Data never goes into the script text: title, body, tag and launch URI travel in environment
  *   variables of the PowerShell process, the XML skeleton (`toastTemplateXml`, built only from
@@ -34,12 +35,17 @@
  * remembered notification). With a `launchUri` the toast gets the default action (`--action=
  * default=<actionLabel> --wait`): that `notify-send` stays as a waiter (at most `TOAST_WAIT_MAX_MS`,
  * ended when the toast is replaced or removed) and a click opens the URI with `xdg-open` – the
- * registered `parallax:` handler opens the session like on Windows. Without `notify-send` (or an
+ * registered `parallax:` handler opens the session (or, WP-161, the plans) like on Windows. Without `notify-send` (or an
  * old one without these options) the toast goes through `gdbus` (`Notify`, no click).
  * `removeToast(tag)` closes it (`CloseNotification`). Permanent: no graphical session or session
  * bus, neither program there, no notification server on the bus; anything else may pass.
  */
-import { hostSessionProtocolUri, parseHostSessionProtocolUri } from '@shared/http';
+import {
+  hostSessionProtocolUri,
+  parseHostSessionProtocolUri,
+  parseSchedulesProtocolUri,
+  schedulesProtocolUri,
+} from '@shared/http';
 import { PRODUCT_ID, PRODUCT_NAME } from '@shared/product';
 import { toError } from './async';
 import { encodePowerShell, powerShellPath } from './powershell';
@@ -71,8 +77,9 @@ export interface ToastRequest {
   tag: string;
   /**
    * Phase 2 (ADR-109): `parallax://session/<entryId>` – a click opens the session through the
-   * protocol handler; WP-81 also `parallax://session/<hostId>/<entryId>`. Ignored unless
-   * `parseHostSessionProtocolUri` accepts it; null/absent = no launch.
+   * protocol handler; WP-81 also `parallax://session/<hostId>/<entryId>`; WP-161 the plan links
+   * `parallax://schedules[/<hostId>][/<scheduleId>]`. Ignored unless `parseHostSessionProtocolUri` or
+   * `parseSchedulesProtocolUri` accepts it; null/absent = no launch.
    */
   launchUri?: string | null;
   /** Phase 2 (ADR-109): no sound (`<audio silent="true"/>`). */
@@ -166,11 +173,16 @@ export function toastTemplateXml(options: { launch: boolean; silent: boolean }):
   );
 }
 
-/** The canonical launch URI, or null if `uri` is absent or not a session URI (ADR-109, WP-81). */
+/**
+ * The canonical launch URI, or null if `uri` is absent or neither a session link (ADR-109, WP-81) nor a
+ * plan link (WP-161) – re-generated from the parsed ids, never passed on as given.
+ */
 function toastLaunchUri(uri: string | null | undefined): string | null {
   if (uri === undefined || uri === null) return null;
-  const target = parseHostSessionProtocolUri(uri);
-  return target === null ? null : hostSessionProtocolUri(target.hostId, target.entryId);
+  const session = parseHostSessionProtocolUri(uri);
+  if (session !== null) return hostSessionProtocolUri(session.hostId, session.entryId);
+  const plans = parseSchedulesProtocolUri(uri);
+  return plans === null ? null : schedulesProtocolUri(plans);
 }
 
 /** Control characters (except tab/newline) out, length capped; XML escaping is done by the DOM. */
