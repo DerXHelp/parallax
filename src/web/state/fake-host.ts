@@ -101,8 +101,11 @@ export interface FakeHostOptions {
   sessions?: readonly SessionSnapshot[];
   /** Timestamps of new ops/items (default: the real time). */
   now?: () => string;
-  /** Own command handling; return undefined to use the default behaviour. */
-  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
+  /**
+   * Own command handling; return undefined to use the default behaviour. A promise answers later (a
+   * command that is still running, e.g. to see a busy state); the ack goes out once it settles.
+   */
+  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | Promise<FakeAck> | undefined;
   /** Answer `session.sendPrompt` with a short streamed assistant reply (playground). */
   replyToPrompts?: boolean;
   /**
@@ -1252,15 +1255,22 @@ export class FakeHost {
       case 'cmd': {
         this.commands.push(message.cmd);
         const failure = this.failures.get(message.cmd.name)?.shift();
-        const ack: FakeAck =
+        const answer: FakeAck | Promise<FakeAck> =
           failure === undefined
             ? (this.options.onCommand?.(message.cmd, this) ?? this.defaultCommand(message.cmd))
             : { ok: false, error: failure };
-        this.send(
-          ack.ok
-            ? { type: 'ack', cmdId: message.cmdId, ok: true, result: ack.result }
-            : { type: 'ack', cmdId: message.cmdId, ok: false, error: ack.error },
-        );
+        const sendAck = (ack: FakeAck): void => {
+          this.send(
+            ack.ok
+              ? { type: 'ack', cmdId: message.cmdId, ok: true, result: ack.result }
+              : { type: 'ack', cmdId: message.cmdId, ok: false, error: ack.error },
+          );
+        };
+        if (answer instanceof Promise) {
+          void answer.then(sendAck);
+          return;
+        }
+        sendAck(answer);
         if (message.cmd.name === 'server.shutdown')
           this.later(() => {
             this.transport.serverClose(4503);

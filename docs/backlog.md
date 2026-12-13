@@ -81,14 +81,12 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   der Server erlaubt es bei `manage`, die Einstellungsseite zeigt den Abschnitt dort nicht (WP-148 §3).
 - Stufe eines Rechners aus `hello.access` statt `remoteAccess.peer.level` lesen; der Store hält sie bisher nicht
   (WP-107 §5, WP-149).
-- `updateSettings` schickt `settings.update` an einen anderen Rechner ohne Prüfung `canSendTo` (WP-149).
 - Profil-Entwurf (`profiles/lib/draft.ts`) prüft doppelte Env-Namen und den Hinweis zu `claude.exe` auch für Linux nach
   den Windows-Regeln (seit WP-104, WP-149).
 - Ein nach einem Neustart wiederhergestellter Start-Prompt zeigt immer „Setup unterbrochen“, auch wenn das Setup vorher
   schon gescheitert war (`Entry.pendingStart` hält keinen Exit-Code, WP-151s).
 - `readTail` mit `MAX_SAFE_INTEGER` (`sessions/external.ts`, `sideQuestions.ts`) liest weiter die ganze Datei; der
   Contract nennt keine engere Grenze (WP-151s).
-- Nicht Prettier-sauber, schon vor WP-151: `worktrees/WorktreeNotice.test.tsx`, `lib/activity{,.test}.ts`.
 - Plan-Datei-Scan steht im Web (`decisions/lib/plan-file.ts`) und im Server (`detailTracker.ts`) – eine gemeinsame
   Regel bräuchte ein Modul in `src/shared`, Nutzen klein (FIX-R5 §3).
 - Englische Texte selten genutzter Features in eigene, nachgeladene Namensräume (Muster WP-67); `de` lädt schon nach.
@@ -101,13 +99,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   ein allgemeiner JSON-Store je Eintrag für Entwurf, Review und Fragen (WP-159a).
 - Fragen im Text: Der Sprung von der Karte zur Frage hebt die ganze Transkriptzeile hervor, nicht die einzelne Marke
   (WP-159c).
-- Geplante Nachrichten: Die Meldung „zu spät“ beim Serverstart wird nicht gehalten, bis sich ein Fenster verbindet (wie
-  `notify.schedule`); es bleiben der native Toast und das Abzeichen „angehalten“ (WP-161a).
-- Test-Harness: `EngineHarness.close()` hängt bei einer Session mit offener Entscheidung **und** eingereihtem Prompt
-  (vermutlich wartet das Schließen auf die Fake-CLI, deren Zeitgrenze mit der virtuellen Uhr nie abläuft; WP-161a).
-- Fake-Host: `worktree.inspect`/`worktree.remove` antworten `NOT_IMPLEMENTED`; Tests und Playground der Pläne nehmen
-  `demoWorktreeCommands` (`features/schedules/lib/demo-host.ts`). Die Sperre des Dialogs „Pläne“ während des Aufräumens
-  ist ungetestet (WP-161c).
 
 ## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,

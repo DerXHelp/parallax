@@ -30,7 +30,7 @@ export interface NewSessionDemoOptions {
   hostState?: HostState;
   summaries?: readonly SessionSummary[];
   /** Own command handling first; undefined → folder tree / FakeHost default. */
-  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
+  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | Promise<FakeAck> | undefined;
   /** Ops are applied right away instead of once per animation frame (tests). */
   immediate?: boolean;
 }

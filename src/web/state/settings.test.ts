@@ -1,11 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeError } from '@shared/errors';
 import type { Settings } from '@shared/model';
-import { sampleNotificationSettings } from '@shared/samples';
-import { createHostConnection, registerConnection, unregisterConnection } from './connection';
+import {
+  SAMPLE_REMOTE_HOST_ID,
+  sampleHostState,
+  sampleNotificationSettings,
+  sampleRemoteAccessState,
+  sampleRemotePeer,
+} from '@shared/samples';
+import {
+  ClientCommandError,
+  createHostConnection,
+  registerConnection,
+  unregisterConnection,
+} from './connection';
 import { FakeHost } from './fake-host';
 import { selectSettings, updateSettings } from './settings';
-import { clientStore, resetClientStore } from './store';
+import { clientStore, createClientStore, resetClientStore, updateHost } from './store';
 import { createMemoryTransport } from './transport';
 
 let host: FakeHost | null = null;
@@ -80,6 +91,24 @@ describe('updateSettings (R4W-15: every top-level field optimistic)', () => {
     expect(settings().editor.preset).toBe('vscode');
     await expect(refused).rejects.toThrow();
     expect(settings().editor).toEqual(before.editor);
+  });
+
+  it('another computer below the level "manage": refused before sending, nothing changes (ADR-208)', async () => {
+    const store = createClientStore();
+    const B = SAMPLE_REMOTE_HOST_ID;
+    updateHost(store, B, () => ({
+      phase: 'open',
+      hostState: sampleHostState({
+        remoteAccess: sampleRemoteAccessState({ peer: sampleRemotePeer({ level: 'control' }) }),
+      }),
+    }));
+    const before = selectSettings(store.getState(), B);
+    const refused = updateSettings({ theme: 'light' }, B, store);
+    await expect(refused).rejects.toBeInstanceOf(ClientCommandError);
+    await expect(refused).rejects.toMatchObject({
+      error: makeError('REMOTE_NOT_ALLOWED', { command: 'settings.update' }),
+    });
+    expect(selectSettings(store.getState(), B)).toBe(before);
   });
 
   it('a key present with undefined never erases the field', async () => {

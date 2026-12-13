@@ -28,12 +28,11 @@ import type { Schedule, ScheduleId, ScheduleLimitKind, ScheduleSkipReason } from
 import { HOST_PATH_RULES } from '../lib/paths';
 import type { HostNotice } from '../sessions/manager';
 import { isProjectMuted } from '../sessions/notifier';
-import type { TimerHandle, Timers } from '../sessions/lib/timers';
+import { createNoticeHold } from '../sessions/lib/noticeHold';
+import type { Timers } from '../sessions/lib/timers';
 
-/** Notices of the first minute after the start wait this long for a window or a watcher. */
-export const NOTICE_HOLD_MS = 60_000;
-/** While notices are held: how often the planner looks for a window or a watcher. */
-export const NOTICE_HOLD_POLL_MS = 2_000;
+// The hold of the first minute after the start (shared with the notices of scheduled messages).
+export { NOTICE_HOLD_MS, NOTICE_HOLD_POLL_MS } from '../sessions/lib/noticeHold';
 
 export interface MissedNotice {
   schedule: Schedule;
@@ -93,10 +92,11 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
   const rules = options.rules ?? HOST_PATH_RULES;
   const newId = options.newId ?? randomUUID;
   const causes = new Map<ScheduleId, Set<string>>();
-  const held: HostNotice[] = [];
-  let holdEnd = Number.NEGATIVE_INFINITY;
-  let holdTimer: TimerHandle | null = null;
-  let disposed = false;
+  const hold = createNoticeHold({
+    audience: () => options.audience(),
+    nowMs: () => options.now().getTime(),
+    timers: options.timers,
+  });
 
   const muted = (schedule: Schedule): boolean => {
     const list = options.settings().notifications.mutedProjects;
@@ -105,34 +105,16 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
     return options.runs(schedule.id).some((entry) => isProjectMuted(entry, list, rules));
   };
 
-  const releaseHeld = (): void => {
-    holdTimer?.cancel();
-    holdTimer = null;
-    for (const notice of held.splice(0)) options.deliver(notice);
-  };
-
-  const armHold = (): void => {
-    if (holdTimer !== null || disposed) return;
-    const wait = Math.min(NOTICE_HOLD_POLL_MS, Math.max(0, holdEnd - options.now().getTime()));
-    holdTimer = options.timers.setTimeout(() => {
-      holdTimer = null;
-      if (options.audience() || options.now().getTime() >= holdEnd) releaseHeld();
-      else armHold();
-    }, wait);
-  };
-
   const emit = (notice: HostNotice): void => {
-    if (disposed) return;
-    if (options.now().getTime() < holdEnd && !options.audience()) {
+    const result = hold.emit(() => {
+      options.deliver(notice);
+    });
+    if (result === 'held') {
       options.log.debug(
         { notice: notice.id, kind: notice.kind },
         'schedule notice held until a window connects',
       );
-      held.push(notice);
-      armHold();
-      return;
     }
-    options.deliver(notice);
   };
 
   const base = (kind: HostNotice['kind'], schedules: readonly Schedule[], count: number): HostNotice => ({
@@ -153,7 +135,7 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
 
   return {
     holdUntil(untilMs) {
-      holdEnd = untilMs;
+      hold.holdUntil(untilMs);
     },
 
     missed(items) {
@@ -204,10 +186,7 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
     },
 
     dispose() {
-      disposed = true;
-      holdTimer?.cancel();
-      holdTimer = null;
-      held.length = 0;
+      hold.dispose();
     },
   };
 }

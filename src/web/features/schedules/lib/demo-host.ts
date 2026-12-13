@@ -428,7 +428,7 @@ export interface ScheduleDemoOptions {
   models?: Readonly<Record<string, ModelOption[]>>;
   /** The repository of a folder (`worktree.list`); null = none. */
   repoRootOf?: (cwd: string) => string | null;
-  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
+  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | Promise<FakeAck> | undefined;
   immediate?: boolean;
 }
 

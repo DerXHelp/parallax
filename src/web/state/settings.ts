@@ -1,7 +1,9 @@
 import { useStore } from 'zustand';
 import { LOCAL_HOST_ID, type HostId } from '@shared/common';
+import { makeError } from '@shared/errors';
 import type { Settings, SettingsPatch } from '@shared/model';
-import { getConnection } from './connection';
+import { ClientCommandError, getConnection } from './connection';
+import { canSendTo } from './hosts';
 import { clientStore, updateHost, type ClientState, type ClientStore } from './store';
 
 /**
@@ -29,13 +31,17 @@ function applyLocally(store: ClientStore, hostId: HostId, settings: Settings): v
 /**
  * `settings.update` with an optimistic local change of every given top-level field (each replaced
  * as a whole, like the server does – R4W-15); the ack (and the following `host.state`) confirm it,
- * an error restores the previous value and rethrows (ClientCommandError).
+ * an error restores the previous value and rethrows (ClientCommandError). ADR-208: another computer
+ * below the level `manage` would refuse it – nothing changes, not even locally (fail closed).
  */
 export async function updateSettings(
   patch: SettingsPatch,
   hostId: HostId = LOCAL_HOST_ID,
   store: ClientStore = clientStore,
 ): Promise<Settings> {
+  if (!canSendTo(hostId, 'settings.update', store.getState())) {
+    throw new ClientCommandError(makeError('REMOTE_NOT_ALLOWED', { command: 'settings.update' }));
+  }
   const previous = selectSettings(store.getState(), hostId);
   const optimistic: Settings = { ...previous, ...definedOnly(patch) };
   applyLocally(store, hostId, optimistic);
