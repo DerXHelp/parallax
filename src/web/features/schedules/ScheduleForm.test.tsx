@@ -21,6 +21,7 @@ import {
   DEMO_PLANS,
   WORK_PROFILE,
   demoHostState,
+  demoV2Options,
   startScheduleDemo,
   type ScheduleDemoOptions,
 } from './lib/demo-host';
@@ -495,5 +496,184 @@ describe('ScheduleForm – several computers (WP-160 §4.11)', () => {
     renderDialog({ kind: 'schedules', hostId: DEMO_HOSTS.b, draft: {} });
     const root = await form();
     expect(root.querySelector('[data-slot="schedule-host-choice"]')).toBeNull();
+  });
+});
+
+describe('ScheduleForm – stage 2 (WP-161 §A, §B, §D)', () => {
+  /** Mon 2026-12-14 09:00 in Berlin (the demo computer's zone); its 5-hour window resets at 10:40. */
+  const NOW = Date.UTC(2026, 11, 14, 8, 0);
+
+  async function startV2(options: ScheduleDemoOptions = {}): Promise<NewSessionDemo> {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    refreshClock();
+    return start({ ...demoV2Options(NOW), ...options });
+  }
+
+  const input = (root: HTMLElement, label: string) => within(root).getByLabelText<HTMLInputElement>(label);
+
+  it('without `features.schedulesV2` no one-off rhythm and no limits – and nothing of them is sent', async () => {
+    const running = await start();
+    renderDialog();
+    const root = await form();
+    expect(within(root).queryByRole('radio', { name: 'One-off' })).toBeNull();
+    expect(root.querySelector('[data-slot="schedule-limits"]')).toBeNull();
+    const user = userEvent.setup();
+    await fill(user, root);
+    await user.click(within(root).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(saves(running.host)).toHaveLength(1);
+    });
+    const schedule = saves(running.host)[0]?.schedule ?? {};
+    expect('once' in schedule).toBe(false);
+    expect('maxRuntimeMinutes' in schedule).toBe(false);
+    expect('startBelowPercent' in schedule).toBe(false);
+  });
+
+  it('one-off: starts in an hour, quick picks with the limit reset, refuses past and too far, saves with its limits', async () => {
+    const running = await startV2();
+    renderDialog();
+    const root = await form();
+    const user = userEvent.setup();
+    await user.click(within(root).getByRole('radio', { name: 'One-off' }));
+    expect(input(root, 'Date').value).toBe('2026-12-14');
+    expect(input(root, 'Time').value).toBe('10:00');
+    expect(within(root).queryByRole('button', { name: 'Monday' })).toBeNull();
+    const picks = within(root).getByRole('group', { name: 'Quick picks' });
+    expect(
+      within(picks)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['In 1 h', 'Today 12:00', 'Tomorrow 09:00', 'After the limit reset (≈ 10:42)']);
+    await user.click(within(picks).getByRole('button', { name: 'After the limit reset (≈ 10:42)' }));
+    expect(input(root, 'Time').value).toBe('10:42');
+    expect(document.querySelector('[data-slot="schedule-preview-times"]')?.textContent).toBe('10:42');
+
+    fireEvent.change(input(root, 'Time'), { target: { value: '08:00' } });
+    expect(within(root).getByRole('alert').textContent).toBe('The time must be at least a minute ahead.');
+    expect(input(root, 'Time').getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(input(root, 'Date'), { target: { value: '2028-01-01' } });
+    expect(within(root).getByRole('alert').textContent).toBe('At most 365 days ahead.');
+    await fill(user, root);
+    await user.click(within(root).getByRole('button', { name: 'Save' }));
+    expect(saves(running.host)).toEqual([]);
+
+    await user.click(within(picks).getByRole('button', { name: 'Tomorrow 09:00' }));
+    expect(within(root).queryByRole('alert')).toBeNull();
+    expect(document.querySelector('[data-slot="schedule-preview-times"]')?.textContent).toBe(
+      'tomorrow 09:00',
+    );
+
+    // Limits: the threshold off by default; 50–95 % once on; the maximum run time.
+    const threshold = within(root).getByRole('checkbox', {
+      name: 'Only start while the 5-hour window is below 80 %',
+    });
+    expect(threshold.getAttribute('aria-checked')).toBe('false');
+    expect(
+      screen.getByRole('combobox', { name: 'Threshold of the 5-hour window' }).hasAttribute('disabled'),
+    ).toBe(true);
+    await user.click(threshold);
+    await pick(user, 'Threshold of the 5-hour window', '70 %');
+    expect(screen.getByRole('combobox', { name: 'Run at most' }).textContent).toBe('No limit');
+    await pick(user, 'Run at most', '2 h');
+    await user.click(within(root).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(saves(running.host)).toHaveLength(1);
+    });
+    expect(saves(running.host)[0]?.schedule).toMatchObject({
+      once: { date: '2026-12-15', time: '09:00' },
+      // Older webs see the weekday and time.
+      recurrence: { kind: 'weekly', days: [2], times: ['09:00'] },
+      startBelowPercent: 70,
+      maxRuntimeMinutes: 120,
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="schedules-list"]')?.textContent).toContain(
+        'One-off · Tue, 12/15 09:00',
+      );
+    });
+  });
+
+  it('a recurring plan keeps its limits; the threshold can be turned off again', async () => {
+    const running = await startV2();
+    renderDialog();
+    const root = await form();
+    const user = userEvent.setup();
+    const threshold = within(root).getByRole('checkbox', {
+      name: 'Only start while the 5-hour window is below 80 %',
+    });
+    await user.click(threshold);
+    await user.click(threshold);
+    await pick(user, 'Run at most', '30 min');
+    await fill(user, root);
+    await user.click(within(root).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(saves(running.host)).toHaveLength(1);
+    });
+    expect(saves(running.host)[0]?.schedule).toMatchObject({
+      once: null,
+      recurrence: { kind: 'weekly', days: [1, 2, 3, 4, 5], times: ['09:00'] },
+      startBelowPercent: null,
+      maxRuntimeMinutes: 30,
+    });
+  });
+
+  it('a request for a one-off draft opens "One-off" in an hour', async () => {
+    await startV2();
+    renderDialog({ kind: 'schedules', draft: { once: true } });
+    const root = await form();
+    expect(within(root).getByRole('radio', { name: 'One-off' }).getAttribute('aria-checked')).toBe('true');
+    expect(input(root, 'Date').value).toBe('2026-12-14');
+    expect(input(root, 'Time').value).toBe('10:00');
+  });
+
+  it('a request for a one-off draft on a computer without stage 2 opens days and times', async () => {
+    await start();
+    renderDialog({ kind: 'schedules', draft: { once: true } });
+    const root = await form();
+    expect(within(root).getByRole('radio', { name: 'Days and times' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+  });
+
+  it('base branches come from the folder itself (`git.branches {cwd}`); when that fails, via a session', async () => {
+    const repoRootOf = (cwd: string) => (cwd.startsWith(REPO) ? REPO : null);
+    const direct = await startV2({ repoRootOf });
+    const first = render(
+      <TooltipProvider>
+        <SchedulesDialog
+          request={{ kind: 'schedules', draft: { cwd: REPO, worktree: true } }}
+          seq={1}
+          onClose={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    await form();
+    await waitFor(() => {
+      expect(direct.host.commands).toContainEqual({ name: 'git.branches', cwd: REPO });
+    });
+    expect(direct.host.commands.some((cmd) => cmd.name === 'git.branches' && 'entryId' in cmd)).toBe(false);
+    const user = userEvent.setup();
+    await pick(user, 'Base branch', 'feature/search');
+    first.unmount();
+    direct.stop();
+    demo = null;
+    resetClientStore();
+
+    const base = demoV2Options(NOW);
+    const fallback = await startV2({
+      repoRootOf,
+      onCommand: (cmd, host) =>
+        cmd.name === 'git.branches' && cmd.entryId === undefined
+          ? { ok: false, error: makeError('NOT_IMPLEMENTED', { command: cmd.name }) }
+          : base.onCommand?.(cmd, host),
+    });
+    renderDialog({ kind: 'schedules', draft: { cwd: REPO, worktree: true } });
+    await form();
+    await waitFor(() => {
+      expect(
+        fallback.host.commands.some((cmd) => cmd.name === 'git.branches' && cmd.entryId !== undefined),
+      ).toBe(true);
+    });
+    await pick(user, 'Base branch', 'fix/typo');
   });
 });

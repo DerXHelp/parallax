@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { STANDARD_PROFILE_ID } from '@shared/common';
+import { LOCAL_HOST_ID, STANDARD_PROFILE_ID } from '@shared/common';
 import type { Profile } from '@shared/model';
 import { POSIX_PATHS } from '@shared/paths';
 import type { Command } from '@shared/protocol';
@@ -13,6 +13,8 @@ import {
   sampleRemoteAccessState,
   sampleRemoteHost,
   sampleRemotePeer,
+  sampleScheduleSummary,
+  sampleId,
 } from '@shared/samples';
 import { setLanguage } from '@web/i18n';
 import { registerShellRequestHandler, type ShellRequestOf } from '@web/shell/requests';
@@ -470,6 +472,86 @@ describe('ProfilesSettings – editor', () => {
       within(form).getByText('Nicht löschbar: 2 Sessions nutzen dieses Profil (archivierte zählen mit).'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Neues Profil' })).toBeTruthy();
+  });
+});
+
+describe('WP-161: plans that use a profile', () => {
+  const gateway = DEMO_PROFILE_IDS.gateway;
+  const plans = [
+    sampleScheduleSummary({ name: 'Dependencies', profileId: gateway }),
+    sampleScheduleSummary({ id: sampleId('sc', 2), name: 'Report', profileId: gateway }),
+    sampleScheduleSummary({ id: sampleId('sc', 3), name: 'Nightly', profileId: STANDARD_PROFILE_ID }),
+  ];
+
+  function captureSchedules() {
+    const requests: ShellRequestOf<'schedules'>[] = [];
+    const unregister = registerShellRequestHandler('schedules', (request) => {
+      requests.push(request);
+      return true;
+    });
+    return { requests, unregister };
+  }
+
+  it('the editor names the plans with "Open schedules"; deleting says their runs fail then', async () => {
+    const { user } = await mount({ kind: 'profile', id: gateway }, { hostState: { schedules: plans } });
+    const form = await editor(gateway);
+    const notice = form.querySelector<HTMLElement>('[data-slot="profile-schedules"]');
+    expect(notice?.textContent).toContain('Used by 2 schedules: Dependencies, Report.');
+    const { requests, unregister } = captureSchedules();
+    try {
+      await user.click(within(form).getByRole('button', { name: 'Open schedules' }));
+      expect(requests).toEqual([{ kind: 'schedules', hostId: LOCAL_HOST_ID }]);
+    } finally {
+      unregister();
+    }
+    // Deleting stays allowed – the question says what happens to the plans.
+    await user.click(within(form).getByRole('button', { name: 'Delete…' }));
+    expect(form.querySelector('[data-slot="profile-delete-schedules"]')?.textContent).toBe(
+      'Used by 2 schedules: Dependencies, Report. Their runs fail until you pick another profile.',
+    );
+  });
+
+  it('one plan opens with its history; a profile without plans shows nothing', async () => {
+    const { user } = await mount(
+      { kind: 'profile', id: STANDARD_PROFILE_ID },
+      { hostState: { schedules: plans } },
+    );
+    const form = await editor(STANDARD_PROFILE_ID);
+    expect(form.querySelector('[data-slot="profile-schedules"]')?.textContent).toContain(
+      'Used by 1 schedule: Nightly.',
+    );
+    const { requests, unregister } = captureSchedules();
+    try {
+      await user.click(within(form).getByRole('button', { name: 'Open schedules' }));
+      expect(requests).toEqual([{ kind: 'schedules', hostId: LOCAL_HOST_ID, scheduleId: sampleId('sc', 3) }]);
+    } finally {
+      unregister();
+    }
+    await user.click(screen.getByRole('button', { name: /^Work/ }));
+    const workForm = await editor(work);
+    expect(workForm.querySelector('[data-slot="profile-schedules"]')).toBeNull();
+  });
+
+  it('speaks German', async () => {
+    act(() => {
+      setLanguage('de');
+    });
+    demo = startProfilesDemo({ immediate: true, hostState: { schedules: plans } });
+    render(
+      <TooltipProvider>
+        <ProfilesSettings initialSelection={{ kind: 'profile', id: gateway }} />
+      </TooltipProvider>,
+    );
+    const user = userEvent.setup();
+    const form = await editor(gateway);
+    expect(form.querySelector('[data-slot="profile-schedules"]')?.textContent).toContain(
+      'Genutzt von 2 Plänen: Dependencies, Report.',
+    );
+    expect(within(form).getByRole('button', { name: 'Pläne öffnen' })).toBeTruthy();
+    await user.click(within(form).getByRole('button', { name: 'Löschen…' }));
+    expect(form.querySelector('[data-slot="profile-delete-schedules"]')?.textContent).toBe(
+      'Genutzt von 2 Plänen: Dependencies, Report. Ihre Läufe scheitern dann, bis du ein anderes Profil wählst.',
+    );
   });
 });
 

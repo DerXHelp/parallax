@@ -36,6 +36,9 @@ describe('schedules playground', () => {
       'form-interval',
       'form-errors',
       'list-errors',
+      'once',
+      'form-v2',
+      'cleanup',
       'empty',
       'unavailable',
     ]);
@@ -93,6 +96,31 @@ describe('schedules playground', () => {
     await waitFor(() => {
       expect(errors.querySelector('[data-slot="schedule-form-error"]')).not.toBeNull();
     });
+  });
+
+  it('the demos of stage 2: one-off plans, the form with its limits, the cleanup', async () => {
+    const once = show('once');
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-slot="schedule-row"]')).toHaveLength(7);
+    });
+    expect(document.querySelectorAll('[data-done="true"]')).toHaveLength(2);
+    expect(document.querySelector('[data-slot="schedule-run-worktrees"]')?.textContent).toContain(
+      '4 worktrees of runs',
+    );
+    once.unmount();
+
+    const formV2 = show('form-v2');
+    const form = await screen.findByRole('form');
+    expect(within(form).getByRole('radio', { name: 'One-off' }).getAttribute('aria-checked')).toBe('true');
+    expect(form.querySelector('[data-pick="inOneHour"]')).not.toBeNull();
+    expect(form.querySelector('[data-slot="schedule-limits"]')).not.toBeNull();
+    formV2.unmount();
+
+    show('cleanup');
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-slot="run-cleanup-facts"]')).toHaveLength(4);
+    });
+    expect(document.querySelectorAll('[data-slot="run-cleanup-row"][data-selected="true"]')).toHaveLength(1);
   });
 
   it('the empty and the unavailable demos', async () => {

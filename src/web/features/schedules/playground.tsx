@@ -6,14 +6,18 @@ import { sampleHostState, sampleIntervalSchedule } from '@shared/samples';
 import { useT } from '@web/i18n';
 import type { PlaygroundDemo } from '@web/playground/types';
 import type { SchedulesSlotProps } from '@web/shell/slots';
+import { useConnectionStatus } from '@web/state/hooks';
 import { Button } from '@web/ui/button';
+import { RunCleanup } from './components/RunCleanup';
 import { ScheduleForm } from './components/ScheduleForm';
 import { SCHEDULES_SLOTS } from './index';
 import { draftOf, newDraft, type ScheduleDraft } from './lib/form';
 import {
   DEMO_MODELS,
   DEMO_PLANS,
+  DEMO_RUNS,
   demoHostState,
+  demoV2Options,
   startScheduleDemo,
   type ScheduleDemoOptions,
 } from './lib/demo-host';
@@ -25,6 +29,8 @@ import SchedulesDialog from './SchedulesDialog';
  * every kind of history entry (deferred, paused by the emergency stop, missing profile, failed), a
  * plan's history open, the form of both rhythm kinds, refusals and a computer without plans. All over
  * the FakeHost of "New session" (lib/demo-host.ts) – saving, pausing, "Run now" work like in the app.
+ * WP-161: one-off plans (done, missed, ahead), the form of stage 2 (one-off, quick picks with the
+ * limit reset, threshold, maximum run time) and the cleanup of the runs' worktrees.
  * `slots` puts the real dialog into the shell demos.
  */
 
@@ -94,6 +100,37 @@ function FormBox({ initial }: { initial: ScheduleDraft }) {
 function FormDemo({ initial, options = {} }: { initial: ScheduleDraft; options?: ScheduleDemoOptions }) {
   useDemo({ models: { [STANDARD_PROFILE_ID]: DEMO_MODELS }, ...options });
   return <FormBox initial={initial} />;
+}
+
+/** "Clean up…" of "Check dependencies" alone, without the list (WP-161 §G). */
+function CleanupBox() {
+  const hosts = useScheduleHosts();
+  const [key, setKey] = useState(0);
+  const host = hosts[0];
+  // The checks start at once: only over the demo's own connection (not a previous demo's state).
+  const online = useConnectionStatus(host?.hostId ?? LOCAL_HOST_ID) === 'open';
+  const schedule = host?.hostState.schedules.find((plan) => plan.id === DEMO_PLANS.deps);
+  if (host === undefined || schedule === undefined || !online) return null;
+  return (
+    <div className="bg-popover mx-auto mt-6 flex h-[40rem] max-w-3xl flex-col overflow-hidden rounded-lg border shadow-xl">
+      <RunCleanup
+        key={key}
+        hostId={host.hostId}
+        schedule={schedule}
+        zone={host.hostState.timeZone}
+        onBack={() => {
+          setKey((value) => value + 1);
+        }}
+        onBusyChange={() => undefined}
+        onOpenSession={() => undefined}
+      />
+    </div>
+  );
+}
+
+function CleanupDemo({ options }: { options: ScheduleDemoOptions }) {
+  useDemo(options);
+  return <CleanupBox />;
 }
 
 const REPO = 'D:\\work\\sample';
@@ -186,6 +223,34 @@ export const demos: PlaygroundDemo[] = [
           },
         }}
       />
+    ),
+  },
+  {
+    id: 'once',
+    title:
+      'Schedules – one-off plans (done after a threshold, extra usage and a stop; missed; ahead) and 4 run worktrees',
+    render: () => <DialogDemo request={{ kind: 'schedules' }} options={demoV2Options(Date.now())} />,
+  },
+  {
+    id: 'form-v2',
+    title:
+      'Schedules – one-off plan in 1 h (quick picks, "after the limit reset"), threshold, maximum run time, branches of the folder',
+    render: () => (
+      <DialogDemo
+        request={{
+          kind: 'schedules',
+          draft: { cwd: REPO, profileId: STANDARD_PROFILE_ID, worktree: true, once: true },
+        }}
+        options={{ ...demoV2Options(Date.now()), repoRootOf: inRepo }}
+      />
+    ),
+  },
+  {
+    id: 'cleanup',
+    title:
+      'Schedules – clean up the worktrees of runs (preselected, running, changed files, failed teardown with "Delete anyway")',
+    render: () => (
+      <CleanupDemo options={demoV2Options(Date.now(), { teardownFails: new Set([DEMO_RUNS.merged]) })} />
     ),
   },
   {

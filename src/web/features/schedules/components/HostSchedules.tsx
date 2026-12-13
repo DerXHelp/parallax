@@ -1,5 +1,5 @@
 import { MonitorIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { ScheduleId } from '@shared/schedules';
@@ -8,12 +8,13 @@ import { cn } from '@web/lib/cn';
 import { HOST_BG } from '@web/lib/host-colors';
 import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
-import { useConnectionStatus } from '@web/state/hooks';
+import { useConnectionStatus, useSummaries } from '@web/state/hooks';
 import { sendHostCommand } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { useScheduleT } from '../i18n-lazy';
 import { shownTimeZone } from '../lib/describe';
+import { runWorktreeCounts } from '../lib/run-cleanup';
 import type { WhenContext } from '../lib/run-text';
 import type { ScheduleHost } from '../lib/use-schedule-hosts';
 import { ScheduleRow } from './ScheduleRow';
@@ -70,6 +71,8 @@ export function PauseAllButton({ host }: { host: ScheduleHost }) {
 /**
  * The plans of one computer (WP-160 §4.9, §4.11): with several computers under its name (and its own
  * "Pause all"), the zone when it differs from the window's, a note when this window may only look.
+ * WP-161: per plan the number of its runs' worktrees (sessions of this computer with `scheduledRun`
+ * of the plan and a worktree that still exists).
  */
 export function HostSchedules({
   host,
@@ -77,6 +80,8 @@ export function HostSchedules({
   expanded,
   onExpandedChange,
   onEdit,
+  onReschedule,
+  onCleanup,
   onOpenSession,
 }: {
   host: ScheduleHost;
@@ -84,6 +89,8 @@ export function HostSchedules({
   expanded: ReadonlySet<string>;
   onExpandedChange: (key: string, open: boolean) => void;
   onEdit: (hostId: HostId, scheduleId: ScheduleId) => void;
+  onReschedule: (hostId: HostId, scheduleId: ScheduleId) => void;
+  onCleanup: (hostId: HostId, scheduleId: ScheduleId) => void;
   onOpenSession: (sessionKey: string, archived: boolean) => void;
 }) {
   const t = useScheduleT();
@@ -92,6 +99,8 @@ export function HostSchedules({
   const now = useNow(LIST_TICK_MS);
   const online = useConnectionStatus(host.hostId) === 'open';
   const { hostState, hostId, label } = host;
+  const entries = useSummaries();
+  const runWorktrees = useMemo(() => runWorktreeCounts(entries, hostId), [entries, hostId]);
   const zone = hostState.timeZone;
   const shownZone = shownTimeZone(zone);
   const context: WhenContext = { now, zone, t, language };
@@ -143,6 +152,7 @@ export function HostSchedules({
                 manage={host.manage}
                 online={online}
                 profileMissing={!profiles.has(schedule.profileId)}
+                runWorktrees={runWorktrees.get(schedule.id) ?? 0}
                 context={context}
                 expanded={expanded.has(key)}
                 onExpandedChange={(open) => {
@@ -150,6 +160,12 @@ export function HostSchedules({
                 }}
                 onEdit={() => {
                   onEdit(hostId, schedule.id);
+                }}
+                onReschedule={() => {
+                  onReschedule(hostId, schedule.id);
+                }}
+                onCleanup={() => {
+                  onCleanup(hostId, schedule.id);
                 }}
                 onOpenSession={onOpenSession}
               />

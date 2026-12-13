@@ -41,27 +41,50 @@ export function useProfileModels(hostId: HostId, profileId: ProfileId | null): C
 
 /**
  * The branches offered as the base of a run's worktree: the branch of the main worktree first (the
- * "current branch"), the branches of the other worktrees, and – since `git.branches` reads the
- * repository of a session – the local branches via a session of the same repository on that
- * computer, if there is one. Sorted as git lists them, without duplicates.
+ * "current branch"), the branches of the other worktrees, then the repository's local branches.
+ * WP-161: a computer with `features.schedulesV2` (`byCwd`) lists them for the folder itself
+ * (`git.branches {cwd}`); else – or when that fails – they come via a session of the same repository
+ * on that computer, if there is one (`git.branches {entryId}`). Sorted as git lists them, without
+ * duplicates.
  */
 export function useBaseBranches(
   hostId: HostId,
   repoRoot: string | null,
   worktrees: readonly GitWorktree[],
   rules: PathRules,
+  byCwd = false,
 ): readonly string[] {
   const entries = useSummaries();
   const repoKey = repoRoot === null ? null : rules.key(repoRoot);
+  const directKey = byCwd && repoRoot !== null ? `${hostId}\n${repoRoot}` : null;
+  const [direct, setDirect] = useState<{ key: string; branches: readonly string[] | null } | null>(null);
+  useEffect(() => {
+    if (directKey === null || repoRoot === null) return;
+    let active = true;
+    sendHostCommand(hostId, { name: 'git.branches', cwd: repoRoot }).then(
+      (result) => {
+        if (active) setDirect({ key: directKey, branches: result.branches.map((branch) => branch.name) });
+      },
+      () => {
+        if (active) setDirect({ key: directKey, branches: null });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [directKey, hostId, repoRoot]);
+  const directResult = direct?.key === directKey ? direct : null;
+  /** The way of stage 1: without `byCwd`, or after `git.branches {cwd}` failed. */
+  const viaSession = directKey === null || directResult?.branches === null;
   const entryId = useMemo(() => {
-    if (repoKey === null) return null;
+    if (repoKey === null || !viaSession) return null;
     const match = entries.find(
       (entry) =>
         entry.hostId === hostId &&
         rules.key(entry.summary.worktree?.repoRoot ?? entry.summary.cwd) === repoKey,
     );
     return match?.summary.entryId ?? null;
-  }, [entries, hostId, repoKey, rules]);
+  }, [entries, hostId, repoKey, rules, viaSession]);
   const [listed, setListed] = useState<{ entryId: string; branches: readonly string[] } | null>(null);
   useEffect(() => {
     if (entryId === null) return;
@@ -85,7 +108,9 @@ export function useBaseBranches(
     };
     add(worktrees.find((worktree) => worktree.main)?.branch ?? null);
     for (const worktree of worktrees) add(worktree.branch);
-    if (listed !== null && listed.entryId === entryId) for (const name of listed.branches) add(name);
+    const repoBranches =
+      directResult?.branches ?? (listed !== null && listed.entryId === entryId ? listed.branches : []);
+    for (const name of repoBranches) add(name);
     return names;
-  }, [worktrees, listed, entryId]);
+  }, [worktrees, listed, entryId, directResult]);
 }

@@ -47,6 +47,13 @@ export const en = {
     discardTitle: 'Discard the unsaved changes of this profile?',
     discard: 'Discard changes',
     keepEditing: 'Keep editing',
+    /** WP-161 §E: plans that start their runs with this profile. */
+    usedBySchedules: {
+      one: 'Used by {count} schedule: {names}.',
+      other: 'Used by {count} schedules: {names}.',
+    },
+    openSchedules: 'Open schedules',
+    deleteSchedulesWarning: 'Their runs fail until you pick another profile.',
   },
   notices: {
     saved: 'Profile “{name}” saved.',

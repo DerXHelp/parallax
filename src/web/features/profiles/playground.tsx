@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { STANDARD_PROFILE_ID } from '@shared/common';
-import { sampleId, sampleSummary } from '@shared/samples';
+import { sampleId, sampleScheduleSummary, sampleSummary } from '@shared/samples';
 import { useI18n } from '@web/i18n';
 import type { PlaygroundDemo, PlaygroundModule } from '@web/playground/types';
 import { FolderBrowser } from '@web/shell/new-session/FolderBrowser';
@@ -18,6 +18,7 @@ import { ProfilesSettings } from './ProfilesSettings';
  * WP-36 demos (playground point 5): "New session" with and without prefill, the folder browser
  * (roots, a folder, an unreadable start folder) and the profile editor (new, the default profile,
  * findings, in use) – all over the FakeHost with the in-memory profile server (lib/demo-host.ts).
+ * WP-161: a profile that plans use (the note with "Open schedules", the sentence before deleting).
  */
 
 const MINUTE = 60_000;
@@ -159,7 +160,12 @@ function dialog(id: string, title: string, prefill: NewSessionPrefill, descripti
 }
 
 export const demos: PlaygroundDemo[] = [
-  dialog('new-session', 'New session – default profile pre-selected, recent projects', {}, 'The profile “Broken” has errors and cannot be picked (tooltip).'),
+  dialog(
+    'new-session',
+    'New session – default profile pre-selected, recent projects',
+    {},
+    'The profile “Broken” has errors and cannot be picked (tooltip).',
+  ),
   dialog('new-session-prefilled', 'New session – “New session in this project…” (folder + profile)', {
     cwd: 'D:\\work\\parallax',
     profileId: DEMO_PROFILE_IDS.work,
@@ -230,6 +236,30 @@ export const demos: PlaygroundDemo[] = [
     render: () => (
       <DemoHost>
         <EditorDemo selection={{ kind: 'profile', id: DEMO_PROFILE_IDS.work }} />
+      </DemoHost>
+    ),
+  },
+  {
+    id: 'editor-schedules',
+    title:
+      'Profile editor – used by two schedules (note with "Open schedules", the sentence before deleting)',
+    description: 'Click "Delete…" to see what happens to the plans.',
+    render: () => (
+      <DemoHost
+        options={{
+          hostState: {
+            schedules: [
+              sampleScheduleSummary({ name: 'Dependencies', profileId: DEMO_PROFILE_IDS.gateway }),
+              sampleScheduleSummary({
+                id: sampleId('sc', 2),
+                name: 'Report',
+                profileId: DEMO_PROFILE_IDS.gateway,
+              }),
+            ],
+          },
+        }}
+      >
+        <EditorDemo selection={{ kind: 'profile', id: DEMO_PROFILE_IDS.gateway }} />
       </DemoHost>
     ),
   },
