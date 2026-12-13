@@ -429,6 +429,27 @@ export function routeMessageNotification(
 }
 
 /**
+ * WP-161 (§2 C): the route of a notice about a message scheduled for later of one session (it could not be
+ * sent, or it was missed) – kind `error` (its toast switch, sound and "Do not disturb"), the channel
+ * choice, filters and watcher of a session's notification; never null.
+ */
+export function routeLaterPromptNotice(
+  clients: readonly ClientPresence[],
+  entryId: EntryId,
+  nativeAvailable = false,
+  notifications: NotificationSettings = DEFAULT_NOTIFICATION_SETTINGS,
+  history: FocusHistory | null = null,
+  muted = false,
+): NotificationRoute {
+  const relay = history === null ? null : relayTarget(clients, history);
+  const choice = chooseChannelWithReason(clients, entryId, nativeAvailable || relay !== null, {
+    focusedElsewhere: notifications.focusedElsewhere,
+    focusedDoneMinMs: notifications.doneMinSeconds * 1000,
+  });
+  return routeOfKind('error', choice, relay, notifications, muted);
+}
+
+/**
  * WP-160 (ADR-316): the route of a notice of the host about plans (`notify.schedule`) – no session behind
  * it (`entryId` null in the channel choice), the toast switch and "Do not disturb" of the event `error`,
  * the same watcher rule as a session's notification. Muted projects are filtered by the caller (the

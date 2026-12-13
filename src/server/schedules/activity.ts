@@ -8,6 +8,9 @@
  *
  * `runBlock` also says why for the history: `previous_waiting` (the run waits for the user, since its
  * oldest decision or last activity) or `previous_working` (since its start).
+ *
+ * WP-161: `isWorking` and `isWaiting` apart – the maximum run time stops only a run that still works
+ * (`isOverdue`; a sleeping "continue" counts as work, a planned turn of `/loop` too).
  */
 import type { EntryId } from '@shared/common';
 import type { ScheduleId } from '@shared/schedules';
@@ -26,24 +29,37 @@ function isFuture(iso: string | null, now: Date): boolean {
   return iso !== null && Date.parse(iso) > now.getTime();
 }
 
-/** Why one run blocks the next due time; null = not active. */
-export function runBlock(run: ScheduledRunState, now: Date): RunBlock | null {
+/** The run is in the external console (never stopped, never "waits"). */
+function inConsole(run: ScheduledRunState): boolean {
+  return run.entry.external !== null || run.facts.runState === 'external';
+}
+
+/**
+ * WP-161: waits for the user – a decision, "Continue" after a restart, "Start anyway" after a failed
+ * setup (never while in the external console); since when (null = its last activity), else undefined.
+ * Questions in text count only once it no longer works (`runBlock`).
+ */
+function waitingSince(run: ScheduledRunState): string | null | undefined {
+  const { facts } = run;
+  if (!inConsole(run) && openDecisionCount(facts) > 0) return facts.decisions.oldestAt;
+  if (facts.runState === 'interrupted' && facts.decisions.expired > 0) return null;
+  if (run.worktreeSetup?.state === 'failed') return null;
+  return undefined;
+}
+
+/** WP-161: the run waits for the user (a decision, "Continue", "Start anyway", questions in text). */
+export function isWaiting(run: ScheduledRunState): boolean {
+  return waitingSince(run) !== undefined || run.facts.openTextQuestions > 0;
+}
+
+/**
+ * WP-161: the run works or is about to – starts, works, background tasks, queued prompts, a "continue"
+ * (`wakeupAt`, `continueAt`), its worktree setup, the held start, an auto-retry, the external console.
+ */
+export function isWorking(run: ScheduledRunState, now: Date): boolean {
   const { entry, facts } = run;
-  if (entry.archived) return null;
-  const waiting = (since: string | null): RunBlock => ({
-    reason: 'previous_waiting',
-    since: since ?? entry.lastActivityAt,
-    entryId: entry.id,
-  });
-  const working = (): RunBlock => ({ reason: 'previous_working', since: entry.createdAt, entryId: entry.id });
-  const external = entry.external !== null || facts.runState === 'external';
-  // Waits for the user: a decision, "Continue" after a restart, "Start anyway" after a failed setup.
-  if (!external && openDecisionCount(facts) > 0) return waiting(facts.decisions.oldestAt);
-  if (facts.runState === 'interrupted' && facts.decisions.expired > 0) return waiting(null);
-  if (run.worktreeSetup?.state === 'failed') return waiting(null);
-  // Works (or is about to).
-  if (
-    external ||
+  return (
+    inConsole(run) ||
     facts.runState === 'starting' ||
     facts.runState === 'working' ||
     facts.backgroundTasks > 0 ||
@@ -55,12 +71,39 @@ export function runBlock(run: ScheduledRunState, now: Date): RunBlock | null {
     run.worktreeSetup?.state === 'setup' ||
     run.heldStart ||
     run.retryScheduled
-  ) {
-    return working();
-  }
+  );
+}
+
+/** Why one run blocks the next due time; null = not active. */
+export function runBlock(run: ScheduledRunState, now: Date): RunBlock | null {
+  const { entry, facts } = run;
+  if (entry.archived) return null;
+  const waiting = (since: string | null): RunBlock => ({
+    reason: 'previous_waiting',
+    since: since ?? entry.lastActivityAt,
+    entryId: entry.id,
+  });
+  // Waits for the user: a decision, "Continue" after a restart, "Start anyway" after a failed setup.
+  const since = waitingSince(run);
+  if (since !== undefined) return waiting(since);
+  // Works (or is about to).
+  if (isWorking(run, now)) return { reason: 'previous_working', since: entry.createdAt, entryId: entry.id };
   // Questions in text wait for the user once the turn is over.
   if (facts.openTextQuestions > 0) return waiting(null);
   return null;
+}
+
+/**
+ * WP-161 (§2 D): the run is past its maximum run time and must be stopped – not touched by the user
+ * (`attended`), not stopped yet, not archived, not in the external console, and it still works (a planned
+ * turn of `/loop` counts: it would start again by itself).
+ */
+export function isOverdue(run: ScheduledRunState, now: Date): boolean {
+  const scheduled = run.entry.scheduledRun;
+  if (scheduled === null || scheduled.attended || scheduled.stopped !== null) return false;
+  if (scheduled.deadlineAt === null || Date.parse(scheduled.deadlineAt) > now.getTime()) return false;
+  if (run.entry.archived || inConsole(run)) return false;
+  return isWorking(run, now) || run.scheduledTurn;
 }
 
 /** WP-160 §5.2: the rule of step 3 for one run. */

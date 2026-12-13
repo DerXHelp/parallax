@@ -15,6 +15,7 @@ import {
   decisionRecordSchema,
   draftSchema,
   entrySchema,
+  laterPromptsFileSchema,
   settingsPatchSchema,
   settingsSchema,
   type BlobRef,
@@ -22,12 +23,14 @@ import {
   type Draft,
   type Entry,
   type HostWarning,
+  type LaterPromptsFile,
   type Settings,
   type TranscriptItem,
 } from '@shared/model';
 import { textQuestionsFileSchema, type TextQuestionsFile } from '@shared/text-questions';
 import { sleep } from '../../lib/async';
 import { sliceAround } from '../../lib/transcriptWindow';
+import type { LaterPromptStore } from '../../store/laterPrompts';
 import type { TextQuestionStore } from '../../store/textQuestions';
 import { isStreamingItem } from '../../store/transcripts';
 import {
@@ -57,6 +60,8 @@ export interface MemoryStoresSeed {
   drafts?: readonly { entryId: EntryId; draft: Draft }[];
   /** WP-159: stored "questions in text" (like `entries/<id>/text-questions.json`). */
   textQuestions?: readonly { entryId: EntryId; file: TextQuestionsFile }[];
+  /** WP-161: stored messages scheduled for later (like `entries/<id>/later-prompts.json`). */
+  laterPrompts?: readonly { entryId: EntryId; file: LaterPromptsFile }[];
   settings?: Settings;
   warnings?: readonly HostWarning[];
 }
@@ -134,6 +139,19 @@ export interface MemoryTextQuestionStore extends TextQuestionStore {
   readonly loads: readonly EntryId[];
 }
 
+/** WP-161: messages scheduled for later per entry, validated like the file store; saves recorded. */
+export interface MemoryLaterPromptStore extends LaterPromptStore {
+  /** The stored file of an entry (copy), null = none. */
+  file(entryId: EntryId): LaterPromptsFile | null;
+  /** Every save in order (null = cleared). */
+  readonly saves: readonly { entryId: EntryId; file: LaterPromptsFile | null }[];
+  /** Entries whose file was removed (`remove`). */
+  readonly removed: readonly EntryId[];
+  /** `load` calls per entry, in order. */
+  readonly loads: readonly EntryId[];
+  readonly flushes: number;
+}
+
 /** Fixed home of the attachment double (never touched on disk). */
 export const MEMORY_ATTACHMENTS_HOME = 'C:\\work\\sample\\.home';
 
@@ -147,6 +165,7 @@ export interface MemoryStores {
   attachments: MemoryAttachmentFileStore;
   drafts: MemoryDraftStore;
   textQuestions: MemoryTextQuestionStore;
+  laterPrompts: MemoryLaterPromptStore;
 }
 
 function lowerBound(items: readonly TranscriptItem[], order: number): number {
@@ -471,6 +490,46 @@ export function createMemoryTextQuestionStore(
   };
 }
 
+export function createMemoryLaterPromptStore(
+  seed: readonly { entryId: EntryId; file: LaterPromptsFile }[] = [],
+): MemoryLaterPromptStore {
+  const files = new Map<EntryId, LaterPromptsFile>(
+    seed.map((s) => [s.entryId, laterPromptsFileSchema.parse(s.file)]),
+  );
+  const saves: { entryId: EntryId; file: LaterPromptsFile | null }[] = [];
+  const removed: EntryId[] = [];
+  const loads: EntryId[] = [];
+  let flushes = 0;
+  return {
+    saves,
+    removed,
+    loads,
+    load: (entryId) => {
+      loads.push(entryId);
+      return Promise.resolve(structuredClone(files.get(entryId) ?? null));
+    },
+    save: (entryId, file) => {
+      const value = file === null ? null : laterPromptsFileSchema.parse(structuredClone(file));
+      if (value === null) files.delete(entryId);
+      else files.set(entryId, value);
+      saves.push({ entryId, file: structuredClone(value) });
+    },
+    remove: (entryId) => {
+      files.delete(entryId);
+      removed.push(entryId);
+      return Promise.resolve();
+    },
+    flush: () => {
+      flushes += 1;
+      return Promise.resolve();
+    },
+    file: (entryId) => structuredClone(files.get(entryId) ?? null),
+    get flushes() {
+      return flushes;
+    },
+  };
+}
+
 export function createMemoryStores(
   seed: MemoryStoresSeed = {},
   options: MemoryStoresOptions = {},
@@ -486,5 +545,6 @@ export function createMemoryStores(
     attachments: createAttachments(blobs),
     drafts: createMemoryDraftStore(seed.drafts),
     textQuestions: createMemoryTextQuestionStore(seed.textQuestions),
+    laterPrompts: createMemoryLaterPromptStore(seed.laterPrompts),
   };
 }

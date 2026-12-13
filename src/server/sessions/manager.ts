@@ -27,11 +27,18 @@
  * plans: `routeHostNotice`, window, watcher, native toast, "Do not disturb", event `error`),
  * `HostState.schedules`/`timeZone` (`host.schedules`) and the hook `onStopWork` (before the new stop
  * epoch). A scheduled run that runs into the limit continues by itself (continuePlan.ts).
+ *
+ * WP-161: the maximum run time of a scheduled run – `attended` when a decision or questions in text open
+ * (also an own prompt or command: entryState.ts, commands.ts), `workStartedAt`/`deadlineAt` at its first
+ * `working`, `stopScheduledRun` for the planner (`stopEntryWork`, `scheduledRun.stopped`). "Send later"
+ * (laterPrompts.ts): restored at the start, its notices (`laterPromptNotice`: kind `error` with
+ * `laterPrompt`, window, watcher, native toast), its file removed with the entry and flushed with the stores.
  */
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Logger } from 'pino';
 import {
+  LIMITS,
   LOCAL_HOST_ID,
   jsonValueSchema,
   type ClientId,
@@ -61,9 +68,14 @@ import {
   type UpdateState,
   type WorktreeSetup,
 } from '@shared/model';
-import type { ConnectionAccess, Notification, ScheduleNotification } from '@shared/protocol';
-import type { ScheduledRun } from '@shared/schedules';
-import { canSleep, INITIAL_STATUS_FACTS, type StatusFacts } from '@shared/status';
+import type {
+  ConnectionAccess,
+  LaterPromptNotice,
+  Notification,
+  ScheduleNotification,
+} from '@shared/protocol';
+import type { ScheduledRun, ScheduleRunStopped } from '@shared/schedules';
+import { canSleep, INITIAL_STATUS_FACTS, openDecisionCount, type StatusFacts } from '@shared/status';
 import type { SessionViewState } from '@shared/sync';
 import type { AgentBackend } from '../backend/types';
 import { profileNeedsSetup } from '../claude/integration';
@@ -97,7 +109,8 @@ import {
   type NewSessionInput,
   type ScheduleTarget,
 } from './commands';
-import { stopAllWork } from './stopWork';
+import { stopAllWork, stopEntryWork } from './stopWork';
+import { restoreLaterPrompts } from './laterPrompts';
 import { autoContinueOnLimit, restoreContinue } from './continuePlan';
 import {
   EntryState,
@@ -136,6 +149,7 @@ import {
   presenceSummary,
   routeChannel,
   routeHostNotice,
+  routeLaterPromptNotice,
   routeMessageNotification,
   routeNotification,
   textQuestionsCleared,
@@ -289,7 +303,8 @@ export interface SessionManagerDeps {
    */
   terminal?: EngineTerminal;
   /** Phase 2 (ADR-109, WP-34): click target of native toasts (`toastLaunchUri`); absent → none. */
-  systemIntegration?: Pick<SystemIntegration, 'toastLaunchUri'> & Partial<Pick<SystemIntegration, 'schedulesLaunchUri'>>;
+  systemIntegration?: Pick<SystemIntegration, 'toastLaunchUri'> &
+    Partial<Pick<SystemIntegration, 'schedulesLaunchUri'>>;
   /** WP-70: the login state of a profile (`ProfileSummary.login`; host/login.ts); absent → idle. */
   loginState?: (profileId: ProfileId) => ProfileLogin;
   // Defaults = the real modules (tests override):
@@ -328,6 +343,8 @@ export interface ScheduledRunState {
   readonly worktreeSetup: WorktreeSetup | null;
   /** A start prompt waits for the worktree setup or "Start anyway". */
   readonly heldStart: boolean;
+  /** WP-161: the running process has a planned turn (`/loop`, ADR-121) – it starts again by itself. */
+  readonly scheduledTurn: boolean;
 }
 
 /** WP-160: one run of a plan as the planner starts it (`startScheduledRun`). */
@@ -438,6 +455,17 @@ export interface SessionManager extends SessionSource {
   startScheduledRun(input: ScheduledRunInput, arrival: ScriptArrival): Promise<ScheduledRunStart>;
   /** Every entry with `scheduledRun` (archived ones included). */
   scheduledRuns(): ScheduledRunState[];
+  /**
+   * WP-161 (§2 D): stops the work of a scheduled run after the plan's maximum run time (`minutes`) –
+   * inside the session's lifecycle lock once more `due(run, now)` (else nothing happens and null),
+   * `scheduledRun.stopped`, then like the emergency stop for this one session (`stopEntryWork`). Resolves
+   * with the stop once the process ended.
+   */
+  stopScheduledRun(
+    entryId: EntryId,
+    minutes: number,
+    due: (run: ScheduledRunState, now: Date) => boolean,
+  ): Promise<ScheduleRunStopped | null>;
   profileLimit(profileId: ProfileId): ProfileLimitFacts;
   /** The checks of `schedule.save` (profile, folder, mode, repository); throws CommandError. */
   checkScheduleTarget(target: ScheduleTarget): Promise<void>;
@@ -679,6 +707,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     settings: Settings,
     body: string | null,
     textQuestionCount: number | null = null,
+    laterPrompt: LaterPromptNotice | null = null,
   ): void => {
     // WP41-04: one line per notification – target, channel and why (never the title: prompt text).
     log.debug(
@@ -707,7 +736,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         title,
         body,
         textQuestionCount,
-        laterPrompt: null,
+        laterPrompt,
         delivery: planned.delivery,
         at: now().toISOString(),
         windowNotified: false,
@@ -737,6 +766,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         ...options,
         ...(body === null ? {} : { body }),
         ...(textQuestionCount === null ? {} : { textQuestionCount }),
+        ...(laterPrompt === null ? {} : { laterPrompt }),
       });
     }
   };
@@ -788,7 +818,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       const scheduleId = only !== undefined && more.length === 0 ? only : null;
       toasts.showSchedule(notification, {
         silent: planned.clientId !== null || !settings.notifications.events.error.sound,
-        launchUri: deps.systemIntegration?.schedulesLaunchUri?.({ hostId: LOCAL_HOST_ID, scheduleId }) ?? null,
+        launchUri:
+          deps.systemIntegration?.schedulesLaunchUri?.({ hostId: LOCAL_HOST_ID, scheduleId }) ?? null,
       });
     }
   };
@@ -948,6 +979,39 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     }, options.gitRefreshMs);
   };
 
+  /**
+   * WP-161 (§2 D): a scheduled run is attended once a decision or questions in text are open (the user
+   * takes part); its deadline counts from its first `working` (the plan's maximum run time, if any).
+   */
+  const trackScheduledRun = (s: EntryState, next: StatusFacts, at: Date): void => {
+    if (s.entry.scheduledRun === null) return;
+    if (openDecisionCount(next) > 0 || next.openTextQuestions > 0) s.markAttended();
+    const run = s.entry.scheduledRun;
+    if (run.workStartedAt !== null || next.runState !== 'working') return;
+    const minutes =
+      scheduleState().schedules.find((plan) => plan.id === run.scheduleId)?.maxRuntimeMinutes ?? null;
+    const deadlineAt = minutes === null ? null : new Date(at.getTime() + minutes * 60_000).toISOString();
+    s.patch((e) =>
+      e.scheduledRun?.workStartedAt !== null
+        ? e
+        : { ...e, scheduledRun: { ...e.scheduledRun, workStartedAt: at.toISOString(), deadlineAt } },
+    );
+  };
+
+  /** WP-160: what the planner sees of one run (null = an ordinary session). */
+  const runStateOf = (s: EntryState): ScheduledRunState | null =>
+    s.entry.scheduledRun === null
+      ? null
+      : {
+          entry: s.entry,
+          facts: s.facts,
+          queued: s.queue.count(),
+          retryScheduled: s.retryTimer !== null,
+          worktreeSetup: s.worktreeSetup,
+          heldStart: s.heldStart !== null || s.entry.pendingStart !== null,
+          scheduledTurn: s.runtime?.scheduled ?? false,
+        };
+
   const core: EngineCore = {
     backend: deps.backend,
     claude: deps.claude,
@@ -1008,6 +1072,23 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         reportError(error, 'catalogs.setLimit');
       }
       core.scheduleHostState();
+    },
+    accountLimit: (profileId) => accountLimits.get(profileId) ?? null,
+    laterPromptNotice: (s, notice, preview) => {
+      if (shuttingDown || publisher === null) return;
+      const settings = stores.settings.get();
+      const clients = publisher.presence();
+      focusHistory = observeFocus(focusHistory, clients);
+      const route = routeLaterPromptNotice(
+        clients,
+        s.id,
+        toasts.available(),
+        settings.notifications,
+        focusHistory,
+        isProjectMuted(s.entry, settings.notifications.mutedProjects),
+      );
+      const body = preview.slice(0, LIMITS.notificationBodyChars);
+      deliverNotification(s, route, clients, settings, body === '' ? null : body, null, notice);
     },
     models: (profileId) => modelCache.get(profileId) ?? null,
     setModels: (profileId, catalog) => {
@@ -1077,6 +1158,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         }
       }
       if (decisionsCleared(prev, next) || textQuestionsCleared(prev, next)) clearNotifications(s.id);
+      // WP-161 (§2 D): the maximum run time of a scheduled run.
+      trackScheduledRun(s, next, at);
       planSleep(s, pub.presence());
       // WP-160 (§4.7): a scheduled run that ran into the limit continues by itself (at most 3 times).
       autoContinueOnLimit(core, s, prev, next);
@@ -1154,6 +1237,14 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       // WP-159: so do its "questions in text" (Parallax's own, like the draft).
       stores.textQuestions?.remove(s.id).catch((error: unknown) => {
         log.warn({ err: error, entryId: s.id }, 'text questions of a removed entry could not be deleted');
+      });
+      // WP-161: and its messages scheduled for later (discarded with the entry).
+      s.laterPrompts = [];
+      stores.laterPrompts?.remove(s.id).catch((error: unknown) => {
+        log.warn(
+          { err: error, entryId: s.id },
+          'messages scheduled for later of a removed entry could not be deleted',
+        );
       });
       // HostState.profiles[].entryCount changed.
       publishHostState();
@@ -1301,6 +1392,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     }
     // WP-151: a start prompt held by an interrupted worktree setup waits again ("Start anyway").
     await restoreHeldStart(core, s);
+    // WP-161: messages scheduled for later (loaded only when the registry cache says there are some).
+    await restoreLaterPrompts(core, s);
     s.touch();
   };
 
@@ -1470,6 +1563,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
           stores.commandCatalogs.flush(),
           stores.drafts?.flush(),
           stores.textQuestions?.flush(),
+          stores.laterPrompts?.flush(),
         ]);
         for (const result of flushes) {
           if (result.status === 'rejected')
@@ -1499,9 +1593,9 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       await Promise.resolve(planner).catch((error: unknown) => {
         log.error({ err: error }, 'emergency stop: the plans were not written');
       });
-      // The dropped plans ("continue") must not come back after a crash.
+      // The dropped plans ("continue") must not come back after a crash – nor held messages unheld.
       if (storesFlushed) return;
-      await stores.registry.flush().catch((error: unknown) => {
+      await Promise.all([stores.registry.flush(), stores.laterPrompts?.flush()]).catch((error: unknown) => {
         log.error({ err: error }, 'emergency stop: registry not flushed');
       });
     },
@@ -1676,20 +1770,30 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     },
 
     scheduledRuns: () =>
-      [...states.values()].flatMap((s) =>
-        s.entry.scheduledRun === null
-          ? []
-          : [
-              {
-                entry: s.entry,
-                facts: s.facts,
-                queued: s.queue.count(),
-                retryScheduled: s.retryTimer !== null,
-                worktreeSetup: s.worktreeSetup,
-                heldStart: s.heldStart !== null || s.entry.pendingStart !== null,
-              },
-            ],
-      ),
+      [...states.values()].flatMap((s) => {
+        const run = runStateOf(s);
+        return run === null ? [] : [run];
+      }),
+
+    async stopScheduledRun(entryId, minutes, due) {
+      const s = states.get(entryId);
+      if (s === undefined || shuttingDown) return null;
+      const stopped = await stopEntryWork(core, s, (): ScheduleRunStopped | null => {
+        const run = runStateOf(s);
+        if (shuttingDown || run === null || !due(run, now())) return null;
+        const stop: ScheduleRunStopped = { at: now().toISOString(), minutes };
+        // First: the stop hint ("Stopped by Parallax") is on the entry before its process ends.
+        s.patch((e) =>
+          e.scheduledRun === null ? e : { ...e, scheduledRun: { ...e.scheduledRun, stopped: stop } },
+        );
+        return stop;
+      });
+      if (stopped !== null) {
+        log.warn({ entryId, minutes }, 'scheduled run stopped after the maximum run time of its plan');
+        s.flush();
+      }
+      return stopped;
+    },
 
     profileLimit(profileId) {
       let newest: Entry | null = null;
