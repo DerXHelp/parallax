@@ -28,6 +28,9 @@
  * failed setup) releases the held prompt. WP-123: every command remembers the stop epoch of its arrival;
  * after an emergency stop (stopWork.ts) it starts nothing and sends nothing any more. WP-141 (ADR-294):
  * `decision.reviewPlan`/`cancelPlanReview` (planReview/run.ts) and `decision.resolvePlanFinding` (broker).
+ * WP-161: `session.schedulePrompt`/`session.laterPrompt` ("Send later", laterPrompts.ts; archiving discards
+ * them); every own command on the run of a plan marks it attended (never stopped for its maximum run
+ * time) – except those that only read or touch Parallax's own marks (`UNATTENDED_COMMANDS`).
  */
 import { rm, rmdir } from 'node:fs/promises';
 import { LIMITS, type ClientId, type PermissionMode, type ProfileId } from '@shared/common';
@@ -60,7 +63,6 @@ import { applyModelSettings, claudeModelOf, updateClaudeModel } from './claudeSe
 import { cancelContinue, planContinue } from './continuePlan';
 import {
   assertEntryGate,
-  assertNotStopped,
   assertWithoutWork,
   commandError,
   errorMessage,
@@ -85,6 +87,8 @@ import { readSubagentTranscript } from './subagentTranscript';
 import { capTitle, implementPlanPrompt, newConversation, titleFromPrompt } from './summary';
 import { handleReviewCommand, isReviewCommand } from './review';
 import { reportUndelivered } from './stopWork';
+import { discardLaterPrompts, laterPromptAction, schedulePrompt } from './laterPrompts';
+import { deliverOwnPrompt } from './ownPrompt';
 import { regenerateTitle } from './titles';
 import { setUnread } from './unread';
 import {
@@ -169,6 +173,24 @@ const SETUP_BLOCKED: ReadonlySet<EntryCommand['name']> = new Set<EntryCommand['n
   'session.openInTerminal',
   'session.switchConversation',
   'decision.respond',
+]);
+
+/**
+ * WP-161 (§2 D): commands that do not count as the user taking part in a scheduled run – they only read,
+ * or touch what is Parallax's own (draft, unread mark, pin).
+ */
+const UNATTENDED_COMMANDS: ReadonlySet<EntryCommand['name']> = new Set<EntryCommand['name']>([
+  'transcript.loadEarlier',
+  'session.getContext',
+  'session.refreshModels',
+  'session.info',
+  'session.subagentTranscript',
+  'session.consoleCommand',
+  'plan.list',
+  'plan.read',
+  'session.setDraft',
+  'session.setUnread',
+  'session.setPinned',
 ]);
 
 function notImplemented(name: string): CommandError {
@@ -479,15 +501,18 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
   const core = engine.core;
   // WP-111 (ADR-251): nothing starts in a worktree that is still created or set up.
   if (SETUP_BLOCKED.has(cmd.name) && setupRunning(s)) throw setupBusy(s);
+  // WP-161 (§2 D): the user took part in this run – Parallax never stops it for its maximum run time.
+  if (!UNATTENDED_COMMANDS.has(cmd.name)) s.markAttended();
   switch (cmd.name) {
     case 'session.sendPrompt':
       // "Start anyway" after a failed setup: the held prompt first.
       if (s.worktreeSetup?.state === 'failed') await releaseHeldStart(core, s, since, clientId);
       return sendPrompt(core, s, cmd, clientId, since);
-    // WP-161 stubs (Teil 1): implemented by 161a (`laterPrompts.ts`).
+    // WP-161: "Send later" (laterPrompts.ts).
     case 'session.schedulePrompt':
+      return schedulePrompt(core, s, cmd);
     case 'session.laterPrompt':
-      throw commandError('NOT_IMPLEMENTED', { command: cmd.name });
+      return laterPromptAction(core, s, cmd, since, clientId);
     case 'session.interrupt':
       return interrupt(core, s);
     case 'session.setModel': {
@@ -914,23 +939,6 @@ async function sendPrompt(
 ): Promise<CommandResult<'session.sendPrompt'>> {
   const text = cmd.prompt.text;
   const list = cmd.prompt.attachments;
-  /** An own prompt: no auto-retry, no scheduled "continue" (ADR-112), the prompt title. */
-  const accept = (): void => {
-    s.cancelRetry();
-    cancelContinue(s);
-    // WP-160 (§4.7): the user took over this run – no automatic "continue" for it any more.
-    const run = s.entry.scheduledRun;
-    if (run !== null && !run.autoContinueEnded) {
-      s.patch((e) => ({ ...e, scheduledRun: { ...run, autoContinueEnded: true } }));
-    }
-    if (s.entry.titleSource === 'none') {
-      const title = titleFromPrompt(text);
-      if (title !== null) {
-        s.promptTitle = title;
-        s.patch((e) => ({ ...e, title, titleSource: 'prompt' }));
-      }
-    }
-  };
   // ADR-146: every paste occurs in the text (nothing changes otherwise).
   const pastes = checkPastes(text, cmd.prompt.pastes);
   // WP-77 (ADR-210): the draft the prompt was sent from – cleared once the prompt went out, unless a
@@ -945,12 +953,16 @@ async function sendPrompt(
       files: core.stores.attachments !== null,
     });
     const attachments = await materializeAttachments(core.stores.attachments, s.id, checked);
-    assertNotStopped(core, since, s.id);
     // CR2-04: only a prompt past both checks changes plan, retry and title (the title still shows
-    // before its own start waits for an orphan check).
-    accept();
-    if (s.runtime === null) await startRuntime(s, core, { byClientId: clientId, since });
-    const sent = deliverPrompt(s, core, text, cmd.priority, since, { attachments, pastes, own: true });
+    // before its own start waits for an orphan check). WP-161: the core shared with "Send later".
+    const sent = await deliverOwnPrompt(core, s, {
+      text,
+      attachments,
+      pastes,
+      priority: cmd.priority,
+      since,
+      byClientId: clientId,
+    });
     // WP-159: the answers go out with this prompt ("sent (queued)" until it is delivered).
     s.textQuestions.markPending(cmd.textQuestionIds ?? [], sent);
     return sent;
@@ -998,6 +1010,8 @@ async function setArchived(
     s.patch((e) => ({ ...e, archived: true }));
     // ADR-112: a scheduled "continue" is dropped (timer, continueAt, wakeupAt).
     cancelContinue(s);
+    // WP-161: so are the messages scheduled for later.
+    discardLaterPrompts(core, s);
     // WP-64: the remote session in the Claude app ends with the archiving (the wish stays).
     await endRemoteBeforeClose(core, s);
     await closeRuntime(s, core, 'archive');

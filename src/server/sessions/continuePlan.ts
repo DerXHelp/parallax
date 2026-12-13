@@ -17,6 +17,10 @@
  *   it is sent only while the session still stands in the limit (`rateLimitedUntil` set – a later
  *   allowed event, e.g. because the CLI continued itself, clears it), idle or asleep, with nothing queued
  *   and no open decision (`autoContinueAllowed`). After a restart such a plan is an ordinary one.
+ *
+ * WP-161 (§2 D): every wait for the limit moves the deadline of a scheduled run (`scheduledRun.deadlineAt`)
+ * by its length – planned (`planContinue`, a replaced plan counts from its own time) and a "continue"
+ * that came late (the computer slept).
  */
 import type { ScheduledRun } from '@shared/schedules';
 import { openDecisionCount, type StatusFacts } from '@shared/status';
@@ -44,6 +48,10 @@ export function planContinue(core: EngineCore, s: EntryState, auto = false): str
   const now = core.now();
   const until = s.facts.rateLimitedUntil;
   const at = until !== null && Date.parse(until) > now.getTime() ? until : now.toISOString();
+  // WP-161: the wait moves the run's deadline (a replaced future plan was counted up to its time).
+  const previous = s.entry.continueAt === null ? Number.NaN : Date.parse(s.entry.continueAt);
+  const from = previous > now.getTime() ? previous : now.getTime();
+  shiftDeadline(s, Date.parse(at) - from);
   s.patch((e) => (e.continueAt === at ? e : { ...e, continueAt: at }));
   s.autoContinue = auto;
   s.reduce({ type: 'wakeup', at });
@@ -149,6 +157,14 @@ export function autoContinueAllowed(facts: StatusFacts, queued: number): boolean
   );
 }
 
+/** WP-161 (§2 D): moves the deadline of a scheduled run that has one by `ms` (nothing for 0). */
+export function shiftDeadline(s: EntryState, ms: number): void {
+  const deadline = s.entry.scheduledRun?.deadlineAt ?? null;
+  if (deadline === null || !Number.isFinite(ms) || ms === 0) return;
+  const deadlineAt = new Date(Date.parse(deadline) + ms).toISOString();
+  s.patch((e) => (e.scheduledRun === null ? e : { ...e, scheduledRun: { ...e.scheduledRun, deadlineAt } }));
+}
+
 function armContinue(core: EngineCore, s: EntryState, at: string): void {
   s.continueTimer?.cancel();
   s.continueTimer = null;
@@ -170,6 +186,8 @@ async function fireContinue(core: EngineCore, s: EntryState, at: string): Promis
   }
   const auto = s.autoContinue;
   cancelContinue(s);
+  // WP-161: a "continue" that came late (the computer slept) waited that much longer.
+  shiftDeadline(s, core.now().getTime() - Date.parse(at));
   if (s.entry.archived || s.facts.runState === 'external') return;
   if (auto && !autoContinueAllowed(s.facts, s.queue.count())) {
     core.log.info(

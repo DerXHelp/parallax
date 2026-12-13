@@ -88,7 +88,7 @@ describe('automatic continue of a scheduled run (WP-160 §4.7)', () => {
       autoContinues: 1,
       autoContinueEnded: false,
       attended: false,
-      workStartedAt: null,
+      workStartedAt: sampleTime(),
       deadlineAt: null,
       stopped: null,
     });
@@ -107,8 +107,9 @@ describe('automatic continue of a scheduled run (WP-160 §4.7)', () => {
     expect(h.stores.registry.get(entryId)?.continueAt).toBeNull();
     expect(h.stores.registry.get(entryId)?.scheduledRun).toMatchObject({
       autoContinueEnded: true,
-      attended: false,
-      workStartedAt: null,
+      // WP-161: an own prompt – never stopped for the plan's maximum run time.
+      attended: true,
+      workStartedAt: sampleTime(),
       deadlineAt: null,
       stopped: null,
       autoContinues: 0,

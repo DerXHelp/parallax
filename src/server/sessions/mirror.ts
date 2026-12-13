@@ -154,6 +154,8 @@ export function baseView(o: {
   latestPlanVersion?: number | null;
   availableOutputStyles?: string[];
   draft?: Draft | null;
+  /** WP-161: the messages scheduled for later (views). */
+  laterPrompts?: LaterPromptView[];
 }): SessionViewState {
   const current = currentConversation(o.entry);
   return {
@@ -173,6 +175,7 @@ export function baseView(o: {
       latestPlanVersion: o.latestPlanVersion ?? null,
       availableOutputStyles: o.availableOutputStyles ?? [],
       draft: o.draft ?? null,
+      laterPrompts: o.laterPrompts ?? [],
     }),
   };
 }

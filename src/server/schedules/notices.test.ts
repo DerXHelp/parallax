@@ -193,3 +193,47 @@ describe('ids', () => {
     for (const id of ids) expect(id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
+
+describe('stage 2 (WP-161)', () => {
+  it('skipped for a limit: its kind, the threshold percentage only for the threshold', () => {
+    const { notices, delivered } = setup();
+    notices.skipped(A, {
+      reason: 'limit',
+      since: null,
+      limitUntil: sampleTime(600),
+      cause: `threshold:${sampleTime(600)}`,
+      limitKind: 'threshold',
+      thresholdPercent: 80,
+    });
+    notices.skipped(B, {
+      reason: 'limit',
+      since: null,
+      limitUntil: sampleTime(600),
+      cause: `limit:${sampleTime(600)}`,
+      limitKind: 'overage',
+      thresholdPercent: 80,
+    });
+    expect(delivered.map((d) => [d.scheduleIds[0], d.limitKind, d.thresholdPercent])).toEqual([
+      [A.id, 'threshold', 80],
+      [B.id, 'overage', null],
+    ]);
+  });
+
+  it('stopped: one notice with the minutes and the session; muted projects get none', () => {
+    const { notices, delivered } = setup({ muted: ['D:\\work\\b'] });
+    const entryId = sampleId('en', 7);
+    notices.stopped(A, { entryId, minutes: 60 });
+    notices.stopped(B, { entryId, minutes: 60 });
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({
+      kind: 'stopped',
+      scheduleIds: [A.id],
+      names: ['Plan A'],
+      count: 1,
+      stoppedMinutes: 60,
+      entryId,
+      reason: null,
+      limitKind: null,
+    });
+  });
+});
