@@ -68,6 +68,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Eine abgelehnte Aktion zeigt jetzt, wer sie blockiert hat (etwa der Auto-Modus), wann, was versucht wurde und warum;
   der lange Text an Claude ist zugeklappt. Lehnt der Auto-Modus etwas in einem Subagenten ab, steht das in dessen
   Karte, mit „1 blockiert“ im Kopf, statt lose unter dem Ende des Turns (fix/ablehnung-im-agenten).
+- In einer schmalen Seitenleiste überlappen sich die Reiter nicht mehr: Jeder behält seine Beschriftung, nur der Name im
+  Reiter „Datei“ bzw. „Agent“ wird gekürzt; reicht der Platz nicht, blendet die Leiste am Rand aus und lässt sich mit dem
+  Mausrad seitlich scrollen (fix/panel-tabs).
 
 ### Sicherheit
 - Eine bekannte Lücke (niedrig) in `minimatch`, das `@fastify/static` mitbringt, ist geschlossen: `minimatch` 11.0.10;
