@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "cliVersion": "2.1.346",
-  "sdkVersion": "0.3.335",
-  "checkedAt": "2026-12-13T14:19:11.465Z",
+  "sdkVersion": "0.3.341",
+  "checkedAt": "2026-12-13T15:58:04.068Z",
   "model": "claude-haiku-5-5",
   "permissionMode": "default",
   "outputStyle": "default",
@@ -135,6 +135,7 @@
     "remote_control_available",
     "sandbox_enabled",
     "session_state",
+    "stored_login_organization_uuid",
     "user_output_styles_dir",
     "work_in_flight"
   ],
