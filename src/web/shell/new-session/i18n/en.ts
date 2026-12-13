@@ -161,4 +161,6 @@ export const en = {
   },
   /** WP-160: opens the form of a new schedule with the computer, folder, profile and worktree choice above. */
   schedule: 'Run regularly…',
+  /** WP-161: the same with one-off plans (the form opens with "Once" an hour ahead). */
+  scheduleLater: 'Start later or regularly…',
 };

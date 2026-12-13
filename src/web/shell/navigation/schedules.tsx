@@ -1,4 +1,4 @@
-import { ClockIcon } from 'lucide-react';
+import { ClockAlertIcon, ClockIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -23,6 +23,9 @@ import { DEFAULT_FEATURE_SLOTS, useFeatureSlots } from '../slots';
  * · 1 missed"), the clock button of the rail (dot on problems), the badge of a run ("Scheduled · 09:00",
  * tooltip with plan and due time) and who may create a plan (entries in "New session", the favorites and
  * the settings menu). Times in the window's zone (`@web/lib/schedules`).
+ * WP-161: done one-off plans are not counted (the line stays while one of them has a problem); the badge of
+ * a message scheduled for later ("Message · 09:00", `summary.laterPromptAt`) and of held ones (a problem,
+ * `summary.laterPromptsHeld`).
  */
 
 /** The dialog "Schedules" (list; `hostId` + `draft`: the form of a new plan). False: nobody took it. */
@@ -70,12 +73,15 @@ function selectScheduleLists(state: ClientState): (readonly ScheduleSummary[])[]
   return lists;
 }
 
-/** Count, next start and problems over every computer; null while nothing is to be shown. */
+/**
+ * Count, next start and problems over every computer; null while nothing is to be shown (WP-161: only
+ * done one-off plans without a problem).
+ */
 function useSchedulesOverview(): SchedulesOverview | null {
   const slot = useSchedulesSlot();
   const lists = useStore(clientStore, useShallow(selectScheduleLists));
   const overview = useMemo(() => summarizeSchedules(lists), [lists]);
-  return slot && overview.count > 0 ? overview : null;
+  return slot && (overview.count > 0 || overview.problems > 0) ? overview : null;
 }
 
 type Translate = ReturnType<typeof useI18n>['t'];
@@ -101,6 +107,7 @@ function Dot() {
 /**
  * The line at the top of the sidebar (only with plans): "Scheduled (3) · next 09:00", with problems since
  * the user last looked "· 1 missed" (or "· 2 problems") in the warning color. A click opens the dialog.
+ * WP-161: only done one-off plans left, one of them with a problem: "Schedules · 1 missed".
  */
 export function SchedulesLine() {
   const { t, language } = useI18n();
@@ -121,7 +128,11 @@ export function SchedulesLine() {
         }}
       >
         <ClockIcon aria-hidden className="size-3" />
-        <span className="shrink-0">{t('navigation.schedules.line', { count: overview.count })}</span>
+        <span className="shrink-0">
+          {overview.count > 0
+            ? t('navigation.schedules.line', { count: overview.count })
+            : t('navigation.schedules.lineDone')}
+        </span>
         {next === null ? null : (
           <>
             <Dot />
@@ -223,6 +234,52 @@ export function ScheduleBadge({ text, className }: { text: string; className?: s
     <span data-slot="row-scheduled" className={cn('flex shrink-0 items-center gap-0.5', className)}>
       <ClockIcon aria-hidden className="size-3 shrink-0" />
       {text}
+    </span>
+  );
+}
+
+/**
+ * WP-161: the badge of messages scheduled for later in a sidebar row – "Message · 09:00" (`laterPromptAt`,
+ * the earliest waiting one) or, as a problem, "Message held" (`laterPromptsHeld`: stopped by the emergency
+ * stop, too late, failed – they wait for the user); the row's tooltip names both.
+ */
+export interface LaterPromptTexts {
+  /** The badge: held ones first (a problem), else the next due time. */
+  badge: string;
+  held: boolean;
+  /** Tooltip lines (`held`: the line of the held ones, in the warning color). */
+  details: { text: string; held: boolean }[];
+}
+
+export function useLaterPromptTexts(at: string | null, held: number, now: number): LaterPromptTexts | null {
+  const { t, language } = useI18n();
+  if (at === null && held <= 0) return null;
+  const details: LaterPromptTexts['details'] = [];
+  let badge: string | null = null;
+  if (held > 0) {
+    badge = t('navigation.schedules.messageHeld', { count: held });
+    details.push({ text: t('navigation.schedules.messageHeldDetail', { count: held }), held: true });
+  }
+  if (at !== null) {
+    const parts = dueParts(at, now, language);
+    badge ??= t('navigation.schedules.message', { when: whenText(t, parts) });
+    const due = { weekday: parts.weekday, date: parts.date, time: parts.time };
+    details.unshift({ text: t('navigation.schedules.messageDetail', due), held: false });
+  }
+  return { badge: badge ?? '', held: held > 0, details };
+}
+
+/** The badge of messages scheduled for later (warning color while some are held). */
+export function LaterPromptBadge({ texts }: { texts: LaterPromptTexts }) {
+  const Icon = texts.held ? ClockAlertIcon : ClockIcon;
+  return (
+    <span
+      data-slot="row-later-prompt"
+      data-held={texts.held || undefined}
+      className={cn('flex shrink-0 items-center gap-0.5', texts.held && 'text-warning font-medium')}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" />
+      {texts.badge}
     </span>
   );
 }

@@ -323,3 +323,104 @@ describe('the badge of a run', () => {
     expect(await detailOf(TODAY)).toBe('Plan „Check dependencies“, Termin Mo 14.12. 09:00');
   });
 });
+
+describe('WP-161: done one-off plans', () => {
+  const ONCE = { date: '2026-12-13', time: '09:00' };
+
+  it('are not counted; only done ones left: the line stays while one of them has a problem', () => {
+    const done = plan(2, { once: ONCE, completedAt: iso(at(13, 9)), nextDueAt: null });
+    giveHost(LOCAL_HOST_ID, [plan(1), done]);
+    const { unmount } = renderSidebar();
+    expect(line()?.textContent).toContain('Scheduled (1)');
+    unmount();
+
+    giveHost(LOCAL_HOST_ID, [done]);
+    const second = renderSidebar();
+    expect(line()).toBeNull();
+    second.unmount();
+
+    const missed = sampleScheduleRun({ outcome: 'missed', entryId: null });
+    giveHost(LOCAL_HOST_ID, [{ ...done, problems: 1, lastRun: missed }]);
+    renderSidebar();
+    expect(line()?.textContent).toBe('Schedules·1 missed');
+    expect(slotText('schedules-next')).toBeNull();
+  });
+});
+
+describe('WP-161: the badge of messages scheduled for later', () => {
+  const LATER = sampleSummary({
+    entryId: sampleId('en', 5),
+    title: 'With a message for later',
+    laterPromptAt: iso(at(15, 9)),
+  });
+  const HELD = sampleSummary({
+    entryId: sampleId('en', 6),
+    title: 'With a held message',
+    laterPromptAt: iso(at(14, 18)),
+    laterPromptsHeld: 2,
+  });
+  const PLAIN = sampleSummary({ entryId: sampleId('en', 7), title: 'Plain session' });
+
+  function rowOf(summary: SessionSummary): HTMLElement {
+    const row = document.querySelector<HTMLElement>(
+      `[data-session-row="${makeSessionKey(LOCAL_HOST_ID, summary.entryId)}"]`,
+    );
+    if (row === null) throw new Error(`row ${summary.title} missing`);
+    return row;
+  }
+
+  function badgeOf(summary: SessionSummary): HTMLElement | null {
+    return rowOf(summary).querySelector<HTMLElement>('[data-slot="row-later-prompt"]');
+  }
+
+  async function detailsOf(summary: SessionSummary): Promise<{ text: string; held: boolean }[]> {
+    const user = userEvent.setup();
+    await user.hover(rowOf(summary));
+    const details = await waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>('[data-slot="row-later-prompt-detail"]')];
+      if (found.length === 0) throw new Error('detail missing');
+      return found.map((element) => ({
+        text: element.textContent,
+        held: element.className.includes('text-warning'),
+      }));
+    });
+    await user.unhover(rowOf(summary));
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="row-later-prompt-detail"]')).toBeNull();
+    });
+    return details;
+  }
+
+  it('"Message · Tue 09:00"; held ones as a problem; a plain session has none', () => {
+    giveHost(LOCAL_HOST_ID, [], { summaries: [LATER, HELD, PLAIN] });
+    renderSidebar();
+    expect(badgeOf(LATER)?.textContent).toBe(`Message · Tue ${formatTime(at(15, 9), 'en')}`);
+    expect(badgeOf(LATER)?.dataset.held).toBeUndefined();
+    expect(badgeOf(HELD)?.textContent).toBe('2 messages held');
+    expect(badgeOf(HELD)?.dataset.held).toBe('true');
+    expect(badgeOf(HELD)?.className).toContain('text-warning');
+    expect(badgeOf(PLAIN)).toBeNull();
+  });
+
+  it('the tooltip names the due time and the held ones', async () => {
+    giveHost(LOCAL_HOST_ID, [], { summaries: [LATER, HELD] });
+    renderSidebar();
+    expect(await detailsOf(LATER)).toEqual([
+      { text: `Scheduled message, due Tue 12/15 ${formatTime(at(15, 9), 'en')}`, held: false },
+    ]);
+    expect(await detailsOf(HELD)).toEqual([
+      { text: `Scheduled message, due Mon 12/14 ${formatTime(at(14, 18), 'en')}`, held: false },
+      { text: '2 scheduled messages are held – open the session to send or discard them.', held: true },
+    ]);
+  });
+
+  it('German', () => {
+    act(() => {
+      setLanguage('de');
+    });
+    giveHost(LOCAL_HOST_ID, [], { summaries: [LATER, { ...HELD, laterPromptsHeld: 1 }] });
+    renderSidebar();
+    expect(badgeOf(LATER)?.textContent).toBe('Nachricht · Di 09:00');
+    expect(badgeOf(HELD)?.textContent).toBe('Nachricht angehalten');
+  });
+});

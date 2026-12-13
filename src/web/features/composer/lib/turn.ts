@@ -64,3 +64,19 @@ export function onlyBackgroundWork(
 ): boolean {
   return workOnlyInBackground(facts) && queuedInDetail === 0 && lastTurnEnded(items);
 }
+
+/**
+ * WP-161: did the user send an own message to the main agent after `iso` (the moment Parallax stopped a
+ * scheduled run)? Then the hint "Stopped by Parallax" is history. Looks back from the newest item until
+ * one is not newer than `iso`.
+ */
+export function ownPromptSince(items: readonly TranscriptItem[], iso: string): boolean {
+  const from = Date.parse(iso);
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+    if (item === undefined) continue;
+    if (Date.parse(item.at) <= from) return false;
+    if (item.kind === 'user_message' && item.parentToolUseId === null && item.origin === 'human') return true;
+  }
+  return false;
+}

@@ -462,5 +462,16 @@ export const en = {
     /** The plan was deleted (its runs stay). */
     detailDeleted: 'Scheduled run, due {weekday} {date} {time}',
     menuItem: 'Schedules…',
+    /** WP-161: only done one-off plans are left (one of them with a problem). */
+    lineDone: 'Schedules',
+    /** WP-161: a message scheduled for later (`summary.laterPromptAt`). */
+    message: 'Message · {when}',
+    messageDetail: 'Scheduled message, due {weekday} {date} {time}',
+    /** WP-161: held messages (emergency stop, too late, failed) wait for the user – a problem. */
+    messageHeld: { one: 'Message held', other: '{count} messages held' },
+    messageHeldDetail: {
+      one: 'A scheduled message is held – open the session to send or discard it.',
+      other: '{count} scheduled messages are held – open the session to send or discard them.',
+    },
   },
 };

@@ -53,7 +53,7 @@ import { PROFILE_BG } from './profile-colors';
 import { RemoteControlIcon, showsRemoteInRow, useRemoteControlTexts } from './remote-control';
 import { startRename, useRenaming } from './rename';
 import { RenameField } from './RenameField';
-import { ScheduleBadge, useScheduledRunTexts } from './schedules';
+import { LaterPromptBadge, ScheduleBadge, useLaterPromptTexts, useScheduledRunTexts } from './schedules';
 import { SessionLineText, useSessionLineText } from './session-line';
 import {
   SIDEBAR_ACTIONS,
@@ -328,6 +328,9 @@ export const SessionRow = memo(function SessionRow({
   const lineText = useSessionLineText(line);
   // WP-160 (§4.8): a run of a plan – "Scheduled · 09:00" in the last line, plan and due time in the tooltip.
   const scheduled = useScheduledRunTexts(summary.scheduledRun, scheduleName, now);
+  // WP-161: messages scheduled for later – "Message · 09:00", held ones as a problem.
+  const later = useLaterPromptTexts(summary.laterPromptAt, summary.laterPromptsHeld, now);
+  const detailsAfterBadges = showPath || branch !== null || model !== null;
   const actions =
     contextOpen || menuOpen ? sessionActions(SIDEBAR_ACTIONS, sessionKey, summary, 'sidebar') : [];
   const unavailable = hostAvailability !== 'available';
@@ -476,7 +479,9 @@ export const SessionRow = memo(function SessionRow({
                     </>
                   )}
                   {scheduled === null ? null : <ScheduleBadge text={scheduled.badge} />}
-                  {scheduled !== null && (showPath || branch !== null || model !== null) ? <Dot /> : null}
+                  {scheduled !== null && (later !== null || detailsAfterBadges) ? <Dot /> : null}
+                  {later === null ? null : <LaterPromptBadge texts={later} />}
+                  {later !== null && detailsAfterBadges ? <Dot /> : null}
                   {/* Grouped: the group header names the folder. Path and branch shrink, the model stays;
                       in the path the folder before the project folder gives way first (WP41-02).
                       WP-127: the effort is in the tooltip and the session header only – in the row it
@@ -518,6 +523,17 @@ export const SessionRow = memo(function SessionRow({
                     {scheduled.detail}
                   </span>
                 )}
+                {later === null
+                  ? null
+                  : later.details.map((detail) => (
+                      <span
+                        key={detail.text}
+                        data-slot="row-later-prompt-detail"
+                        className={detail.held ? 'text-warning' : 'text-muted-foreground'}
+                      >
+                        {detail.text}
+                      </span>
+                    ))}
                 {summary.runningTasks === null ? null : (
                   <Suspense fallback={null}>
                     <RowTasksDetail

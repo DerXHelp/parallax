@@ -148,4 +148,5 @@ export const de: typeof en = {
     existingHint: 'Wähle den Worktree, in dem die Session läuft.',
   },
   schedule: 'Regelmäßig ausführen…',
+  scheduleLater: 'Später oder regelmäßig starten…',
 };

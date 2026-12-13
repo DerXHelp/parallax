@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { TranscriptItem } from '@shared/model';
 import { INITIAL_STATUS_FACTS } from '@shared/status';
 import { sampleItems, sampleSystemItems } from '@shared/samples';
-import { lastTurnEnded, onlyBackgroundWork, workOnlyInBackground, type TurnFacts } from './turn';
+import {
+  lastTurnEnded,
+  onlyBackgroundWork,
+  ownPromptSince,
+  workOnlyInBackground,
+  type TurnFacts,
+} from './turn';
 
 const BACKGROUND: TurnFacts = { ...INITIAL_STATUS_FACTS, runState: 'working', backgroundTasks: 1 };
 
@@ -60,5 +66,39 @@ describe('turn or only background work (B18)', () => {
     expect(
       onlyBackgroundWork(BACKGROUND, [...launchTurn(), sampleItems.userMessage({ id: 'p', order: 9 })], 0),
     ).toBe(false);
+  });
+});
+
+describe('ownPromptSince (WP-161: hint "Stopped by Parallax")', () => {
+  const STOPPED = '2026-12-14T10:00:00.000Z';
+  const before = '2026-12-14T09:59:00.000Z';
+  const after = '2026-12-14T10:01:00.000Z';
+
+  it('only an own message of the main agent after the stop counts', () => {
+    const items = [
+      sampleItems.userMessage({ order: 1, at: before }),
+      sampleItems.turnResult({ order: 2, at: before }),
+    ];
+    expect(ownPromptSince(items, STOPPED)).toBe(false);
+    expect(
+      ownPromptSince([...items, sampleItems.userMessage({ id: 'p2', order: 3, at: after })], STOPPED),
+    ).toBe(true);
+    // Not typed by the user, or a subagent's prompt: the hint stays.
+    expect(
+      ownPromptSince(
+        [...items, sampleItems.userMessage({ id: 'p3', order: 3, at: after, origin: 'other' })],
+        STOPPED,
+      ),
+    ).toBe(false);
+    expect(
+      ownPromptSince(
+        [
+          ...items,
+          sampleItems.userMessage({ id: 'p4', order: 3, at: after, parentToolUseId: 'toolu_agent' }),
+        ],
+        STOPPED,
+      ),
+    ).toBe(false);
+    expect(ownPromptSince([], STOPPED)).toBe(false);
   });
 });
