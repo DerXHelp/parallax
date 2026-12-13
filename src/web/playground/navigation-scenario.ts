@@ -1,6 +1,13 @@
 import { LOCAL_HOST_ID, makeSessionKey, type EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
-import type { Conversation, HostState, SessionSummary, Settings } from '@shared/model';
+import {
+  laterPromptSchema,
+  type Conversation,
+  type HostState,
+  type LaterPrompt,
+  type SessionSummary,
+  type Settings,
+} from '@shared/model';
 import type { Command, SessionSnapshot } from '@shared/protocol';
 import {
   sampleContextGauge,
@@ -12,11 +19,14 @@ import {
   sampleItems,
   sampleProfileSummary,
   sampleRateLimitInfo,
+  sampleSchedule,
+  sampleScheduleRun,
   sampleSessionSnapshot,
   sampleStatusFacts,
   sampleSummary,
   sampleUuid,
 } from '@shared/samples';
+import type { Schedule, ScheduleRun } from '@shared/schedules';
 import type { StatusFacts } from '@shared/status';
 import type { FakeAck, FakeHost } from '@web/state/fake-host';
 
@@ -423,4 +433,110 @@ export function navigationData(now: number, settings: Settings): NavigationData 
     sessions: snapshots(now),
     onCommand: navigationCommands,
   };
+}
+
+// ---- WP-161: plans and messages scheduled for later in the sidebar ----
+
+/** The problems of the line "Scheduled" in a demo: one kind, all three, or none (the rail without dot). */
+export type NavigationScheduleProblems = 'missed' | 'skipped' | 'failed' | 'mixed' | 'none';
+
+const DAY = 24 * HOUR;
+
+/** Tomorrow 09:00 in the window's time (the next start of the active plan). */
+function tomorrowNine(now: number): string {
+  const today = new Date(now);
+  return iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 9, 0).getTime());
+}
+
+function problemRun(now: number, n: number, outcome: 'missed' | 'skipped' | 'failed'): ScheduleRun {
+  const due = now - n * HOUR;
+  return sampleScheduleRun({
+    id: sampleId('sr', 0x700 + n),
+    dueAt: iso(due),
+    at: iso(due + MINUTE),
+    outcome,
+    reason: outcome === 'skipped' ? 'previous_waiting' : null,
+    missed: outcome === 'missed' ? { count: 1, capped: false, from: iso(due), until: iso(due) } : null,
+    entryId: null,
+    error: outcome === 'failed' ? makeError('CLAUDE_NOT_LOGGED_IN') : null,
+  });
+}
+
+/**
+ * The plans of a demo: an active one (next start tomorrow 09:00), a done one-off plan (not counted any
+ * more) and – by `problems` – plans whose last runs were missed, skipped or failed (never seen).
+ */
+export function navigationSchedules(
+  now: number,
+  problems: NavigationScheduleProblems,
+): { schedule: Schedule; runs: ScheduleRun[] }[] {
+  const plan = (n: number, name: string, p: Partial<Schedule> = {}): Schedule =>
+    sampleSchedule({
+      id: sampleId('sc', 0x700 + n),
+      name,
+      cwd: 'D:\\work\\auth-service',
+      createdAt: iso(now - 7 * DAY),
+      updatedAt: iso(now - 7 * DAY),
+      nextDueAt: tomorrowNine(now),
+      ...p,
+    });
+  const yesterday = new Date(now - DAY);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const plans: { schedule: Schedule; runs: ScheduleRun[] }[] = [
+    { schedule: plan(1, 'Check dependencies'), runs: [] },
+    {
+      schedule: plan(2, 'Release notes draft', {
+        once: {
+          date: `${String(yesterday.getFullYear())}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`,
+          time: '16:00',
+        },
+        completedAt: iso(now - DAY),
+        nextDueAt: null,
+      }),
+      runs: [],
+    },
+  ];
+  const kinds: readonly ('missed' | 'skipped' | 'failed')[] =
+    problems === 'none' ? [] : problems === 'mixed' ? ['missed', 'skipped', 'failed'] : [problems];
+  kinds.forEach((kind, index) => {
+    plans.push({
+      schedule: plan(10 + index, `Nightly ${kind} check`),
+      runs: [problemRun(now, index + 1, kind)],
+    });
+  });
+  return plans;
+}
+
+/**
+ * A demo of the sidebar with plans (`features.schedules`, `schedulesV2`) and – `laterPrompts` – messages
+ * scheduled for later: "Refactoring Auth-Service" waits with one (tomorrow 09:00), "Landing page copy" has
+ * a held one (missed by more than an hour) and a waiting one, "Fix the login redirect" is a run of a plan.
+ */
+export function setUpNavigationSchedules(
+  host: FakeHost,
+  now: number,
+  options: { problems: NavigationScheduleProblems; laterPrompts: boolean },
+): void {
+  host.setHostState({
+    ...host.hostState,
+    features: { ...host.hostState.features, schedules: true, schedulesV2: true },
+  });
+  host.setSchedules(navigationSchedules(now, options.problems));
+  if (!options.laterPrompts) return;
+  const prompt = (n: number, p: Partial<LaterPrompt>): LaterPrompt =>
+    laterPromptSchema.parse({
+      id: sampleId('lp', 0x700 + n),
+      text: 'Please run the integration tests again and summarize the failures.',
+      sendAt: tomorrowNine(now),
+      createdAt: iso(now - HOUR),
+      ...p,
+    });
+  host.setLaterPrompts(NAVIGATION_ENTRIES.auth, [prompt(1, {})]);
+  host.setLaterPrompts(NAVIGATION_ENTRIES.landing, [
+    prompt(2, { held: 'late', sendAt: iso(now - 3 * HOUR) }),
+    prompt(3, { sendAt: iso(now + 2 * HOUR) }),
+  ]);
+  host.patchSummary(NAVIGATION_ENTRIES.redirect, {
+    scheduledRun: { scheduleId: sampleId('sc', 0x701), dueAt: iso(now - 20 * MINUTE), stopped: null },
+  });
 }

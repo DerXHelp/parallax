@@ -49,6 +49,7 @@ import type {
 } from '@shared/protocol';
 import {
   SAMPLE_IDS,
+  sampleBlobRef,
   sampleContextBreakdown,
   sampleDetail,
   sampleFileInfo,
@@ -1380,8 +1381,10 @@ export class FakeHost {
           ...fields,
           // WP-161: like the server – a missing field (older web) keeps the stored value.
           once: once === undefined ? (kept?.once ?? null) : once,
-          maxRuntimeMinutes: maxRuntimeMinutes === undefined ? (kept?.maxRuntimeMinutes ?? null) : maxRuntimeMinutes,
-          startBelowPercent: startBelowPercent === undefined ? (kept?.startBelowPercent ?? null) : startBelowPercent,
+          maxRuntimeMinutes:
+            maxRuntimeMinutes === undefined ? (kept?.maxRuntimeMinutes ?? null) : maxRuntimeMinutes,
+          startBelowPercent:
+            startBelowPercent === undefined ? (kept?.startBelowPercent ?? null) : startBelowPercent,
           completedAt: null,
           id,
           // A plan paused by the emergency stop stays so until it is resumed.
@@ -2201,7 +2204,8 @@ export class FakeHost {
 
   private schedulePrompt(cmd: CommandOf<'session.schedulePrompt'>): FakeAck {
     const summary = this.summaries.get(cmd.entryId);
-    if (summary === undefined) return { ok: false, error: makeError('ENTRY_NOT_FOUND', { entryId: cmd.entryId }) };
+    if (summary === undefined)
+      return { ok: false, error: makeError('ENTRY_NOT_FOUND', { entryId: cmd.entryId }) };
     const count = [...this.laterPrompts.values()].filter((p) => p.entryId === cmd.entryId).length;
     if (count >= LIMITS.laterPromptsMax) {
       return { ok: false, error: makeError('VALIDATION_FAILED', { field: 'laterPrompts', reason: 'max' }) };
@@ -2211,11 +2215,13 @@ export class FakeHost {
     if (cmd.when.kind === 'afterReset' && reset === null) {
       return { ok: false, error: makeError('VALIDATION_FAILED', { field: 'when', reason: 'no_limit' }) };
     }
-    const sendAt = cmd.when.kind === 'at' ? cmd.when.sendAt : new Date(Date.parse(reset ?? now) + 120_000).toISOString();
+    const sendAt =
+      cmd.when.kind === 'at' ? cmd.when.sendAt : new Date(Date.parse(reset ?? now) + 120_000).toISOString();
     const prompt: LaterPrompt = {
       id: sampleId('lp', this.nextLaterPrompt++),
       text: cmd.prompt.text,
-      attachments: [],
+      // The fake keeps no upload metadata: a sample reference per uploaded blob (enough for `take`).
+      attachments: cmd.prompt.attachments.map((a) => sampleBlobRef({ blobId: a.blobId })),
       pastes: cmd.prompt.pastes,
       sendAt,
       afterReset: cmd.when.kind === 'afterReset',

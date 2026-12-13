@@ -2,6 +2,7 @@ import {
   ArchiveIcon,
   ChevronDownIcon,
   CircleDotIcon,
+  ClockIcon,
   CornerDownRightIcon,
   FilePlusIcon,
   GitBranchIcon,
@@ -12,6 +13,7 @@ import {
   SquareIcon,
   SquareTerminalIcon,
   TerminalIcon,
+  TimerOffIcon,
   ZapIcon,
 } from 'lucide-react';
 import {
@@ -39,10 +41,12 @@ import {
 } from '@shared/common';
 import type { EntryId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
-import type { Decision, ModelOption, SlashCommandInfo, WorktreeSetup } from '@shared/model';
+import type { Decision, LaterPromptView, ModelOption, SlashCommandInfo, WorktreeSetup } from '@shared/model';
+import { isRemoteAllowedCommand } from '@shared/protocol';
+import type { ScheduleRunStopped } from '@shared/schedules';
 import type { RunState } from '@shared/status';
 import type { TextQuestion } from '@shared/text-questions';
-import { useT, type t as translateFn } from '@web/i18n';
+import { useFormat, useT, type t as translateFn } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { feedbackOverhead } from '@web/lib/plan-feedback';
 import { transferFiles, type IncomingFiles } from '@web/lib/transfer-files';
@@ -56,8 +60,9 @@ import { focusTextQuestion } from '@web/shell/text-question-focus';
 import { followTranscript } from '@web/shell/transcript-follow';
 import { errorPayloadOf } from '@web/state/connection';
 import { useSessionCapabilities } from '@web/state/host-platform';
-import { useSessionFeature, useTerminalAvailable } from '@web/state/hosts';
+import { useHostLevel, useSessionFeature, useTerminalAvailable } from '@web/state/hosts';
 import {
+  sendCommand,
   useDecisions,
   useSessionConnectionStatus,
   useSessionSelector,
@@ -127,6 +132,7 @@ import {
   type DraftPaste,
 } from './lib/pastes';
 import { loadProjectFiles } from './lib/project-files';
+import { mergeTakenPrompt, takeRefusal, type LaterWhen } from './lib/send-later';
 import {
   applyMenuEntry,
   buildMenuEntries,
@@ -149,14 +155,17 @@ import {
   type SendGuardVariant,
   type SendKind,
 } from './lib/text-question-answers';
-import { lastTurnEnded, workOnlyInBackground } from './lib/turn';
+import { lastTurnEnded, ownPromptSince, workOnlyInBackground } from './lib/turn';
 import { ModelPicker, type ModelPickerSection } from './ModelPicker';
 import { ModePicker } from './ModePicker';
+import type { SendLaterBlock } from './SendLater';
 import {
   addAttachmentFiles,
+  addAttachmentRefs,
   attachmentsOverTotal,
   getAttachments,
   releaseAttachments,
+  removeAttachment,
   restoreAttachments,
   takeAttachments,
   useAttachments,
@@ -193,6 +202,15 @@ interface GuardState {
   sessionKey: string;
   request: GuardRequest;
   variant: SendGuardVariant;
+  busy: boolean;
+  error: ErrorPayload | null;
+}
+
+/** WP-161: the popover "Send later" (`preset`: the rate-limit banner opened it with "after the reset"). */
+interface LaterState {
+  sessionKey: string;
+  preset: 'afterReset' | null;
+  /** `session.schedulePrompt` is on its way. */
   busy: boolean;
   error: ErrorPayload | null;
 }
@@ -265,6 +283,16 @@ const TextQuestionsCard = lazy(() =>
   loadTextQuestionsCard().then((module) => ({ default: module.TextQuestionsCard })),
 );
 const SendGuardContent = lazy(() => loadSendGuard().then((module) => ({ default: module.SendGuardContent })));
+/*
+ * WP-161 (start chunks): the bar of the messages scheduled for later (only while the session has some)
+ * and the content of "Send later" (only while it is open; preloaded when the send menu opens) are chunks
+ * of their own.
+ */
+const loadSendLater = () => import('./SendLater');
+const SendLaterContent = lazy(() => loadSendLater().then((module) => ({ default: module.SendLaterContent })));
+const LaterPromptsBar = lazy(() =>
+  import('./LaterPromptsBar').then((module) => ({ default: module.LaterPromptsBar })),
+);
 /** The error card of the @ list stands where the list would (above the field). */
 const MENTION_ERROR_CLASS = 'bg-popover absolute inset-x-0 bottom-full z-20 mb-1 rounded-md border shadow-lg';
 
@@ -389,6 +417,15 @@ function hasFiles(event: DragEvent): boolean {
  *   message, a passed slash command, `/plan <text>` (before the mode switches) or `/exit` (also from
  *   the menu, `/quit`) goes out while questions are open or answers unsent; only answered ones and a
  *   message go together without a question. Every sent prompt is an own action (`own-actions.ts`).
+ * - WP-161 (ADR-319, only with `HostState.features.schedulesV2`; another computer at the level
+ *   `manage`): the arrow next to Send (not for a side question or a slash command) offers "Send now"
+ *   (while Claude works – instead of its own button) and "Send later…": a popover at the send button
+ *   (`SendLater`, a lazy chunk; date and time in the window's time, "In 1 h", "Tomorrow 9:00", "After the
+ *   limit reset") sends `session.schedulePrompt`; success empties the field like sending. The bar above
+ *   the field (`LaterPromptsBar`, lazy) lists `detail.laterPrompts` – "Send now", "Edit" (back into the
+ *   field, after a draft as a new paragraph), "Discard"; the rate-limit banner opens the popover with
+ *   "After the limit reset". A scheduled run Parallax stopped after its maximum run time says so above
+ *   the field until Claude works again or the user writes.
  */
 export const Composer = memo(function Composer({ sessionKey }: { sessionKey: string }) {
   const archived = useSummarySelector<boolean>(sessionKey, (s) => s.archived, false);
@@ -547,6 +584,33 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   const openTextQuestions = textEntries.filter((q) => q.source === 'detected' && !q.dismissed).length;
   const [guardState, setGuardState] = useState<GuardState | null>(null);
   const guard = guardState?.sessionKey === sessionKey ? guardState : null;
+  // ---- WP-161: send later, the messages scheduled for later, a run Parallax stopped ----
+  const format = useFormat();
+  const schedulesV2 = useSessionFeature(sessionKey, 'schedulesV2');
+  const hostLevel = useHostLevel(parsedKey?.hostId);
+  /** The computer keeps messages for later – another computer only at the level `manage`. */
+  const canScheduleLater =
+    schedulesV2 &&
+    parsedKey !== null &&
+    (hostLevel === 'local' || isRemoteAllowedCommand('session.schedulePrompt', hostLevel));
+  const laterCount = useSessionSelector<number>(sessionKey, (v) => v.detail.laterPrompts.length, 0);
+  const runStopped = useSummarySelector<ScheduleRunStopped | null>(
+    sessionKey,
+    (s) => s.scheduledRun?.stopped ?? null,
+    null,
+  );
+  const stoppedAt = runStopped?.at ?? null;
+  const continuedAfterStop = useSessionSelector<boolean>(
+    sessionKey,
+    (v) => stoppedAt !== null && ownPromptSince(v.items, stoppedAt),
+    false,
+  );
+  const [laterState, setLaterState] = useState<LaterState | null>(null);
+  const later = laterState?.sessionKey === sessionKey ? laterState : null;
+  /** "Send later…" of the send menu opens the popover: the closing menu must not take the focus. */
+  const laterOpeningRef = useRef(false);
+  /** "Send later" was closed with Escape – the focus returns to the field. */
+  const laterEscapeRef = useRef(false);
 
   useEffect(() => {
     if (targetId !== null && shownRef.current?.id !== targetId) {
@@ -709,6 +773,16 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     !setupRunning &&
     value !== '' &&
     sendLength <= textLimit(pendingTarget, planOverhead);
+  // WP-161: "Send later" – a message (also the answer text of a decision), never a side question or a
+  // command; the popover says what keeps the field's content from being scheduled.
+  const laterAvailable = canScheduleLater && !sideMode && !value.startsWith('/');
+  const laterLength = answering ? expandPrompt(value, pastes).text.length : sendLength;
+  let laterBlock: SendLaterBlock | null = null;
+  if (!online || handoffPending) laterBlock = 'offline';
+  else if (value.startsWith('/')) laterBlock = 'command';
+  else if (attachmentsBlocked) laterBlock = 'uploads';
+  else if (value === '' && readyUploads === 0) laterBlock = 'empty';
+  else if (laterLength > LIMITS.promptChars) laterBlock = 'tooLong';
   const suggestion =
     answerTarget === null &&
     !sideMode &&
@@ -840,6 +914,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
 
   /** WP-159: the send guard asks first (popover at the send button). */
   const openGuard = (request: GuardRequest, variant: SendGuardVariant) => {
+    setLaterState(null);
     setGuardState({ sessionKey, request, variant, busy: false, error: null });
   };
 
@@ -1289,6 +1364,111 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     runNative('exit', '', true);
   };
 
+  // ---- WP-161: "Send later", "Edit" of a scheduled message ----
+
+  /** Opens "Send later" (send menu; the rate-limit banner with `afterReset`) – a message, no side question. */
+  const openLater = (preset: 'afterReset' | null) => {
+    setSideFor((current) => (current === sessionKey ? null : current));
+    setGuardState(null);
+    setLaterState({ sessionKey, preset, busy: false, error: null });
+  };
+
+  const closeLater = () => {
+    setLaterState(null);
+  };
+
+  /**
+   * `session.schedulePrompt` with the field's content – paste tokens replaced, their texts in `pastes`
+   * (like `sendMessage`), the finished attachments. Success empties the field like sending (text, chips,
+   * attachments; the computer clears the draft) – unless it was changed meanwhile. The send guard of the
+   * questions in text does not ask: nothing goes to Claude now. A refusal stays in the popover.
+   */
+  const scheduleLater = (when: LaterWhen) => {
+    if (entryId === null || later === null || later.busy) return;
+    const message = getDraftInput(sessionKey).trim();
+    const expanded = expandPrompt(message, getPastes(sessionKey));
+    const ready = getAttachments(sessionKey).filter((a) => a.status === 'done');
+    if (!online || isHandoffPending(sessionKey) || attachmentsHold() || message.startsWith('/')) return;
+    if ((expanded.text === '' && ready.length === 0) || expanded.text.length > LIMITS.promptChars) return;
+    const refs = ready.flatMap((a) => (a.ref === null ? [] : [{ blobId: a.ref.blobId }]));
+    setLaterState({ ...later, busy: true, error: null });
+    sendCommand(sessionKey, {
+      name: 'session.schedulePrompt',
+      entryId,
+      prompt: { text: expanded.text, attachments: refs, pastes: expanded.pastes },
+      when,
+    }).then(
+      () => {
+        setLaterState((current) => (current?.sessionKey === sessionKey ? null : current));
+        if (getDraftInput(sessionKey).trim() === message) {
+          clearDraft(sessionKey);
+          setLockedId(null);
+        }
+        for (const attachment of ready) removeAttachment(sessionKey, attachment.id);
+        textareaRef.current?.focus();
+      },
+      (caught: unknown) => {
+        const error = errorPayloadOf(caught);
+        setLaterState((current) =>
+          current?.sessionKey === sessionKey ? { ...current, busy: false, error } : current,
+        );
+      },
+    );
+  };
+
+  /**
+   * "Edit" in the bar: the message comes back into the field (`session.laterPrompt take`, the computer
+   * removes it) – its text with the paste chips, its attachments as chips. A draft stays and the message
+   * follows as a new paragraph (like "Take back", `mergeTakenPrompt`). Would attachments or chips exceed
+   * their limits together, nothing is taken (a notice says why); failures as a notice.
+   */
+  const editLater = (prompt: LaterPromptView): Promise<void> => {
+    if (entryId === null) return Promise.resolve();
+    const current = getDraftInput(sessionKey);
+    const refusal = takeRefusal(
+      {
+        attachments: getAttachments(sessionKey).length,
+        pastes: current.trim() === '' ? 0 : activePastes(current, getPastes(sessionKey)).length,
+      },
+      prompt,
+    );
+    if (refusal !== null) {
+      showTextNotice(
+        refusal === 'attachments'
+          ? 'composer.later.takeRefused.attachments'
+          : 'composer.later.takeRefused.pastes',
+        { max: refusal === 'attachments' ? LIMITS.attachmentsMax : LIMITS.pastesMax },
+        { sessionKey, tone: 'warning', id: `composer.later.${sessionKey}` },
+      );
+      return Promise.resolve();
+    }
+    return sendCommand(sessionKey, {
+      name: 'session.laterPrompt',
+      entryId,
+      laterId: prompt.id,
+      action: 'take',
+    }).then(
+      (result) => {
+        const taken = result.prompt;
+        if (taken === null) return;
+        const merged = mergeTakenPrompt(
+          getDraftInput(sessionKey),
+          getPastes(sessionKey),
+          taken,
+          (id, paste) => t('composer.pastes.token', { id: String(id), count: lineCount(paste) }),
+        );
+        // The message is one again, not a side question.
+        setSideFor((side) => (side === sessionKey ? null : side));
+        changeText(merged.text, merged.text.length, merged.pastes);
+        if (taken.attachments.length > 0) addAttachmentRefs(sessionKey, taken.attachments);
+        textareaRef.current?.focus();
+      },
+      (caught: unknown) => {
+        showErrorNotice(errorPayloadOf(caught), { sessionKey, id: `composer.later.${sessionKey}` });
+      },
+    );
+  };
+
   /** Tab/Enter/click in the menu: native commands without argument run, others are inserted. */
   const pickEntry = (entry: MenuEntry) => {
     if (entry.native !== null && NATIVE_WITHOUT_ARGUMENT.has(entry.native)) {
@@ -1541,6 +1721,8 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   const imagesWaitForMessage = (answerTarget !== null || sideMode) && attachments.length > 0;
   const setupHintId = `${inputId}-worktree-setup`;
   const guardHeadingId = `${inputId}-text-questions-guard`;
+  const laterHeadingId = `${inputId}-send-later`;
+  const sendMenu = answerTarget !== null || laterAvailable;
   const describedBy = [
     setupRunning ? setupHintId : null,
     hintTarget === null ? null : hintId,
@@ -1583,9 +1765,34 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       {rateLimited ? (
         <SlotBoundary resetKey={sessionKey} className="mb-1.5 p-0">
           <Suspense fallback={null}>
-            <RateLimitBanner sessionKey={sessionKey} />
+            <RateLimitBanner
+              sessionKey={sessionKey}
+              onScheduleAfterReset={
+                canScheduleLater
+                  ? () => {
+                      openLater('afterReset');
+                    }
+                  : undefined
+              }
+            />
           </Suspense>
         </SlotBoundary>
+      ) : null}
+      {laterCount === 0 ? null : (
+        <SlotBoundary resetKey={sessionKey} className="mb-1.5 p-0">
+          <Suspense fallback={null}>
+            <LaterPromptsBar sessionKey={sessionKey} onEdit={editLater} />
+          </Suspense>
+        </SlotBoundary>
+      )}
+      {runStopped !== null && !working && !continuedAfterStop ? (
+        <p
+          data-slot="composer-run-stopped"
+          className="text-muted-foreground mb-1 flex items-start gap-1.5 text-2xs"
+        >
+          <TimerOffIcon aria-hidden className="mt-px size-3 shrink-0" />
+          {t('composer.runStopped', { duration: format.duration(runStopped.minutes * 60_000) })}
+        </p>
       ) : null}
       {setupState === 'creating' || setupState === 'setup' ? (
         <p
@@ -1963,7 +2170,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
               {t('composer.stop')}
             </Button>
           ) : null}
-          {working && answerTarget === null && !commandDraft && !sideMode ? (
+          {working && answerTarget === null && !commandDraft && !sideMode && !laterAvailable ? (
             <Button
               variant="outline"
               size="sm"
@@ -1986,6 +2193,8 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
               aria-pressed={sideMode}
               className={cn(sideMode && 'bg-side-question-surface text-side-question')}
               onClick={() => {
+                // A side question is never sent later.
+                if (!sideMode) closeLater();
                 setSideFor(sideMode ? null : sessionKey);
                 textareaRef.current?.focus();
               }}
@@ -1993,11 +2202,14 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
               <MessageCircleQuestionIcon aria-hidden />
             </IconButton>
           )}
-          {/* WP-159: the send guard's popover hangs at the send button (non-modal, like "Implement"). */}
+          {/* WP-159: the send guard's popover hangs at the send button (non-modal, like "Implement");
+              WP-161: "Send later" uses the same place – one of them at a time. */}
           <Popover
-            open={guard !== null}
+            open={guard !== null || later !== null}
             onOpenChange={(open) => {
-              if (!open) closeGuard();
+              if (open) return;
+              closeGuard();
+              closeLater();
             }}
             modal={false}
           >
@@ -2007,7 +2219,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
                   size="sm"
                   data-action="send"
                   disabled={!canSend}
-                  className={cn(answerTarget !== null && 'rounded-r-none')}
+                  className={cn(sendMenu && 'rounded-r-none')}
                   onClick={() => {
                     submit('primary');
                   }}
@@ -2015,41 +2227,123 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
                   {sending > 0 ? <Spinner className="size-3" /> : <SendHorizontalIcon aria-hidden />}
                   {sendLabel}
                 </Button>
-                {answerTarget === null ? null : (
-                  <DropdownMenu modal={false}>
+                {sendMenu ? (
+                  <DropdownMenu
+                    modal={false}
+                    onOpenChange={(open) => {
+                      if (open && laterAvailable) loadSendLater().catch(() => undefined);
+                    }}
+                  >
                     <DropdownMenuTrigger asChild>
                       <Button
                         size="icon-sm"
+                        data-action="send-menu"
                         aria-label={t('composer.moreSend')}
                         title={t('composer.moreSend')}
-                        disabled={!canSend}
+                        disabled={laterAvailable ? !online || handoffPending : !canSend}
                         className="rounded-l-none"
                       >
                         <ChevronDownIcon aria-hidden />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          submit('message');
-                        }}
-                      >
-                        {t('composer.sendAsMessage')}
-                      </DropdownMenuItem>
-                      {working ? (
+                    <DropdownMenuContent
+                      align="end"
+                      onCloseAutoFocus={(event) => {
+                        // "Send later…" opened the popover: it takes the focus itself.
+                        if (!laterOpeningRef.current) return;
+                        laterOpeningRef.current = false;
+                        event.preventDefault();
+                      }}
+                    >
+                      {answerTarget === null ? null : (
                         <DropdownMenuItem
+                          disabled={!canSend}
+                          onSelect={() => {
+                            submit('message');
+                          }}
+                        >
+                          {t('composer.sendAsMessage')}
+                        </DropdownMenuItem>
+                      )}
+                      {working && !commandDraft ? (
+                        <DropdownMenuItem
+                          data-action="send-now"
+                          disabled={!canSend}
                           onSelect={() => {
                             submit('now');
                           }}
                         >
+                          {laterAvailable ? <ZapIcon aria-hidden /> : null}
                           {t('composer.sendNow')}
+                        </DropdownMenuItem>
+                      ) : null}
+                      {laterAvailable ? (
+                        <DropdownMenuItem
+                          data-action="send-later"
+                          onSelect={() => {
+                            laterOpeningRef.current = true;
+                            openLater(null);
+                          }}
+                        >
+                          <ClockIcon aria-hidden />
+                          {t('composer.later.menu')}
                         </DropdownMenuItem>
                       ) : null}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                )}
+                ) : null}
               </span>
             </PopoverAnchor>
+            {later === null ? null : (
+              <PopoverContent
+                side="top"
+                align="end"
+                data-slot="send-later-popover"
+                aria-labelledby={laterHeadingId}
+                className="w-80"
+                onOpenAutoFocus={(event) => {
+                  // The content focuses its first choice itself (also when its chunk comes later).
+                  event.preventDefault();
+                }}
+                onInteractOutside={(event) => {
+                  // Writing the message (or adding an attachment) meanwhile keeps it open.
+                  const target = event.target;
+                  if (target instanceof Node && rootRef.current?.contains(target) === true)
+                    event.preventDefault();
+                }}
+                onEscapeKeyDown={() => {
+                  laterEscapeRef.current = true;
+                }}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  if (!laterEscapeRef.current) return;
+                  laterEscapeRef.current = false;
+                  textareaRef.current?.focus();
+                }}
+              >
+                <SlotBoundary resetKey={sessionKey} className="p-0">
+                  <Suspense fallback={<Spinner className="size-3" />}>
+                    <SendLaterContent
+                      sessionKey={sessionKey}
+                      headingId={laterHeadingId}
+                      preset={later.preset}
+                      block={laterBlock}
+                      scheduledCount={laterCount}
+                      busy={later.busy}
+                      error={later.error}
+                      onSchedule={scheduleLater}
+                      onCancel={() => {
+                        closeLater();
+                        textareaRef.current?.focus();
+                      }}
+                      focusField={() => {
+                        textareaRef.current?.focus();
+                      }}
+                    />
+                  </Suspense>
+                </SlotBoundary>
+              </PopoverContent>
+            )}
             {guard === null ? null : (
               <PopoverContent
                 side="top"

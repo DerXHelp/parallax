@@ -215,6 +215,36 @@ export function addAttachmentFiles(sessionKey: string, files: readonly File[]): 
   return { added: added.length, overLimit: files.length - taken.length };
 }
 
+/** The chip name of a blob without a name (like `chipName`). */
+function refName(kind: AttachmentKind): string {
+  return kind === 'image' ? 'image' : kind === 'pdf' ? 'document.pdf' : 'file';
+}
+
+/**
+ * WP-161: chips of blobs already stored on the session's computer – "Edit" of a message scheduled for
+ * later brings its attachments back. Finished at once (no upload), without a preview (the blob is not in
+ * this window); beyond `LIMITS.attachmentsMax` they are left out (`overLimit`).
+ */
+export function addAttachmentRefs(sessionKey: string, refs: readonly BlobRef[]): AddResult {
+  const room = Math.max(0, LIMITS.attachmentsMax - listOf(sessionKey).length);
+  const taken = refs.slice(0, room);
+  const added: ComposerAttachment[] = taken.map((ref) => {
+    const kind = kindOfRef(ref, 'file');
+    return {
+      id: `attachment-${String(++counter)}`,
+      kind,
+      name: ref.name ?? refName(kind),
+      bytes: ref.bytes,
+      previewUrl: null,
+      status: 'done',
+      failure: null,
+      ref,
+    };
+  });
+  if (added.length > 0) setList(sessionKey, [...listOf(sessionKey), ...added]);
+  return { added: added.length, overLimit: refs.length - taken.length };
+}
+
 /** Removes a chip (aborts its upload, releases the preview). */
 export function removeAttachment(sessionKey: string, id: string): void {
   const list = listOf(sessionKey);

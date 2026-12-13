@@ -277,6 +277,47 @@ describe('"Run regularly…" in "New session"', () => {
   });
 });
 
+describe('WP-161: "Start later or regularly…" in "New session"', () => {
+  function renderForm() {
+    render(
+      <FeatureSlotsProvider slots={SLOTS}>
+        <TooltipProvider>
+          <NewSessionForm initialCwd={'D:\\work\\sample'} />
+        </TooltipProvider>
+      </FeatureSlotsProvider>,
+    );
+    captureRequests();
+  }
+
+  it('a computer with one-off plans: the form of a new plan starts as "once"', async () => {
+    giveHost(LOCAL_HOST_ID, localState({ features: features({ schedulesV2: true }) }));
+    renderForm();
+    expect(screen.queryByRole('button', { name: 'Run regularly…' })).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start later or regularly…' }));
+    await waitFor(() => {
+      expect(requests).toEqual([
+        {
+          kind: 'schedules',
+          hostId: LOCAL_HOST_ID,
+          draft: { cwd: 'D:\\work\\sample', profileId: WORK, worktree: false, once: true },
+        },
+      ]);
+    });
+  });
+
+  it('without them unchanged; German', () => {
+    giveHost(LOCAL_HOST_ID, localState());
+    renderForm();
+    expect(screen.queryByRole('button', { name: 'Start later or regularly…' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run regularly…' })).toBeTruthy();
+    act(() => {
+      setLanguage('de');
+    });
+    giveHost(LOCAL_HOST_ID, localState({ features: features({ schedulesV2: true }) }));
+    expect(screen.getByRole('button', { name: 'Später oder regelmäßig starten…' })).toBeTruthy();
+  });
+});
+
 describe('"Run regularly…" of a favorite', () => {
   async function renderSidebar(favoritesList: Favorite[] = [AUTH, SHOP], p: Partial<HostState> = {}) {
     const state = localState(p);

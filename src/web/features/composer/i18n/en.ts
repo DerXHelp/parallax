@@ -421,4 +421,76 @@ export const en = {
       failed: 'Not sent',
     },
   },
+  /**
+   * WP-161 (ADR-319): "Send later" – the split button's menu, the popover, the bar of the messages
+   * scheduled for later above the field, the action of the rate-limit banner.
+   */
+  later: {
+    menu: 'Send later…',
+    title: 'Send later',
+    shortcuts: 'Quick choices',
+    inOneHour: 'In 1 h',
+    tomorrow: 'Tomorrow {time}',
+    afterReset: 'After the limit reset (≈ {time})',
+    date: 'Date',
+    time: 'Time',
+    zone: 'Time of this window ({zone})',
+    afterResetHint: 'Sends once the limit is over – Parallax checks it again then.',
+    schedule: 'Schedule',
+    cancel: 'Cancel',
+    /** Why "Schedule" cannot act yet. */
+    problems: {
+      invalid: 'Enter a date and a time.',
+      soon: 'Pick a time at least {seconds} seconds ahead.',
+      far: 'Pick a time at most {days} days ahead.',
+      empty: 'Write the message in the message field first.',
+      command: 'Commands cannot be sent later – only messages.',
+      uploads: 'Wait for the attachments (or remove the failed ones).',
+      tooLong: 'The message is too long – at most {max} characters.',
+      max: 'At most {max} messages can wait per session.',
+      offline: 'Not connected.',
+    },
+    /** Refusals of the computer the popover words itself (others: the error text). */
+    errors: {
+      when: 'This time is not possible (any more) – pick another one.',
+      noLimit: 'No limit is known any more – pick a time.',
+    },
+    /** Rate-limit banner (`limited`, `scheduled`): opens the popover with "After the limit reset". */
+    afterResetAction: 'Own message after the reset…',
+    bar: {
+      label: 'Scheduled messages',
+      /** One message: "Scheduled message · Mon 09:00". */
+      one: 'Scheduled message · {when}',
+      count: { one: '{count} scheduled message', other: '{count} scheduled messages' },
+      next: 'next {when}',
+      heldCount: { one: '{count} held', other: '{count} held' },
+      at: {
+        today: '{time}',
+        week: '{weekday} {time}',
+        date: '{date} {time}',
+      },
+      afterReset: 'after the limit reset (≈ {when})',
+      preview: '– “{text}”',
+      attachments: { one: '{count} attachment', other: '{count} attachments' },
+      pastes: { one: '{count} pasted text', other: '{count} pasted texts' },
+      held: {
+        stop: 'Held (emergency stop)',
+        late: 'Missed – send now?',
+        failed: 'Not sent: {error}',
+        failedPlain: 'Not sent',
+      },
+      sendNow: 'Send now',
+      edit: 'Edit',
+      discard: 'Discard',
+      expand: 'Show the scheduled messages',
+      collapse: 'Hide the scheduled messages',
+    },
+    /** "Edit" with a draft in the field: together they would exceed a limit – nothing is taken. */
+    takeRefused: {
+      attachments: 'Too many attachments together (at most {max}) – send or remove the field’s first.',
+      pastes: 'Too many pasted texts together (at most {max}) – send or remove the field’s first.',
+    },
+  },
+  /** WP-161 (§2 D): Parallax ended a run of a plan after its maximum run time (`scheduledRun.stopped`). */
+  runStopped: 'Stopped by Parallax – the plan’s maximum run time ({duration}) was reached.',
 };

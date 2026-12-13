@@ -412,11 +412,12 @@ describe('answering a passage (§3.4)', () => {
     select(FIRST, 'Zwischenstand');
     await screen.findByRole('toolbar', { name: 'Answer this passage' });
     fireEvent.keyDown(document.body, { key: 'c' });
+    // Under the load of the full run the answer takes longer than waitFor's default second.
     await waitFor(() => {
       expect(addPassageCommands().map((cmd) => [cmd.itemId, cmd.quote.quote])).toEqual([
         [FIRST, 'Zwischenstand'],
       ]);
-    });
+    }, LAZY);
   });
 
   it('is disabled once the session holds as many passages as the server takes', async () => {

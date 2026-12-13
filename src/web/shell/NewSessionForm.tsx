@@ -224,6 +224,9 @@ export function NewSessionForm({
   const worktreeBlocks = worktree.waiting || worktree.request === null;
   const errorDetail = error === null ? null : gitErrorDetail(error);
   const canSchedule = useCanCreateSchedule(hostId);
+  // WP-161 (§2 A): a computer with one-off plans – "Start later or regularly…" opens the form with
+  // "Once" an hour ahead; an older one keeps "Run regularly…".
+  const scheduleOnce = canSchedule && hostState?.features.schedulesV2 === true;
 
   const scheduleThis = () => {
     const draft = {
@@ -231,6 +234,7 @@ export function NewSessionForm({
       ...(profile === null ? {} : { profileId: profile.id }),
       // A plan knows only "every run in a new worktree" – an existing worktree is no such choice.
       worktree: worktree.on && worktree.mode === 'new',
+      ...(scheduleOnce ? { once: true } : {}),
     };
     // The dialog closes first and gives the focus back to where it was opened from; the plans' dialog
     // opens after that, so it returns the focus there, too (an inline form has nothing to close).
@@ -525,7 +529,7 @@ export function NewSessionForm({
             onClick={scheduleThis}
           >
             <ClockIcon aria-hidden />
-            {t('newSession.schedule')}
+            {scheduleOnce ? t('newSession.scheduleLater') : t('newSession.schedule')}
           </Button>
         ) : null}
         <Button
