@@ -59,7 +59,8 @@ Lauf und Ergebnis: `docs/wp/DEPS-2026-12.md` §6.
 Auftrag und Ergebnis: `docs/wp/SDK-0.3.341.md`.
 
 - Vorgezogen auf Wunsch des Nutzers, wenige Stunden vor Ablauf der 4 Tage. Dafür steht genau diese Version unter
-  `minimumReleaseAgeExclude` (ADR-322); der Eintrag wird nach Ablauf der 4 Tage entfernt.
+  `minimumReleaseAgeExclude` (ADR-322). Den Eintrag hat der Koordinator am 13.12.2026 um 20:01 UTC entfernt, nach
+  Ablauf der 4 Tage; `pnpm install --frozen-lockfile` prüft seitdem wieder jeden Eintrag ohne Ausnahme.
 - Der Subagent hat das Upgrade mit Live-Aufnahme und Live-Smoke durchgezogen; Kosten 0,2180 USD.
   `askWhenAutoModeCannotCheck: true` ist eingeschaltet. Eine Aktion, die der Auto-Modus nicht prüfen konnte, kommt
   damit als Entscheidung, ohne dauerhafte Regelvorschläge.
