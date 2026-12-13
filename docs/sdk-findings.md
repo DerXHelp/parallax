@@ -1,9 +1,9 @@
 # SDK-Findings (WP-01: Spike gegen das echte `claude`)
 
-**Stand:** 07.12.2026 · **CLI** 2.1.337 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.335
-(`claudeCodeVersion` 2.1.335) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
-„Nachtrag 07.12.2026 (SDK-0.3.335)“ am Ende; davor „Nachtrag 02.12.2026 (SDK-0.3.327)“ und „Nachtrag 11.11.2026
-(SDK-0.3.322)“.
+**Stand:** 13.12.2026 · **CLI** 2.1.346 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.341
+(`claudeCodeVersion` 2.1.341) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
+„Nachtrag 13.12.2026 (SDK-0.3.341)“ am Ende; davor „Nachtrag 07.12.2026 (SDK-0.3.335)“, „Nachtrag 02.12.2026
+(SDK-0.3.327)“ und „Nachtrag 11.11.2026 (SDK-0.3.322)“.
 Ursprünglicher Spike: 15.10.2026 · **CLI** 2.1.300 (`C:\Users\<USER>\.local\bin\claude.exe`, Abo-Login
 „Claude Max“) · **SDK** 0.3.296 (`claudeCodeVersion` im SDK-Manifest: 2.1.296) · **Modell** `haiku`
 (= `claude-haiku-5-5`, 1M-Kontextfenster) · Node 26.4.0 · Windows 11.
@@ -11,8 +11,8 @@ Ursprünglicher Spike: 15.10.2026 · **CLI** 2.1.300 (`C:\Users\<USER>\.local\bi
 **Nachträge:** 16.10.2026 aus der Live-Abnahme WP-22 (`docs/wp/WP-22.md`, Abnahme 15.10., Nachprüfung
 16.10.2026; gleiche CLI 2.1.300 und SDK 0.3.296). Sie stehen als „Nachtrag 16.10.2026 (WP-22)“ bei den
 betroffenen Punkten; die ursprünglichen Befunde bleiben unverändert stehen. 18.10.2026 (WP-41),
-11.11.2026 (SDK-Upgrade 0.3.322), 02.12.2026 (SDK-Upgrade 0.3.327) und 07.12.2026 (SDK-Upgrade 0.3.335) stehen am
-Ende.
+11.11.2026 (SDK-Upgrade 0.3.322), 02.12.2026 (SDK-Upgrade 0.3.327), 07.12.2026 (SDK-Upgrade 0.3.335) und 13.12.2026
+(SDK-Upgrade 0.3.341) stehen am Ende.
 
 Der Plan wurde gegen SDK 0.3.299 / CLI 2.1.299 geprüft. Alle dort zitierten APIs existieren auch in
 0.3.296 (`perTaskStopAffordance`, `suppressAlwaysAllowRule`, `defaultToNo`, `toolConfig.askUserQuestion`,
@@ -23,9 +23,9 @@ und **untypisierte Zusatzfelder** (siehe unten).
 
 **Belege:** `szenario#seq` = Datei `test/fixtures/sdk/<szenario>.jsonl`, Event mit dieser `seq`.
 Belege in den Punkten 1–17 (und in Code-Kommentaren, die sie zitieren) meinen die Aufnahme mit CLI
-2.1.300; seit dem 02.12.2026 liegen in `test/fixtures/sdk/` die Aufnahmen mit 2.1.333 (andere `seq`/IDs).
+2.1.300; seit dem 13.12.2026 liegen in `test/fixtures/sdk/` die Aufnahmen mit 2.1.346 (andere `seq`/IDs).
 Frühere Fassungen der Fixtures finden sich in der Git-Historie (2.1.300: `git show 61a7d37:test/fixtures/sdk/<szenario>.jsonl`,
-2.1.322: `git show 32ef790:test/fixtures/sdk/<szenario>.jsonl`).
+2.1.322: `git show 32ef790:test/fixtures/sdk/<szenario>.jsonl`, 2.1.337: `git show 56be96f:test/fixtures/sdk/<szenario>.jsonl`).
 Befehlsausgaben sind mit `$` markiert (E-Mail/Org geschwärzt). Aufgezeichnet mit `pnpm record`
 (siehe „Recorder“). Rohaufzeichnungen liegen nur lokal in `.recordings/` (git-ignoriert).
 
@@ -896,3 +896,48 @@ SDK 0.3.327 → **0.3.335**, CLI 2.1.337, Haiku, Abo-Login (`apiKeySource: none`
 - Folge: Der Normalizer hängt das Item an den Parent des abgelehnten Aufrufs, nicht an die oberste Ebene (ADR-318).
 - Claude Codes eigenes Transkript hält am Fehler-`tool_result` zusätzlich `toolDenialKind: 'automode-blocked'` und
   `permissionDecision {reasonType, classifierCategory}`. Diese Felder kommen nicht über das SDK.
+
+## Nachtrag 13.12.2026 (SDK-0.3.341)
+
+SDK 0.3.335 → **0.3.341**, CLI 2.1.346, Haiku, Abo-Login (`apiKeySource: none`). Details, Kosten und Rückbau:
+`docs/wp/SDK-0.3.341.md` §2. Alle Fixtures außer `interrupt-requesting` sind neu aufgezeichnet (`record all`,
+10 Sessions); Belege `szenario#seq` aus früheren Nachträgen meinen die älteren Aufnahmen.
+
+- **Keine Normalizer-Lücke:** `unknownCounts` ist in allen Live-, Verlaufs- und Context-Snapshots und im Live-Smoke `{}`,
+  `ignoredCounts` unverändert (`queue-priority` `user/replay` 4), 0 Validierungs-Drops, keine neuen Message-Typen.
+  Die tolerant gelesenen Felder und die internen `Query`-Methoden sind in 0.3.341 weiter untypisiert bzw. vorhanden.
+- **`askWhenAutoModeCannotCheck`** (neu, Parallax setzt es für Sessions): Kann die Sicherheitsprüfung des Auto-Modus
+  einen Aufruf nicht beurteilen (Gateway ohne Prüfung, Ausfall), kommt er mit `autoModeUnchecked: true` an
+  `canUseTool`, statt den Lauf mit `is_error` zu beenden (so seit 0.3.337). Ein Erlauben gilt nur für diesen Aufruf;
+  Regel-Updates dazu verwirft die CLI. Mit Abo-Login prüft der Auto-Modus normal: Aufnahme und Smoke zeigen den Fall nicht.
+  `result.permission_denials[]` trägt dafür `auto_mode_unchecked` (`no_check_in_session` | `no_verdict`).
+- **Neue Felder, Parallax liest sie nicht:** `rate_limit_event.rate_limit_info.fastWeeklyPace {utilization, resetsAt}`,
+  `user.tool_result_meta[].call_ended` (auch im Verlauf), `system/task_started.accepts_messages` und
+  `background_tasks_changed.tasks[].accepts_messages`, `system/task_notification.report_message_uuids`;
+  `initializationResult()` neu `work_in_flight {busy, background_tasks, session_crons}`, `host_worded_asks`,
+  `host_worded_ask_rules`, `stored_login_organization_uuid` (bereinigt als `<ACCOUNT_ID>`).
+- **`task_notification`** (0.3.337) trägt bei `reason: 'unfinished_at_resume'` ein `task_type` (`local_agent` |
+  `local_workflow`); der Normalizer übernimmt es, wenn die Task sonst keinen Typ hat. Live nicht ausgelöst.
+- **Transkripte der CLI** enthalten `api-request-route`-Einträge (3–6 je Session, schon mit 2.1.337); `getSessionMessages`
+  liefert sie nie, der Verlaufs-Parser überginge sie ohnehin. Einträge `ai-title` schreibt 2.1.346 nicht mehr ins
+  Transkript; `system/session_title_changed` kommt live unverändert.
+- **`supportedModels()`:** 14 Zeilen wie bisher; die Zeilen mit voller Modell-ID tragen jetzt dieselben Beschreibungen wie
+  die Alias-Zeilen (`For complex work and everyday tasks`, `For your toughest challenges`, `Most efficient for simpler
+  tasks`).
+- **`init`:** gleiche Schlüssel und 41 Werkzeuge; Capabilities neu `rewind_replaces_restart_v1`,
+  `draft_activity_no_model_request_v1`. `TodoWrite`/`TaskCreate` fehlen weiter (ADR-156). `getContextUsage()` wie in
+  2.1.337 (Haiku: Fenster 400 000 per Experiment). `plugin_errors` kam nicht vor (keine Plugin-Fehler).
+- **`aborted: true`** an einer Assistant-Nachricht (seit 0.3.339 auch nach einem Verbindungsabbruch) erscheint in
+  `interrupt` wie bisher nach dem Stopp beim Streamen; der Text bleibt als abgebrochener Text stehen.
+- **Punkt 5 bestätigt:** Der Plan-Modus mit Haiku plant auf `claude-sonnet-5-5` (0,1518 von 0,2019 USD der Aufnahme).
+- **Neu in den Typen, live nicht ausgelöst:** Startgrund `org_signin_ended` (Parallax: Fallback
+  `CLAUDE_STARTUP_FAILED`), `PermissionDecisionClassification` `config`, `rename_session.source` `model`,
+  Sandbox `credentials.preset`, Settings `customHeadersHelper` und `lockedEffortLevel`. Weitere: SDK-0.3.341.md §2.7.
+
+| Verbrauch 13.12.2026 | Sessions | `result`s | USD |
+|---|---|---|---|
+| Aufnahme, `claude-haiku-5-5` | 10 | 28 | 0,0501 |
+| Aufnahme, `claude-sonnet-5-5` (Plan-Modus) | – | – | 0,1518 |
+| Live-Smoke `live.spec.ts` (6/6) | 1 | – | 0,0093 |
+| Live-Smoke `worktree-findings.spec.ts` (1/1) | 1 | – | 0,0068 |
+| **Summe** | **12** | | **0,2180** |
