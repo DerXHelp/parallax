@@ -15,6 +15,9 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
+- **pnpm 13:** `ignoredOptionalDependencies` (Plattform-Binaries des Agent SDK ausschließen) liest pnpm 13 nicht mehr;
+  vorher auf `overrides` mit `:optional` umstellen und prüfen, dass `node_modules` keine `claude-agent-sdk-*` enthält
+  (DEPS-2026-12 §6.3).
 - **Nächster Lauf der Abhängigkeiten** nach `docs/wp/DEPS-2026-11.md` §1 (Regel seit ADR-307: nur Versionen älter als
   4 Tage, pnpm prüft selbst).
 
