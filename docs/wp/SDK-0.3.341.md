@@ -10,6 +10,9 @@
 - Ziel ist **0.3.341**, die Wahl des Nutzers vom 13.12.2026. Veröffentlicht wurde sie am 09.12.2026 um 18:21:44 UTC;
   älter als 4 Tage ist sie ab dem 13.12.2026, 18:21:44 UTC.
 - pnpm setzt das Mindestalter selbst durch (`minimumReleaseAge: 5760`, strict). Den Wert nie abschwächen.
+- **Vorgezogen (Nutzer 13.12.2026, ADR-322):** Der Nutzer will das Upgrade sofort. Der Koordinator hat genau
+  `@anthropic-ai/claude-agent-sdk@0.3.341` unter `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` eingetragen; den
+  Eintrag nicht ändern, der Koordinator entfernt ihn nach Ablauf der 4 Tage.
 - `claudeCodeVersion` ist 2.1.341.
 
 ### `claude`
