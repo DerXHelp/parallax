@@ -1,5 +1,11 @@
 import type { Language } from '@shared/common';
-import { wallTimeOf, type ScheduleRecurrence, type Weekday } from '@shared/schedules';
+import {
+  isValidTimeZone,
+  wallTimeOf,
+  type ScheduleOnce,
+  type ScheduleRecurrence,
+  type Weekday,
+} from '@shared/schedules';
 import { formatList } from '@web/i18n/format';
 import type { ScheduleT } from '../i18n-lazy';
 
@@ -82,6 +88,11 @@ export function windowTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
+/** The zone a computer's times are in: its own when known (and valid here), else the window's. */
+export function zoneOrWindow(hostZone: string | null): string {
+  return hostZone !== null && isValidTimeZone(hostZone) ? hostZone : windowTimeZone();
+}
+
 /** A zone worth naming next to the times: the computer's, when it differs from the window's. */
 export function shownTimeZone(hostZone: string | null, windowZone: string = windowTimeZone()): string | null {
   return hostZone !== null && hostZone !== windowZone ? hostZone : null;
@@ -123,4 +134,54 @@ export function formatWhen(
     timeZone: resolved,
   }).format(date);
   return t('when.date', { date: day, time });
+}
+
+/** "Tue, 12/14" / "Di., 14.12." of a calendar day; with the year when it is not `currentYear`. */
+function dayText(year: number, month: number, day: number, language: Language, currentYear: number): string {
+  return dateFormat(language, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'numeric',
+    ...(year === currentYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  }).format(Date.UTC(year, month - 1, day));
+}
+
+/**
+ * The time of a one-off plan as stored – a wall time of the computer ("Tue, 12/14 09:00"), never
+ * converted; the year only when it is not the current one (in `zone`, null = the window's).
+ */
+export function formatOnce(
+  once: ScheduleOnce,
+  now: number,
+  zone: string | null,
+  t: ScheduleT,
+  language: Language,
+): string {
+  const [year, month, day] = once.date.split('-').map(Number);
+  const current = wallTimeOf(new Date(now), zone ?? windowTimeZone()).year;
+  return t('when.date', {
+    date: dayText(year ?? current, month ?? 1, day ?? 1, language, current),
+    time: once.time,
+  });
+}
+
+/** A point in time with its date in the computer's zone ("Tue, 12/14 09:00") – done and missed plans. */
+export function formatDateTime(
+  at: string,
+  now: number,
+  zone: string | null,
+  t: ScheduleT,
+  language: Language,
+): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  const resolved = zone ?? windowTimeZone();
+  const wall = wallTimeOf(date, resolved);
+  const current = wallTimeOf(new Date(now), resolved).year;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return t('when.date', {
+    date: dayText(wall.year, wall.month, wall.day, language, current),
+    time: `${pad(wall.hour)}:${pad(wall.minute)}`,
+  });
 }

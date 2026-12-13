@@ -15,6 +15,7 @@ import {
 import { DEMO_HOSTS, startHostsDemo, type RunningHostsDemo } from '@web/shell/hosts/hosts-demo';
 import type { NewSessionDemo } from '@web/shell/new-session/demo-host';
 import type { SchedulesSlotProps } from '@web/shell/slots';
+import { refreshClock } from '@web/state/clock';
 import type { FakeHost } from '@web/state/fake-host';
 import { getSelectedSession, setSelectedSession } from '@web/state/selection';
 import { resetClientStore } from '@web/state/store';
@@ -22,8 +23,12 @@ import { TooltipProvider } from '@web/ui/tooltip';
 import {
   DEMO_ENTRIES,
   DEMO_PLANS,
+  DEMO_RUNS,
+  DEMO_V2_PLANS,
   demoHostState,
   demoPlans,
+  demoV2Options,
+  demoWorktreeCommands,
   startScheduleDemo,
   type ScheduleDemoOptions,
 } from './lib/demo-host';
@@ -45,6 +50,7 @@ let demo: NewSessionDemo | null = null;
 let hostsDemo: RunningHostsDemo | null = null;
 
 afterEach(() => {
+  vi.useRealTimers();
   demo?.stop();
   demo = null;
   hostsDemo?.stop();
@@ -449,5 +455,312 @@ describe('SchedulesDialog – other computers (WP-160 §4.11)', () => {
     });
     expect(within(remote).getByRole('button', { name: 'Edit' })).toBeTruthy();
     expect(within(remote).getByRole('button', { name: 'Delete' })).toBeTruthy();
+  });
+});
+
+describe('SchedulesDialog – stage 2 (WP-161 §A, §D, §G)', () => {
+  /** Mon 2026-12-14 09:00 in Berlin (the demo computer's zone). */
+  const NOW = Date.UTC(2026, 11, 14, 8, 0);
+
+  async function startV2(options: ScheduleDemoOptions = {}): Promise<NewSessionDemo> {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    refreshClock();
+    return start({ ...demoV2Options(NOW), ...options });
+  }
+
+  async function openCleanup(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    const deps = await row(DEMO_PLANS.deps);
+    await user.click(within(deps).getByRole('button', { name: 'Clean up…' }));
+    const view = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-slot="run-cleanup"]');
+      if (found === null) throw new Error('cleanup missing');
+      return found;
+    });
+    // Every run checked (one after the other).
+    await waitFor(() => {
+      expect(view.querySelector('[data-slot="run-cleanup-checking"]')).toBeNull();
+    });
+    return view;
+  }
+
+  function cleanupRow(view: HTMLElement, entryId: string): HTMLElement {
+    const found = view.querySelector<HTMLElement>(
+      `[data-slot="run-cleanup-row"][data-entry-id="${entryId}"]`,
+    );
+    if (found === null) throw new Error(`run ${entryId} missing`);
+    return found;
+  }
+
+  const textsOf = (root: HTMLElement, slot: string) =>
+    [...root.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`)].map((element) => element.textContent);
+
+  function cleanupSteps(host: FakeHost) {
+    return host.commands.filter(
+      (cmd) =>
+        cmd.name === 'session.close' || cmd.name === 'worktree.remove' || cmd.name === 'session.setArchived',
+    );
+  }
+
+  it('one-off plans: their time, the result once done, "Schedule again" instead of Edit and no switch', async () => {
+    await startV2();
+    renderDialog();
+    const upcoming = await row(DEMO_V2_PLANS.upcoming);
+    expect(upcoming.querySelector('[data-slot="schedule-rhythm-text"]')?.textContent).toBe(
+      'One-off · Tue, 12/15 09:00',
+    );
+    expect(upcoming.querySelector('[data-slot="schedule-next"]')?.textContent).toBe('Next: tomorrow 09:00');
+    expect(within(upcoming).getByRole('switch', { name: '“Dependency update” active' })).toBeTruthy();
+
+    const done = await row(DEMO_V2_PLANS.done);
+    expect(done.dataset.done).toBe('true');
+    expect(done.querySelector('[data-slot="schedule-rhythm-text"]')?.textContent).toBe(
+      'One-off · Sun, 12/13 09:00',
+    );
+    expect(done.querySelector('[data-slot="schedule-done"]')?.textContent).toBe(
+      'Done · ran on Sun, 12/13 10:42',
+    );
+    expect(within(done).queryByRole('switch')).toBeNull();
+    expect(within(done).queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(within(done).getByRole('button', { name: 'Schedule again' })).toBeTruthy();
+    expect(within(done).getByRole('button', { name: 'Delete' })).toBeTruthy();
+
+    const missed = await row(DEMO_V2_PLANS.missed);
+    const missedLine = missed.querySelector('[data-slot="schedule-done"]');
+    expect(missedLine?.textContent).toBe('Missed on Fri, 12/11 06:30');
+    expect(missedLine?.className).toContain('text-warning');
+  });
+
+  it('the history names the threshold with its use, the paid extra usage and a run stopped after its time', async () => {
+    await startV2();
+    renderDialog();
+    const done = await row(DEMO_V2_PLANS.done);
+    const user = userEvent.setup();
+    await user.click(within(done).getByRole('button', { name: 'History' }));
+    const history = await within(done).findByRole('list', { name: 'History of “Release notes”' });
+    const text = history.textContent;
+    expect(text).toContain('Deferred until yesterday 09:40 – 5-hour window at 86 %');
+    expect(text).toContain('Deferred – limit reached until yesterday 10:40, extra usage would cost money');
+    expect(text).toContain('Started · stopped after 1 h');
+  });
+
+  it('"Schedule again" opens the form an hour ahead with everything else kept and saves the same plan', async () => {
+    const running = await startV2();
+    renderDialog();
+    const user = userEvent.setup();
+    await user.click(within(await row(DEMO_V2_PLANS.done)).getByRole('button', { name: 'Schedule again' }));
+    const root = await screen.findByRole('form');
+    expect(within(root).getByRole('radio', { name: 'One-off' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(root).getByLabelText<HTMLInputElement>('Date').value).toBe('2026-12-14');
+    expect(within(root).getByLabelText<HTMLInputElement>('Time').value).toBe('10:00');
+    expect(within(root).getByRole<HTMLTextAreaElement>('textbox', { name: 'Prompt' }).value).toBe(
+      'Write the release notes for the changes since the last tag.',
+    );
+    await user.click(within(root).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(calls(running.host, 'schedule.save')).toHaveLength(1);
+    });
+    expect(calls(running.host, 'schedule.save')[0]).toMatchObject({
+      schedule: {
+        id: DEMO_V2_PLANS.done,
+        name: 'Release notes',
+        once: { date: '2026-12-14', time: '10:00' },
+        maxRuntimeMinutes: 60,
+        startBelowPercent: 80,
+      },
+    });
+    await waitFor(async () => {
+      expect((await row(DEMO_V2_PLANS.done)).querySelector('[data-slot="schedule-next"]')?.textContent).toBe(
+        'Next: 10:00',
+      );
+    });
+    expect((await row(DEMO_V2_PLANS.done)).dataset.done).toBeUndefined();
+  });
+
+  it('cleanup: the runs with what the check found; preselected only merged, clean, finished runs', async () => {
+    await startV2();
+    renderDialog();
+    const deps = await row(DEMO_PLANS.deps);
+    expect(deps.querySelector('[data-slot="schedule-run-worktrees"]')?.textContent).toContain(
+      '4 worktrees of runs',
+    );
+    expect((await row(DEMO_V2_PLANS.done)).querySelector('[data-slot="schedule-run-worktrees"]')).toBeNull();
+    const user = userEvent.setup();
+    const view = await openCleanup(user);
+    expect(
+      within(view).getByRole('heading', { name: 'Worktrees of the runs of “Check dependencies”' }),
+    ).toBeTruthy();
+    const order = [...view.querySelectorAll<HTMLElement>('[data-slot="run-cleanup-row"]')].map(
+      (element) => element.dataset.entryId,
+    );
+    expect(order).toEqual([DEMO_RUNS.active, DEMO_RUNS.unpushed, DEMO_RUNS.dirty, DEMO_RUNS.merged]);
+    expect(textsOf(view, 'run-cleanup-facts')).toEqual([
+      'merged, clean',
+      'not merged, 3 commits not pushed',
+      'not merged, 2 files changed',
+      'merged, clean',
+    ]);
+    expect(cleanupRow(view, DEMO_RUNS.active).dataset.active).toBe('true');
+    expect(textsOf(view, 'run-cleanup-active')).toEqual([
+      'Running',
+      'Not running',
+      'Not running',
+      'Not running',
+    ]);
+    expect(cleanupRow(view, DEMO_RUNS.unpushed).textContent).toContain(
+      'The branch stays – it is not merged.',
+    );
+    expect(
+      [...view.querySelectorAll<HTMLElement>('[data-selected="true"]')].map(
+        (element) => element.dataset.entryId,
+      ),
+    ).toEqual([DEMO_RUNS.merged]);
+    expect(textsOf(view, 'run-cleanup-warning')).toEqual([]);
+    const submit = within(view).getByRole('button', { name: 'Clean up selected (1)' });
+    expect(submit.className).not.toContain('bg-destructive');
+  });
+
+  it('cleanup: a running run and unsaved work only when picked, with a warning; then close, remove, archive', async () => {
+    const running = await startV2();
+    renderDialog();
+    const user = userEvent.setup();
+    const view = await openCleanup(user);
+    await user.click(within(cleanupRow(view, DEMO_RUNS.active)).getByRole('checkbox'));
+    await user.click(within(cleanupRow(view, DEMO_RUNS.dirty)).getByRole('checkbox'));
+    expect(textsOf(cleanupRow(view, DEMO_RUNS.active), 'run-cleanup-warning')).toEqual([
+      'Still working – cleaning up ends the run.',
+    ]);
+    expect(textsOf(cleanupRow(view, DEMO_RUNS.dirty), 'run-cleanup-warning')).toEqual([
+      'Unsaved work is lost: 2 changed files.',
+    ]);
+    const submit = within(view).getByRole('button', { name: 'Clean up selected (3)' });
+    expect(submit.className).toContain('bg-destructive');
+    await user.click(submit);
+    await waitFor(() => {
+      expect(view.querySelectorAll('[data-result="done"]')).toHaveLength(3);
+    });
+    expect(textsOf(view, 'run-cleanup-done')).toEqual(['Cleaned up', 'Cleaned up', 'Cleaned up']);
+    expect(cleanupSteps(running.host)).toEqual([
+      { name: 'session.close', entryId: DEMO_RUNS.active },
+      {
+        name: 'worktree.remove',
+        entryId: DEMO_RUNS.active,
+        deleteBranch: true,
+        force: false,
+        skipTeardown: false,
+      },
+      { name: 'session.setArchived', entryId: DEMO_RUNS.active, archived: true },
+      { name: 'session.close', entryId: DEMO_RUNS.dirty },
+      {
+        name: 'worktree.remove',
+        entryId: DEMO_RUNS.dirty,
+        deleteBranch: false,
+        force: true,
+        skipTeardown: false,
+      },
+      { name: 'session.setArchived', entryId: DEMO_RUNS.dirty, archived: true },
+      { name: 'session.close', entryId: DEMO_RUNS.merged },
+      {
+        name: 'worktree.remove',
+        entryId: DEMO_RUNS.merged,
+        deleteBranch: true,
+        force: false,
+        skipTeardown: false,
+      },
+      { name: 'session.setArchived', entryId: DEMO_RUNS.merged, archived: true },
+    ]);
+    expect(running.host.summaries.get(DEMO_RUNS.merged)?.archived).toBe(true);
+    expect(running.host.summaries.get(DEMO_RUNS.unpushed)?.archived).toBe(false);
+    const back = view.querySelector<HTMLElement>('[data-action="run-cleanup-cancel"]');
+    if (back === null) throw new Error('back missing');
+    await user.click(back);
+    const deps = await row(DEMO_PLANS.deps);
+    await waitFor(() => {
+      expect(deps.querySelector('[data-slot="schedule-run-worktrees"]')?.textContent).toContain(
+        '1 worktree of runs',
+      );
+    });
+  });
+
+  it('cleanup: work that appeared since the check, a failed teardown with "Delete anyway", a failed check', async () => {
+    const base = demoWorktreeCommands({
+      teardownFails: new Set([DEMO_RUNS.merged]),
+      checkFails: new Set([DEMO_RUNS.dirty]),
+    });
+    const running = await startV2({
+      onCommand: (cmd, host) =>
+        cmd.name === 'worktree.remove' && cmd.entryId === DEMO_RUNS.unpushed && !cmd.force
+          ? { ok: false, error: makeError('WORKTREE_DIRTY', { dirtyFiles: 1, unpushedCommits: 3 }) }
+          : base(cmd, host),
+    });
+    renderDialog();
+    const user = userEvent.setup();
+    const view = await openCleanup(user);
+    expect(
+      cleanupRow(view, DEMO_RUNS.dirty).querySelector('[data-slot="run-cleanup-check-failed"]')?.textContent,
+    ).toMatch(/^Could not check: /);
+    await user.click(within(cleanupRow(view, DEMO_RUNS.dirty)).getByRole('checkbox'));
+    expect(textsOf(cleanupRow(view, DEMO_RUNS.dirty), 'run-cleanup-warning')).toEqual([
+      'Not checked – the computer refuses if there is open work.',
+    ]);
+    await user.click(within(cleanupRow(view, DEMO_RUNS.dirty)).getByRole('checkbox'));
+    await user.click(within(cleanupRow(view, DEMO_RUNS.unpushed)).getByRole('checkbox'));
+    await user.click(within(view).getByRole('button', { name: 'Clean up selected (2)' }));
+
+    // The unpushed run had changed files meanwhile: not removed, unselected, its facts updated.
+    const unpushed = cleanupRow(view, DEMO_RUNS.unpushed);
+    await waitFor(() => {
+      expect(unpushed.querySelector('[data-slot="run-cleanup-error"]')?.textContent).toBe(
+        'Not removed – open work: 1 changed file, 3 commits not pushed. Select it again to delete it anyway.',
+      );
+    });
+    expect(unpushed.dataset.selected).toBe('false');
+    expect(unpushed.querySelector('[data-slot="run-cleanup-facts"]')?.textContent).toBe(
+      'not merged, 1 file changed, 3 commits not pushed',
+    );
+    // The merged run's teardown failed: "Delete anyway" skips it.
+    const merged = cleanupRow(view, DEMO_RUNS.merged);
+    await waitFor(() => {
+      expect(merged.querySelector('[data-reason="teardown"]')?.textContent).toContain(
+        'The teardown failed (exit code 1).',
+      );
+    });
+    const anyway = within(merged).getByRole<HTMLButtonElement>('button', { name: 'Delete anyway' });
+    await waitFor(() => {
+      expect(anyway.disabled).toBe(false);
+    });
+    await user.click(anyway);
+    await waitFor(() => {
+      expect(merged.dataset.result).toBe('done');
+    });
+    expect(
+      cleanupSteps(running.host)
+        .filter((cmd) => cmd.name === 'worktree.remove')
+        .at(-1),
+    ).toEqual({
+      name: 'worktree.remove',
+      entryId: DEMO_RUNS.merged,
+      deleteBranch: true,
+      force: false,
+      skipTeardown: true,
+    });
+
+    // Picked again on purpose: with the warning, then deleted with `force` (its branch stays).
+    await user.click(within(unpushed).getByRole('checkbox'));
+    expect(textsOf(unpushed, 'run-cleanup-warning')).toEqual(['Unsaved work is lost: 1 changed file.']);
+    await user.click(within(view).getByRole('button', { name: 'Clean up selected (1)' }));
+    await waitFor(() => {
+      expect(unpushed.dataset.result).toBe('done');
+    });
+    expect(
+      cleanupSteps(running.host)
+        .filter((cmd) => cmd.name === 'worktree.remove')
+        .at(-1),
+    ).toEqual({
+      name: 'worktree.remove',
+      entryId: DEMO_RUNS.unpushed,
+      deleteBranch: false,
+      force: true,
+      skipTeardown: false,
+    });
   });
 });

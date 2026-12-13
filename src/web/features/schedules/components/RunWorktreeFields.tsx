@@ -6,7 +6,7 @@ import { Checkbox } from '@web/ui/checkbox';
 import { Label } from '@web/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@web/ui/select';
 import { useScheduleT } from '../i18n-lazy';
-import type { RecurrenceKind } from '../lib/form';
+import type { RhythmKind } from '../lib/form';
 import { useBaseBranches } from '../lib/use-form-data';
 
 /** Select value of "Current branch" (a colon is never part of a branch name). */
@@ -18,7 +18,8 @@ const CURRENT_BRANCH = ':current';
  * (an edited plan whose folder is no repository any more can switch it off; the server refuses it
  * with NOT_A_GIT_REPO). The base branch: the current one (default) or one of the repository's
  * branches. Hints: local project rules do not reach the new worktree; worktrees are not removed
- * automatically (interval plans).
+ * automatically (interval plans). WP-161: `byCwd` – the computer lists the repository's branches itself
+ * (`git.branches {cwd}`, `features.schedulesV2`).
  */
 export function RunWorktreeFields({
   hostId,
@@ -29,6 +30,7 @@ export function RunWorktreeFields({
   baseRef,
   kind,
   invalidBase,
+  byCwd,
   disabled,
   onChange,
 }: {
@@ -40,8 +42,10 @@ export function RunWorktreeFields({
   rules: PathRules;
   on: boolean;
   baseRef: string;
-  kind: RecurrenceKind;
+  kind: RhythmKind;
   invalidBase: boolean;
+  /** WP-161: the computer has `features.schedulesV2` (`git.branches {cwd}`). */
+  byCwd: boolean;
   disabled: boolean;
   onChange: (patch: { worktree?: boolean; baseRef?: string }) => void;
 }) {
@@ -49,7 +53,7 @@ export function RunWorktreeFields({
   const ids = { box: useId(), hint: useId(), base: useId(), baseHint: useId() };
   const lookup = useRepoWorktrees(hostId, cwd, enabled);
   const repo = lookup.status === 'repo' ? lookup : null;
-  const branches = useBaseBranches(hostId, repo?.repoRoot ?? null, repo?.worktrees ?? [], rules);
+  const branches = useBaseBranches(hostId, repo?.repoRoot ?? null, repo?.worktrees ?? [], rules, byCwd);
   if (repo === null && !on) return null;
   const current = repo?.worktrees.find((worktree) => worktree.main)?.branch ?? null;
   const base = baseRef.trim();

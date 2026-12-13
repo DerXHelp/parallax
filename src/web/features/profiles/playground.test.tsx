@@ -41,6 +41,7 @@ describe('profiles playground (WP-36 requirement 5)', () => {
       'editor-new',
       'editor-findings',
       'editor-in-use',
+      'editor-schedules',
       'settings-page',
     ]);
     expect(slots?.ProfilesSettings).toBe(ProfilesSettings);
@@ -65,6 +66,16 @@ describe('profiles playground (WP-36 requirement 5)', () => {
     await waitFor(() => {
       expect(within(browser).getAllByRole('option')).toHaveLength(3);
     });
+  });
+
+  it('shows the note of a profile that plans use (WP-161)', async () => {
+    show('editor-schedules');
+    const note = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('[data-slot="profile-schedules"]');
+      if (element === null) throw new Error('note not shown');
+      return element;
+    });
+    expect(note.textContent).toContain('Used by 2 schedules: Dependencies, Report.');
   });
 
   it('shows the editor with findings per line', async () => {

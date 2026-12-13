@@ -24,19 +24,24 @@ import { Label } from '@web/ui/label';
 import { Spinner } from '@web/ui/spinner';
 import { Textarea } from '@web/ui/textarea';
 import { useScheduleT } from '../i18n-lazy';
+import { zoneOrWindow } from '../lib/describe';
 import {
   autoSupport,
   draftIssues,
   effectiveMode,
+  onceIssue,
+  onceOf,
   recurrenceOf,
   scheduleInputOf,
   type ScheduleDraft,
 } from '../lib/form';
+import { oncePicks, profileLimitInfo, reachedLimitUntil } from '../lib/once';
 import { useProfileModels } from '../lib/use-form-data';
 import type { ScheduleHost } from '../lib/use-schedule-hosts';
 import { ModelModeFields } from './ModelModeFields';
 import { NextRuns } from './NextRuns';
-import { RecurrenceFields } from './RecurrenceFields';
+import { RecurrenceFields, type OnceContext } from './RecurrenceFields';
+import { RunLimitsFields } from './RunLimitsFields';
 import { RunWorktreeFields } from './RunWorktreeFields';
 
 /** Refusals of the computer that are about the folder (the field is marked). */
@@ -79,6 +84,10 @@ function chosenProfile(
  * preview of the next due times, the hint on sleep and missed runs; "Save" (`schedule.save`) and
  * "Save and test now" (then `schedule.runNow`). Field problems show once saving was tried (the
  * rhythm's at once); refusals of the computer show in the form (`Alert role="alert"`).
+ *
+ * WP-161: for a computer with `features.schedulesV2` the rhythm "One-off" (date and time in its zone,
+ * quick picks, the limit reset of the chosen profile's account) and the limits of a run (threshold of
+ * the 5-hour window, maximum run time). Without the flag none of this shows and nothing of it is sent.
  */
 export function ScheduleForm({
   initial,
@@ -129,7 +138,25 @@ export function ScheduleForm({
   const auto = autoSupport(models, draft.model, profile?.defaults.model ?? null);
   const modes = scheduleModes({ allowsBypass: profile?.allowsBypass ?? false });
   const mode = effectiveMode(draft.mode, modes, auto);
-  const issues = draftIssues(draft, rules, profile !== null && blocking.length === 0);
+  // WP-161: stage 2 only on a computer that knows it; times in its zone (the window's while unknown).
+  const v2 = hostState?.features.schedulesV2 === true;
+  const hostZone = hostState?.timeZone ?? null;
+  const zone = zoneOrWindow(hostZone);
+  const issues = draftIssues(draft, rules, profile !== null && blocking.length === 0, {
+    schedulesV2: v2,
+    now,
+    zone,
+  });
+  const limitReset =
+    v2 && profile !== null ? reachedLimitUntil(profileLimitInfo(hostState, profile.id), now) : null;
+  const once: OnceContext | null = v2
+    ? {
+        issue: draft.kind === 'once' ? onceIssue(draft, now, zone) : null,
+        picks: oncePicks(now, zone, limitReset),
+        now,
+        zone,
+      }
+    : null;
   const show = (issue: Parameters<typeof issues.has>[0]) => attempted && issues.has(issue);
   const cwd = draft.cwd.trim();
   const cwdIssue = cwd === '' ? null : rules.issue(cwd);
@@ -146,14 +173,24 @@ export function ScheduleForm({
 
   const chooseHost = (next: HostId) => {
     if (next === draft.hostId) return;
-    // Folder, profile, model and branch belong to the other computer.
-    change({ hostId: next, cwd: '', profileId: null, model: null, baseRef: '' });
+    // Folder, profile, model and branch belong to the other computer; a computer without stage 2
+    // cannot take a one-off plan.
+    const nextV2 =
+      hosts.find((candidate) => candidate.hostId === next)?.hostState.features.schedulesV2 === true;
+    change({
+      hostId: next,
+      cwd: '',
+      profileId: null,
+      model: null,
+      baseRef: '',
+      kind: draft.kind === 'once' && !nextV2 ? 'weekly' : draft.kind,
+    });
   };
 
   const submit = async (test: boolean) => {
     if (pending !== null) return;
     setAttempted(true);
-    const input = profile === null || issues.size > 0 ? null : scheduleInputOf(draft, profile.id, mode);
+    const input = profile === null || issues.size > 0 ? null : scheduleInputOf(draft, profile.id, mode, v2);
     if (input === null) {
       // After the render that shows the problems: the first field with one takes the focus.
       requestAnimationFrame(() => {
@@ -369,13 +406,23 @@ export function ScheduleForm({
           baseRef={draft.baseRef}
           kind={draft.kind}
           invalidBase={issues.has('base')}
+          byCwd={v2}
           disabled={busy}
           onChange={change}
         />
 
-        <RecurrenceFields draft={draft} issues={issues} disabled={busy} onChange={change} />
+        <RecurrenceFields draft={draft} issues={issues} once={once} disabled={busy} onChange={change} />
 
-        <NextRuns recurrence={recurrenceOf(draft)} zone={hostState?.timeZone ?? null} now={now} />
+        {draft.kind === 'once' && once?.issue !== null ? null : (
+          <NextRuns
+            recurrence={recurrenceOf(draft)}
+            once={draft.kind === 'once' ? onceOf(draft) : null}
+            zone={hostZone}
+            now={now}
+          />
+        )}
+
+        {v2 ? <RunLimitsFields draft={draft} disabled={busy} onChange={change} /> : null}
 
         <p
           data-slot="schedule-sleep-hint"

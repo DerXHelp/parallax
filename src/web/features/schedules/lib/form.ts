@@ -2,25 +2,33 @@ import { LIMITS, isValidGitRefName, type HostId, type PermissionMode, type Profi
 import type { ModelOption } from '@shared/model';
 import type { PathRules } from '@shared/paths';
 import {
+  fallbackRecurrence,
   minutesOf,
   scheduleInputSchema,
   timeOfDaySchema,
   timesFarEnoughApart,
+  validateOnce,
   type Schedule,
   type ScheduleId,
   type ScheduleInput,
+  type ScheduleOnce,
   type ScheduleRecurrence,
   type Weekday,
 } from '@shared/schedules';
 import { WORK_DAYS } from './describe';
+import { parseOnce } from './once';
 
 /**
- * The form of a plan (WP-160 §4.2, §4.3) as plain data: the draft the fields edit, its problems and
- * the `schedule.save` input it becomes. Both rhythm kinds keep their fields, so switching the kind
- * loses nothing. Pure – no React, no store.
+ * The form of a plan (WP-160 §4.2, §4.3; WP-161 §A, §B, §D) as plain data: the draft the fields edit,
+ * its problems and the `schedule.save` input it becomes. Every rhythm kind keeps its fields, so
+ * switching the kind loses nothing. The fields of stage 2 (one-off, threshold, maximum run time) go
+ * out only to a computer with `features.schedulesV2` – an older one keeps what it stored. Pure – no
+ * React, no store.
  */
 
 export type RecurrenceKind = ScheduleRecurrence['kind'];
+/** The rhythm of the form: recurring (`weekly`, `interval`) or one-off (`once`, stage 2). */
+export type RhythmKind = RecurrenceKind | 'once';
 
 /** The mode field: untouched (the form preselects, §4.2) or an explicit choice (null = profile default). */
 export type ModeChoice = { explicit: false } | { explicit: true; mode: PermissionMode | null };
@@ -40,7 +48,7 @@ export interface ScheduleDraft {
   worktree: boolean;
   /** '' = the current branch. */
   baseRef: string;
-  kind: RecurrenceKind;
+  kind: RhythmKind;
   days: Weekday[];
   /** `weekly`: 1–4 times (`HH:MM`, '' while typed empty). */
   times: string[];
@@ -48,6 +56,13 @@ export interface ScheduleDraft {
   everyHours: number;
   from: string;
   until: string;
+  /** `once`: `YYYY-MM-DD` and `HH:MM` in the computer's zone ('' while typed empty). */
+  onceDate: string;
+  onceTime: string;
+  /** Stage 2: stop an unattended run after this many minutes; null = never. */
+  maxRuntimeMinutes: number | null;
+  /** Stage 2: start only while the 5-hour window is below this percentage; null = always. */
+  startBelowPercent: number | null;
   paused: boolean;
 }
 
@@ -57,8 +72,23 @@ export interface DraftPrefill {
   worktree?: boolean;
 }
 
-/** A new plan: weekdays at 09:00, mode preselected, prefilled from "New session" or a favorite. */
-export function newDraft(hostId: HostId, prefill: DraftPrefill = {}): ScheduleDraft {
+/** The threshold a switched-on "only start below …" begins with (WP-161 §B). */
+export const DEFAULT_START_BELOW_PERCENT = 80;
+/** The choices of the threshold: 50 … 95 in steps of 5 (`scheduleStartBelowSchema`). */
+export const START_BELOW_CHOICES: readonly number[] = Array.from(
+  { length: 10 },
+  (_, index) => 50 + index * 5,
+);
+
+/**
+ * A new plan: weekdays at 09:00, mode preselected, prefilled from "New session" or a favorite.
+ * `once`: a one-off plan at this time (stage 2 only – "Start later or regularly…").
+ */
+export function newDraft(
+  hostId: HostId,
+  prefill: DraftPrefill = {},
+  once: ScheduleOnce | null = null,
+): ScheduleDraft {
   return {
     id: null,
     hostId,
@@ -70,12 +100,16 @@ export function newDraft(hostId: HostId, prefill: DraftPrefill = {}): ScheduleDr
     mode: { explicit: false },
     worktree: prefill.worktree ?? false,
     baseRef: '',
-    kind: 'weekly',
+    kind: once === null ? 'weekly' : 'once',
     days: [...WORK_DAYS],
     times: ['09:00'],
     everyHours: 2,
     from: '08:00',
     until: '18:00',
+    onceDate: once?.date ?? '',
+    onceTime: once?.time ?? '',
+    maxRuntimeMinutes: null,
+    startBelowPercent: null,
     paused: false,
   };
 }
@@ -95,13 +129,22 @@ export function draftOf(hostId: HostId, schedule: Schedule): ScheduleDraft {
     mode: { explicit: true, mode: schedule.permissionMode },
     worktree: schedule.worktree !== null,
     baseRef: schedule.worktree?.baseRef ?? '',
-    kind: recurrence.kind,
+    kind: schedule.once === null ? recurrence.kind : 'once',
     days: [...recurrence.days],
     ...(recurrence.kind === 'weekly'
       ? { times: [...recurrence.times] }
       : { everyHours: recurrence.everyHours, from: recurrence.from, until: recurrence.until }),
+    onceDate: schedule.once?.date ?? '',
+    onceTime: schedule.once?.time ?? '',
+    maxRuntimeMinutes: schedule.maxRuntimeMinutes,
+    startBelowPercent: schedule.startBelowPercent,
     paused: schedule.paused,
   };
+}
+
+/** "Schedule again" of a done one-off plan: the same plan at a new time, everything else kept. */
+export function rescheduleDraft(draft: ScheduleDraft, once: ScheduleOnce): ScheduleDraft {
+  return { ...draft, kind: 'once', onceDate: once.date, onceTime: once.time };
 }
 
 /** Toggles one weekday (kept sorted, as the contract wants). */
@@ -110,8 +153,9 @@ export function toggleDay(days: readonly Weekday[], day: Weekday): Weekday[] {
   return next.sort((a, b) => a - b);
 }
 
-/** The rhythm of the draft; null while it is not valid (preview, saving). */
+/** The recurring rhythm of the draft; null while it is not valid (preview, saving) or one-off. */
 export function recurrenceOf(draft: ScheduleDraft): ScheduleRecurrence | null {
+  if (draft.kind === 'once') return null;
   const days = [...new Set(draft.days)].sort((a, b) => a - b);
   if (days.length === 0) return null;
   if (draft.kind === 'weekly') {
@@ -135,16 +179,44 @@ export function intervalWindowValid(from: string, until: string): boolean {
   return minutesOf(from) < minutesOf(until);
 }
 
-export type DraftIssue = 'name' | 'cwd' | 'prompt' | 'profile' | 'days' | 'times' | 'window' | 'base';
+/** The one-off time of the draft; null while date or time is not valid. */
+export function onceOf(draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'>): ScheduleOnce | null {
+  return parseOnce(draft.onceDate, draft.onceTime);
+}
+
+export type OnceIssue = 'invalid' | 'past' | 'too_far';
+
+/** What is wrong with the one-off time at `now` in the computer's `zone` (the server checks again). */
+export function onceIssue(
+  draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'>,
+  now: number,
+  zone: string,
+): OnceIssue | null {
+  const once = onceOf(draft);
+  if (once === null) return 'invalid';
+  return validateOnce(once, new Date(now), zone);
+}
+
+export type DraftIssue =
+  'name' | 'cwd' | 'prompt' | 'profile' | 'days' | 'times' | 'window' | 'base' | 'once';
+
+/** Where the draft goes: the computer's stage-2 support, the clock and its zone (one-off time). */
+export interface DraftTarget {
+  schedulesV2: boolean;
+  now: number;
+  zone: string;
+}
 
 /**
  * What keeps the draft from being saved. `profileUsable`: a profile is chosen and has no blocking
  * findings. A rejected folder (UNC, device …) counts as `cwd` too – the form shows the server's text.
+ * A one-off plan needs a computer with `schedulesV2` and a time from a minute to 365 days ahead.
  */
 export function draftIssues(
   draft: ScheduleDraft,
   rules: PathRules,
   profileUsable: boolean,
+  target: DraftTarget,
 ): ReadonlySet<DraftIssue> {
   const issues = new Set<DraftIssue>();
   const name = draft.name.trim();
@@ -153,7 +225,9 @@ export function draftIssues(
   if (cwd === '' || rules.issue(cwd) !== null) issues.add('cwd');
   if (draft.prompt.trim() === '' || draft.prompt.length > LIMITS.schedulePromptChars) issues.add('prompt');
   if (!profileUsable) issues.add('profile');
-  if (draft.days.length === 0) issues.add('days');
+  if (draft.kind === 'once') {
+    if (!target.schedulesV2 || onceIssue(draft, target.now, target.zone) !== null) issues.add('once');
+  } else if (draft.days.length === 0) issues.add('days');
   if (draft.kind === 'weekly' && !weeklyTimesValid(draft.times)) issues.add('times');
   if (draft.kind === 'interval' && !intervalWindowValid(draft.from, draft.until)) issues.add('window');
   if (draft.worktree && draft.baseRef.trim() !== '' && !isValidGitRefName(draft.baseRef.trim())) {
@@ -195,13 +269,27 @@ export function effectiveMode(
   return mode;
 }
 
-/** The `schedule.save` input of a valid draft; null when the contract refuses it. */
+/**
+ * The `schedule.save` input of a valid draft; null when the contract refuses it. `schedulesV2`: the
+ * computer knows stage 2 – then `once`, `maxRuntimeMinutes` and `startBelowPercent` go along (a one-off
+ * plan with its fallback rhythm for older webs); without it they are left out (the server keeps what it
+ * stored) and a one-off plan cannot be saved.
+ */
 export function scheduleInputOf(
   draft: ScheduleDraft,
   profileId: ProfileId,
   mode: PermissionMode | null,
+  schedulesV2: boolean,
 ): ScheduleInput | null {
-  const recurrence = recurrenceOf(draft);
+  let once: ScheduleOnce | null = null;
+  let recurrence: ScheduleRecurrence | null;
+  if (draft.kind === 'once') {
+    if (!schedulesV2) return null;
+    once = onceOf(draft);
+    recurrence = once === null ? null : fallbackRecurrence(once);
+  } else {
+    recurrence = recurrenceOf(draft);
+  }
   if (recurrence === null) return null;
   const base = draft.baseRef.trim();
   const parsed = scheduleInputSchema.safeParse({
@@ -215,6 +303,9 @@ export function scheduleInputOf(
     worktree: draft.worktree ? (base === '' ? {} : { baseRef: base }) : null,
     recurrence,
     paused: draft.paused,
+    ...(schedulesV2
+      ? { once, maxRuntimeMinutes: draft.maxRuntimeMinutes, startBelowPercent: draft.startBelowPercent }
+      : {}),
   });
   return parsed.success ? parsed.data : null;
 }
