@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -361,6 +361,39 @@ describe('SidePanelHost (WP-54, ADR-150)', () => {
     expect(panel().getAttribute('data-tab')).toBe('subagent');
     await user.click(screen.getByRole('button', { name: 'Close the agent transcript “Explore”' }));
     expect(panel().getAttribute('data-tab')).toBe('tasks');
+  });
+
+  it('a crowded tab row: labels never shrink below their text, the row fades at its edges and scrolls with the wheel', async () => {
+    renderHost();
+    act(() => {
+      requestShell({
+        kind: 'openFile',
+        sessionKey: KEY,
+        path: 'D:\\work\\a-long-file-name.ts',
+        line: null,
+        col: null,
+      });
+    });
+    const list = screen.getByRole('tablist', { name: 'Side panel' });
+    // Fixed tabs keep their width; the file tab shortens only its name (a grid track of at least 2rem).
+    expect(screen.getByRole('tab', { name: 'Files' }).className).toContain('shrink-0');
+    expect(screen.getByRole('tab', { name: 'File: a-long-file-name.ts' }).className).toContain(
+      'grid-cols-[auto_minmax(2rem,max-content)]',
+    );
+    expect(list.getAttribute('data-overflow')).toBeNull();
+    expect(list.className).not.toContain('mask-image');
+    // Wider than the row: a fade at the hidden end, the wheel scrolls sideways.
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 500 });
+    Object.defineProperty(list, 'clientWidth', { configurable: true, value: 200 });
+    fireEvent.scroll(list);
+    await waitFor(() => {
+      expect(list.getAttribute('data-overflow')).toBe('true');
+    });
+    expect(list.className).toContain(
+      'mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)',
+    );
+    fireEvent.wheel(list, { deltaY: 120 });
+    expect(list.scrollLeft).toBe(120);
   });
 
   it('opening by request focuses the panel; Esc inside and the close button return the focus', async () => {

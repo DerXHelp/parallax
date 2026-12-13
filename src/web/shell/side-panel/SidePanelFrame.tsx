@@ -177,6 +177,63 @@ export interface SidePanelFrameProps {
   onClose: () => void;
 }
 
+/** Hidden tabs before or after the visible part of a crowded tab row (it scrolls, WP-74). */
+interface ScrollEdges {
+  before: boolean;
+  after: boolean;
+}
+
+/**
+ * Which edges of `ref`'s horizontal scroll area hide content – the tab row fades out there. Measured
+ * before the first paint, then on scroll and on size changes of the row or its tabs (a longer file
+ * name, a tab more) in the next animation frame (WP-152: no state change inside the observer).
+ */
+function useScrollEdges(ref: RefObject<HTMLElement | null>, contentKey: string): ScrollEdges {
+  const [edges, setEdges] = useState<ScrollEdges>({ before: false, after: false });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) return undefined;
+    const update = () => {
+      const before = element.scrollLeft > 1;
+      const after = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setEdges((current) =>
+        current.before === before && current.after === after ? current : { before, after },
+      );
+    };
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    };
+    update();
+    element.addEventListener('scroll', schedule, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    observer?.observe(element);
+    for (const child of element.children) observer?.observe(child);
+    return () => {
+      cancelAnimationFrame(frame);
+      element.removeEventListener('scroll', schedule);
+      observer?.disconnect();
+    };
+  }, [ref, contentKey]);
+  return edges;
+}
+
+/** The fade of a crowded tab row at the edges that hide tabs (an alpha mask, no color). */
+function edgeFade(edges: ScrollEdges): string | undefined {
+  if (edges.before && edges.after) {
+    return '[mask-image:linear-gradient(to_right,transparent,black_1.5rem,black_calc(100%-1.5rem),transparent)]';
+  }
+  if (edges.after) return '[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]';
+  if (edges.before) return '[mask-image:linear-gradient(to_left,black_calc(100%-1.5rem),transparent)]';
+  return undefined;
+}
+
+/** The trigger of `tab` in the tab row. */
+function tabTrigger(list: HTMLElement | null, tab: SidePanelTab): HTMLElement | null {
+  return list?.querySelector<HTMLElement>(`[role="tab"][data-tab="${tab}"]`) ?? null;
+}
+
 /**
  * The open panel (lazy chunk of SidePanelHost.tsx): a frame of the remembered width with the
  * splitter on its left edge, the tab row (Plan · File – only with an open file · Files · Tasks ·
@@ -184,11 +241,6 @@ export interface SidePanelFrameProps {
  * as allowed until the splitter moves) and "Close". Below 680 px of session area (no room for the panel and 360 px of transcript) it lies over the transcript
  * (anchored at the right edge, no focus trap).
  */
-/** The trigger of `tab` in the tab row. */
-function tabTrigger(list: HTMLElement | null, tab: SidePanelTab): HTMLElement | null {
-  return list?.querySelector<HTMLElement>(`[role="tab"][data-tab="${tab}"]`) ?? null;
-}
-
 export function SidePanelFrame({ sessionKey, tab, asideRef, onClose }: SidePanelFrameProps) {
   const t = useT();
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -222,6 +274,10 @@ export function SidePanelFrame({ sessionKey, tab, asideRef, onClose }: SidePanel
   // opened from, else the whole panel.
   // The focus moves to the tab that shows afterwards (the × itself disappears).
   const tabListRef = useRef<HTMLDivElement>(null);
+  const edges = useScrollEdges(
+    tabListRef,
+    [...tabs, file === null ? '' : file.path, subagent === null ? '' : subagent.title].join('|'),
+  );
   const focusActiveTabRef = useRef(false);
   const closeItem = (item: SidePanelItem) => {
     const next = closeSidePanelItem(sessionKey, item);
@@ -288,9 +344,27 @@ export function SidePanelFrame({ sessionKey, tab, asideRef, onClose }: SidePanel
               ref={tabListRef}
               aria-label={t('sidePanel.tabs')}
               // WP-74: no vertical scrollbar (the tabs reach 1 px below the row), no visible horizontal one.
-              className="-mb-px h-9 w-auto min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden border-b-0 [scrollbar-width:none]"
+              className={cn(
+                '-mb-px h-9 w-auto min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden border-b-0 [scrollbar-width:none]',
+                edgeFade(edges),
+              )}
+              data-overflow={edges.before || edges.after ? 'true' : undefined}
+              // Without a scrollbar the mouse wheel scrolls the crowded row sideways.
+              onWheel={(event) => {
+                if (Math.abs(event.deltaY) > Math.abs(event.deltaX))
+                  event.currentTarget.scrollLeft += event.deltaY;
+              }}
             >
               {tabs.map((value) => {
+                const closeLabel =
+                  value === 'file' && file !== null
+                    ? t('sidePanel.closeFile', { name: rules.baseName(file.path) })
+                    : value === 'subagent' && subagent !== null
+                      ? t('sidePanel.closeSubagent', { title: subagent.title })
+                      : null;
+                // A crowded row: every tab keeps its label; only the name of the file or agent tab
+                // shortens, down to 2rem (a grid track: a flex item could shrink below its label),
+                // then the row scrolls.
                 const trigger = (
                   <TabsTrigger
                     key={value}
@@ -304,7 +378,12 @@ export function SidePanelFrame({ sessionKey, tab, asideRef, onClose }: SidePanel
                           : undefined
                     }
                     title={value === 'subagent' && subagent !== null ? subagent.title : undefined}
-                    className="h-9 min-w-0"
+                    className={cn(
+                      'h-9',
+                      closeLabel === null
+                        ? 'shrink-0'
+                        : 'inline-grid grid-cols-[auto_minmax(2rem,max-content)]',
+                    )}
                   >
                     {t(`sidePanel.tab.${value}`)}
                     {value === 'file' && file !== null ? (
@@ -319,21 +398,11 @@ export function SidePanelFrame({ sessionKey, tab, asideRef, onClose }: SidePanel
                     ) : null}
                   </TabsTrigger>
                 );
-                const closeLabel =
-                  value === 'file' && file !== null
-                    ? t('sidePanel.closeFile', { name: rules.baseName(file.path) })
-                    : value === 'subagent' && subagent !== null
-                      ? t('sidePanel.closeSubagent', { title: subagent.title })
-                      : null;
                 if (closeLabel === null || (value !== 'file' && value !== 'subagent')) return trigger;
                 const item: SidePanelItem = value;
                 // The close button sits next to the trigger (never a button inside the tab button).
                 return (
-                  <span
-                    key={value}
-                    data-slot="side-panel-closable-tab"
-                    className="flex shrink-0 items-center"
-                  >
+                  <span key={value} data-slot="side-panel-closable-tab" className="flex items-center">
                     {trigger}
                     <IconButton
                       label={closeLabel}
@@ -341,7 +410,7 @@ export function SidePanelFrame({ sessionKey, tab, asideRef, onClose }: SidePanel
                       showTooltip={false}
                       data-slot="side-panel-close-tab"
                       data-tab-close={value}
-                      className="text-muted-foreground -ml-1"
+                      className="text-muted-foreground -ml-1 shrink-0"
                       onClick={() => {
                         closeItem(item);
                       }}
