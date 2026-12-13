@@ -607,7 +607,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   );
   const [laterState, setLaterState] = useState<LaterState | null>(null);
   const later = laterState?.sessionKey === sessionKey ? laterState : null;
-  /** "Send later…" of the send menu opens the popover: the closing menu must not take the focus. */
+  /** "Send later…" of the send menu: the popover opens once the menu has closed (`onCloseAutoFocus`). */
   const laterOpeningRef = useRef(false);
   /** "Send later" was closed with Escape – the focus returns to the field. */
   const laterEscapeRef = useRef(false);
@@ -2249,10 +2249,13 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
                     <DropdownMenuContent
                       align="end"
                       onCloseAutoFocus={(event) => {
-                        // "Send later…" opened the popover: it takes the focus itself.
+                        // "Send later…" opens the popover only once the menu is gone: a closing menu takes
+                        // the focus back (the pointer leaves its item) and that dismissed the popover at once.
+                        // The popover takes the focus itself.
                         if (!laterOpeningRef.current) return;
                         laterOpeningRef.current = false;
                         event.preventDefault();
+                        openLater(null);
                       }}
                     >
                       {answerTarget === null ? null : (
@@ -2282,7 +2285,6 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
                           data-action="send-later"
                           onSelect={() => {
                             laterOpeningRef.current = true;
-                            openLater(null);
                           }}
                         >
                           <ClockIcon aria-hidden />

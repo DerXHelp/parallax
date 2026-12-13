@@ -107,6 +107,7 @@ import { createAttachmentFileStore } from '../store/attachments';
 import { createBlobStore } from '../store/blobs';
 import { createDraftStore, type FileDraftStore } from '../store/drafts';
 import { createTextQuestionStore, type FileTextQuestionStore } from '../store/textQuestions';
+import { createLaterPromptStore, type FileLaterPromptStore } from '../store/laterPrompts';
 import { registerContentRoutes } from '../http/content';
 import type { MultiHostService } from '../multihost/ports';
 import { createMultiHostService } from '../multihost/service';
@@ -239,6 +240,8 @@ interface Stores {
   review: FileReviewStore;
   /** WP-159 (ADR-311): `entries/<id>/text-questions.json` – the "questions in text" of a session. */
   textQuestions: FileTextQuestionStore;
+  /** WP-161 (ADR-319): `entries/<id>/later-prompts.json` – the messages scheduled for later. */
+  laterPrompts: FileLaterPromptStore;
   /** WP-160 (ADR-315/316): `schedules.json` – the plans and their history. */
   schedules: ScheduleStore;
   /** Closes every store (errors are logged, never thrown). */
@@ -305,6 +308,8 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
     opened.push({ name: 'review', close: () => review.close() });
     const textQuestions = createTextQuestionStore({ home, warnings });
     opened.push({ name: 'textQuestions', close: () => textQuestions.close() });
+    const laterPrompts = createLaterPromptStore({ home, warnings });
+    opened.push({ name: 'laterPrompts', close: () => laterPrompts.close() });
     const schedules = await openScheduleStore({ home, warnings });
     opened.push({ name: 'schedules', close: () => schedules.close() });
     return {
@@ -323,6 +328,7 @@ async function openStores(config: ServerConfig, instance: ServerInstance, log: L
       drafts,
       review,
       textQuestions,
+      laterPrompts,
       schedules,
       close: closeOpened,
     };
@@ -965,6 +971,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         review: stores.review,
         // WP-159 (ADR-311): "questions in text" – detection needs it (and the setting); flushed on shutdown.
         textQuestions: stores.textQuestions,
+        // WP-161 (ADR-319): "send later" – restored at the start, flushed on shutdown.
+        laterPrompts: stores.laterPrompts,
       },
       host: {
         serverVersion: instance.serverVersion,
@@ -992,8 +1000,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
           textQuestions: true,
           // WP-160 (ADR-315/316): scheduled sessions (planner, `schedule.*`, `notify.schedule`).
           schedules: true,
-          // WP-161: on with the integration (161i), once stage 2 is implemented.
-          schedulesV2: false,
+          // WP-161 (ADR-319/320): one-off plans, threshold, maximum run time, "send later", `git.branches {cwd}`.
+          schedulesV2: true,
           planReplace: true,
           planReview: true,
         },

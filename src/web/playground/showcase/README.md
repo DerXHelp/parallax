@@ -17,6 +17,8 @@ Modus `default`; sein Lauf ist „Lighthouse: Bilder der Startseite“ und warte
 aktualisieren“ (mittwochs 11:00, Lauf „Abhängigkeiten aktualisieren“), „Flaky-Tests aufspüren“ (alle 2 h, pausiert,
 Lauf „Flaky Test …“ von 10:00) und „Wochenbericht Infrastruktur“ (freitags 16:00, letzter Termin verpasst und gesehen);
 die drei Läufe beginnen zu ihrem Termin und tragen das Abzeichen „Geplant“, der Host meldet `features.schedules`.
+Seit WP-161 dazu der Einmal-Plan „Release 2.4 vorbereiten“ (morgen 07:30, eigener Worktree, höchstens 1 h, nur unter
+80 % des 5-Stunden-Fensters); der Host meldet `features.schedulesV2`.
 
 **Öffnen:** `pnpm dev:web` → `#playground=showcase-overview&bare` (bzw. `showcase-plan`,
 `showcase-review`, `showcase-files`, `showcase-search`, `showcase-questions`, `showcase-schedules`). **Bilder neu erzeugen:**
@@ -28,7 +30,7 @@ die drei Läufe beginnen zu ihrem Termin und tragen das Abzeichen „Geplant“,
 | `data.ts` | Szenario-Daten: Host-Zustand (`backend: 'sdk'`, Deutsch, Theme „System“, Zoom 85 %, Abo-Limits, stummes Projekt), Summaries, Snapshots mit Details (Review-Kommentare der Filter-Session), offene Entscheidungen (Freigabe, Plan v2), Plan-Versionen und Dateien-Index (`prepareShowcaseHost`); `onCommand` für `git.*`, `review.*`, `search.query`, `session.setUnread` |
 | `review.ts` | WP-118: Worktree, Diff (drei Dateien), Git-Status (2 Commits vor `origin`) und zwei Review-Kommentare (einer gesendet, einer offen) der Filter-Session; `showcaseGitCommand`, `showcaseReviewCommand` (Antworten wie der Server, Review als Ops) |
 | `search.ts` | WP-118: `showcaseSearch` – Volltextsuche über die Showcase-Daten wie der Such-Worker des Servers (Titel, Fazits, Prompts, Antworten, Seitenfragen; Snippet mit Treffern, neueste zuerst); WP-151: Projektfilter (`search.query.projects`) und `planVersion` der Plan-Treffer |
-| `schedules.ts` | WP-160: die vier Pläne mit Verlauf (`showcasePlans` für `FakeHost.setSchedules`, `showcaseScheduleSummaries` für `HostState.schedules`), `showcaseScheduledRun` für das Abzeichen der Läufe, `SHOWCASE_RUN_MINUTES_AGO` (Termine relativ zur Uhr; die Läufe starten dann) |
+| `schedules.ts` | WP-160/161: die fünf Pläne mit Verlauf (`showcasePlans` für `FakeHost.setSchedules`, `showcaseScheduleSummaries` für `HostState.schedules`), `showcaseScheduledRun` für das Abzeichen der Läufe, `SHOWCASE_RUN_MINUTES_AGO` (Termine relativ zur Uhr; die Läufe starten dann) |
 | `slots.ts` | WP-118: `SHOWCASE_SLOTS` – `ChangesPanel`, `SearchDialog` und (WP-160) `Schedules` der Features per `import.meta.glob` (der Playground lädt sonst nur `features/*/playground.tsx`, statische Feature-Importe verbietet ESLint) |
 | `transcripts.ts` | Transkripte der neun Sessions (Schritt-Gruppen, Diff, laufendes Bash, Plan v1 abgelehnt/v2 offen, Explore-Agent im Hintergrund, Seitenfrage, Prompt aus der Claude-App, Review-Nachricht der Filter-Session, Fragen im Text der Anwesenheits-Session) |
 | `text-questions.ts` | WP-159: `showcaseTextQuestions` – die „Fragen im Text“ einer Session wie der Tracker des Servers (`textQuestionWindow`, `detectTextQuestions` je Item, `mergeDetectedTextQuestions`, Nummern in Fensterreihenfolge), Antworten je Nummer; so passen Karte, Marken und Zeile der Seitenleiste zum Transkript |

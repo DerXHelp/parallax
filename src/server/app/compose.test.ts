@@ -178,6 +178,9 @@ describe('startServer (composition)', () => {
       planReplace: true,
       planReview: true,
       textQuestions: true,
+      // WP-161: stage 2 of the scheduled sessions (one-off plans, "send later" …).
+      schedules: true,
+      schedulesV2: true,
     });
 
     await server.shutdown.stop('command');

@@ -1,7 +1,9 @@
 import { STANDARD_PROFILE_ID, type EntryId } from '@shared/common';
 import { sampleId } from '@shared/samples';
 import {
+  fallbackRecurrence,
   nextOccurrence,
+  onceDueAt,
   scheduleSummaryOf,
   type Schedule,
   type ScheduledRunSummary,
@@ -11,11 +13,12 @@ import {
 import { SHOWCASE_ROOTS } from './files';
 
 /**
- * WP-160: the four plans of the showcase (Thursday 14:37, zone Europe/Berlin). Three runs are sessions
+ * WP-160: the plans of the showcase (Thursday 14:37, zone Europe/Berlin). Three runs are sessions
  * of the scenario – the Lighthouse check of 14:00 waits for a permission (mode "Ask"), the dependency
  * update of Wednesday 11:00 is done, the flaky hunt of 10:00 found its cause and its plan is paused –
  * and the weekly report missed last Friday (the computer was off; seen, so no problem marker). Due
  * times are relative to the scenario's clock like every showcase time; the sessions start at them.
+ * WP-161: a one-off plan for tomorrow 07:30 with a maximum run time and the 5-hour threshold.
  */
 
 export const SHOWCASE_ZONE = 'Europe/Berlin';
@@ -39,7 +42,18 @@ export const SHOWCASE_SCHEDULE_IDS = {
   deps: sampleId('sc', 0x682),
   flaky: sampleId('sc', 0x683),
   report: sampleId('sc', 0x684),
+  release: sampleId('sc', 0x685),
 } as const;
+
+/** WP-161: `YYYY-MM-DD` of `ms` in the showcase's zone. */
+function zonedDate(ms: number): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: SHOWCASE_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(ms);
+}
 
 function iso(ms: number): string {
   return new Date(ms).toISOString();
@@ -102,7 +116,7 @@ function startedRun(now: number, key: RunKey, entryId: EntryId, index: number): 
 
 /**
  * The plans with their history (FakeHost `setSchedules`); the run sessions by key. In list order: the
- * screenshot shows the first three whole (waiting run, missed due time, paused interval plan).
+ * screenshot shows the first three whole (waiting run, one-off plan, missed due time).
  */
 export function showcasePlans(now: number, entries: Readonly<Record<RunKey, EntryId>>): ShowcasePlan[] {
   const created = iso(now - 24 * DAY);
@@ -128,6 +142,7 @@ export function showcasePlans(now: number, entries: Readonly<Record<RunKey, Entr
       }),
       runs: [startedRun(now, 'lighthouse', entries.lighthouse, 0)],
     },
+    releasePlan(now, created),
     {
       schedule: plan(now, {
         id: SHOWCASE_SCHEDULE_IDS.report,
@@ -200,6 +215,33 @@ export function showcasePlans(now: number, entries: Readonly<Record<RunKey, Entr
       runs: [startedRun(now, 'deps', entries.deps, 1)],
     },
   ];
+}
+
+/** WP-161: one-off, tomorrow 07:30 in its own worktree, at most 1 h, only below 80 % of the 5-hour window. */
+function releasePlan(now: number, created: string): ShowcasePlan {
+  const once = { date: zonedDate(now + DAY), time: '07:30' };
+  return {
+    schedule: plan(now, {
+      id: SHOWCASE_SCHEDULE_IDS.release,
+      name: 'Release 2.4 vorbereiten',
+      cwd: SHOWCASE_ROOTS.shop,
+      profileId: STANDARD_PROFILE_ID,
+      prompt:
+        'Erstelle den Release-Zweig 2.4, aktualisiere CHANGELOG und Versionsnummern und prüfe, ob alle Tests grün sind.',
+      model: 'sonnet',
+      permissionMode: 'auto',
+      worktree: {},
+      recurrence: fallbackRecurrence(once),
+      paused: false,
+      createdAt: created,
+      updatedAt: created,
+      once,
+      nextDueAt: onceDueAt(once, SHOWCASE_ZONE).toISOString(),
+      maxRuntimeMinutes: 60,
+      startBelowPercent: 80,
+    }),
+    runs: [],
+  };
 }
 
 /** `HostState.schedules` of the plans. */

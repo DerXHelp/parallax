@@ -76,12 +76,14 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/schedules-dark.png">
-  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Pläne“: ein Lighthouse-Check werktags um 14:00, dessen Lauf auf eine Freigabe wartet, ein Wochenbericht mit einem verpassten Termin und ein pausierter Plan alle zwei Stunden; je Plan der Rhythmus, der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (4) · nächster Fr 14:00“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
+  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Pläne“: ein Lighthouse-Check werktags um 14:00, dessen Lauf auf eine Freigabe wartet, ein einmaliger Plan „Release 2.4 vorbereiten“ für morgen 07:30 mit neuem Worktree je Lauf und ein Wochenbericht mit einem verpassten Termin; je Plan der Rhythmus, der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (5) · nächster Fr 07:30“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
 </picture>
 
-**Regelmäßige Aufgaben.** Ein Plan startet zu festen Zeiten eine neue Session, etwa werktags um 14:00 einen
-Lighthouse-Check oder mittwochs ein Update der Abhängigkeiten. Jeder Lauf ist eine normale Session mit dem Abzeichen
-„Geplant“; verpasste Termine holt Parallax nicht nach, sondern meldet sie.
+**Später und regelmäßig.** Ein Plan startet zu festen Zeiten eine neue Session, etwa werktags um 14:00 einen
+Lighthouse-Check, mittwochs ein Update der Abhängigkeiten oder einmalig morgen früh die Vorbereitung eines Releases.
+Jeder Lauf ist eine normale Session mit dem Abzeichen „Geplant“; verpasste Termine holt Parallax nicht nach, sondern
+meldet sie. Eine Nachricht an eine laufende Session lässt sich ebenso für später planen, etwa für die Zeit nach dem
+Limit-Reset.
 
 <sub>Projekte und Daten in den Bildern sind erfunden.</sub>
 
@@ -231,37 +233,56 @@ Lighthouse-Check oder mittwochs ein Update der Abhängigkeiten. Jeder Lauf ist e
   suchen“ für den eingegebenen Text an.
 
 ### Geplante Sessions
-- **Pläne** starten zu festen Zeiten eine neue Session in einem Ordner: an gewählten Wochentagen zu ein bis vier
-  Uhrzeiten (mindestens eine Stunde auseinander) oder alle 1–12 Stunden in einem Zeitfenster desselben Tages, etwa
-  „alle 2 Stunden von 08:00 bis 18:00, werktags“. Die Zeiten gelten in der Zeitzone des Rechners, der den Plan
-  ausführt.
-- **Anlegen:** Zahnrad → „Pläne…“ → „Neuer Plan“, im Dialog „Neue Session“ über „Regelmäßig ausführen…“ (mit Ordner,
-  Profil und Worktree-Wahl des Dialogs) oder im Menü eines Favoriten. Je Plan wählst du Name, Ordner, Profil, Prompt,
-  Modell und Modus; auf Wunsch startet jeder Lauf in einem neuen Worktree auf dem Branch
-  `scheduled/<name>-<datum>-<uhrzeit>`. Das Formular zeigt die nächsten drei Termine. „Speichern und jetzt testen“
-  startet sofort einen Lauf.
+- **Pläne** starten zu festen Zeiten eine neue Session in einem Ordner: einmalig an einem Datum zu einer Uhrzeit, an
+  gewählten Wochentagen zu ein bis vier Uhrzeiten (mindestens eine Stunde auseinander) oder alle 1–12 Stunden in einem
+  Zeitfenster desselben Tages, etwa „alle 2 Stunden von 08:00 bis 18:00, werktags“. Die Zeiten gelten in der Zeitzone
+  des Rechners, der den Plan ausführt.
+- **Anlegen:** Zahnrad → „Pläne…“ → „Neuer Plan“, im Dialog „Neue Session“ über „Später oder regelmäßig starten…“ (mit
+  Ordner, Profil und Worktree-Wahl des Dialogs; vorgewählt ist „Einmalig“ in einer Stunde) oder im Menü eines
+  Favoriten. Je Plan wählst du Name, Ordner, Profil, Prompt, Modell und Modus; auf Wunsch startet jeder Lauf in einem
+  neuen Worktree auf dem Branch `scheduled/<name>-<datum>-<uhrzeit>`. Für einmalige Termine gibt es die Kurzwahl „In
+  1 h“, „Morgen 9:00“ und, wenn das Limit des Profils erreicht ist, „Nach dem Limit-Reset (≈ 17:42)“. Das Formular zeigt
+  die nächsten Termine. „Speichern und jetzt testen“ startet sofort einen Lauf.
 - **Modus:** vorgewählt ist „Auto“. Fragt ein Lauf trotzdem nach (Freigabe, Frage, Plan, Fragen im Text), wartet er
-  wie jede Session und meldet sich; ein Zeitlimit oder Abbruch gibt es nicht. Was du dabei mit „Regel merken“ für das
-  Projekt oder dich erlaubst, gilt auch für spätere Läufe.
+  wie jede Session und meldet sich. Was du dabei mit „Regel merken“ für das Projekt oder dich erlaubst, gilt auch für
+  spätere Läufe.
+- **Lauf höchstens** (15 min bis 8 h, Standard aus) begrenzt einen Lauf, der ohne dich arbeitet, etwa einen
+  `/loop`, der nie endet: Ist die Zeit um, beendet Parallax seine Arbeit wie der Notaus für diese eine Session; sie
+  bleibt stehen, zeigt „Von Parallax gestoppt“ und lässt sich fortsetzen. Hast du in den Lauf eingegriffen (Antwort,
+  eigener Prompt, Freigabe), stoppt Parallax ihn nie.
 - **Läufe** sind normale Sessions mit dem Namen des Plans als Titel und dem Abzeichen „Geplant · 09:00“ (an einem
   anderen Tag „Geplant · Mo 09:00“). Sie zählen bei „Wartet“, „Ungelesen“ und im Durchgehen mit; archiviert wird von
   Hand. Oben in der Seitenleiste zeigt die Zeile „Geplant (3) · nächster 09:00“ den nächsten Termin und Probleme seit
   dem letzten Ansehen („1 verpasst“); ein Klick öffnet die Pläne.
 - **Dialog „Pläne“:** je Plan Rhythmus, nächster Termin, letzter Lauf mit Link zur Session und ihrem Status, dazu
   „Jetzt ausführen“, Pausieren, Bearbeiten, Löschen (die Sessions bleiben) und der Verlauf der letzten 50 Termine.
-  „Alle pausieren“ hält alle Pläne an.
+  „Alle pausieren“ hält alle Pläne an. Ein einmaliger Plan heißt nach seinem Termin „Erledigt“ (bzw. „Verpasst“),
+  zählt nicht mehr mit und lässt sich mit „Erneut planen“ für einen neuen Termin verwenden. Laufen die Läufe eines
+  Plans in eigenen Worktrees, zeigt seine Zeile „3 Worktrees von Läufen“; „Aufräumen…“ prüft jeden (gemergt, geänderte
+  Dateien, nicht gepushte Commits), wählt die gemergten, sauberen und beendeten vor, entfernt Worktree und Branch nach
+  den üblichen Regeln und archiviert die Session.
 - **Nur solange Parallax läuft und der Rechner wach ist.** Parallax weckt den Rechner nicht und holt nichts nach: Ein
   Termin, der mehr als 5 Minuten zurückliegt (Rechner aus, im Ruhezustand oder Parallax nicht gestartet), gilt als
   verpasst und wird gemeldet.
-- **Nichts stapelt sich:** Arbeitet der vorige Lauf noch oder wartet er auf dich, lässt Parallax den Termin aus und
-  meldet das einmal. Ist das Limit des Abos bekannt erreicht, verschiebt es den Start bis kurz nach dem Reset, wenn das
-  vor dem nächsten Termin liegt, sonst lässt es ihn aus. Gerät ein Lauf ins Limit, setzt Parallax ihn nach dem Reset
-  von selbst fort (höchstens dreimal, nicht bei mehr als 24 Stunden bis zum Reset); ein eigener Prompt beendet das.
-- **Meldungen** zu verpassten, ausgelassenen oder gescheiterten Terminen folgen der Benachrichtigung „Fehler“ (Ton,
-  Ein/Aus, „Nicht stören“). „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne; fortgesetzt
-  werden sie nur von Hand.
+- **Nichts stapelt sich, nichts kostet extra:** Arbeitet der vorige Lauf noch oder wartet er auf dich, lässt Parallax
+  den Termin aus und meldet das einmal. Ist ein Limit des Abos bekannt erreicht – auch wenn die Extra-Nutzung weiter
+  arbeiten ließe –, verschiebt es den Start bis kurz nach dem Reset, wenn das vor dem nächsten Termin liegt, sonst lässt
+  es ihn aus; einmalige Termine werden immer verschoben. Auf Wunsch startet ein Plan nur, wenn das 5-Stunden-Fenster
+  unter einer Schwelle liegt (50–95 %). Gerät ein Lauf ins Limit, setzt Parallax ihn nach dem Reset von selbst fort
+  (höchstens dreimal, nicht bei mehr als 24 Stunden bis zum Reset); ein eigener Prompt beendet das.
+- **Nachricht später senden:** Der Pfeil neben „Senden“ bietet „Später senden…“ mit Datum und Uhrzeit, „In 1 h“,
+  „Morgen 9:00“ und, bei erreichtem Limit, „Nach dem Limit-Reset“ (auch im Limit-Banner). Text, Anhänge und eingefügte
+  Texte warten über dem Eingabefeld („Geplante Nachricht · Mo 09:00“, höchstens fünf je Session) mit „Jetzt senden“,
+  „Bearbeiten“ und „Verwerfen“; die Seitenleiste zeigt „Nachricht · 09:00“. Zum Termin sendet Parallax sie wie
+  „Senden“ und weckt eine schlafende Session. War Parallax aus, geht sie bis zu einer Stunde später noch raus; danach,
+  nach dem Notaus oder wenn das Senden scheitert, wartet sie angehalten auf dich und Parallax meldet das.
+- **Meldungen** zu verpassten, ausgelassenen, gescheiterten oder gestoppten Läufen folgen der Benachrichtigung „Fehler“
+  (Ton, Ein/Aus, „Nicht stören“); ein Klick auf die Windows- bzw. Desktop-Benachrichtigung öffnet die Pläne.
+  „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne; fortgesetzt werden sie nur von Hand. Das
+  Profil-Fenster zeigt, welche Pläne ein Profil nutzen.
 - **Mehrere Rechner:** Ein Plan läuft auf dem Rechner seines Ordners, auch wenn der steuernde Rechner aus ist. Ansehen
-  und „Jetzt ausführen“ gehen mit der Stufe „Steuern“, Anlegen, Ändern und Pausieren brauchen „Verwalten“.
+  und „Jetzt ausführen“ gehen mit der Stufe „Steuern“, Anlegen, Ändern und Pausieren brauchen „Verwalten“ – ebenso eine
+  Nachricht für später planen.
 
 ### Benachrichtigungen
 - Je Ereignis („Braucht Freigabe“, „Frage“, „Plan prüfen“, „Fertig“, „Fehler“, „Limit erreicht“, „Nachricht von

@@ -4238,3 +4238,12 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   - Ein älteres Web zeigt einen Einmal-Plan als „wöchentlich“ und einen erledigten als „kein Termin“. Das ist tragbar.
   - Rollback auf Stufe 1: Die neuen Felder werden beim Lesen verworfen. Einmal-Pläne gelten dann als wöchentlich
     (Rückfall-Rhythmus), bis der Nutzer sie löscht oder pausiert. `later-prompts.json` bleibt liegen und wird ignoriert.
+
+## ADR-321 – ESLint mit 8 GB Heap
+- **Datum/WP:** 13.12.2026, WP-161i, Koordinator.
+- **Entscheidung:** `pnpm lint` startet ESLint über `node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js`.
+- **Begründung:** Der volle Lauf mit Typinformationen (`projectService`) brauchte vor WP-161d schon knapp 4,4 GB und
+  scheiterte danach an der Standardgrenze von Node (rund 4 GB Heap) mit „heap out of memory“ – lokal und genauso in der
+  CI, die `pnpm check` laufen lässt. Kein einzelner Datei-Ausreißer: jede Datei für sich lintet schnell.
+- **Folgen:** Der Lauf nutzt bei Bedarf mehr Speicher (Rechner 64 GB, CI-Runner 16 GB); höchstens ein schwerer Lauf
+  gleichzeitig (ADR-154) bleibt die Regel. Wächst der Bedarf weiter, ESLint in Teilläufe je Projekt teilen.
