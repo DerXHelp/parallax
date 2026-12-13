@@ -82,6 +82,10 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   nach dem ersten Zugriff – mögliche falsch grüne Tests in `SidePanelHost.test.tsx`, `SidebarFrame.test.tsx`
   (FIX-R5-F4).
 - `processInfo`/`childProcesses` mit 20 s Default: unter Last als „kein Prozess“ gelesen (FLAKES, WP-11).
+- Flake E2E `wp159-rueckfragen.spec.ts:85`: Nach dem Klick auf die Nummer einer Markierung hatte das Antwortfeld der
+  Karte einmal nicht den Fokus. Das war auf `ubuntu-26` am 13.12.2026; die Wiederholung war grün, lokal 15/15 grün. Tritt
+  es wieder auf, den Fokusweg härten: `TranscriptView` → `focusTextQuestion` → Layout-Effekt in `TextQuestionsCard`
+  (WP-159).
 - Ein Turn, den die CLI selbst startet, gilt bis zu seinem ersten neuen Item nicht als laufend (Composer-Knöpfe);
   sauber ginge es mit `StatusFacts.turnActive` (Contract, ADR-159).
 - „Mehrere Rechner“ (Rolle, Kopplung lösen, Schlüssel erneuern, Protokoll) auf einem verwalteten Rechner bearbeiten:
