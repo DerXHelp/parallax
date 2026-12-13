@@ -44,6 +44,13 @@ export const de: typeof en = {
     discardTitle: 'Die ungespeicherten Änderungen dieses Profils verwerfen?',
     discard: 'Änderungen verwerfen',
     keepEditing: 'Weiter bearbeiten',
+    /** WP-161 §E: plans that start their runs with this profile. */
+    usedBySchedules: {
+      one: 'Genutzt von {count} Plan: {names}.',
+      other: 'Genutzt von {count} Plänen: {names}.',
+    },
+    openSchedules: 'Pläne öffnen',
+    deleteSchedulesWarning: 'Ihre Läufe scheitern dann, bis du ein anderes Profil wählst.',
   },
   notices: {
     saved: 'Profil „{name}“ gespeichert.',

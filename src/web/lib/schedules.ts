@@ -1,22 +1,25 @@
 import type { Language } from '@shared/common';
-import { wallTimeOf, type ScheduleSummary } from '@shared/schedules';
+import type { RateLimitInfo } from '@shared/model';
+import { isScheduleDone, wallTimeOf, type ScheduleSummary } from '@shared/schedules';
 import { formatDate } from '@web/i18n/format';
 
 /**
  * WP-160 (§4.8, §4.9): what the shell shows of the plans – the summary over every computer (the line
  * at the top of the sidebar, the clock button of the rail) and the due time of a run (its badge "Scheduled
  * · 09:00"). Pure: language and zone are parameters (no zone = the window's, like every time of the UI).
+ * WP-161: a done one-off plan is no longer "scheduled" (its problems still count); the end of a known
+ * limit for "after the limit reset" (`knownLimitReset`).
  */
 
 /** The kind of the open problems: one kind for all of them, else `mixed` ("2 problems"). */
 export type ScheduleProblemKind = 'missed' | 'skipped' | 'failed' | 'mixed';
 
 export interface SchedulesOverview {
-  /** Plans over all computers (paused ones too). */
+  /** Plans over all computers (paused ones too; WP-161: not the done one-off plans). */
   count: number;
   /** Epoch ms of the next start over the active plans (a deferred start counts); null = none. */
   nextAt: number | null;
-  /** Problems since the user last looked (`ScheduleSummary.problems`, summed). */
+  /** Problems since the user last looked (`ScheduleSummary.problems`, summed – done plans too). */
   problems: number;
   /** null without problems. */
   problemKind: ScheduleProblemKind | null;
@@ -35,7 +38,7 @@ function problemKindOf(plan: ScheduleSummary): ScheduleProblemKind {
 }
 
 function nextStartOf(plan: ScheduleSummary): number | null {
-  if (plan.paused) return null;
+  if (plan.paused || isScheduleDone(plan)) return null;
   let next: number | null = null;
   for (const at of [plan.nextDueAt, plan.deferred?.until ?? null]) {
     if (at === null) continue;
@@ -45,7 +48,11 @@ function nextStartOf(plan: ScheduleSummary): number | null {
   return next;
 }
 
-/** The summary of the plans of every computer that has them (one list per computer). */
+/**
+ * The summary of the plans of every computer that has them (one list per computer). WP-161: a done one-off
+ * plan (`isScheduleDone`) stays in the list until the user deletes it, but it is no longer scheduled – it
+ * counts neither in "Scheduled (n)" nor for the next start; a missed one still counts as a problem.
+ */
 export function summarizeSchedules(lists: readonly (readonly ScheduleSummary[])[]): SchedulesOverview {
   let count = 0;
   let nextAt: number | null = null;
@@ -53,7 +60,7 @@ export function summarizeSchedules(lists: readonly (readonly ScheduleSummary[])[
   let problemKind: ScheduleProblemKind | null = null;
   for (const list of lists) {
     for (const plan of list) {
-      count++;
+      if (!isScheduleDone(plan)) count++;
       const next = nextStartOf(plan);
       if (next !== null && (nextAt === null || next < nextAt)) nextAt = next;
       if (plan.problems <= 0) continue;
@@ -63,6 +70,47 @@ export function summarizeSchedules(lists: readonly (readonly ScheduleSummary[])[
     }
   }
   return { count, nextAt, problems, problemKind };
+}
+
+/** A share of a window from which on its limit counts as reached (utilization is a fraction 0–1). */
+const REACHED = 1;
+
+function futureMs(iso: string | null, now: number): number | null {
+  if (iso === null) return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) && ms > now ? ms : null;
+}
+
+/**
+ * WP-161 (§2 B, C): the end of a limit known to hold at `now` (epoch ms) – "After the limit reset (≈ 17:42)"
+ * offers it; the server checks again when it is due. Candidates: the session's own `rateLimitedUntil`
+ * while it lies ahead; the profile's last info (`HostState.accountLimits`) when it says `rejected` with a
+ * reset ahead and its own window at ≥ 100 % or unknown (like the server's `knownLimit`), and every window
+ * at ≥ 100 % with a reset ahead (extra usage: a plan never starts into it; within a window the usage only
+ * grows, so an old value with a future reset is a valid lower bound). The latest of them – every reached
+ * window has to be over; null = no limit known.
+ */
+export function knownLimitReset(
+  sessionUntil: string | null,
+  profile: RateLimitInfo | null,
+  now: number,
+): string | null {
+  const candidates: number[] = [];
+  const own = futureMs(sessionUntil, now);
+  if (own !== null) candidates.push(own);
+  if (profile !== null) {
+    const reset = futureMs(profile.resetsAt, now);
+    const window = profile.rateLimitType === null ? undefined : profile.windows[profile.rateLimitType];
+    const utilization = window === undefined ? profile.utilization : window.utilization;
+    if (profile.status === 'rejected' && reset !== null && (utilization === null || utilization >= REACHED)) {
+      candidates.push(reset);
+    }
+    for (const value of Object.values(profile.windows)) {
+      const at = futureMs(value.resetsAt, now);
+      if (at !== null && value.utilization !== null && value.utilization >= REACHED) candidates.push(at);
+    }
+  }
+  return candidates.length === 0 ? null : new Date(Math.max(...candidates)).toISOString();
 }
 
 /** IANA zone of this window (what `Intl` uses without a zone). */

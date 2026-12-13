@@ -718,6 +718,7 @@ function hostState(now: number, settings: Settings): HostState {
       planReview: true,
       textQuestions: true,
       schedules: true,
+      schedulesV2: true,
     },
     // WP-160: the plans (the zone decides their wall-clock times).
     timeZone: SHOWCASE_ZONE,

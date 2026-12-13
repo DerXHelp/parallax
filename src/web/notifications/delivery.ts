@@ -270,10 +270,13 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       makeRoom(notification.sessionKey, rank);
       const toast = notifier.show({
         // WP-159: questions Parallax found in Claude's text say so (never "has a question").
+        // WP-161: a message scheduled for later names itself (its start is the second line).
         title:
-          notification.textQuestionCount === null
-            ? t(textKey(notification.kind), params)
-            : t('shell.notifications.textQuestions', { ...params, count: notification.textQuestionCount }),
+          notification.laterPrompt !== null
+            ? t(`shell.notifications.laterPrompt.${notification.laterPrompt}`, params)
+            : notification.textQuestionCount === null
+              ? t(textKey(notification.kind), params)
+              : t('shell.notifications.textQuestions', { ...params, count: notification.textQuestionCount }),
         // WP-130: a message from Claude brings its own second line.
         body: notification.body ?? t('shell.notifications.toastBody'),
         tag: notification.sessionKey,
@@ -307,7 +310,14 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       }
     }
     const noticeId = showNotice(
-      notification.textQuestionCount !== null
+      notification.laterPrompt !== null
+        ? notification.body === null
+          ? { text: `shell.notifications.laterPrompt.${notification.laterPrompt}`, params }
+          : {
+              text: `shell.notifications.laterPromptWithBody.${notification.laterPrompt}`,
+              params: { ...params, body: notification.body },
+            }
+        : notification.textQuestionCount !== null
         ? notification.body === null
           ? {
               text: 'shell.notifications.textQuestions',
@@ -340,8 +350,14 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
   /** WP-160: `<hostId>:<id>` of the schedule notices shown in this window run. */
   const scheduleDelivered = new Set<string>();
 
+  /** WP-161: a notice about exactly one plan opens its history. */
   function openSchedules(notice: ClientScheduleNotice): void {
-    requestShell({ kind: 'schedules', hostId: notice.hostId });
+    const [only, ...more] = notice.scheduleIds;
+    requestShell({
+      kind: 'schedules',
+      hostId: notice.hostId,
+      ...(only !== undefined && more.length === 0 ? { scheduleId: only } : {}),
+    });
   }
 
   function deliverSchedule(notice: ClientScheduleNotice): void {
@@ -386,7 +402,7 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
     }
     showNotice(content, {
       id: `schedule:${notice.hostId}:${notice.id}`,
-      tone: notice.kind === 'failed' ? 'error' : 'warning',
+      tone: notice.kind === 'failed' || notice.kind === 'stopped' ? 'error' : 'warning',
       durationMs: IN_APP_NOTIFICATION_MS,
       store,
       action: {

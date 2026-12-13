@@ -569,6 +569,7 @@ describe('presence and notifications', () => {
         title: 'Sample',
         body: null,
         textQuestionCount: null,
+        laterPrompt: null,
         delivery: 'in_app',
         at: sampleTime(),
         windowNotified: false,
@@ -954,6 +955,10 @@ describe('notify.schedule (WP-160, ADR-316)', () => {
       reason: null,
       since: null,
       limitUntil: null,
+      limitKind: null,
+      thresholdPercent: null,
+      stoppedMinutes: null,
+      entryId: null,
       windowNotified: false,
       ...p,
     };

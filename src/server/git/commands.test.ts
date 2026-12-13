@@ -1,8 +1,55 @@
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { SAMPLE_IDS, sampleWorktreeRef } from '@shared/samples';
-import { createGitCommands, sessionDiffBase } from './commands';
+import { POSIX_PATHS, WIN32_PATHS, type PathRules } from '@shared/paths';
+import type { CommandOf } from '@shared/protocol';
+import { SAMPLE_IDS, sampleId, sampleWorktreeRef } from '@shared/samples';
+import { makeTempHome } from '../http/testServer';
+import { createGitCommands, sessionDiffBase, type GitCommandDeps, type GitEntry } from './commands';
+import type { GitRunner } from './runner';
 import { createTestRepo } from './testRepo';
+
+const CTX = { clientId: SAMPLE_IDS.client, cmdId: 'c1' };
+
+/**
+ * Deps of `createGitCommands` around `runner`; `entry` = the only known entry (SAMPLE_IDS.entry).
+ * `entryEnv`/`hostEnv` are the spies of the two environments.
+ */
+function depsWith(
+  runner: GitRunner,
+  options: { rules?: PathRules; entry?: GitEntry; env?: Record<string, string> } = {},
+) {
+  const env = options.env ?? {};
+  const entryEnv = vi.fn(() => Promise.resolve(env));
+  const hostEnv = vi.fn(() => env);
+  const deps: GitCommandDeps = {
+    runner,
+    ...(options.rules === undefined ? {} : { rules: options.rules }),
+    entry: (entryId) => (entryId === SAMPLE_IDS.entry ? (options.entry ?? null) : null),
+    env: entryEnv,
+    hostEnv,
+    sessionFiles: () => Promise.resolve(null),
+    setBaseSha: vi.fn(),
+    headChanged: vi.fn(),
+    removeWorktree: vi.fn(() => Promise.resolve()),
+  };
+  return { deps, entryEnv, hostEnv };
+}
+
+/** A runner that must never run (the path is rejected before git starts); `calls` counts every try. */
+function untouchedRunner() {
+  const calls = vi.fn();
+  const fail = (): Promise<never> => {
+    calls();
+    return Promise.reject(new Error('git must not run'));
+  };
+  const runner: GitRunner = { run: fail, ok: fail, executable: () => Promise.resolve(null) };
+  return { runner, calls };
+}
+
+function branchesOf(cwd: string): CommandOf<'git.branches'> {
+  return { name: 'git.branches', cwd };
+}
 
 describe('sessionDiffBase (ADR-253)', () => {
   it('a worktree session: the merge base with baseRef, even after baseRef moved on', async () => {
@@ -79,10 +126,87 @@ describe('createGitCommands', () => {
     const handler = createGitCommands();
     expect(handler.names).toContain('worktree.remove');
     await expect(
-      handler.handle(
-        { name: 'git.status', entryId: SAMPLE_IDS.entry },
-        { clientId: SAMPLE_IDS.client, cmdId: 'c1' },
-      ),
+      handler.handle({ name: 'git.status', entryId: SAMPLE_IDS.entry }, CTX),
     ).rejects.toMatchObject({ error: { code: 'NOT_IMPLEMENTED' } });
+  });
+});
+
+describe('git.branches {cwd} (WP-161, plan form without a session)', () => {
+  it("the repository's branches from any folder inside it, with the host's environment", async () => {
+    const repo = await createTestRepo();
+    await repo.git(['branch', 'feature/a']);
+    await mkdir(path.join(repo.root, 'src'));
+    const { deps, entryEnv, hostEnv } = depsWith(repo.runner, { env: repo.env });
+    const handler = createGitCommands(deps);
+    for (const cwd of [repo.root, path.join(repo.root, 'src')]) {
+      const result = (await handler.handle(branchesOf(cwd), CTX)) as {
+        branches: { name: string; current: boolean }[];
+        truncated: boolean;
+      };
+      expect(result.truncated).toBe(false);
+      expect(result.branches.map((b) => b.name).sort()).toEqual(['feature/a', 'main']);
+      expect(result.branches.find((b) => b.name === 'main')?.current).toBe(true);
+    }
+    expect(hostEnv).toHaveBeenCalled();
+    expect(entryEnv).not.toHaveBeenCalled();
+  });
+
+  it('a folder outside a repository or a missing folder: NOT_A_GIT_REPO with the path', async () => {
+    const repo = await createTestRepo();
+    const plain = await makeTempHome('plain-');
+    const handler = createGitCommands(depsWith(repo.runner, { env: repo.env }).deps);
+    for (const cwd of [plain, path.join(plain, 'missing')]) {
+      await expect(handler.handle(branchesOf(cwd), CTX)).rejects.toMatchObject({
+        error: { code: 'NOT_A_GIT_REPO', params: { path: cwd } },
+      });
+    }
+  });
+
+  it('Windows rules: UNC, device and ADS paths are rejected before git runs', async () => {
+    const { runner, calls } = untouchedRunner();
+    const handler = createGitCommands(depsWith(runner, { rules: WIN32_PATHS }).deps);
+    for (const cwd of [
+      '\\\\server\\share\\repo',
+      '\\\\?\\C:\\repo',
+      '\\\\.\\C:\\repo',
+      '//server/share/repo',
+      'C:\\repo:stream',
+      'C:\\repo\\..\\other',
+      'repo',
+    ]) {
+      await expect(handler.handle(branchesOf(cwd), CTX)).rejects.toMatchObject({
+        error: { code: 'NOT_A_GIT_REPO', params: { path: cwd } },
+      });
+    }
+    expect(calls).not.toHaveBeenCalled();
+  });
+
+  it('Linux rules: pseudo file systems, relative and dot segments are rejected before git runs', async () => {
+    const { runner, calls } = untouchedRunner();
+    const handler = createGitCommands(depsWith(runner, { rules: POSIX_PATHS }).deps);
+    for (const cwd of ['/proc/self/cwd', '/sys/kernel', '/dev/shm', 'repo', '/home/u/../root', 'C:\\repo']) {
+      await expect(handler.handle(branchesOf(cwd), CTX)).rejects.toMatchObject({
+        error: { code: 'NOT_A_GIT_REPO', params: { path: cwd } },
+      });
+    }
+    expect(calls).not.toHaveBeenCalled();
+  });
+
+  it("with entryId unchanged: the entry's folder and environment; an unknown entry: ENTRY_NOT_FOUND", async () => {
+    const repo = await createTestRepo();
+    const { deps, entryEnv, hostEnv } = depsWith(repo.runner, {
+      env: repo.env,
+      entry: { cwd: repo.root, worktree: null, baseSha: null },
+    });
+    const handler = createGitCommands(deps);
+    const result = (await handler.handle({ name: 'git.branches', entryId: SAMPLE_IDS.entry }, CTX)) as {
+      branches: { name: string }[];
+    };
+    expect(result.branches.map((b) => b.name)).toEqual(['main']);
+    expect(entryEnv).toHaveBeenCalledWith(SAMPLE_IDS.entry);
+    expect(hostEnv).not.toHaveBeenCalled();
+    await expect(
+      handler.handle({ name: 'git.branches', entryId: sampleId('en', 2) }, CTX),
+    ).rejects.toMatchObject({ error: { code: 'ENTRY_NOT_FOUND' } });
   });
 });

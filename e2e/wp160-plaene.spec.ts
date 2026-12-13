@@ -1,9 +1,9 @@
 /**
  * WP-160 (ADR-315/316): scheduled sessions against the server build with the FakeBackend – every test
  * on a server of its own (the restart cases on the same home, `startE2eServer({ reuse })`):
- * - a plan from "New session" → "Run regularly…", "Save and test now": the run in the sidebar (title
- *   = the plan's name, badge "Scheduled · …"), it answers; the line "Scheduled (1) · next …"; the
- *   history "Started by hand";
+ * - a plan from "New session" → "Start later or regularly…" (then "Days and times"), "Save and test
+ *   now": the run in the sidebar (title = the plan's name, badge "Scheduled · …"), it answers; the line
+ *   "Scheduled (1) · next …"; the history "Started by hand";
  * - a restart with a due time 1 min overdue (`schedules.json` written while the server is off): the
  *   run starts by itself;
  * - 1 h overdue: no run, "missed" in the history and one notice (held after the start until a window
@@ -139,7 +139,7 @@ test('create from "New session": save and test now → the run with its badge, t
   const app = await new ParallaxApp(page, own).open();
   const project = await own.makeProject('wp160-nightly');
 
-  // "New session" with a folder → "Run regularly…" opens the form with that folder.
+  // "New session" with a folder → "Start later or regularly…" (WP-161) opens the form with that folder.
   await page.locator('[data-action="new-session"]').click();
   const newSession = page.locator('[data-slot="new-session-dialog"]');
   await expect(newSession).toBeVisible();
@@ -153,6 +153,8 @@ test('create from "New session": save and test now → the run with its badge, t
 
   await form.locator('input[name="name"]').fill('Nightly check');
   await form.locator('textarea[name="prompt"]').fill('hello schedule');
+  // WP-161: "Start later or regularly…" opens with "One-off"; this plan recurs.
+  await form.getByRole('radio', { name: 'Days and times' }).click();
   await form.locator('[data-action="schedule-days-daily"]').click();
   for (const day of [1, 2, 3, 4, 5, 6, 7]) {
     await expect(form.locator(`[data-day="${String(day)}"]`)).toHaveAttribute('aria-pressed', 'true');

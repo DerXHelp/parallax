@@ -247,11 +247,25 @@ describe('launcher --open / --autostart (ADR-109, ADR-110)', () => {
     expect(smuggled.problem).toMatch(/--open must be the last option/);
     expect(smuggled.serverArgv).toEqual([]);
     expect(parseLauncherArgs(['--open']).problem).toMatch(/needs a parallax:\/\/session/);
-    // WP-81: the message names both forms.
+    // WP-81, WP-161: the message names every form.
     expect(parseLauncherArgs(['--open=']).problem).toBe(
-      '--open needs a parallax://session/<id> or parallax://session/<computer>/<id> link',
+      '--open needs a parallax://session/<id>, parallax://session/<computer>/<id> or ' +
+        'parallax://schedules[/<computer>][/<plan>] link',
     );
     expect(parseLauncherArgs(['--autostart', '--open', URI]).problem).toMatch(/cannot be combined/);
+  });
+
+  it('WP-161: a plan link is taken like a session link (cli.ts checks it), still the last option', () => {
+    const plans = 'parallax://schedules/computer-b/sc_0123456789abcdef0123456789abcdef';
+    expect(parseLauncherArgs(['--home=D:\\px', '--open', plans])).toMatchObject({
+      open: plans,
+      problem: null,
+      serverArgv: ['--home=D:\\px'],
+    });
+    expect(parseLauncherArgs(['--open', 'parallax://schedules', '--port=1']).problem).toMatch(
+      /--open must be the last option/,
+    );
+    expect(LAUNCHER_USAGE).toContain('parallax://schedules');
   });
 });
 

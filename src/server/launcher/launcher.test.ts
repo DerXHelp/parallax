@@ -827,6 +827,44 @@ describe('launcher: Phase 2 --open and --autostart (ADR-109, ADR-110)', () => {
     expect(local.chromeCalls[0]?.args.at(-1)).toMatch(new RegExp(`&session=${ENTRY}$`));
   });
 
+  it('WP-161: a plan link – #schedules=<hostId>[:<scheduleId>] (fresh start, running server, --print-url)', async () => {
+    const PLAN = SAMPLE_IDS.schedule;
+    const fresh = world();
+    await runLauncher(options({ schedules: { hostId: 'local', scheduleId: null } }), fresh.deps);
+    expect(fresh.started).toHaveLength(1);
+    const app = fresh.chromeCalls[0]?.args.at(-1) ?? '';
+    expect(app).toMatch(/^--app=http:\/\/127\.0\.0\.1:4711\/#code=[A-Za-z0-9_-]{43}&schedules=local$/);
+    const { code, hash } = takeAuthCodeFromHash(new URL(app.slice('--app='.length)).hash);
+    expect(code).not.toBeNull();
+    expect(hash).toBe('#schedules=local');
+
+    const running = sampleServerLockFile({ port: 4711, pid: 4242 });
+    const existing = world({ running });
+    await runLauncher(options({ schedules: { hostId: 'computer-b', scheduleId: PLAN } }), existing.deps);
+    expect(existing.started).toEqual([]);
+    expect(existing.chromeCalls[0]?.args.at(-1)).toMatch(new RegExp(`&schedules=computer-b:${PLAN}$`));
+
+    const printed = world({ running });
+    const result = await runLauncher(
+      options({ schedules: { hostId: 'local', scheduleId: PLAN }, printUrl: true }),
+      printed.deps,
+    );
+    expect(result).toMatchObject({ mode: 'existing', window: true });
+    expect(result.url).toMatch(new RegExp(`&schedules=local:${PLAN}$`));
+    expect(printed.chromeCalls).toEqual([]);
+
+    // A session wins over the plans; without either the window opens plain.
+    const both = world();
+    await runLauncher(
+      options({ entryId: ENTRY, schedules: { hostId: 'local', scheduleId: null } }),
+      both.deps,
+    );
+    expect(both.chromeCalls[0]?.args.at(-1)).toMatch(new RegExp(`&session=${ENTRY}$`));
+    const plain = world();
+    await runLauncher(options({ schedules: null }), plain.deps);
+    expect(plain.chromeCalls[0]?.args.at(-1)).toMatch(/#code=[A-Za-z0-9_-]{43}$/);
+  });
+
   it('--autostart without a window: the server starts, no code, no Chrome', async () => {
     let codes = 0;
     const w = world();

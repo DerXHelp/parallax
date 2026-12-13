@@ -46,6 +46,10 @@ export type ScheduleId = z.infer<typeof scheduleIdSchema>;
 export const scheduleRunIdSchema = hex32('sr');
 export type ScheduleRunId = z.infer<typeof scheduleRunIdSchema>;
 
+/** WP-161: a message the user scheduled for later in an existing session (`lp_` + 32 hex, made by the server). */
+export const laterPromptIdSchema = hex32('lp');
+export type LaterPromptId = z.infer<typeof laterPromptIdSchema>;
+
 export const STANDARD_PROFILE_ID = 'standard' as const;
 
 /** Built-in profile `standard` or `pf_` + 32 hex. */
@@ -412,6 +416,19 @@ export const LIMITS = {
   scheduleMissedCountMax: 1_000,
   /** Plan names listed in one notification. */
   scheduleNoticeNamesMax: 5,
+  // ---- WP-161 (scheduled sessions, stage 2, docs/wp/WP-161.md) ----
+  /** A one-off plan's date: at most this many days ahead. */
+  onceMaxDaysAhead: 365,
+  /** Messages scheduled for later per session. */
+  laterPromptsMax: 5,
+  /** A message scheduled for later: at least this far ahead (ms). */
+  laterPromptMinLeadMs: 10_000,
+  /** A message scheduled for later: at most this many days ahead. */
+  laterPromptMaxDaysAhead: 365,
+  /** A due message is still sent up to this late (computer off, server restart); later → held (ms). */
+  laterPromptGraceMs: 3_600_000,
+  /** Start of a scheduled message in the session detail, the bar and notifications. */
+  laterPromptPreviewChars: 200,
 } as const;
 
 // ---- Git ref names (WP-110; moved here from model.ts by WP-160) ----

@@ -391,5 +391,14 @@ export const de: typeof en = {
     detail: 'Plan „{name}“, Termin {weekday} {date} {time}',
     detailDeleted: 'Geplanter Lauf, Termin {weekday} {date} {time}',
     menuItem: 'Pläne…',
+    lineDone: 'Pläne',
+    message: 'Nachricht · {when}',
+    messageDetail: 'Geplante Nachricht, Termin {weekday} {date} {time}',
+    messageHeld: { one: 'Nachricht angehalten', other: '{count} Nachrichten angehalten' },
+    messageHeldDetail: {
+      one: 'Eine geplante Nachricht ist angehalten – öffne die Session, um sie zu senden oder zu verwerfen.',
+      other:
+        '{count} geplante Nachrichten sind angehalten – öffne die Session, um sie zu senden oder zu verwerfen.',
+    },
   },
 };

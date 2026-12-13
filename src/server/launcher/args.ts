@@ -9,6 +9,7 @@
  * refused – a crafted link that smuggles `" --home=… "` into `%1` cannot add options (R5). WP-81
  * (ADR-211): the link names the session (`parallax://session/<id>`) or a session of another
  * computer (`parallax://session/<hostId>/<id>`, the toast of a controlling computer) – `OPEN_LINK_FORMS`.
+ * WP-161: or the dialog "Plans" (`parallax://schedules[/<hostId>][/<scheduleId>]`, the toast of a plan).
  *
  * WP-87b: `--apply-update=<v>` (+ `--restore`, `--wait-pid=<pid>`) makes this process the
  * orchestrator of a version switch (applyUpdate.ts), started by the server of the old version
@@ -83,7 +84,10 @@ export interface LauncherArgs {
   version: boolean;
   /** WP-146 `--wait=<s>` of `status`, `setup`, `remote`: wait up to that long for the server; null = not. */
   wait: number | null;
-  /** `--open <uri>`: raw URI (checked with parseHostSessionProtocolUri by cli.ts); null = none. */
+  /**
+   * `--open <uri>`: raw URI (checked with parseHostSessionProtocolUri / parseSchedulesProtocolUri by
+   * cli.ts); null = none.
+   */
   open: string | null;
   /** `--autostart`: started by the autostart shortcut (window only if the settings say so). */
   autostart: boolean;
@@ -127,8 +131,9 @@ const OWN_FLAGS: Readonly<Record<string, (args: LauncherArgs) => void>> = {
 const OPEN_FLAG = '--open';
 const INSTALL_ROOT_FLAG = '--install-root';
 
-/** Both accepted forms of an `--open` link (messages and usage). */
-export const OPEN_LINK_FORMS = 'parallax://session/<id> or parallax://session/<computer>/<id>';
+/** The accepted forms of an `--open` link (messages and usage). */
+export const OPEN_LINK_FORMS =
+  'parallax://session/<id>, parallax://session/<computer>/<id> or parallax://schedules[/<computer>][/<plan>]';
 
 const waitPidSchema = z
   .string()
@@ -530,7 +535,7 @@ export const LAUNCHER_USAGE = [
   '                [--validate=off|log|throw] [--toasts=native|off]',
   '                [--system-integration=auto|on|off] [--no-build] [--print-url]',
   '                [--autostart] [--install-root=<dir>] [--help]',
-  '                [--open <parallax://session/<id>>]',
+  '                [--open <parallax://session/<id>|parallax://schedules>]',
   '       parallax --version',
   '       parallax --server [--print-url] [server options]',
   '       parallax service install|uninstall|status [server options]',
@@ -565,8 +570,9 @@ export const LAUNCHER_USAGE = [
   '                 root folder of an installation (passed by its start.mjs): working folder of',
   '                 the server and the Chrome window',
   '  --open <link>  open the session of a parallax://session/<id> link, or of a session of',
-  '                 another computer: parallax://session/<computer>/<id> (Windows notification',
-  '                 click); must be the last option',
+  '                 another computer: parallax://session/<computer>/<id>; parallax://schedules',
+  '                 [/<computer>][/<plan>] opens the plans (a click on a notification); must be',
+  '                 the last option',
   '  --apply-update=<version> --wait-pid=<pid> [--restore]',
   '                 internal: started by the Parallax server to switch an installation to a',
   '                 prepared version (needs --install-root)',

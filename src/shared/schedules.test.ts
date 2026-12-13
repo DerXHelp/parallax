@@ -9,8 +9,18 @@ import {
   sampleTime,
 } from './samples';
 import {
+  calendarDateSchema,
+  dueTimesBetween,
+  fallbackRecurrence,
   instantOfWallTime,
   intervalRecurrenceSchema,
+  isScheduleDone,
+  nextDueOf,
+  onceDueAt,
+  scheduledRunSchema,
+  scheduledRunSummarySchema,
+  scheduleRunSchema,
+  validateOnce,
   isScheduleProblem,
   isValidTimeZone,
   minutesOf,
@@ -32,6 +42,8 @@ import {
 } from './schedules';
 
 const BERLIN = 'Europe/Berlin';
+const SAMPLE_PLAN = sampleSchedule().id;
+const SAMPLE_RUN = sampleScheduleRun().id;
 const NEW_YORK = 'America/New_York';
 const UTC = 'UTC';
 
@@ -702,5 +714,154 @@ describe('scheduleBranchName', () => {
   ])('returns a valid git ref name for %j', (name) => {
     expect(isValidGitRefName(scheduleBranchName(name, due, BERLIN))).toBe(true);
     expect(isValidGitRefName(scheduleBranchName(name, due, NEW_YORK, 3))).toBe(true);
+  });
+});
+
+describe('WP-161: one-off plans', () => {
+  const once = { date: '2026-12-24', time: '18:30' };
+
+  it('accepts real calendar days only', () => {
+    expect(calendarDateSchema.safeParse('2026-12-24').success).toBe(true);
+    expect(calendarDateSchema.safeParse('2028-02-29').success).toBe(true);
+    expect(calendarDateSchema.safeParse('2027-02-29').success).toBe(false);
+    expect(calendarDateSchema.safeParse('2026-04-31').success).toBe(false);
+    expect(calendarDateSchema.safeParse('2026-13-01').success).toBe(false);
+    expect(calendarDateSchema.safeParse('26-12-24').success).toBe(false);
+  });
+
+  it('computes the instant in the zone, also in the spring gap', () => {
+    expect(onceDueAt(once, BERLIN).toISOString()).toBe('2026-12-24T17:30:00.000Z');
+    expect(onceDueAt(once, NEW_YORK).toISOString()).toBe('2026-12-24T23:30:00.000Z');
+    expect(onceDueAt({ date: '2027-03-28', time: '02:30' }, BERLIN).toISOString()).toBe('2027-03-28T01:30:00.000Z');
+  });
+
+  it('derives a weekly fallback with its weekday and time', () => {
+    expect(fallbackRecurrence(once)).toEqual({ kind: 'weekly', days: [4], times: ['18:30'] });
+    expect(fallbackRecurrence({ date: '2026-12-27', time: '07:00' })).toEqual({
+      kind: 'weekly',
+      days: [7],
+      times: ['07:00'],
+    });
+    expect(scheduleRecurrenceSchema.safeParse(fallbackRecurrence(once)).success).toBe(true);
+  });
+
+  it('validates the time: at least a minute ahead, at most a year', () => {
+    const now = new Date('2026-12-24T17:00:00.000Z');
+    expect(validateOnce(once, now, BERLIN)).toBeNull();
+    expect(validateOnce(once, new Date('2026-12-24T17:29:30.000Z'), BERLIN)).toBe('past');
+    expect(validateOnce(once, new Date('2026-12-25T00:00:00.000Z'), BERLIN)).toBe('past');
+    expect(validateOnce({ date: '2027-12-26', time: '09:00' }, now, BERLIN)).toBe('too_far');
+  });
+
+  it('never reads the fallback recurrence: a time ten days ahead stays ten days ahead', () => {
+    const plan = { once: { date: '2027-01-08', time: '09:00' }, recurrence: weekly(['09:00'], [5]), completedAt: null };
+    const after = new Date('2026-12-29T12:00:00.000Z');
+    expect(nextDueOf(plan, after, BERLIN)?.toISOString()).toBe('2027-01-08T08:00:00.000Z');
+    expect(dueTimesBetween(plan, after, new Date('2027-01-05T00:00:00.000Z'), BERLIN, 10)).toEqual({
+      times: [],
+      capped: false,
+    });
+  });
+
+  it('has no next time once done or past', () => {
+    const plan = { once, recurrence: fallbackRecurrence(once), completedAt: null };
+    expect(nextDueOf(plan, new Date('2026-12-24T17:30:00.000Z'), BERLIN)).toBeNull();
+    expect(nextDueOf({ ...plan, completedAt: sampleTime() }, new Date('2026-12-01T00:00:00.000Z'), BERLIN)).toBeNull();
+    expect(isScheduleDone({ once, completedAt: sampleTime() })).toBe(true);
+    expect(isScheduleDone({ once, completedAt: null })).toBe(false);
+    expect(isScheduleDone({ once: null, completedAt: sampleTime() })).toBe(false);
+  });
+
+  it('finds the one-off time in a range, capped by max', () => {
+    const plan = { once, recurrence: fallbackRecurrence(once), completedAt: null };
+    const after = new Date('2026-12-24T00:00:00.000Z');
+    const until = new Date('2026-12-25T00:00:00.000Z');
+    expect(dueTimesBetween(plan, after, until, BERLIN, 5).times.map((t) => t.toISOString())).toEqual([
+      '2026-12-24T17:30:00.000Z',
+    ]);
+    expect(dueTimesBetween(plan, after, until, BERLIN, 0)).toEqual({ times: [], capped: true });
+  });
+
+  it('keeps recurring plans on their recurrence', () => {
+    const plan = { once: null, recurrence: weekly(['09:00'], WEEKDAYS), completedAt: null };
+    expect(nextDueOf(plan, new Date('2026-12-24T12:00:00.000Z'), BERLIN)?.toISOString()).toBe(
+      '2026-12-25T08:00:00.000Z',
+    );
+  });
+});
+
+describe('WP-161: stage 2 fields', () => {
+  it('leaves the new input fields missing when an older web sends none', () => {
+    const parsed = scheduleInputSchema.parse(input());
+    expect('once' in parsed).toBe(false);
+    expect('maxRuntimeMinutes' in parsed).toBe(false);
+    expect('startBelowPercent' in parsed).toBe(false);
+  });
+
+  it('accepts and clears the new input fields', () => {
+    const parsed = scheduleInputSchema.parse(
+      input({ once: { date: '2026-12-24', time: '18:30' }, maxRuntimeMinutes: 60, startBelowPercent: 80 }),
+    );
+    expect(parsed).toMatchObject({ once: { date: '2026-12-24', time: '18:30' }, maxRuntimeMinutes: 60, startBelowPercent: 80 });
+    expect(scheduleInputSchema.parse(input({ once: null, maxRuntimeMinutes: null })).once).toBeNull();
+  });
+
+  it('accepts only the offered maximum run times and thresholds', () => {
+    expect(scheduleInputSchema.safeParse(input({ maxRuntimeMinutes: 45 })).success).toBe(false);
+    expect(scheduleInputSchema.safeParse(input({ maxRuntimeMinutes: 480 })).success).toBe(true);
+    expect(scheduleInputSchema.safeParse(input({ startBelowPercent: 45 })).success).toBe(false);
+    expect(scheduleInputSchema.safeParse(input({ startBelowPercent: 82 })).success).toBe(false);
+    expect(scheduleInputSchema.safeParse(input({ startBelowPercent: 95 })).success).toBe(true);
+  });
+
+  it('fills the defaults of a stored plan, a run and a run session from stage 1', () => {
+    const { once: _o, maxRuntimeMinutes: _m, startBelowPercent: _s, completedAt: _c, ...stage1 } = sampleSchedule();
+    expect(scheduleSchema.parse(stage1)).toEqual(sampleSchedule());
+    const { limitKind: _k, limitUtilization: _u, stopped: _st, ...run1 } = sampleScheduleRun();
+    expect(scheduleRunSchema.parse(run1)).toEqual(sampleScheduleRun());
+    expect(
+      scheduledRunSchema.parse({ scheduleId: SAMPLE_PLAN, runId: SAMPLE_RUN, dueAt: sampleTime() }),
+    ).toMatchObject({ attended: false, workStartedAt: null, deadlineAt: null, stopped: null });
+  });
+
+  it('carries the stop into the summary of a run session', () => {
+    const stopped = { at: sampleTime(), minutes: 60 };
+    expect(
+      scheduledRunSummarySchema.parse({ scheduleId: SAMPLE_PLAN, dueAt: sampleTime(), stopped, attended: true }),
+    ).toEqual({ scheduleId: SAMPLE_PLAN, dueAt: sampleTime(), stopped });
+  });
+});
+
+describe('WP-161: an older web reads the new data', () => {
+  // The schemas of stage 1: the same objects without the fields of stage 2 (zod drops unknown keys).
+  const stage1Summary = scheduleSummarySchema.omit({
+    once: true,
+    maxRuntimeMinutes: true,
+    startBelowPercent: true,
+    completedAt: true,
+  });
+  const stage1Run = scheduleRunSchema.omit({ limitKind: true, limitUtilization: true, stopped: true });
+
+  it('parses a done one-off plan with a stopped run as a weekly plan without a next time', () => {
+    const once = { date: '2026-12-24', time: '18:30' };
+    const run = sampleScheduleRun({
+      reason: 'limit',
+      limitKind: 'overage',
+      stopped: { at: sampleTime(), minutes: 60 },
+    });
+    const summary = sampleScheduleSummary({
+      once,
+      recurrence: fallbackRecurrence(once),
+      completedAt: sampleTime(),
+      nextDueAt: null,
+      maxRuntimeMinutes: 60,
+      startBelowPercent: 80,
+      lastRun: run,
+    });
+    const parsed = stage1Summary.parse(JSON.parse(JSON.stringify(summary)));
+    expect(parsed.recurrence).toEqual({ kind: 'weekly', days: [4], times: ['18:30'] });
+    expect(parsed.nextDueAt).toBeNull();
+    expect('once' in parsed).toBe(false);
+    expect(stage1Run.parse(JSON.parse(JSON.stringify(run))).reason).toBe('limit');
   });
 });

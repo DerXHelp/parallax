@@ -6,15 +6,26 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 ## [Unveröffentlicht]
 
 ### Neu
+- Geplante Sessions, Stufe 2: Pläne gibt es jetzt auch einmalig an einem Datum (Kurzwahl „In 1 h“, „Morgen 9:00“,
+  „Nach dem Limit-Reset“); danach heißt der Plan „Erledigt“ und lässt sich erneut planen. Pläne starten nie in bezahlte
+  Extra-Nutzung, auf Wunsch nur unter einer Schwelle des 5-Stunden-Fensters, und „Lauf höchstens“ (15 min bis 8 h)
+  beendet einen unbeaufsichtigten Lauf, der zu lange arbeitet. Die Worktrees der Läufe eines Plans lassen sich
+  gesammelt aufräumen, ein Klick auf eine Meldung zu einem Plan öffnet die Pläne, und der Profil-Editor zeigt, welche
+  Pläne ein Profil nutzen (WP-161).
+- Nachricht später senden: Der Pfeil neben „Senden“ plant eine Nachricht mit Anhängen für ein Datum, eine Uhrzeit oder
+  die Zeit nach dem Limit-Reset (auch aus dem Limit-Banner). Sie wartet über dem Eingabefeld mit „Jetzt senden“,
+  „Bearbeiten“ und „Verwerfen“, die Seitenleiste zeigt „Nachricht · 09:00“; zum Termin sendet Parallax sie wie
+  „Senden“, bis eine Stunde zu spät noch, sonst hält es sie an und meldet das (WP-161).
 - Geplante Sessions: Ein Plan startet zu festen Zeiten eine neue Session in einem Ordner – an gewählten Wochentagen zu
   bis zu vier Uhrzeiten oder alle 1–12 Stunden in einem Zeitfenster, mit Profil, Prompt, Modell, Modus (vorgewählt
-  „Auto“) und auf Wunsch einem neuen Worktree je Lauf. Anlegen über Zahnrad → „Pläne…“, „Regelmäßig ausführen…“ in
-  „Neue Session“ oder im Menü eines Favoriten; „Speichern und jetzt testen“ startet sofort einen Lauf. Läufe sind normale
-  Sessions mit dem Abzeichen „Geplant · 09:00“, die Zeile „Geplant (n) · nächster …“ oben in der Seitenleiste öffnet die
-  Pläne mit Verlauf. Verpasste Termine (Rechner aus oder im Ruhezustand) holt Parallax nicht nach, sondern meldet sie;
-  läuft der vorige Lauf noch oder wartet er auf dich, wird der Termin ausgelassen, bei bekanntem Limit verschoben oder
-  ausgelassen, und ein Lauf im Limit setzt nach dem Reset von selbst fort (höchstens dreimal). Die Meldungen folgen der
-  Benachrichtigung „Fehler“; „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne (WP-160).
+  „Auto“) und auf Wunsch einem neuen Worktree je Lauf. Anlegen über Zahnrad → „Pläne…“, „Später oder regelmäßig
+  starten…“ in „Neue Session“ oder im Menü eines Favoriten; „Speichern und jetzt testen“ startet sofort einen Lauf.
+  Läufe sind normale Sessions mit dem Abzeichen „Geplant · 09:00“, die Zeile „Geplant (n) · nächster …“ oben in der
+  Seitenleiste öffnet die Pläne mit Verlauf. Verpasste Termine (Rechner aus oder im Ruhezustand) holt Parallax nicht
+  nach, sondern meldet sie; läuft der vorige Lauf noch oder wartet er auf dich, wird der Termin ausgelassen, bei
+  bekanntem Limit verschoben oder ausgelassen, und ein Lauf im Limit setzt nach dem Reset von selbst fort (höchstens
+  dreimal). Die Meldungen folgen der Benachrichtigung „Fehler“; „Laufende Claude-Arbeit auf diesem Rechner beenden“
+  pausiert alle Pläne (WP-160).
 - „Fragen im Text“: Stellt Claude Fragen einfach in seiner Antwort, zeigt die Session den neuen Zustand „Fragen im
   Text“, das Transkript markiert und nummeriert die Fragen, und über dem Eingabefeld sammelt eine Karte mit
   Parallax-Kennung ein Antwortfeld je Frage; „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine

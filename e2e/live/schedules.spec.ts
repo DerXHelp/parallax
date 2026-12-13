@@ -6,7 +6,7 @@
  *   $env:PARALLAX_LIVE='1'; $env:PARALLAX_LIVE_SCHEDULES='1'; $env:PARALLAX_LIVE_BUDGET_USD='0.05'
  *   pnpm e2e e2e/live/schedules.spec.ts
  *
- * A plan from "New session" → "Run regularly…" (daily, its time a little more than a minute ahead,
+ * A plan from "New session" → "Start later or regularly…" (daily, its time a little more than a minute ahead,
  * the mode preselected "Auto", no model = the profile's, here Haiku), saved without a test run. The
  * planner's own tick starts the run at the due time: a session titled like the plan with the badge
  * "Scheduled · …", running in Auto, answering without a tool, so it ends idle without asking; the
@@ -91,7 +91,7 @@ test('live: a plan due in a minute → the planner starts the run in Auto, it an
   await app.open();
   const project = await live.server.makeProject('wp160-live');
 
-  // "New session" with the folder → "Run regularly…": the form with that folder, Auto preselected.
+  // "New session" with the folder → "Start later or regularly…": the form with that folder, Auto preselected.
   await page.locator('[data-action="new-session"]').click();
   const newSession = page.locator('[data-slot="new-session-dialog"]');
   await expect(newSession).toBeVisible();
@@ -105,6 +105,8 @@ test('live: a plan due in a minute → the planner starts the run in Auto, it an
 
   await form.locator('input[name="name"]').fill(PLAN);
   await form.locator('textarea[name="prompt"]').fill(PROMPT);
+  // WP-161: "Start later or regularly…" opens with "One-off"; this plan recurs daily.
+  await form.getByRole('radio', { name: 'Days and times' }).click();
   await form.locator('[data-action="schedule-days-daily"]').click();
   const due = dueTime();
   await form.locator('input[type="time"]').first().fill(due.time);

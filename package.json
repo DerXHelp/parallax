@@ -20,7 +20,7 @@
     "build:server": "tsx --tsconfig tsconfig.tools.json scripts/build-server.ts",
     "start": "tsx --tsconfig src/server/tsconfig.json src/server/launcher/main.ts",
     "typecheck": "tsc -b",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",

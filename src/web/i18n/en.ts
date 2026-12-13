@@ -211,6 +211,15 @@ export const en = {
         one: '{title} – Parallax: {count} question in Claude’s answer: {body}',
         other: '{title} – Parallax: {count} questions in Claude’s answer: {body}',
       },
+      /** WP-161: a message scheduled for later waits for the user (kind `error`, `body` = its start). */
+      laterPrompt: {
+        failed: '{title} – the scheduled message could not be sent',
+        late: '{title} – the scheduled message was missed',
+      },
+      laterPromptWithBody: {
+        failed: '{title} – the scheduled message could not be sent: {body}',
+        late: '{title} – the scheduled message was missed: {body}',
+      },
       /** WP-160: notices about schedules (`notify.schedule`); sound and toast follow the event “Error”. */
       schedules: {
         missedOne: {
@@ -222,7 +231,12 @@ export const en = {
         skippedWorking: 'Schedule “{name}” skipped – the previous run has been working since {since}',
         skippedWaiting: 'Schedule “{name}” skipped – the previous run has been waiting for you since {since}',
         skippedLimit: 'Schedule “{name}” skipped – usage limit reached until {until}',
+        /** WP-161: a reached limit while paid extra usage is on; the plan's threshold for the 5-hour window. */
+        skippedOverage: 'Schedule “{name}” skipped – usage limit reached until {until}, extra usage would cost money',
+        skippedThreshold: 'Schedule “{name}” skipped – the 5-hour window is above {percent} % until {until}',
         failed: 'Schedule “{name}” could not start',
+        /** WP-161: a run stopped after the plan's maximum run time. */
+        stopped: 'Schedule “{name}”: run stopped after {minutes} min (maximum run time)',
         open: 'Open schedules',
         toastBody: 'Click to open the schedules.',
       },

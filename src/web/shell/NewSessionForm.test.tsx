@@ -165,6 +165,7 @@ describe('NewSessionForm: own worktree (WP-114, ADR-250)', () => {
           planReview: false,
           textQuestions: false,
           schedules: false,
+          schedulesV2: false,
         },
         settings: sampleSettings({ projects: options.projects ?? {} }),
       }),

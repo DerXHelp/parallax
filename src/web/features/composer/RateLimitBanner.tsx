@@ -1,4 +1,4 @@
-import { ClockIcon, TimerResetIcon } from 'lucide-react';
+import { ClockIcon, MessageSquarePlusIcon, TimerResetIcon } from 'lucide-react';
 import { memo, useState } from 'react';
 import { parseSessionKey } from '@shared/common';
 import type { SessionSummary } from '@shared/model';
@@ -31,8 +31,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * limit reached – resets at HH:MM" with "Continue at HH:MM" (`session.continueAfterLimit`
  * `enabled: true` plans a "continue"); planned → "Continue planned at HH:MM" + "Cancel"; after the
  * reset without a plan "Continue" (right away). Re-renders only when a deadline passes.
+ * WP-161: `onScheduleAfterReset` (a computer with "Send later") – "Own message after the reset…" while
+ * the limit lasts (also with a planned "continue"): the composer opens "Send later" with "After the limit
+ * reset" chosen.
  */
-export const RateLimitBanner = memo(function RateLimitBanner({ sessionKey }: { sessionKey: string }) {
+export const RateLimitBanner = memo(function RateLimitBanner({
+  sessionKey,
+  onScheduleAfterReset,
+}: {
+  sessionKey: string;
+  onScheduleAfterReset?: () => void;
+}) {
   const t = useT();
   const format = useFormat();
   const facts = useSummarySelector(sessionKey, selectFacts, NO_FACTS);
@@ -99,6 +108,18 @@ export const RateLimitBanner = memo(function RateLimitBanner({ sessionKey }: { s
         {pending ? <Spinner className="size-3" /> : null}
         {action}
       </Button>
+      {onScheduleAfterReset === undefined || state.kind === 'expired' ? null : (
+        <Button
+          size="sm"
+          variant="ghost"
+          data-action="later-after-reset"
+          disabled={!online}
+          onClick={onScheduleAfterReset}
+        >
+          <MessageSquarePlusIcon aria-hidden />
+          {t('composer.later.afterResetAction')}
+        </Button>
+      )}
     </div>
   );
 });

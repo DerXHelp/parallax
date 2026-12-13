@@ -58,6 +58,10 @@ export function runInput(start: RunStart, suffix = 1): ScheduledRunInput {
       dueAt: start.dueAt.toISOString(),
       autoContinues: 0,
       autoContinueEnded: false,
+      attended: false,
+      workStartedAt: null,
+      deadlineAt: null,
+      stopped: null,
     },
   };
 }

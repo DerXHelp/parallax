@@ -58,6 +58,10 @@ describe('registryFacts (R0-17)', () => {
       dueAt: SAMPLE_TIME,
       autoContinues: 1,
       autoContinueEnded: false,
+      attended: false,
+      workStartedAt: null,
+      deadlineAt: null,
+      stopped: null,
     };
     const entry = sampleEntry({ scheduledRun, openTextQuestions: 2, textQuestionPreview: 'Soll ich?' });
     expect(withoutTextQuestions(entry).scheduledRun).toEqual(scheduledRun);

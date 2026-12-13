@@ -4191,3 +4191,59 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Schritte zu sind.
 - **Folgen:** Unter dem Turn-Fuß erscheinen keine Ablehnungen von Subagenten mehr. Die Zeile der Haupt-Session
   bleibt an ihrer Stelle direkt nach dem Aufruf.
+
+## ADR-319 – Geplante Sessions, Stufe 2: einmalig, Limit-Reset, später senden, höchste Laufzeit
+- **Datum/WP:** 12.12.2026, WP-161, Nutzer (Auftrag „Alles planen“, vier Entscheidungen), Koordinator.
+- **Entscheidung:**
+  - **Einmalige Termine** (1 min bis 365 Tage voraus) sind ein eigener Rhythmus. Nach dem Lauf ist der Plan erledigt und
+    bleibt stehen, bis der Nutzer ihn löscht. Ein verpasster Termin wird nur gemeldet, nie nachgeholt.
+  - **„Nach dem Limit-Reset“** ist eine Kurzwahl (Reset + 2 min), zum Termin prüft der Server neu.
+  - **Extra-Nutzung:** Für geplante Läufe gilt jedes Fenster mit Auslastung ≥ 100 % und künftigem Reset als erreichtes
+    Limit. Pläne starten also nie in bezahlte Extra-Nutzung. Gibt es ein Fenster `overage`, nennt der Verlauf das.
+    Eigene Aktionen des Nutzers blockiert das nie.
+  - **Schwelle 5-h-Fenster:** Option je Plan (50–95 %), Standard aus. Ein unbekannter oder abgelaufener Wert lässt
+    starten.
+  - **Nachricht später senden:** bis zu 5 je Session in `entries/<id>/later-prompts.json`, Text, Anhänge und Pastes.
+    Zum Termin sendet Parallax wie „Senden“, bis 1 h zu spät. Danach, nach einem Notaus oder bei einem Fehler wird sie
+    angehalten und gemeldet. Archivieren verwirft sie. Planen braucht die Stufe `manage`.
+  - **Höchste Laufzeit** je Plan, Standard aus. Sie gilt nur für unbeaufsichtigte Läufe und zählt ab dem ersten
+    Arbeiten; Limit-Wartezeit verschiebt sie, `/loop`-Schlaf zählt mit. Überschritten: Notaus für diese eine Session;
+    die Session bleibt.
+  - Dazu: Klickziel `parallax://schedules…`, Profil-Hinweis, Aufräumen der Lauf-Worktrees nur von Hand,
+    `git.branches {cwd}`.
+- **Begründung:**
+  - Stufe 1 deckte nur Wiederkehrendes ab; die häufigsten Wünsche danach waren „einmal später“ und „wenn das Limit
+    wieder frei ist“.
+  - Ein hängender Lauf (`/loop`) ließ alle folgenden Termine aus. Die Grenze greift nur ohne Zutun des Nutzers, damit
+    Parallax nie Arbeit abbricht, die jemand begleitet.
+  - Bezahlte Extra-Nutzung soll nie ohne Absicht entstehen.
+- **Folgen:** Der Planer rechnet nur über `nextDueOf`. Ein Plan-Lauf trägt `attended`, `workStartedAt`, `deadlineAt`
+  und `stopped`. Geplante Nachrichten überstehen Neustarts. Ältere Webs und Rechner: ADR-320.
+
+## ADR-320 – Stufe 2 verträglich mit älteren Webs und Rechnern
+- **Datum/WP:** 12.12.2026, WP-161, Koordinator (Review K1–K3).
+- **Entscheidung:**
+  - Stufe 2 ergänzt nur Felder mit Default und neue Befehle. Kein bestehendes Enum wächst, außer `notify.schedule.kind`
+    (`stopped`); ein älteres Web verwirft nur diese Meldung. Meldungen zu geplanten Nachrichten kommen als
+    `notify.notification` (Art `error`, Feld `laterPrompt`).
+  - Ein Einmal-Plan trägt zusätzlich einen Rückfall-Rhythmus in `recurrence` (wöchentlich am Wochentag zur Uhrzeit).
+    Der Server liest ihn nie; er hält nur das Schema älterer Webs gültig.
+  - Das Web bietet die neuen Eingaben nur an, wenn der Rechner `HostFeatures.schedulesV2` meldet.
+  - Neue Eingabefelder sind `.optional()`; `save` übernimmt fehlende Felder vom bestehenden Plan.
+  - Keine Schema-Migration, kein Backup.
+- **Begründung:** Ein älteres Web verwirft jede Nachricht mit unbekanntem Enum-Wert. Ein neuer Rhythmus-Typ hätte dort
+  den ganzen `HostState` blockiert (R0-16). Ohne Flag machte ein älterer Rechner aus „einmalig“ still „wöchentlich“;
+  ohne Übernahme in `save` löschte ein älteres Web beim Bearbeiten Termin, Laufzeit und Schwelle.
+- **Folgen:**
+  - Ein älteres Web zeigt einen Einmal-Plan als „wöchentlich“ und einen erledigten als „kein Termin“. Das ist tragbar.
+  - Rollback auf Stufe 1: Die neuen Felder werden beim Lesen verworfen. Einmal-Pläne gelten dann als wöchentlich
+    (Rückfall-Rhythmus), bis der Nutzer sie löscht oder pausiert. `later-prompts.json` bleibt liegen und wird ignoriert.
+
+## ADR-321 – ESLint mit 8 GB Heap
+- **Datum/WP:** 13.12.2026, WP-161i, Koordinator.
+- **Entscheidung:** `pnpm lint` startet ESLint über `node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js`.
+- **Begründung:** Der volle Lauf mit Typinformationen (`projectService`) brauchte vor WP-161d schon knapp 4,4 GB und
+  scheiterte danach an der Standardgrenze von Node (rund 4 GB Heap) mit „heap out of memory“ – lokal und genauso in der
+  CI, die `pnpm check` laufen lässt. Kein einzelner Datei-Ausreißer: jede Datei für sich lintet schnell.
+- **Folgen:** Der Lauf nutzt bei Bedarf mehr Speicher (Rechner 64 GB, CI-Runner 16 GB); höchstens ein schwerer Lauf
+  gleichzeitig (ADR-154) bleibt die Regel. Wächst der Bedarf weiter, ESLint in Teilläufe je Projekt teilen.

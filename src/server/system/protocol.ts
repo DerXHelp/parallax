@@ -1,7 +1,8 @@
 /**
  * Protocol handler `parallax:` (ADR-109, opt-in `settings.notifications.openOnClick`): a click on a
  * native toast with `launch="parallax://session/<id>"` starts the launcher with `--open "%1"`,
- * which opens a new app window on that session. Registered per user under
+ * which opens a new app window on that session (WP-161: `parallax://schedules…` the dialog "Plans" – the
+ * key serves the whole scheme, the launcher tells the links apart). Registered per user under
  * `HKCU\Software\Classes\parallax` with `reg.exe` (lib/registry.ts, absolute System32 path, no
  * shell): `shell\open\command` = `"<node>" <launcher args…> --open "%1"`, default value
  * `URL:Parallax`, empty value `URL Protocol` (the command first: an interrupted registration leaves

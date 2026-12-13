@@ -39,6 +39,7 @@ function notification(p: Partial<Notification> = {}): Notification {
     title: 'Auth service',
     body: null,
     textQuestionCount: null,
+    laterPrompt: null,
     delivery: 'system',
     at: sampleTime(),
     windowNotified: false,
@@ -347,6 +348,10 @@ describe('notices about plans of the other computer (WP-160, ADR-316)', () => {
       reason: null,
       since: null,
       limitUntil: null,
+      limitKind: null,
+      thresholdPercent: null,
+      stoppedMinutes: null,
+      entryId: null,
       windowNotified: false,
       ...p,
     };

@@ -39,7 +39,7 @@ import {
   workLost,
   type CleanupOption,
   type WorkLoss,
-} from './lib/cleanup';
+} from '@web/lib/worktree-cleanup';
 
 export interface WorktreeCleanupProps {
   sessionKey: string;

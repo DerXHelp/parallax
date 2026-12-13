@@ -16,6 +16,10 @@ const RUN: ScheduledRun = {
   dueAt: sampleTime(-600),
   autoContinues: 0,
   autoContinueEnded: false,
+  attended: false,
+  workStartedAt: null,
+  deadlineAt: null,
+  stopped: null,
 };
 
 describe('autoContinueRefusal (WP-160 §4.7)', () => {

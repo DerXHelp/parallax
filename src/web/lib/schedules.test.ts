@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleId, sampleScheduleRun, sampleScheduleSummary } from '@shared/samples';
-import { dueParts, summarizeSchedules, windowTimeZone } from './schedules';
+import { sampleId, sampleRateLimitInfo, sampleScheduleRun, sampleScheduleSummary } from '@shared/samples';
+import { dueParts, knownLimitReset, summarizeSchedules, windowTimeZone } from './schedules';
 
 /** WP-160 (§4.8, §4.9): the summary over every computer and the due time of a run, zone as a parameter. */
 
@@ -72,6 +72,83 @@ describe('summarizeSchedules', () => {
     // A start after the problem: its kind is not known either.
     expect(summarizeSchedules([[plan(1, { problems: 1, lastRun: started })]]).problemKind).toBe('mixed');
     expect(summarizeSchedules([[plan(1, { lastRun: missed })]]).problemKind).toBeNull();
+  });
+
+  it('WP-161: a done one-off plan is not scheduled any more; its problems still count', () => {
+    const once = { date: '2026-12-14', time: '09:00' };
+    const missed = sampleScheduleRun({ outcome: 'missed', entryId: null });
+    const overview = summarizeSchedules([
+      [
+        plan(1, { nextDueAt: '2026-12-15T09:00:00.000Z' }),
+        plan(2, { once, completedAt: '2026-12-14T08:00:00.000Z', nextDueAt: null }),
+        plan(3, {
+          once,
+          completedAt: '2026-12-14T08:10:00.000Z',
+          // A stale value never counts for a done plan.
+          nextDueAt: '2026-12-14T07:00:00.000Z',
+          problems: 1,
+          lastRun: missed,
+        }),
+        // A one-off plan still to come counts like every plan.
+        plan(4, { once: { date: '2026-12-20', time: '10:00' }, nextDueAt: '2026-12-20T09:00:00.000Z' }),
+      ],
+    ]);
+    expect(overview).toEqual({
+      count: 2,
+      nextAt: Date.parse('2026-12-15T09:00:00.000Z'),
+      problems: 1,
+      problemKind: 'missed',
+    });
+  });
+});
+
+describe('knownLimitReset (WP-161)', () => {
+  const NOW = Date.parse('2026-12-14T12:00:00.000Z');
+  const AHEAD = '2026-12-14T14:00:00.000Z';
+  const LATER = '2026-12-18T09:00:00.000Z';
+  const PAST = '2026-12-14T11:00:00.000Z';
+
+  it('the session’s own limit while it lies ahead', () => {
+    expect(knownLimitReset(AHEAD, null, NOW)).toBe(AHEAD);
+    expect(knownLimitReset(PAST, null, NOW)).toBeNull();
+    expect(knownLimitReset(null, null, NOW)).toBeNull();
+  });
+
+  it('the profile: rejected with a reset ahead and its window reached (or unknown)', () => {
+    const rejected = sampleRateLimitInfo({
+      status: 'rejected',
+      rateLimitType: 'five_hour',
+      resetsAt: AHEAD,
+      utilization: null,
+      windows: { five_hour: { utilization: 1, resetsAt: AHEAD } },
+    });
+    expect(knownLimitReset(null, rejected, NOW)).toBe(AHEAD);
+    expect(knownLimitReset(null, { ...rejected, windows: {} }, NOW)).toBe(AHEAD);
+    // An old "rejected" after the reset: its window is below 100 % again.
+    const stale = { ...rejected, windows: { five_hour: { utilization: 0.2, resetsAt: AHEAD } } };
+    expect(knownLimitReset(null, stale, NOW)).toBeNull();
+    expect(knownLimitReset(null, { ...rejected, resetsAt: PAST, windows: {} }, NOW)).toBeNull();
+  });
+
+  it('every window at 100 % with a reset ahead (extra usage); the latest one wins', () => {
+    const allowed = sampleRateLimitInfo({
+      status: 'allowed',
+      windows: {
+        five_hour: { utilization: 1, resetsAt: AHEAD },
+        seven_day: { utilization: 1.02, resetsAt: LATER },
+        seven_day_opus: { utilization: 0.4, resetsAt: '2026-12-19T09:00:00.000Z' },
+        overage: { utilization: 1, resetsAt: PAST },
+      },
+    });
+    expect(knownLimitReset(null, allowed, NOW)).toBe(LATER);
+    expect(knownLimitReset('2026-12-20T09:00:00.000Z', allowed, NOW)).toBe('2026-12-20T09:00:00.000Z');
+    expect(
+      knownLimitReset(
+        null,
+        { ...allowed, windows: { five_hour: { utilization: 0.99, resetsAt: AHEAD } } },
+        NOW,
+      ),
+    ).toBeNull();
   });
 });
 

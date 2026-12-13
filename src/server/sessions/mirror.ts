@@ -13,6 +13,7 @@ import {
   type Decision,
   type Draft,
   type Entry,
+  type LaterPromptView,
   type ModelOption,
   type QueuedPrompt,
   type ReviewComment,
@@ -47,6 +48,8 @@ export function emptyDetail(o: {
   review?: ReviewComment[];
   /** WP-159 (ADR-311): the stored "questions in text" ([] = none). */
   textQuestions?: TextQuestion[];
+  /** WP-161: the stored messages scheduled for later ([] = none). */
+  laterPrompts?: LaterPromptView[];
 }): SessionDetail {
   return {
     entryId: o.entryId,
@@ -66,6 +69,7 @@ export function emptyDetail(o: {
     availableOutputStyles: o.availableOutputStyles ?? [],
     draft: o.draft ?? null,
     textQuestions: o.textQuestions ?? [],
+    laterPrompts: o.laterPrompts ?? [],
     review: o.review ?? [],
   };
 }
@@ -150,6 +154,8 @@ export function baseView(o: {
   latestPlanVersion?: number | null;
   availableOutputStyles?: string[];
   draft?: Draft | null;
+  /** WP-161: the messages scheduled for later (views). */
+  laterPrompts?: LaterPromptView[];
 }): SessionViewState {
   const current = currentConversation(o.entry);
   return {
@@ -169,6 +175,7 @@ export function baseView(o: {
       latestPlanVersion: o.latestPlanVersion ?? null,
       availableOutputStyles: o.availableOutputStyles ?? [],
       draft: o.draft ?? null,
+      laterPrompts: o.laterPrompts ?? [],
     }),
   };
 }

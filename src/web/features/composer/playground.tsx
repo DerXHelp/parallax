@@ -1,12 +1,13 @@
 import { LOCAL_HOST_ID, makeSessionKey, type EntryId } from '@shared/common';
-import type { QueuedPrompt } from '@shared/model';
+import { makeError } from '@shared/errors';
+import { laterPromptSchema, type HostState, type LaterPrompt, type QueuedPrompt } from '@shared/model';
 import type { Command } from '@shared/protocol';
-import { sampleDecisions, sampleId } from '@shared/samples';
+import { sampleDecisions, sampleId, sampleRateLimitInfo, SAMPLE_IDS } from '@shared/samples';
 import { INITIAL_STATUS_FACTS } from '@shared/status';
 import type { PlaygroundDemo } from '@web/playground/types';
 import type { FakeAck, FakeHost } from '@web/state/fake-host';
 import type { FeatureSlots } from '@web/shell/slots';
-import { DEMO_ENTRIES, type DemoData } from '../decisions/lib/demo-data';
+import { DEMO_ENTRIES, demoHostState, type DemoData } from '../decisions/lib/demo-data';
 import type { DemoHost } from '../decisions/lib/demo-host';
 import { DemoButton, DemoSession } from '../decisions/lib/demo-session';
 import { Composer } from './Composer';
@@ -193,6 +194,66 @@ function withCatalog(data: DemoData): DemoData {
       },
     })),
   };
+}
+
+// ---- WP-161: messages scheduled for later ----
+
+const HOUR_MS = 3_600_000;
+
+/** A computer with "Send later" (`features.schedulesV2`). */
+function laterHostState(): HostState {
+  const base = demoHostState();
+  return { ...base, features: { ...base.features, schedulesV2: true } };
+}
+
+type DemoLaterState = 'one' | 'several' | 'none';
+
+/** A pasted text of the second message (a chip again after "Edit"). */
+const DEMO_CHECKLIST = Array.from({ length: 30 }, (_, i) => `- [ ] step ${String(i + 1)}`).join('\n');
+
+function demoLaterPrompt(n: number, p: Partial<LaterPrompt>): LaterPrompt {
+  return laterPromptSchema.parse({
+    id: sampleId('lp', n),
+    text: 'Please check whether the nightly build is green and summarize the failures.',
+    sendAt: new Date(Date.now() + n * HOUR_MS).toISOString(),
+    createdAt: new Date(Date.now() - HOUR_MS).toISOString(),
+    ...p,
+  });
+}
+
+/** One waiting message; or one waiting (with a paste) and the three held kinds. */
+function demoLaterPrompts(state: DemoLaterState): LaterPrompt[] {
+  if (state === 'none') return [];
+  const first = demoLaterPrompt(2, {});
+  if (state === 'one') return [first];
+  return [
+    first,
+    demoLaterPrompt(3, {
+      text: `Run the release checklist once the limit is over:\n${DEMO_CHECKLIST}`,
+      afterReset: true,
+      pastes: [DEMO_CHECKLIST],
+    }),
+    demoLaterPrompt(4, { held: 'late', sendAt: new Date(Date.now() - 2 * HOUR_MS).toISOString() }),
+    demoLaterPrompt(5, { held: 'stop', text: 'Deploy the preview environment.' }),
+    demoLaterPrompt(6, {
+      held: 'failed',
+      text: 'Continue with step 4.',
+      error: makeError('SESSION_EXTERNAL'),
+    }),
+  ];
+}
+
+/** A known limit for "After the limit reset" (the fake schedules 2 min after `detail.rateLimit.resetsAt`). */
+function setLaterLimit(running: DemoHost | null, on: boolean): void {
+  if (running === null) return;
+  const until = on ? new Date(Date.now() + 2 * HOUR_MS).toISOString() : null;
+  running.host.patchSummary(DEMO_ENTRIES.idle, {}, { rateLimitedUntil: until, wakeupAt: null });
+  running.host.pushOps(DEMO_ENTRIES.idle, [
+    {
+      op: 'detail.patch',
+      patch: { rateLimit: until === null ? null : sampleRateLimitInfo({ resetsAt: until }) },
+    },
+  ]);
 }
 
 function setLimit(running: DemoHost | null, untilOffsetMs: number, planned: boolean): void {
@@ -624,6 +685,79 @@ export const demos: PlaygroundDemo[] = [
         hostState={textQuestionsHostState()}
         setup={(data) => withTextQuestions(data, demoTextQuestions('answered'))}
         onCommand={phase2Commands}
+      />
+    ),
+  },
+  {
+    id: 'later-prompts',
+    title: 'Composer – send later, scheduled messages (WP-161)',
+    description:
+      'The arrow next to Send: "Send now" (while Claude works) and "Send later…" – quick choices, date and time, "After the limit reset" with a known limit. The bar above the field lists the scheduled messages (one line; several compact and expandable; held ones with their reason). The rate-limit banner offers "Own message after the reset…"; a run Parallax stopped says so above the field.',
+    render: () => (
+      <ComposerDemo
+        hostState={laterHostState()}
+        onCommand={phase2Commands}
+        controls={(host) => (
+          <>
+            <DemoButton
+              label="One message"
+              onClick={() => {
+                host.current?.host.setLaterPrompts(DEMO_ENTRIES.idle, demoLaterPrompts('one'));
+              }}
+            />
+            <DemoButton
+              label="Several + held"
+              onClick={() => {
+                host.current?.host.setLaterPrompts(DEMO_ENTRIES.idle, demoLaterPrompts('several'));
+              }}
+            />
+            <DemoButton
+              label="No messages"
+              onClick={() => {
+                host.current?.host.setLaterPrompts(DEMO_ENTRIES.idle, demoLaterPrompts('none'));
+              }}
+            />
+            <DemoButton
+              label="Send due ones"
+              onClick={() => {
+                host.current?.host.sendDueLaterPrompts();
+              }}
+            />
+            <DemoButton
+              label="Limit (2 h)"
+              onClick={() => {
+                setLaterLimit(host.current, true);
+              }}
+            />
+            <DemoButton
+              label="No limit"
+              onClick={() => {
+                setLaterLimit(host.current, false);
+              }}
+            />
+            <DemoButton
+              label="Run stopped (1 h)"
+              onClick={() => {
+                const at = new Date().toISOString();
+                host.current?.host.patchSummary(DEMO_ENTRIES.idle, {
+                  scheduledRun: { scheduleId: SAMPLE_IDS.schedule, dueAt: at, stopped: { at, minutes: 60 } },
+                });
+              }}
+            />
+            <DemoButton
+              label="Claude works"
+              onClick={() => {
+                host.current?.host.patchSummary(DEMO_ENTRIES.idle, {}, { runState: 'working' });
+              }}
+            />
+            <DemoButton
+              label="Claude is done"
+              onClick={() => {
+                host.current?.host.patchSummary(DEMO_ENTRIES.idle, {}, { runState: 'idle' });
+              }}
+            />
+          </>
+        )}
       />
     ),
   },

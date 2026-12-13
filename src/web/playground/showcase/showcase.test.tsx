@@ -348,7 +348,7 @@ describe('showcase demos', () => {
     });
   });
 
-  it('schedules: the dialog with the four plans and the badges of the runs', async () => {
+  it('schedules: the dialog with the five plans and the badges of the runs', async () => {
     await open('showcase-schedules');
     const dialog = await screen.findByRole('dialog');
     await waitFor(
@@ -358,6 +358,7 @@ describe('showcase demos', () => {
           'Abhängigkeiten aktualisieren',
           'Flaky-Tests aufspüren',
           'Wochenbericht Infrastruktur',
+          'Release 2.4 vorbereiten',
         ]) {
           expect(dialog.textContent, name).toContain(name);
         }

@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { sampleScheduleRun } from '@shared/samples';
-import type { ScheduleRecurrence } from '@shared/schedules';
+import type { ScheduleRecurrence, ScheduleRun } from '@shared/schedules';
 import { scheduleT } from '../i18n-lazy';
-import { describeRecurrence, formatWhen, shownTimeZone, weekdayName } from './describe';
-import { runText, runTone, type WhenContext } from './run-text';
+import {
+  describeRecurrence,
+  formatDateTime,
+  formatOnce,
+  formatWhen,
+  shownTimeZone,
+  weekdayName,
+} from './describe';
+import { doneText, doneTone, durationText, runText, runTone, type WhenContext } from './run-text';
 
 /** WP-160 §4.3/§4.9: the rhythm and the history in words, de and en, times in the computer's zone. */
 
@@ -176,5 +183,132 @@ describe('runText', () => {
     expect(runTone(run)).toBe('warning');
     expect(runTone(sampleScheduleRun({ outcome: 'failed' }))).toBe('error');
     expect(runTone(sampleScheduleRun({ outcome: 'manual' }))).toBe('ok');
+  });
+});
+
+describe('WP-161: one-off plans, limits and stopped runs in words', () => {
+  const now = Date.parse('2026-12-16T09:00:00.000Z');
+  const context = (language: 'en' | 'de'): WhenContext => ({
+    now,
+    zone: 'Europe/Berlin',
+    t: language === 'de' ? de : en,
+    language,
+  });
+  const tError = (error: { code: string }) => `<${error.code}>`;
+  const at = '2026-12-16T08:00:00.000Z';
+
+  it('a one-off time as stored, absolute dates with the year only when it is another one', () => {
+    const once = { date: '2026-12-21', time: '09:00' };
+    expect(formatOnce(once, now, 'Europe/Berlin', en, 'en')).toBe('Mon, 12/21 09:00');
+    expect(formatOnce(once, now, 'Europe/Berlin', de, 'de')).toMatch(/^Mo\.?, 21\.12\. 09:00$/);
+    expect(formatOnce({ date: '2027-01-04', time: '07:30' }, now, 'Europe/Berlin', en, 'en')).toBe(
+      'Mon, 1/4/2027 07:30',
+    );
+    expect(formatDateTime('2026-12-14T08:00:00.000Z', now, 'Europe/Berlin', en, 'en')).toBe(
+      'Mon, 12/14 09:00',
+    );
+    expect(formatDateTime('2026-12-14T08:00:00.000Z', now, 'Asia/Tokyo', en, 'en')).toBe('Mon, 12/14 17:00');
+  });
+
+  it('durations of the maximum run time', () => {
+    expect(durationText(15, en)).toBe('15 min');
+    expect(durationText(60, en)).toBe('1 h');
+    expect(durationText(480, de)).toBe('8 h');
+    expect(durationText(90, de)).toBe('1 h 30 min');
+  });
+
+  it('stopped runs, paid extra usage and the threshold of the 5-hour window', () => {
+    const cases: [Partial<ScheduleRun>, string, string][] = [
+      [
+        { outcome: 'started', stopped: { at, minutes: 60 } },
+        'Started · stopped after 1 h',
+        'Gestartet · nach 1 h gestoppt',
+      ],
+      [
+        { outcome: 'manual', stopped: { at, minutes: 30 } },
+        'Started by hand · stopped after 30 min',
+        'Von Hand gestartet · nach 30 min gestoppt',
+      ],
+      [
+        {
+          outcome: 'deferred',
+          reason: 'limit',
+          limitKind: 'overage',
+          limitUntil: '2026-12-16T14:45:00.000Z',
+        },
+        'Deferred – limit reached until 15:45, extra usage would cost money',
+        'Verschoben – Limit erreicht bis 15:45, Extra-Nutzung würde Geld kosten',
+      ],
+      [
+        { outcome: 'skipped', reason: 'limit', limitKind: 'overage', limitUntil: '2026-12-16T14:45:00.000Z' },
+        'Skipped – limit reached until 15:45, extra usage would cost money',
+        'Ausgelassen – Limit erreicht bis 15:45, Extra-Nutzung würde Geld kosten',
+      ],
+      [
+        {
+          outcome: 'deferred',
+          reason: 'limit',
+          limitKind: 'threshold',
+          limitUtilization: 0.861,
+          limitUntil: '2026-12-16T14:45:00.000Z',
+        },
+        'Deferred until 15:45 – 5-hour window at 86 %',
+        'Verschoben bis 15:45 – 5-h-Fenster bei 86 %',
+      ],
+      [
+        {
+          outcome: 'skipped',
+          reason: 'limit',
+          limitKind: 'threshold',
+          limitUtilization: 0.9,
+          limitUntil: '2026-12-16T14:45:00.000Z',
+        },
+        'Skipped – 5-hour window at 90 % until 15:45',
+        'Ausgelassen – 5-h-Fenster bei 90 % bis 15:45',
+      ],
+      [
+        {
+          outcome: 'deferred',
+          reason: 'limit',
+          limitKind: 'threshold',
+          limitUntil: '2026-12-16T14:45:00.000Z',
+        },
+        'Deferred until 15:45 – 5-hour window above the threshold',
+        'Verschoben bis 15:45 – 5-h-Fenster über der Schwelle',
+      ],
+      [
+        { outcome: 'deferred', reason: 'limit', limitKind: 'limit', limitUntil: '2026-12-16T14:45:00.000Z' },
+        'Deferred – limit reached until 15:45',
+        'Verschoben – Limit erreicht bis 15:45',
+      ],
+    ];
+    for (const [patch, english, german] of cases) {
+      const run = sampleScheduleRun({ dueAt: at, at, ...patch });
+      expect(runText(run, context('en'), tError)).toBe(english);
+      expect(runText(run, context('de'), tError)).toBe(german);
+    }
+  });
+
+  it('a done one-off plan: ran on, missed on, with the tone of its last entry', () => {
+    const done = (run: Partial<ScheduleRun> | null) => ({
+      completedAt: '2026-12-15T08:05:00.000Z',
+      lastRun:
+        run === null
+          ? null
+          : sampleScheduleRun({ dueAt: '2026-12-15T08:00:00.000Z', at: '2026-12-15T08:01:00.000Z', ...run }),
+    });
+    expect(doneText(done({ outcome: 'started' }), context('en'))).toBe('Done · ran on Tue, 12/15 09:01');
+    expect(doneText(done({ outcome: 'started' }), context('de'))).toMatch(
+      /^Erledigt · Lauf am Di\.?, 15\.12\. 09:01$/,
+    );
+    expect(doneText(done({ outcome: 'missed', entryId: null }), context('en'))).toBe(
+      'Missed on Tue, 12/15 09:00',
+    );
+    expect(doneText(done({ outcome: 'missed', entryId: null }), context('de'))).toMatch(
+      /^Verpasst am Di\.?, 15\.12\. 09:00$/,
+    );
+    expect(doneText(done(null), context('en'))).toBe('Done · ran on Tue, 12/15 09:05');
+    expect(doneTone(done({ outcome: 'missed' }))).toBe('warning');
+    expect(doneTone(done({ outcome: 'started' }))).toBe('ok');
   });
 });

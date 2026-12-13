@@ -9,7 +9,7 @@ import {
   needsClose,
   teardownExit,
   workLost,
-} from './cleanup';
+} from './worktree-cleanup';
 
 /** WP-114: the pure rules of the worktree cleanup. */
 

@@ -12,9 +12,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Jede Zeile nennt die Quelle (WP oder Dokument), damit die Einzelheiten auffindbar bleiben.
 
 ## 1. Terminiert
-- **`standardwebhooks` 1.4.2 ab 08.12.2026 16:26 UTC:** den Block `overrides` (`standardwebhooks: 1.3.0`) aus
-  `pnpm-workspace.yaml` entfernen und `pnpm update` laufen lassen; 1.4.2 kommt ohne `@stablelib/ed25519`
-  (GHSA-x3ff-w252-2g7j, mittel, nicht erreichbar). `pnpm audit` muss danach leer bleiben (DEPS-2026-12 §5).
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
@@ -104,24 +101,18 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   ein allgemeiner JSON-Store je Eintrag für Entwurf, Review und Fragen (WP-159a).
 - Fragen im Text: Der Sprung von der Karte zur Frage hebt die ganze Transkriptzeile hervor, nicht die einzelne Marke
   (WP-159c).
+- Geplante Nachrichten: Die Meldung „zu spät“ beim Serverstart wird nicht gehalten, bis sich ein Fenster verbindet (wie
+  `notify.schedule`); es bleiben der native Toast und das Abzeichen „angehalten“ (WP-161a).
+- Test-Harness: `EngineHarness.close()` hängt bei einer Session mit offener Entscheidung **und** eingereihtem Prompt
+  (vermutlich wartet das Schließen auf die Fake-CLI, deren Zeitgrenze mit der virtuellen Uhr nie abläuft; WP-161a).
+- Fake-Host: `worktree.inspect`/`worktree.remove` antworten `NOT_IMPLEMENTED`; Tests und Playground der Pläne nehmen
+  `demoWorktreeCommands` (`features/schedules/lib/demo-host.ts`). Die Sperre des Dialogs „Pläne“ während des Aufräumens
+  ist ungetestet (WP-161c).
 
 ## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
 Nimbalyst u. a.) und Beschwerden über Claude Code. Gefiltert nach der Regel des Nutzers: Es bleibt nur, was mehrere
 Sessions betrifft oder nur Parallax kann (Seitenleiste, Benachrichtigungen, Prozesse, dauerhaft laufender Server).
-- **Geplante Sessions, Stufe 2** (Stufe 1 „wiederkehrende Pläne“ erledigt, WP-160): einmalige Termine, Start „nach
-  dem Limit-Reset“ (in keinem Werkzeug gefunden) und „Nachricht später senden“ für eine bestehende Session (Einstieg im
-  Composer). Abgrenzung: `/loop`/`CronCreate` leben nur in einer laufenden Session, `/schedule` läuft in der Cloud ohne
-  lokale Dateien; Claude Desktop hat lokale „Scheduled tasks“ (Nachhol-Lauf, Wachhalten – beides vom Nutzer abgelehnt).
-  Offen aus der Analyse: Schwelle für das 5-h-Fenster; erkennen, ob ein Lauf bezahlte Extra-Nutzung verbrauchen würde.
-  - **Nach Stufe 1 (aus dem Review von WP-160):** höchste Laufzeit je Plan (ein hängender Lauf lässt sonst alle
-    folgenden Termine aus); Warnung im Profil-Editor, wenn Pläne das Profil nutzen; Klickziel `parallax://` für
-    Plan-Meldungen; Aufräumen alter Worktrees geplanter Läufe.
-  - **Contract-Wunsch (WP-160b):** `git.branches` auch mit `cwd` (oder die Branches im Ergebnis von `worktree.list`),
-    damit das Formular alle Basis-Branches eines Repositorys ohne Session anbietet; heute sammelt es den Branch des
-    Haupt-Worktrees, die der übrigen Worktrees und die einer Session im Ordner.
-  - **Playground (WP-160c):** Zustände der Seitenleiste mit Plänen – Zeile mit Problemen, Uhr-Knopf der schmalen Leiste
-    (die Showcase-Demo zeigt nur die Zeile ohne Problem und die Abzeichen).
 - **Unterhaltungen aus dem Terminal übernehmen:** außerhalb von Parallax entstandene Unterhaltungen eines Ordners
   (`~/.claude/projects`) auflisten und als Session fortsetzen. Nachrangig.
 - **Antworten direkt aus der Benachrichtigung** („Einmal erlauben“/„Ablehnen“), als Ausbau des Durchgehens;

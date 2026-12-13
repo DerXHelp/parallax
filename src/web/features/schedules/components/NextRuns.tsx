@@ -1,5 +1,11 @@
 import { CalendarClockIcon } from 'lucide-react';
-import { isValidTimeZone, nextOccurrence, type ScheduleRecurrence } from '@shared/schedules';
+import {
+  isValidTimeZone,
+  nextOccurrence,
+  onceDueAt,
+  type ScheduleOnce,
+  type ScheduleRecurrence,
+} from '@shared/schedules';
 import { useI18n } from '@web/i18n';
 import { useScheduleT } from '../i18n-lazy';
 import { formatWhen, shownTimeZone } from '../lib/describe';
@@ -28,15 +34,19 @@ export function previewTimes(
 /**
  * "Next runs" of the form (WP-160 §4.2): three due times computed here with the zone of the
  * computer (`HostState.timeZone`, named when it differs from the window's). Without a known zone the
- * computer works out the next one when saving – the list then shows it.
+ * computer works out the next one when saving – the list then shows it. WP-161: a one-off plan shows
+ * its one time while it lies ahead (its field says what is wrong otherwise).
  */
 export function NextRuns({
   recurrence,
+  once = null,
   zone,
   now,
 }: {
-  /** null while the rhythm is not valid (its fields show why). */
+  /** null while the rhythm is not valid (its fields show why) – or the plan is one-off. */
   recurrence: ScheduleRecurrence | null;
+  /** A one-off plan's valid time. */
+  once?: ScheduleOnce | null;
   zone: string | null;
   now: number;
 }) {
@@ -44,15 +54,21 @@ export function NextRuns({
   const { language } = useI18n();
   const known = zone !== null && isValidTimeZone(zone) ? zone : null;
   const shown = shownTimeZone(known);
-  const times = known === null || recurrence === null ? [] : previewTimes(recurrence, now, known);
+  let times: Date[] = [];
+  if (known !== null && once !== null) {
+    const due = onceDueAt(once, known);
+    times = due.getTime() > now ? [due] : [];
+  } else if (known !== null && recurrence !== null) {
+    times = previewTimes(recurrence, now, known);
+  }
   let note: string | null = null;
   if (known === null) note = t('form.previewLater');
-  else if (recurrence !== null && times.length === 0) note = t('form.previewNone');
+  else if ((recurrence !== null || once !== null) && times.length === 0) note = t('form.previewNone');
   return (
     <div data-slot="schedule-preview" className="grid gap-0.5" aria-live="polite">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
         <CalendarClockIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-        <span className="font-medium">{t('form.preview')}</span>
+        <span className="font-medium">{once === null ? t('form.preview') : t('form.once.preview')}</span>
         {note === null ? (
           <ul data-slot="schedule-preview-times" className="text-muted-foreground flex flex-wrap gap-x-3">
             {times.map((time) => (

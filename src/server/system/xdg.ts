@@ -10,7 +10,8 @@
  * - protocol handler `parallax:`: `$XDG_DATA_HOME/applications/parallax-url-handler.desktop`
  *   (`NoDisplay=true`, `MimeType=x-scheme-handler/parallax;`, `Exec=… --open %u`) and
  *   `xdg-mime default parallax-url-handler.desktop x-scheme-handler/parallax` –
- *   `settings.notifications.openOnClick`. The current default is asked first: another program's
+ *   `settings.notifications.openOnClick`; one entry for the whole scheme (session and, WP-161, plan
+ *   links – the launcher tells them apart). The current default is asked first: another program's
  *   handler stays (`foreign`). Removing deletes the own file; the default in `mimeapps.list` then
  *   points nowhere, which the desktop ignores.
  *

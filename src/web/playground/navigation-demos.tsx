@@ -7,8 +7,13 @@ import {
   type SidebarMode,
 } from '@web/shell/navigation/sidebar-view';
 import { requestShell, type ShellRequest } from '@web/shell/requests';
-import { NAVIGATION_SESSION_KEYS } from './navigation-scenario';
-import { PlaygroundScenario } from './PlaygroundScenario';
+import { isSidebarCollapsed, setSidebarCollapsed } from '@web/shell/sidebar-layout';
+import {
+  NAVIGATION_SESSION_KEYS,
+  setUpNavigationSchedules,
+  type NavigationScheduleProblems,
+} from './navigation-scenario';
+import { PlaygroundScenario, startScenario } from './PlaygroundScenario';
 import type { ScenarioId } from './scenarios';
 import type { PlaygroundDemo } from './types';
 
@@ -69,6 +74,36 @@ function OpenMenu({ selector }: { selector: string }) {
   return null;
 }
 
+/** WP-161: the sidebar collapsed to its rail while mounted (the previous state comes back afterwards). */
+function CollapsedSidebar({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    const previous = isSidebarCollapsed();
+    setSidebarCollapsed(true);
+    return () => {
+      setSidebarCollapsed(previous);
+    };
+  }, []);
+  return children;
+}
+
+interface SchedulesSetup {
+  problems: NavigationScheduleProblems;
+  laterPrompts: boolean;
+}
+
+/** WP-161: the navigation scenario with plans (and messages scheduled for later) while mounted. */
+function SchedulesScenario({ setup, children }: { setup: SchedulesSetup; children: ReactNode }) {
+  const { problems, laterPrompts } = setup;
+  useEffect(() => {
+    const running = startScenario('navigation');
+    setUpNavigationSchedules(running.host, Date.now(), { problems, laterPrompts });
+    return () => {
+      running.stop();
+    };
+  }, [problems, laterPrompts]);
+  return children;
+}
+
 function demo(
   id: string,
   title: string,
@@ -78,23 +113,45 @@ function demo(
     archive?: boolean;
     extra?: ReactNode;
     description?: string;
+    /** WP-161: plans and messages for later on the navigation scenario. */
+    schedules?: SchedulesSetup;
+    /** WP-161: the sidebar as its rail. */
+    rail?: boolean;
   } = {},
 ): PlaygroundDemo {
   const scenario = options.scenario ?? 'navigation';
+  const schedules = options.schedules;
+  const shell = (
+    <>
+      <AppShell />
+      {options.extra}
+    </>
+  );
+  const content =
+    schedules === undefined ? (
+      <PlaygroundScenario scenario={scenario}>{shell}</PlaygroundScenario>
+    ) : (
+      <SchedulesScenario setup={schedules}>{shell}</SchedulesScenario>
+    );
   return {
     id,
     title,
     description: options.description,
     render: () => (
       <SidebarView mode={options.mode ?? 'flat'} archive={options.archive ?? false}>
-        <PlaygroundScenario scenario={scenario}>
-          <AppShell />
-          {options.extra}
-        </PlaygroundScenario>
+        {options.rail === true ? <CollapsedSidebar>{content}</CollapsedSidebar> : content}
       </SidebarView>
     ),
   };
 }
+
+/** WP-161: the line "Scheduled" with each kind of problem (a done one-off plan is not counted). */
+const SCHEDULE_PROBLEM_DEMOS: readonly (readonly [Exclude<NavigationScheduleProblems, 'none'>, string])[] = [
+  ['missed', 'missed'],
+  ['skipped', 'skipped'],
+  ['failed', 'failed'],
+  ['mixed', 'missed, skipped and failed'],
+];
 
 /** WP-35 demos (Playground point 12): sidebar views, quick switcher, header menu, banners, limits. */
 export const navigationDemos: readonly PlaygroundDemo[] = [
@@ -127,5 +184,25 @@ export const navigationDemos: readonly PlaygroundDemo[] = [
   demo('nav-archived', 'Navigation – Banner: archived session', {
     scenario: 'navigation-archived',
     archive: true,
+  }),
+  ...SCHEDULE_PROBLEM_DEMOS.map(([problems, label]) =>
+    demo(`nav-schedules-${problems}`, `Navigation – Schedules line with problems: ${label} (WP-161)`, {
+      schedules: { problems, laterPrompts: false },
+      description:
+        'Two plans count (an active one and the one with the problem); the done one-off plan does not. The problems stay until the dialog was opened.',
+    }),
+  ),
+  demo('nav-schedules-rail', 'Navigation – Rail: clock with dot on problems (WP-161)', {
+    schedules: { problems: 'mixed', laterPrompts: false },
+    rail: true,
+  }),
+  demo('nav-schedules-rail-quiet', 'Navigation – Rail: clock without problems (WP-161)', {
+    schedules: { problems: 'none', laterPrompts: false },
+    rail: true,
+  }),
+  demo('nav-later-prompts', 'Navigation – Messages scheduled for later (WP-161)', {
+    schedules: { problems: 'none', laterPrompts: true },
+    description:
+      '“Refactoring Auth-Service” waits with a message for tomorrow 09:00, “Landing page copy” has a held one (missed – a problem) and a waiting one; “Fix the login redirect” is a run of a plan. Hover a row for the details.',
   }),
 ];

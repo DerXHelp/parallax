@@ -23,6 +23,7 @@ import {
   itemIdSchema,
   jsonValueSchema,
   languageSchema,
+  laterPromptIdSchema,
   messageUuidSchema,
   modelNameSchema,
   permissionModeSchema,
@@ -1719,6 +1720,12 @@ export const hostFeaturesSchema = z.object({
    * shows scheduled sessions only for a host with this flag.
    */
   schedules: z.boolean().default(false),
+  /**
+   * WP-161 (ADR-319/320): stage 2 – one-off plans, maximum run time, threshold (`Schedule.once` …),
+   * `session.schedulePrompt`/`session.laterPrompt`, `git.branches {cwd}`. An older host would drop the
+   * plan fields without a word (a one-off plan would turn weekly), so the web offers them only with this.
+   */
+  schedulesV2: z.boolean().default(false),
 });
 export type HostFeatures = z.infer<typeof hostFeaturesSchema>;
 export const NO_HOST_FEATURES = {
@@ -1731,6 +1738,7 @@ export const NO_HOST_FEATURES = {
   planReview: false,
   textQuestions: false,
   schedules: false,
+  schedulesV2: false,
 } as const satisfies HostFeatures;
 
 export const hostStateSchema = z.object({
@@ -2032,6 +2040,13 @@ export const entrySchema = z.object({
   textQuestionPreview: z.string().max(LIMITS.textQuestionPreviewChars).nullable().default(null),
   /** WP-160 (ADR-315): this session is a run of a plan; null = an ordinary session. */
   scheduledRun: scheduledRunSchema.nullable().default(null),
+  /**
+   * WP-161: cache of the entry's `later-prompts.json` (the source) – the earliest due time of a message
+   * scheduled for later that is not held, and the number of held ones; the server loads the file at start
+   * only for entries with one of them.
+   */
+  laterPromptAt: isoDateTimeSchema.nullable().default(null),
+  laterPromptsHeld: z.number().int().nonnegative().default(0),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -2094,6 +2109,60 @@ export const blobRefSchema = z.object({
   name: z.string().max(260).nullable().default(null),
 });
 export type BlobRef = z.infer<typeof blobRefSchema>;
+
+// ---- WP-161: messages scheduled for later ("Send later") ----
+
+/**
+ * Why a message scheduled for later waits for the user: the emergency stop (`stop`), more than
+ * `LIMITS.laterPromptGraceMs` late (`late`), or sending failed (`failed`, see `error`). null = waits for
+ * its time.
+ */
+export const LATER_PROMPT_HOLDS = ['stop', 'late', 'failed'] as const;
+export const laterPromptHoldSchema = z.enum(LATER_PROMPT_HOLDS);
+export type LaterPromptHold = z.infer<typeof laterPromptHoldSchema>;
+
+/** One message scheduled for later, as kept in `entries/<entryId>/later-prompts.json`. */
+export const laterPromptSchema = z.object({
+  id: laterPromptIdSchema,
+  text: z.string().max(LIMITS.promptChars),
+  /** Blobs of the attachment store (checked again when it is sent). */
+  attachments: z.array(blobRefSchema).max(LIMITS.attachmentsMax).default([]),
+  pastes: z.array(z.string().min(1).max(LIMITS.promptChars)).max(LIMITS.pastesMax).default([]),
+  /** When it is due. `afterReset`: the known end of the limit when it was scheduled – checked again then. */
+  sendAt: isoDateTimeSchema,
+  /** "After the limit reset": when due, a limit that still (or again) holds moves it to the new end. */
+  afterReset: z.boolean().default(false),
+  createdAt: isoDateTimeSchema,
+  held: laterPromptHoldSchema.nullable().default(null),
+  error: errorPayloadSchema.nullable().default(null),
+});
+export type LaterPrompt = z.infer<typeof laterPromptSchema>;
+
+export const LATER_PROMPTS_SCHEMA_VERSION = 1;
+export const laterPromptsFileSchema = z.object({
+  schemaVersion: z.literal(LATER_PROMPTS_SCHEMA_VERSION),
+  /** Due time ascending. */
+  prompts: z.array(laterPromptSchema).max(LIMITS.laterPromptsMax),
+});
+export type LaterPromptsFile = z.infer<typeof laterPromptsFileSchema>;
+
+/** `SessionDetail.laterPrompts`: without the text (up to 200 000 chars; `session.laterPrompt take` has it). */
+export const laterPromptViewSchema = laterPromptSchema.omit({ text: true, attachments: true, pastes: true }).extend({
+  preview: z.string().max(LIMITS.laterPromptPreviewChars),
+  attachmentCount: z.number().int().nonnegative(),
+  pasteCount: z.number().int().nonnegative(),
+});
+export type LaterPromptView = z.infer<typeof laterPromptViewSchema>;
+
+/** The view of a stored message (preview cut on whitespace-trimmed text, never half a surrogate pair). */
+export function laterPromptViewOf(prompt: LaterPrompt): LaterPromptView {
+  const { text, attachments, pastes, ...rest } = prompt;
+  const trimmed = text.trim();
+  let preview = trimmed.slice(0, LIMITS.laterPromptPreviewChars);
+  const last = preview.charCodeAt(preview.length - 1);
+  if (preview.length < trimmed.length && last >= 0xd800 && last <= 0xdbff) preview = preview.slice(0, -1);
+  return { ...rest, preview, attachmentCount: attachments.length, pasteCount: pastes.length };
+}
 
 // =====================================================================================
 // 5.7 Decision outcome (needed by tool_call items)
@@ -3136,6 +3205,10 @@ export const sessionSummarySchema = z.object({
   textQuestionPreview: z.string().max(LIMITS.textQuestionPreviewChars).nullable().default(null),
   /** WP-160 (ADR-315): a run of a plan – the badge "Scheduled · 09:00"; null = an ordinary session. */
   scheduledRun: scheduledRunSummarySchema.nullable().default(null),
+  /** WP-161: `Entry.laterPromptAt` – the badge "Message · 09:00"; null = none waiting for its time. */
+  laterPromptAt: isoDateTimeSchema.nullable().default(null),
+  /** WP-161: `Entry.laterPromptsHeld` – messages scheduled for later that wait for the user. */
+  laterPromptsHeld: z.number().int().nonnegative().default(0),
 });
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 
@@ -3374,6 +3447,8 @@ const sessionDetailFields = {
    * detection is off.
    */
   textQuestions: textQuestionsSchema,
+  /** WP-161 (writer: engine and `session.schedulePrompt`/`session.laterPrompt`): due time ascending. */
+  laterPrompts: z.array(laterPromptViewSchema).max(LIMITS.laterPromptsMax),
 };
 
 export const sessionDetailSchema = z.object({
@@ -3386,6 +3461,7 @@ export const sessionDetailSchema = z.object({
   availableOutputStyles: sessionDetailFields.availableOutputStyles.default([]),
   draft: sessionDetailFields.draft.default(null),
   textQuestions: sessionDetailFields.textQuestions.default([]),
+  laterPrompts: sessionDetailFields.laterPrompts.default([]),
   /**
    * WP-110 (ADR-254; writer: the review commands): the entry's review comments, oldest first. Changed
    * only through the ops `review.upsert`/`review.remove` (never by `detail.patch`).

@@ -45,6 +45,7 @@ import { ColorPicker } from './ColorPicker';
 import { EnvTable } from './EnvTable';
 import { FieldNotes } from './FieldNotes';
 import { OptionMenu, type MenuOption } from './OptionMenu';
+import { ProfileSchedulesNotice, useProfileSchedules, useSchedulesText } from './ProfileSchedules';
 import { TestResult } from './TestResult';
 
 /** Live check of the draft (`profile.validate`) after this pause in typing. */
@@ -253,6 +254,9 @@ function ProfileForm({
   const [actionError, setActionError] = useState<ErrorPayload | null>(null);
   const [testResult, setTestResult] = useState<ClaudeInstallStatus | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // WP-161 §E: plans that start their runs with this profile (deleting stays allowed, with a warning).
+  const schedules = useProfileSchedules(profileId);
+  const schedulesText = useSchedulesText(schedules);
   const validateSeq = useRef(0);
   const resultsRef = useRef<HTMLDivElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
@@ -416,6 +420,8 @@ function ProfileForm({
           </Badge>
         ) : null}
       </div>
+
+      <ProfileSchedulesNotice schedules={schedules} />
 
       <div className="grid gap-1.5" data-slot="profile-findings" aria-live="polite">
         <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-2xs">
@@ -788,7 +794,13 @@ function ProfileForm({
               </Button>
             </>
           }
-        />
+        >
+          {schedules.length === 0 ? undefined : (
+            <span data-slot="profile-delete-schedules">
+              {schedulesText} {t('profiles.editor.deleteSchedulesWarning')}
+            </span>
+          )}
+        </Alert>
       ) : null}
 
       {/* Sticks to the bottom edge of the settings panel (which has no bottom padding, V3-06). */}

@@ -7,6 +7,10 @@
  *   limit); every further due time stands in the history only. A successful start resets it; a restart
  *   too (the causes live in memory).
  * - **failed:** one plan could not start (the text is in the plan's history).
+ * - **stopped** (WP-161 §2 D): a run was stopped after the plan's maximum run time (`stoppedMinutes`,
+ *   `entryId`); an older web drops it.
+ *
+ * WP-161: a skip for a limit names which one (`limitKind`; the threshold with `thresholdPercent`).
  *
  * Plans in muted projects drop out of the notices (never out of the history): the project of a plan is
  * its folder, and the repository of its worktree runs (`worktree.repoRoot ?? cwd` like its sessions),
@@ -17,9 +21,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import { LIMITS } from '@shared/common';
+import type { EntryId } from '@shared/common';
 import type { Entry, Settings } from '@shared/model';
 import type { PathRules } from '@shared/paths';
-import type { Schedule, ScheduleId, ScheduleSkipReason } from '@shared/schedules';
+import type { Schedule, ScheduleId, ScheduleLimitKind, ScheduleSkipReason } from '@shared/schedules';
 import { HOST_PATH_RULES } from '../lib/paths';
 import type { HostNotice } from '../sessions/manager';
 import { isProjectMuted } from '../sessions/notifier';
@@ -40,8 +45,18 @@ export interface SkippedNotice {
   reason: ScheduleSkipReason;
   since: string | null;
   limitUntil: string | null;
-  /** Same cause = no second notice (`run:<entryId>`, `limit:<resetsAt>`). */
+  /** Same cause = no second notice (`run:<entryId>`, `limit:<resetsAt>`, `threshold:<resetsAt>`). */
   cause: string;
+  /** WP-161: `limit` – which one (null = none or an older record). */
+  limitKind?: ScheduleLimitKind | null;
+  /** WP-161: `threshold` – the plan's percentage. */
+  thresholdPercent?: number | null;
+}
+
+/** WP-161: a run stopped after the plan's maximum run time. */
+export interface StoppedNotice {
+  entryId: EntryId;
+  minutes: number;
 }
 
 export interface ScheduleNoticesOptions {
@@ -64,6 +79,8 @@ export interface ScheduleNotices {
   missed(items: readonly MissedNotice[]): void;
   skipped(schedule: Schedule, skip: SkippedNotice): void;
   failed(schedule: Schedule): void;
+  /** WP-161: a run was stopped after the plan's maximum run time. */
+  stopped(schedule: Schedule, stop: StoppedNotice): void;
   /** A successful start: the next skip of the plan is reported again. */
   resetSkips(scheduleId: ScheduleId): void;
   /** The plan was deleted. */
@@ -128,6 +145,10 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
     reason: null,
     since: null,
     limitUntil: null,
+    limitKind: null,
+    thresholdPercent: null,
+    stoppedMinutes: null,
+    entryId: null,
   });
 
   return {
@@ -159,12 +180,19 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
         reason: skip.reason,
         since: skip.since,
         limitUntil: skip.limitUntil,
+        limitKind: skip.limitKind ?? null,
+        thresholdPercent: skip.limitKind === 'threshold' ? (skip.thresholdPercent ?? null) : null,
       });
     },
 
     failed(schedule) {
       if (muted(schedule)) return;
       emit(base('failed', [schedule], 1));
+    },
+
+    stopped(schedule, stop) {
+      if (muted(schedule)) return;
+      emit({ ...base('stopped', [schedule], 1), stoppedMinutes: stop.minutes, entryId: stop.entryId });
     },
 
     resetSkips(scheduleId) {

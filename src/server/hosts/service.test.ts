@@ -287,6 +287,7 @@ describe('hosts service: status', () => {
       title: 'Session',
       body: null,
       textQuestionCount: null,
+      laterPrompt: null,
       delivery: 'system' as const,
       at: '2026-11-18T10:00:00.000Z',
       windowNotified: false,
@@ -689,6 +690,10 @@ describe('hosts service: notices about plans (WP-160)', () => {
       reason: 'previous_waiting' as const,
       since: '2026-11-18T09:00:00.000Z',
       limitUntil: null,
+      limitKind: null,
+      thresholdPercent: null,
+      stoppedMinutes: null,
+      entryId: null,
       windowNotified: false,
     };
     b.hub.notifySchedule(relayId, notification);

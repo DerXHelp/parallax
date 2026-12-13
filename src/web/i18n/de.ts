@@ -187,6 +187,14 @@ export const de: typeof en = {
         one: '{title} – Parallax: {count} Frage in Claudes Antwort: {body}',
         other: '{title} – Parallax: {count} Fragen in Claudes Antwort: {body}',
       },
+      laterPrompt: {
+        failed: '{title} – geplante Nachricht konnte nicht gesendet werden',
+        late: '{title} – geplante Nachricht verpasst',
+      },
+      laterPromptWithBody: {
+        failed: '{title} – geplante Nachricht konnte nicht gesendet werden: {body}',
+        late: '{title} – geplante Nachricht verpasst: {body}',
+      },
       schedules: {
         missedOne: {
           one: 'Plan „{name}“ hat {count} Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
@@ -198,7 +206,10 @@ export const de: typeof en = {
         skippedWorking: 'Plan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
         skippedWaiting: 'Plan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
         skippedLimit: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}',
+        skippedOverage: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}, Extra-Nutzung würde Geld kosten',
+        skippedThreshold: 'Plan „{name}“ ausgelassen – 5-Stunden-Fenster über {percent} % bis {until}',
         failed: 'Plan „{name}“ konnte nicht starten',
+        stopped: 'Plan „{name}“: Lauf nach {minutes} min gestoppt (höchste Laufzeit)',
         open: 'Pläne öffnen',
         toastBody: 'Klicken, um die Pläne zu öffnen.',
       },

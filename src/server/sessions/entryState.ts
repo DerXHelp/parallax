@@ -15,12 +15,14 @@ import {
   currentSessionId,
   effectiveCwd,
   isRemoteControlActive,
+  laterPromptViewOf,
   type CappedText,
   type ContextBreakdown,
   type ContextGauge,
   type Conversation,
   type Draft,
   type Entry,
+  type LaterPrompt,
   type PendingStart,
   type Profile,
   type RateLimitInfo,
@@ -36,7 +38,7 @@ import {
   type Truncation,
   type WorktreeSetup,
 } from '@shared/model';
-import type { Command, HostCommandName, SessionOp } from '@shared/protocol';
+import type { Command, HostCommandName, LaterPromptNotice, SessionOp } from '@shared/protocol';
 import { openDecisionCount, type StatusFacts } from '@shared/status';
 import type { SessionViewState } from '@shared/sync';
 import { openTextQuestionCount, textQuestionPreview, type TextQuestion } from '@shared/text-questions';
@@ -46,6 +48,7 @@ import type { ClaudeIntegration, LaunchSpec } from '../claude/ports';
 import type { newId } from '../lib/ids';
 import { guiEnvironment, type ProcessFilter, type ProcessQueryResult } from '../lib/process';
 import { getEnvVar } from '../lib/windows';
+import type { LaterPromptStore } from '../store/laterPrompts';
 import type { TextQuestionStore } from '../store/textQuestions';
 import { isStreamingItem } from '../store/transcripts';
 import {
@@ -211,6 +214,12 @@ export interface EngineStores {
    * detection at all (no list, no status `needs-text-reply`, commands see no entries).
    */
   textQuestions?: TextQuestionStore;
+  /**
+   * WP-161 (§3.2): the messages scheduled for later per entry (`store/laterPrompts.ts`
+   * `createLaterPromptStore`, compose.ts wires it). Absent: they live in memory only (lost with the
+   * server run).
+   */
+  laterPrompts?: LaterPromptStore;
 }
 
 /**
@@ -218,7 +227,7 @@ export interface EngineStores {
  * decision store knows which plan versions exist (CR3-09, planIndex.ts).
  */
 export type EngineCoreStores = Required<
-  Omit<EngineStores, 'attachments' | 'decisions' | 'drafts' | 'review' | 'textQuestions'>
+  Omit<EngineStores, 'attachments' | 'decisions' | 'drafts' | 'review' | 'textQuestions' | 'laterPrompts'>
 > & {
   readonly attachments: AttachmentFileStore | null;
   readonly decisions: PlanIndexedDecisionStore;
@@ -227,6 +236,8 @@ export type EngineCoreStores = Required<
   readonly review?: ReviewStore;
   /** WP-159: missing = no detection of "questions in text". */
   readonly textQuestions?: TextQuestionStore;
+  /** WP-161: missing = messages scheduled for later live in memory only. */
+  readonly laterPrompts?: LaterPromptStore;
 };
 
 export interface NormalizerFns {
@@ -347,6 +358,13 @@ export interface EngineCore {
   setEngineWarning(id: string, error: ErrorPayload | null): void;
   /** Subscription limits (ADR-114): callers pass only infos of `apiKeySource 'none'` sessions. */
   setAccountLimit(profileId: ProfileId, info: RateLimitInfo): void;
+  /** WP-161: the profile's account limits as known now (ADR-114); null = none. */
+  accountLimit(profileId: ProfileId): RateLimitInfo | null;
+  /**
+   * WP-161 (§2 C): a message scheduled for later could not be sent (`failed`) or was too late (`late`) – a
+   * notification of the kind `error` with `laterPrompt`; `preview` its start (the body).
+   */
+  laterPromptNotice(state: EntryState, notice: LaterPromptNotice, preview: string): void;
   models(profileId: ProfileId): ModelCatalog | null;
   setModels(profileId: ProfileId, catalog: ModelCatalog): void;
   allowsBypass(profileId: ProfileId): boolean;
@@ -488,6 +506,13 @@ export class EntryState {
   private reviewLoading: Promise<ReviewComment[]> | null = null;
   /** WP-159 (ADR-311): the "questions in text" of the current window (`textQuestions/tracker.ts`). */
   readonly textQuestions: TextQuestionTracker;
+  /**
+   * WP-161 (§3.2): the messages scheduled for later, due time ascending (`detail.laterPrompts`, the cache
+   * `Entry.laterPromptAt`/`laterPromptsHeld`); changed only through `laterPrompts.ts`.
+   */
+  laterPrompts: LaterPrompt[] = [];
+  /** WP-161: the timer of the earliest message scheduled for later (60-s pieces, laterPrompts.ts). */
+  laterTimer: TimerHandle | null = null;
   /** WP-111 (ADR-250/251): creating the worktree / its setup (`summary.worktreeSetup`; runtime only). */
   worktreeSetup: WorktreeSetup | null = null;
   /** WP-111: the start prompt of `session.create` while the setup runs (or failed); see `heldStart`. */
@@ -709,12 +734,17 @@ export class EntryState {
     for (const op of ops) {
       if (op.op === 'item.upsert') {
         changed = this.activityTracker.apply(op.item) || changed;
-        if (op.item.kind === 'user_message' && op.item.source === 'remote') this.markSeen(op.item.at);
+        if (op.item.kind === 'user_message' && op.item.source === 'remote') {
+          this.markSeen(op.item.at);
+          // WP-161 (§2 D): a prompt from the Claude app counts as the user's own.
+          this.markAttended();
+        }
       } else if (op.op === 'conversation.reset') {
         this.activityTracker.reset();
         changed = true;
       } else if (op.op === 'decision.resolved' && op.outcome.type === 'answered_elsewhere') {
         this.markSeen(op.at);
+        this.markAttended();
       }
     }
     if (changed) this.updateActivity();
@@ -844,6 +874,17 @@ export class EntryState {
     const current = this.entry.lastSeenAt;
     if (current !== null && Date.parse(current) >= Date.parse(at)) return;
     this.patch((e) => ({ ...e, lastSeenAt: at }));
+  }
+
+  /**
+   * WP-161 (§2 D): the user took part in this scheduled run (a decision or questions in text, an own
+   * prompt or answer, an own command) – Parallax never stops it for the plan's maximum run time.
+   */
+  markAttended(): void {
+    if (this.removed || this.entry.scheduledRun === null || this.entry.scheduledRun.attended) return;
+    this.patch((e) =>
+      e.scheduledRun === null ? e : { ...e, scheduledRun: { ...e.scheduledRun, attended: true } },
+    );
   }
 
   /** `todos` / `planFile` after these ops; the changed fields as patch, else null. */
@@ -1238,6 +1279,7 @@ export class EntryState {
           latestPlanVersion: this.broker.latestPlanVersion(),
           availableOutputStyles: this.availableOutputStyles,
           draft: this.draft,
+          laterPrompts: this.laterPrompts.map(laterPromptViewOf),
         });
         // WP-159: the "questions in text" known so far (the tracker's load patches them).
         const base: SessionViewState = {
@@ -1303,6 +1345,7 @@ export class EntryState {
       latestPlanVersion: this.broker.latestPlanVersion(),
       availableOutputStyles: this.availableOutputStyles,
       draft: this.draft,
+      laterPrompts: this.laterPrompts.map(laterPromptViewOf),
     });
     this.detail.reset();
     this.mirror = {
@@ -1394,6 +1437,8 @@ export class EntryState {
     this.externalTimer = null;
     this.continueTimer?.cancel();
     this.continueTimer = null;
+    this.laterTimer?.cancel();
+    this.laterTimer = null;
     this.stopHeadWatch();
   }
 
@@ -1732,6 +1777,8 @@ export const EXTERNAL_ALLOWED: ReadonlySet<EntryCommandName> = new Set<EntryComm
   'textQuestions.update',
   'textQuestions.dismissMany',
   'textQuestions.addPassage',
+  // WP-161: discard or take back a message scheduled for later (its `sendNow` answers SESSION_EXTERNAL).
+  'session.laterPrompt',
 ]);
 
 /** The entry is handed off to an external console (recorded, or its status says so). */

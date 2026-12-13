@@ -12,15 +12,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Toggle } from '@web/ui/toggle';
 import { useScheduleT } from '../i18n-lazy';
 import { ALL_DAYS, WORK_DAYS, weekdayName } from '../lib/describe';
-import { toggleDay, type DraftIssue, type RecurrenceKind, type ScheduleDraft } from '../lib/form';
+import { toggleDay, type DraftIssue, type OnceIssue, type RhythmKind, type ScheduleDraft } from '../lib/form';
+import type { OncePick } from '../lib/once';
+import { OnceFields } from './OnceFields';
 
-const KINDS: readonly RecurrenceKind[] = ['weekly', 'interval'];
+const RECURRING: readonly RhythmKind[] = ['weekly', 'interval'];
+/** WP-161: with `features.schedulesV2` the one-off kind too. */
+const WITH_ONCE: readonly RhythmKind[] = ['weekly', 'interval', 'once'];
 const HOURS = Array.from({ length: 12 }, (_, index) => index + 1);
 /** A new time: one hour after the last one (wraps at midnight). */
 const NEXT_TIME_OFFSET_MINUTES = 60;
 
-function isKind(value: string): value is RecurrenceKind {
-  return KINDS.some((kind) => kind === value);
+function isKind(value: string, kinds: readonly RhythmKind[]): value is RhythmKind {
+  return kinds.some((kind) => kind === value);
+}
+
+/** What the one-off kind needs (WP-161): its problem, the quick picks, the clock and the zone. */
+export interface OnceContext {
+  issue: OnceIssue | null;
+  picks: readonly OncePick[];
+  now: number;
+  zone: string;
 }
 
 function laterTime(time: string | undefined): string {
@@ -35,19 +47,24 @@ function laterTime(time: string | undefined): string {
  * The rhythm of a plan (WP-160 §4.3): days and times (Mon–Sun as toggle buttons with `aria-pressed`,
  * quick picks "Daily"/"Weekdays", 1–4 times at least 60 minutes apart, also across midnight) or an
  * interval (every 1–12 hours from–until on the same day – the form says it cannot span midnight).
- * Problems of the rhythm show at once, they come from the user's own edit.
+ * WP-161: "One-off" (date and time, `OnceFields`) only for a computer with `features.schedulesV2`
+ * (`once` given). Problems of the rhythm show at once, they come from the user's own edit.
  */
 export function RecurrenceFields({
   draft,
   issues,
+  once,
   disabled,
   onChange,
 }: {
   draft: ScheduleDraft;
   issues: ReadonlySet<DraftIssue>;
+  /** null = the computer has no stage 2: recurring kinds only. */
+  once: OnceContext | null;
   disabled: boolean;
   onChange: (patch: Partial<ScheduleDraft>) => void;
 }) {
+  const kinds = once === null ? RECURRING : WITH_ONCE;
   const t = useScheduleT();
   const { language } = useI18n();
   const ids = {
@@ -72,11 +89,19 @@ export function RecurrenceFields({
         value={draft.kind}
         disabled={disabled}
         onValueChange={(value) => {
-          if (isKind(value)) onChange({ kind: value });
+          if (!isKind(value, kinds)) return;
+          // "One-off" without a time yet starts in an hour (the first quick pick), not with an error.
+          const first =
+            value === 'once' && draft.onceDate === '' && draft.onceTime === '' ? once?.picks[0] : undefined;
+          onChange(
+            first === undefined
+              ? { kind: value }
+              : { kind: value, onceDate: first.once.date, onceTime: first.once.time },
+          );
         }}
         className="flex flex-wrap gap-x-4 gap-y-1"
       >
-        {KINDS.map((kind) => (
+        {kinds.map((kind) => (
           <div key={kind} className="flex items-center gap-1.5">
             <RadioGroupItem id={`${ids.kind}-${kind}`} value={kind} />
             <Label htmlFor={`${ids.kind}-${kind}`} className="font-normal">
@@ -86,66 +111,80 @@ export function RecurrenceFields({
         ))}
       </RadioGroup>
 
-      <div className="grid gap-1.5">
-        <span id={ids.days} className="text-xs font-medium">
-          {t('form.days')}
-        </span>
-        <div className="flex flex-wrap items-center gap-1">
-          <div
-            role="group"
-            aria-labelledby={ids.days}
-            aria-describedby={daysIssue ? ids.daysIssue : undefined}
-            className="flex flex-wrap gap-1"
-          >
-            {ALL_DAYS.map((day: Weekday) => (
-              <Toggle
-                key={day}
-                variant="outline"
-                size="sm"
-                data-day={day}
-                disabled={disabled}
-                pressed={draft.days.includes(day)}
-                aria-label={weekdayName(day, language, 'long')}
-                onPressedChange={() => {
-                  onChange({ days: toggleDay(draft.days, day) });
-                }}
-                className="min-w-9"
-              >
-                {weekdayName(day, language)}
-              </Toggle>
-            ))}
+      {draft.kind === 'once' ? (
+        once === null ? null : (
+          <OnceFields
+            draft={draft}
+            issue={once.issue}
+            picks={once.picks}
+            now={once.now}
+            zone={once.zone}
+            disabled={disabled}
+            onChange={onChange}
+          />
+        )
+      ) : (
+        <div className="grid gap-1.5">
+          <span id={ids.days} className="text-xs font-medium">
+            {t('form.days')}
+          </span>
+          <div className="flex flex-wrap items-center gap-1">
+            <div
+              role="group"
+              aria-labelledby={ids.days}
+              aria-describedby={daysIssue ? ids.daysIssue : undefined}
+              className="flex flex-wrap gap-1"
+            >
+              {ALL_DAYS.map((day: Weekday) => (
+                <Toggle
+                  key={day}
+                  variant="outline"
+                  size="sm"
+                  data-day={day}
+                  disabled={disabled}
+                  pressed={draft.days.includes(day)}
+                  aria-label={weekdayName(day, language, 'long')}
+                  onPressedChange={() => {
+                    onChange({ days: toggleDay(draft.days, day) });
+                  }}
+                  className="min-w-9"
+                >
+                  {weekdayName(day, language)}
+                </Toggle>
+              ))}
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-action="schedule-days-daily"
+              disabled={disabled}
+              onClick={() => {
+                onChange({ days: [...ALL_DAYS] });
+              }}
+            >
+              {t('form.daily')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-action="schedule-days-weekdays"
+              disabled={disabled}
+              onClick={() => {
+                onChange({ days: [...WORK_DAYS] });
+              }}
+            >
+              {t('form.weekdays')}
+            </Button>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            data-action="schedule-days-daily"
-            disabled={disabled}
-            onClick={() => {
-              onChange({ days: [...ALL_DAYS] });
-            }}
-          >
-            {t('form.daily')}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            data-action="schedule-days-weekdays"
-            disabled={disabled}
-            onClick={() => {
-              onChange({ days: [...WORK_DAYS] });
-            }}
-          >
-            {t('form.weekdays')}
-          </Button>
+          {daysIssue ? (
+            <p id={ids.daysIssue} role="alert" className="text-destructive text-2xs">
+              {t('form.issues.days')}
+            </p>
+          ) : null}
         </div>
-        {daysIssue ? (
-          <p id={ids.daysIssue} role="alert" className="text-destructive text-2xs">
-            {t('form.issues.days')}
-          </p>
-        ) : null}
-      </div>
+      )}
 
-      {draft.kind === 'weekly' ? (
+      {draft.kind === 'once' ? null : draft.kind === 'weekly' ? (
         <div className="grid gap-1.5">
           <span id={ids.times} className="text-xs font-medium">
             {t('form.times')}

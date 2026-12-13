@@ -14,9 +14,11 @@ import {
   hostIdSchema,
   isoDateTimeSchema,
   makeSessionKey,
+  scheduleIdSchema,
   type BlobId,
   type EntryId,
   type HostId,
+  type ScheduleId,
 } from './common';
 import { DEV_WEB_PORT } from './devPorts';
 import { errorPayloadSchema } from './errors';
@@ -547,23 +549,54 @@ export const AUTH_HASH_PARAM = 'code';
 export const SESSION_HASH_PARAM = 'session';
 
 /**
+ * WP-161: `#schedules=<hostId>[:<scheduleId>]` opens the dialog "Plans" of that computer (`local` = this
+ * one), with one plan's history open (launcher `--open parallax://schedules…`, the click on a plan notice).
+ */
+export const SCHEDULES_HASH_PARAM = 'schedules';
+
+/** Where the dialog "Plans" opens: the computer and, optionally, one plan. */
+export interface SchedulesTarget {
+  hostId: HostId;
+  scheduleId: ScheduleId | null;
+}
+
+/** The value of `#schedules=`. */
+export function schedulesHashValue(target: SchedulesTarget): string {
+  return target.scheduleId === null ? target.hostId : `${target.hostId}:${target.scheduleId}`;
+}
+
+/** Parses the value of `#schedules=` (strict; anything else → null). */
+export function parseSchedulesHashValue(value: string): SchedulesTarget | null {
+  const [host, schedule, ...rest] = value.split(':');
+  if (rest.length > 0) return null;
+  const hostId = hostIdSchema.safeParse(host);
+  if (!hostId.success) return null;
+  if (schedule === undefined) return { hostId: hostId.data, scheduleId: null };
+  const scheduleId = scheduleIdSchema.safeParse(schedule);
+  return scheduleId.success ? { hostId: hostId.data, scheduleId: scheduleId.data } : null;
+}
+
+/**
  * URL the launcher opens: `<origin>/#code=<code>` (the code never goes into a query string), with
  * `options.entryId` also `&session=<entryId>` (Phase 2: protocol handler, ADR-109); with a
  * `hostId` of another computer (WP-81, toast of a controlling computer) `&session=<hostId>:<entryId>`.
+ * WP-161: with `options.schedules` (and no `entryId`) `&schedules=<hostId>[:<scheduleId>]`.
  */
 export function appUrlWithCode(
   origin: string,
   code: AuthCode,
-  options: { entryId?: EntryId; hostId?: HostId } = {},
+  options: { entryId?: EntryId; hostId?: HostId; schedules?: SchedulesTarget } = {},
 ): string {
-  const { entryId, hostId } = options;
-  let session = '';
+  const { entryId, hostId, schedules } = options;
+  let target = '';
   if (entryId !== undefined) {
     const value =
       hostId === undefined || hostId === LOCAL_HOST_ID ? entryId : makeSessionKey(hostId, entryId);
-    session = `&${SESSION_HASH_PARAM}=${value}`;
+    target = `&${SESSION_HASH_PARAM}=${value}`;
+  } else if (schedules !== undefined) {
+    target = `&${SCHEDULES_HASH_PARAM}=${schedulesHashValue(schedules)}`;
   }
-  return `${origin}/#${AUTH_HASH_PARAM}=${code}${session}`;
+  return `${origin}/#${AUTH_HASH_PARAM}=${code}${target}`;
 }
 
 // =====================================================================================
@@ -614,6 +647,34 @@ export function parseHostSessionProtocolUri(uri: string): { hostId: HostId; entr
   const entryId = entryIdSchema.safeParse(match?.[2]);
   if (!hostId.success || !entryId.success || hostId.data === LOCAL_HOST_ID) return null;
   return { hostId: hostId.data, entryId: entryId.data };
+}
+
+/**
+ * WP-161: `parallax://schedules` opens the dialog "Plans" of this computer; `/schedules/<scheduleId>` with
+ * that plan's history; `/schedules/<hostId>[/<scheduleId>]` of another computer (the toast of a watching
+ * computer). A host id never contains `_`, a plan id always does – the forms cannot be confused.
+ */
+export function schedulesProtocolUri(target: SchedulesTarget): string {
+  const host = target.hostId === LOCAL_HOST_ID ? '' : `/${target.hostId}`;
+  const plan = target.scheduleId === null ? '' : `/${target.scheduleId}`;
+  return `${PROTOCOL_SCHEME}://schedules${host}${plan}`;
+}
+
+const SCHEDULES_URI = new RegExp(`^${PROTOCOL_SCHEME}:(?://)?schedules(?:/([^/]+))?(?:/([^/]+))?/?$`, 'i');
+
+/** Strict parser of the forms of `schedulesProtocolUri` (`local` is not accepted as an explicit host). */
+export function parseSchedulesProtocolUri(uri: string): SchedulesTarget | null {
+  const match = SCHEDULES_URI.exec(uri.trim());
+  if (match === null) return null;
+  const [, first, second] = match;
+  if (first === undefined) return { hostId: LOCAL_HOST_ID, scheduleId: null };
+  const asPlan = scheduleIdSchema.safeParse(first);
+  if (asPlan.success) return second === undefined ? { hostId: LOCAL_HOST_ID, scheduleId: asPlan.data } : null;
+  const hostId = hostIdSchema.safeParse(first);
+  if (!hostId.success || hostId.data === LOCAL_HOST_ID) return null;
+  if (second === undefined) return { hostId: hostId.data, scheduleId: null };
+  const scheduleId = scheduleIdSchema.safeParse(second);
+  return scheduleId.success ? { hostId: hostId.data, scheduleId: scheduleId.data } : null;
 }
 
 /**

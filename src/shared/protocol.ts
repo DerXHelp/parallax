@@ -18,6 +18,7 @@ import {
   isoDateTimeSchema,
   itemIdSchema,
   languageSchema,
+  laterPromptIdSchema,
   messageUuidSchema,
   modelNameSchema,
   permissionModeSchema,
@@ -29,6 +30,7 @@ import {
 import { errorPayloadSchema, makeError, type ErrorPayload } from './errors';
 import {
   appVersionSchema,
+  blobRefSchema,
   claudeInstallStatusSchema,
   contextBreakdownSchema,
   decisionOutcomeSchema,
@@ -95,6 +97,7 @@ import { notificationKindSchema } from './status';
 import {
   scheduleIdSchema,
   scheduleInputSchema,
+  scheduleLimitKindSchema,
   scheduleRunSchema,
   scheduleSchema,
   scheduleSkipReasonSchema,
@@ -122,6 +125,10 @@ import { textQuestionIdSchema, textQuestionQuoteSchema, textQuestionSchema } fro
  * No bump for WP-159 ("questions in text", ADR-311/312): new commands `textQuestions.*`, optional fields
  *   (`session.sendPrompt.textQuestionIds`, `notify.textQuestionCount`, detail/summary/status fields) and
  *   the status kind `needs-text-reply` behind `HostState.features.textQuestions`.
+ * No bump for WP-161 (scheduled sessions stage 2, ADR-319/320): new commands `session.schedulePrompt`,
+ *   `session.laterPrompt`, optional fields (plan, run, summary, detail, `notify.laterPrompt`,
+ *   `git.branches.cwd`) behind `HostState.features.schedulesV2`; the `notify.schedule` kind `stopped` only
+ *   costs an older web that one notice.
  */
 export const PROTOCOL_VERSION = 9;
 /** WP-70: longest pasted sign-in code (`profile.loginCode`; a link with code and state fits). */
@@ -398,6 +405,34 @@ export const commandSchema = z.discriminatedUnion('name', [
      * Unknown ids are ignored.
      */
     textQuestionIds: z.array(textQuestionIdSchema).max(LIMITS.textQuestionIdsMax).optional(),
+  }),
+  /**
+   * WP-161: "Send later" – keeps the prompt (attachments checked like `session.sendPrompt`) and sends it at
+   * `sendAt`, or after the known limit of the session or its profile (`afterReset`; VALIDATION_FAILED
+   * without a known limit). At least `LIMITS.laterPromptMinLeadMs` and at most
+   * `LIMITS.laterPromptMaxDaysAhead` ahead (VALIDATION_FAILED {field: 'when'}), at most
+   * `LIMITS.laterPromptsMax` per session (VALIDATION_FAILED {field: 'laterPrompts', reason: 'max'}). Clears
+   * the session's draft like sending. SESSION_ARCHIVED, SESSION_EXTERNAL like `sendPrompt`.
+   */
+  z.object({
+    name: z.literal('session.schedulePrompt'),
+    entryId: entryIdSchema,
+    prompt: promptInputSchema,
+    when: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('at'), sendAt: isoDateTimeSchema }),
+      z.object({ kind: z.literal('afterReset') }),
+    ]),
+  }),
+  /**
+   * WP-161: a message scheduled for later – send it now (also a held one), discard it, or take it back
+   * into the composer (`take` answers its text, attachments and pastes and removes it). VALIDATION_FAILED
+   * {field: 'laterId', reason: 'unknown'} for one already sent or discarded.
+   */
+  z.object({
+    name: z.literal('session.laterPrompt'),
+    entryId: entryIdSchema,
+    laterId: laterPromptIdSchema,
+    action: z.enum(['sendNow', 'discard', 'take']),
   }),
   z.object({ name: z.literal('session.interrupt'), entryId: entryIdSchema }),
   /** null = default. */
@@ -922,9 +957,18 @@ export const commandSchema = z.discriminatedUnion('name', [
   z.object({ name: z.literal('git.branchSwitch'), entryId: entryIdSchema, branch: gitRefNameSchema }),
   /**
    * WP-151: the local branches of the entry's repository (branch menu), newest commit first, at most
-   * LIMITS.gitBranchesMax. GIT_FAILED {op: 'branch_list'}; NOT_A_GIT_REPO.
+   * LIMITS.gitBranchesMax. GIT_FAILED {op: 'branch_list'}; NOT_A_GIT_REPO. WP-161: or of the repository of
+   * `cwd` (the plan form; only for a host with `features.schedulesV2`) – exactly one of the two.
    */
-  z.object({ name: z.literal('git.branches'), entryId: entryIdSchema }),
+  z
+    .object({
+      name: z.literal('git.branches'),
+      entryId: entryIdSchema.optional(),
+      cwd: z.string().min(1).max(LIMITS.pathChars).optional(),
+    })
+    .refine((cmd) => (cmd.entryId === undefined) !== (cmd.cwd === undefined), {
+      error: 'exactly one of entryId and cwd',
+    }),
   /** Without an upstream `-u origin <branch>`. GIT_PUSH_FAILED {reason}. */
   z.object({ name: z.literal('git.push'), entryId: entryIdSchema }),
   /** Worktrees of the repository of `cwd` ("New session" → existing worktree). */
@@ -1165,6 +1209,8 @@ export function isHostCommand(cmd: Command): cmd is HostCommand {
 export const REMOTE_ALLOWED_COMMANDS = [
   'session.create',
   'session.sendPrompt',
+  // WP-161: send now, discard or take back a message scheduled for later (no lasting effect).
+  'session.laterPrompt',
   'session.interrupt',
   'session.setModel',
   'session.setPermissionMode',
@@ -1279,6 +1325,8 @@ export const REMOTE_MANAGE_COMMANDS = [
   'schedule.delete',
   'schedule.setPaused',
   'schedule.setAllPaused',
+  // WP-161: a message scheduled for later is sent without anybody watching – a lasting effect like a plan.
+  'session.schedulePrompt',
 ] as const satisfies readonly CommandName[];
 
 /**
@@ -1327,6 +1375,17 @@ export type CmdMessage = z.infer<typeof cmdMessageSchema>;
 export const commandResultSchemas = {
   'session.create': z.object({ entryId: entryIdSchema, messageUuid: messageUuidSchema.nullable() }),
   'session.sendPrompt': z.object({ messageUuid: messageUuidSchema }),
+  'session.schedulePrompt': z.object({ laterId: laterPromptIdSchema, sendAt: isoDateTimeSchema }),
+  /** `take`: the message as it was scheduled; else null. */
+  'session.laterPrompt': z.object({
+    prompt: z
+      .object({
+        text: z.string().max(LIMITS.promptChars),
+        attachments: z.array(blobRefSchema).max(LIMITS.attachmentsMax),
+        pastes: z.array(z.string().min(1).max(LIMITS.promptChars)).max(LIMITS.pastesMax),
+      })
+      .nullable(),
+  }),
   'session.interrupt': z.object({ stillQueued: z.array(z.string()) }),
   'session.setModel': z.object({}),
   'session.setPermissionMode': z.object({}),
@@ -1528,6 +1587,11 @@ export const errorMessageSchema = z.object({
 // 7.7 Notifications (A.9; the server picks exactly one channel)
 // =====================================================================================
 
+/** WP-161: why a message scheduled for later is announced (`notify.laterPrompt`). */
+export const LATER_PROMPT_NOTICES = ['failed', 'late'] as const;
+export const laterPromptNoticeSchema = z.enum(LATER_PROMPT_NOTICES);
+export type LaterPromptNotice = z.infer<typeof laterPromptNoticeSchema>;
+
 export const notifySchema = z.object({
   type: z.literal('notify'),
   notification: z.object({
@@ -1552,6 +1616,12 @@ export const notifySchema = z.object({
      */
     textQuestionCount: z.number().int().positive().nullable().default(null),
     /**
+     * WP-161: for kind `error` raised by a message scheduled for later – it could not be sent (`failed`)
+     * or was more than `LIMITS.laterPromptGraceMs` late (`late`) and waits for the user; `body` is its
+     * start. An older web shows the plain `error` notice. null for every other notification.
+     */
+    laterPrompt: laterPromptNoticeSchema.nullable().default(null),
+    /**
      * WP-150 (ADR-122 for watcher toasts): a window already got this notification and plays its sound –
      * the toast of a watching computer (`delivery: 'system'` to a controlling server) stays silent.
      * false from older servers.
@@ -1571,7 +1641,8 @@ export const notifyScheduleSchema = z.object({
   type: z.literal('notify.schedule'),
   notification: z.object({
     id: z.string().min(1),
-    kind: z.enum(['missed', 'skipped', 'failed']),
+    /** WP-161: `stopped` – a run stopped after the plan's maximum run time (an older web drops the notice). */
+    kind: z.enum(['missed', 'skipped', 'failed', 'stopped']),
     /** in_app = hint in the window, system = Web Notification (tag `schedule:<hostId>:<id>` on the client). */
     delivery: z.enum(['in_app', 'system']),
     at: isoDateTimeSchema,
@@ -1582,6 +1653,13 @@ export const notifyScheduleSchema = z.object({
     reason: scheduleSkipReasonSchema.nullable().default(null),
     since: isoDateTimeSchema.nullable().default(null),
     limitUntil: isoDateTimeSchema.nullable().default(null),
+    /** WP-161: `skipped` for a limit – which one (null = a reached window). */
+    limitKind: scheduleLimitKindSchema.nullable().default(null),
+    /** WP-161: `skipped` for the plan's threshold – its percentage. */
+    thresholdPercent: z.number().int().min(0).max(100).nullable().default(null),
+    /** WP-161: `stopped` – the maximum run time (minutes) and the run's session. */
+    stoppedMinutes: z.number().int().positive().nullable().default(null),
+    entryId: entryIdSchema.nullable().default(null),
     /** Like `notify.windowNotified` (WP-150): a window already played the sound. */
     windowNotified: z.boolean().default(false),
   }),

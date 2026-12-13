@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { LIMITS } from './common';
 import {
+  laterPromptsFileSchema,
+  laterPromptViewOf,
   contextBreakdownSchema,
   contextGaugeSchema,
   currentConversation,
@@ -184,6 +186,8 @@ describe('defaults for old files (B "fehlende Felder ergänzen")', () => {
       openTextQuestions: 0,
       textQuestionPreview: null,
       scheduledRun: null,
+      laterPromptAt: null,
+      laterPromptsHeld: 0,
     } satisfies Entry);
   });
 
@@ -1241,5 +1245,49 @@ describe('WP-87: npm registry of updates', () => {
 
   it('settings without a registry read as null (npm configuration)', () => {
     expect(updateSettingsSchema.parse({ check: false })).toEqual({ check: false, registry: null });
+  });
+});
+
+describe('WP-161: messages scheduled for later', () => {
+  const prompt = {
+    id: sampleId('lp'),
+    text: `  ${'a'.repeat(199)}\u{1F600}rest`,
+    attachments: [],
+    pastes: ['pasted'],
+    sendAt: sampleTime(3600),
+    afterReset: false,
+    createdAt: sampleTime(),
+    held: null,
+    error: null,
+  };
+
+  it('keeps the file and fills defaults', () => {
+    const { afterReset: _a, held: _h, error: _e, attachments: _t, pastes: _p, ...minimal } = prompt;
+    expect(laterPromptsFileSchema.parse({ schemaVersion: 1, prompts: [minimal] }).prompts[0]).toMatchObject({
+      afterReset: false,
+      held: null,
+      error: null,
+      attachments: [],
+      pastes: [],
+    });
+  });
+
+  it('limits the messages per session', () => {
+    const many = Array.from({ length: LIMITS.laterPromptsMax + 1 }, () => prompt);
+    expect(laterPromptsFileSchema.safeParse({ schemaVersion: 1, prompts: many }).success).toBe(false);
+  });
+
+  it('shows a trimmed preview without half a surrogate pair and the counts', () => {
+    const view = laterPromptViewOf(prompt);
+    expect(view.preview).toBe('a'.repeat(199));
+    expect(view).toMatchObject({ attachmentCount: 0, pasteCount: 1, sendAt: prompt.sendAt });
+    expect('text' in view).toBe(false);
+  });
+
+  it('defaults the new summary and detail fields for older servers', () => {
+    const { laterPromptAt: _a, laterPromptsHeld: _h, ...older } = sampleSummary();
+    expect(sessionSummarySchema.parse(older)).toMatchObject({ laterPromptAt: null, laterPromptsHeld: 0 });
+    const { laterPrompts: _l, ...olderDetail } = sampleDetail();
+    expect(sessionDetailSchema.parse(olderDetail).laterPrompts).toEqual([]);
   });
 });

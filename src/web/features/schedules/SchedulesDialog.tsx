@@ -2,7 +2,7 @@ import { PlusIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LOCAL_HOST_ID, makeSessionKey, type HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
-import type { ScheduleId } from '@shared/schedules';
+import type { ScheduleId, ScheduleOnce, ScheduleSummary } from '@shared/schedules';
 import { useI18n, useT } from '@web/i18n';
 import { focusedElement } from '@web/lib/return-focus';
 import { setArchiveView } from '@web/shell/navigation/sidebar-view';
@@ -16,22 +16,44 @@ import { Button } from '@web/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@web/ui/dialog';
 import { Spinner } from '@web/ui/spinner';
 import { HostSchedules, PauseAllButton, planKey } from './components/HostSchedules';
+import { RunCleanup } from './components/RunCleanup';
 import { formHost, ScheduleForm, type SavedSchedule } from './components/ScheduleForm';
 import { useScheduleT } from './i18n-lazy';
-import { draftOf, newDraft, type ScheduleDraft } from './lib/form';
+import { zoneOrWindow } from './lib/describe';
+import { draftOf, newDraft, rescheduleDraft, type ScheduleDraft } from './lib/form';
+import { onceAt } from './lib/once';
 import { useScheduleHosts, type ScheduleHost } from './lib/use-schedule-hosts';
 
 type View =
   | { kind: 'list' }
   | { kind: 'form'; draft: ScheduleDraft }
-  | { kind: 'edit'; hostId: HostId; scheduleId: ScheduleId };
+  /** `reschedule`: "Schedule again" of a done one-off plan – the form with a new time (WP-161 §A). */
+  | { kind: 'edit'; hostId: HostId; scheduleId: ScheduleId; reschedule: boolean }
+  /** "Clean up…" of the worktrees of a plan's runs (WP-161 §G). */
+  | { kind: 'cleanup'; hostId: HostId; scheduleId: ScheduleId };
 
 type Request = SchedulesSlotProps['request'];
 
-/** The view a request opens: the form of a new plan (`draft`, only where plans may be created), else the list. */
+/** A one-off time an hour from now in the computer's zone ("In 1 h", the start of a one-off plan). */
+const ONCE_LEAD_MS = 3_600_000;
+
+function onceInAnHour(host: ScheduleHost | undefined): ScheduleOnce {
+  return onceAt(Date.now() + ONCE_LEAD_MS, zoneOrWindow(host?.hostState.timeZone ?? null));
+}
+
+/**
+ * The view a request opens: the form of a new plan (`draft`, only where plans may be created), else the
+ * list. WP-161: `draft.once` – a one-off plan in an hour, on a computer with `features.schedulesV2`
+ * (else the usual new plan).
+ */
 function viewOf(request: Request, manageable: readonly ScheduleHost[]): View {
   if (request.draft === undefined || manageable.length === 0) return { kind: 'list' };
-  return { kind: 'form', draft: newDraft(formHost(manageable, request.hostId), request.draft) };
+  const hostId = formHost(manageable, request.hostId);
+  const host = manageable.find((candidate) => candidate.hostId === hostId);
+  const { once: wantsOnce, ...prefill } = request.draft;
+  const once =
+    wantsOnce === true && host?.hostState.features.schedulesV2 === true ? onceInAnHour(host) : null;
+  return { kind: 'form', draft: newDraft(hostId, prefill, once) };
 }
 
 /** A `draft` request that waits for the computers (none known yet), else null. */
@@ -48,11 +70,12 @@ function focusOf(request: Request): string | null {
 
 /**
  * Loads a stored plan (`schedule.get`, with its prompt) and shows the form for it; a refusal shows in
- * place with the way back.
+ * place with the way back. `reschedule` (WP-161): the same plan one-off at a new time, an hour ahead.
  */
 function EditSchedule({
   hostId,
   scheduleId,
+  reschedule,
   hosts,
   onCancel,
   onSaved,
@@ -60,6 +83,7 @@ function EditSchedule({
 }: {
   hostId: HostId;
   scheduleId: ScheduleId;
+  reschedule: boolean;
   hosts: readonly ScheduleHost[];
   onCancel: () => void;
   onSaved: (saved: SavedSchedule) => void;
@@ -68,11 +92,15 @@ function EditSchedule({
   const t = useScheduleT();
   const { tError } = useI18n();
   const [loaded, setLoaded] = useState<{ draft: ScheduleDraft } | { error: ErrorPayload } | null>(null);
+  // The computer as the view opened (a later change of its state does not move the new time).
+  const [host] = useState(() => hosts.find((candidate) => candidate.hostId === hostId));
   useEffect(() => {
     let active = true;
     sendHostCommand(hostId, { name: 'schedule.get', scheduleId }).then(
       (result) => {
-        if (active) setLoaded({ draft: draftOf(hostId, result.schedule) });
+        if (!active) return;
+        const draft = draftOf(hostId, result.schedule);
+        setLoaded({ draft: reschedule ? rescheduleDraft(draft, onceInAnHour(host)) : draft });
       },
       (caught: unknown) => {
         if (active) setLoaded({ error: errorPayloadOf(caught) });
@@ -81,7 +109,7 @@ function EditSchedule({
     return () => {
       active = false;
     };
-  }, [hostId, scheduleId]);
+  }, [hostId, scheduleId, reschedule, host]);
   if (loaded === null) {
     return (
       <p className="text-muted-foreground flex items-center gap-1.5 px-6 py-4 text-xs">
@@ -141,6 +169,8 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
   const [notice, setNotice] = useState<SavedSchedule | null>(null);
   const [dirty, setDirty] = useState(false);
   const [askDiscard, setAskDiscard] = useState(false);
+  /** WP-161: the cleanup of run worktrees is running – the dialog stays open. */
+  const [locked, setLocked] = useState(false);
   const [, select] = useSelectedSession();
   const contentRef = useRef<HTMLDivElement>(null);
   // Opened by a request (menu, sidebar line …): the focus goes back to where it was – unless a run's
@@ -189,7 +219,19 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
     setAskDiscard(false);
   };
 
+  // The plan of the cleanup view, live (gone – deleted meanwhile – shows the list).
+  let cleanupPlan: { schedule: ScheduleSummary; zone: string | null } | null = null;
+  if (view.kind === 'cleanup') {
+    const host = hosts.find((candidate) => candidate.hostId === view.hostId);
+    const schedule = host?.hostState.schedules.find((plan) => plan.id === view.scheduleId);
+    if (host !== undefined && schedule !== undefined) {
+      cleanupPlan = { schedule, zone: host.hostState.timeZone };
+    }
+  }
+  const closeLocked = locked && cleanupPlan !== null;
+
   const requestClose = () => {
+    if (closeLocked) return;
     if (view.kind !== 'list' && dirty) {
       setAskDiscard(true);
       return;
@@ -238,7 +280,15 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
         ref={contentRef}
         data-slot="schedules-dialog"
         className="flex h-[min(85vh,42rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        showCloseButton={!closeLocked}
+        onPointerDownOutside={(event) => {
+          if (closeLocked) event.preventDefault();
+        }}
         onEscapeKeyDown={(event) => {
+          if (closeLocked) {
+            event.preventDefault();
+            return;
+          }
           // Esc while asking = "Keep editing".
           if (!askDiscard) return;
           event.preventDefault();
@@ -303,13 +353,24 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
           />
         ) : view.kind === 'edit' ? (
           <EditSchedule
-            key={`edit-${String(handled)}-${view.hostId}-${view.scheduleId}`}
+            key={`edit-${String(handled)}-${view.hostId}-${view.scheduleId}-${String(view.reschedule)}`}
             hostId={view.hostId}
             scheduleId={view.scheduleId}
+            reschedule={view.reschedule}
             hosts={hosts}
             onCancel={showList}
             onSaved={onSaved}
             onDirtyChange={setDirty}
+          />
+        ) : view.kind === 'cleanup' && cleanupPlan !== null ? (
+          <RunCleanup
+            key={`cleanup-${String(handled)}-${view.hostId}-${view.scheduleId}`}
+            hostId={view.hostId}
+            schedule={cleanupPlan.schedule}
+            zone={cleanupPlan.zone}
+            onBack={showList}
+            onBusyChange={setLocked}
+            onOpenSession={openSession}
           />
         ) : (
           <div data-slot="schedules-list" className="flex min-h-0 flex-1 flex-col">
@@ -385,7 +446,15 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
                     onExpandedChange={onExpandedChange}
                     onEdit={(hostId, scheduleId) => {
                       setNotice(null);
-                      setView({ kind: 'edit', hostId, scheduleId });
+                      setView({ kind: 'edit', hostId, scheduleId, reschedule: false });
+                    }}
+                    onReschedule={(hostId, scheduleId) => {
+                      setNotice(null);
+                      setView({ kind: 'edit', hostId, scheduleId, reschedule: true });
+                    }}
+                    onCleanup={(hostId, scheduleId) => {
+                      setNotice(null);
+                      setView({ kind: 'cleanup', hostId, scheduleId });
                     }}
                     onOpenSession={openSession}
                   />

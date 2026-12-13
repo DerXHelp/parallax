@@ -15,15 +15,15 @@
  * toast (`toastShowOptions`) – or when a window gets the notification too and sounds (ADR-122).
  * Linux (WP-106): the same channel over the desktop's notification server (lib/toast.ts); a toast
  * with a click target names its action (`open`: "Open"/"Öffnen"). The log lines name no platform.
- * WP-160 (ADR-316): notices about plans (`showSchedule`) – own tag per notice (`scheduleToastTag`), no
- * click target (a toast cannot open the dialog "Schedules"), texts in `TOAST_TEXTS[language].schedules`
- * like `shell.notifications.schedules` of the web, times in this computer's zone.
+ * WP-160 (ADR-316): notices about plans (`showSchedule`) – own tag per notice (`scheduleToastTag`), texts
+ * in `TOAST_TEXTS[language].schedules` like `shell.notifications.schedules` of the web, times in this
+ * computer's zone. WP-161: their click opens the dialog "Plans" (`parallax://schedules…`, ADR-319).
  */
 import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import type { EntryId, Language } from '@shared/common';
 import type { Settings } from '@shared/model';
-import type { ScheduleNotification } from '@shared/protocol';
+import type { LaterPromptNotice, ScheduleNotification } from '@shared/protocol';
 import type { NotificationKind } from '@shared/status';
 import { removeToast, showToast, type ToastRequest, type ToastResult } from '../lib/toast';
 import type { SystemIntegration } from '../system/ports';
@@ -44,6 +44,8 @@ export interface ToastShowOptions {
    * Claude's question tool) – the title says "Parallax: n questions in Claude's answer".
    */
   textQuestionCount?: number | null;
+  /** WP-161: a message scheduled for later could not be sent or is late – its title instead of the kind's. */
+  laterPrompt?: LaterPromptNotice | null;
 }
 
 /**
@@ -72,8 +74,11 @@ export interface NativeToasts {
   show(entryId: EntryId, kind: NotificationKind, title: string, options?: ToastShowOptions): void;
   /** Takes the entry's toast out of the Action Center (only if one was shown). */
   clear(entryId: EntryId): void;
-  /** WP-160: a notice about plans; no click target, `silent` after the event `error`. */
-  showSchedule(notification: ScheduleNotification, options: { silent: boolean }): void;
+  /**
+   * WP-160: a notice about plans, `silent` after the event `error`; WP-161: `launchUri` opens the dialog
+   * "Plans" (null = a click only dismisses).
+   */
+  showSchedule(notification: ScheduleNotification, options: { silent: boolean; launchUri: string | null }): void;
   /** Resolves when the queue is empty (tests, shutdown). */
   idle(): Promise<void>;
 }
@@ -85,6 +90,8 @@ export const TOAST_TEXTS: Readonly<
       kinds: Readonly<Record<NotificationKind, string>>;
       /** WP-159: questions Parallax found in Claude's answer (`{count}` ≥ 1). */
       textQuestions: Readonly<{ one: string; other: string }>;
+      /** WP-161: a message scheduled for later waits for the user. */
+      laterPrompt: Readonly<Record<LaterPromptNotice, string>>;
       body: string;
       open: string;
       /** WP-160: notices about plans (`{name}`, `{count}`, `{plans}`, `{since}`, `{until}`). */
@@ -95,7 +102,12 @@ export const TOAST_TEXTS: Readonly<
         skippedWorking: string;
         skippedWaiting: string;
         skippedLimit: string;
+        /** WP-161: a reached limit while paid extra usage is on; the plan's threshold (`{percent}`). */
+        skippedOverage: string;
+        skippedThreshold: string;
         failed: string;
+        /** WP-161: a run stopped after the plan's maximum run time (`{minutes}`). */
+        stopped: string;
         body: string;
       }>;
     }
@@ -115,6 +127,10 @@ export const TOAST_TEXTS: Readonly<
       one: '{title} – Parallax: {count} question in Claude’s answer',
       other: '{title} – Parallax: {count} questions in Claude’s answer',
     },
+    laterPrompt: {
+      failed: '{title} – the scheduled message could not be sent',
+      late: '{title} – the scheduled message was missed',
+    },
     body: 'Open Parallax to see the session.',
     /** WP-106: the click action of a Linux toast with a click target. */
     open: 'Open',
@@ -128,7 +144,10 @@ export const TOAST_TEXTS: Readonly<
       skippedWorking: 'Schedule “{name}” skipped – the previous run has been working since {since}',
       skippedWaiting: 'Schedule “{name}” skipped – the previous run has been waiting for you since {since}',
       skippedLimit: 'Schedule “{name}” skipped – usage limit reached until {until}',
+      skippedOverage: 'Schedule “{name}” skipped – usage limit reached until {until}, extra usage would cost money',
+      skippedThreshold: 'Schedule “{name}” skipped – the 5-hour window is above {percent} % until {until}',
       failed: 'Schedule “{name}” could not start',
+      stopped: 'Schedule “{name}”: run stopped after {minutes} min (maximum run time)',
       body: 'Open Parallax to see the schedules.',
     },
   },
@@ -146,6 +165,10 @@ export const TOAST_TEXTS: Readonly<
       one: '{title} – Parallax: {count} Frage in Claudes Antwort',
       other: '{title} – Parallax: {count} Fragen in Claudes Antwort',
     },
+    laterPrompt: {
+      failed: '{title} – geplante Nachricht konnte nicht gesendet werden',
+      late: '{title} – geplante Nachricht verpasst',
+    },
     body: 'Öffne Parallax, um die Session zu sehen.',
     open: 'Öffnen',
     schedules: {
@@ -158,7 +181,10 @@ export const TOAST_TEXTS: Readonly<
       skippedWorking: 'Plan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
       skippedWaiting: 'Plan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
       skippedLimit: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}',
+      skippedOverage: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}, Extra-Nutzung würde Geld kosten',
+      skippedThreshold: 'Plan „{name}“ ausgelassen – 5-Stunden-Fenster über {percent} % bis {until}',
       failed: 'Plan „{name}“ konnte nicht starten',
+      stopped: 'Plan „{name}“: Lauf nach {minutes} min gestoppt (höchste Laufzeit)',
       body: 'Öffne Parallax, um die Pläne zu sehen.',
     },
   },
@@ -166,14 +192,17 @@ export const TOAST_TEXTS: Readonly<
 
 /**
  * Text of one toast (`{title}` replaced literally – CR-03: no `$&`/`$'` patterns of `replace`). With
- * `textQuestionCount` (WP-159) the text of "questions in text" instead of the kind's text.
+ * `textQuestionCount` (WP-159) the text of "questions in text" instead of the kind's text, with
+ * `laterPrompt` (WP-161) the text of a message scheduled for later.
  */
 export function toastText(
   language: Language,
   kind: NotificationKind,
   title: string,
   textQuestionCount: number | null = null,
+  laterPrompt: LaterPromptNotice | null = null,
 ): ToastRequest['title'] {
+  if (laterPrompt !== null) return TOAST_TEXTS[language].laterPrompt[laterPrompt].replace('{title}', () => title);
   if (textQuestionCount !== null) {
     const forms = TOAST_TEXTS[language].textQuestions;
     return (textQuestionCount === 1 ? forms.one : forms.other)
@@ -210,9 +239,16 @@ export function scheduleToastText(language: Language, notification: ScheduleNoti
         : fill(texts.missedMany, { plans: notification.scheduleIds.length, count: notification.count });
     case 'failed':
       return fill(texts.failed, { name });
+    case 'stopped':
+      return fill(texts.stopped, { name, minutes: notification.stoppedMinutes ?? 0 });
     case 'skipped':
       if (notification.reason === 'limit' && notification.limitUntil !== null) {
-        return fill(texts.skippedLimit, { name, until: scheduleToastTime(language, notification.limitUntil, now) });
+        const until = scheduleToastTime(language, notification.limitUntil, now);
+        if (notification.limitKind === 'overage') return fill(texts.skippedOverage, { name, until });
+        if (notification.limitKind === 'threshold') {
+          return fill(texts.skippedThreshold, { name, until, percent: notification.thresholdPercent ?? 0 });
+        }
+        return fill(texts.skippedLimit, { name, until });
       }
       if (notification.reason === 'previous_working' && notification.since !== null) {
         return fill(texts.skippedWorking, { name, since: scheduleToastTime(language, notification.since, now) });
@@ -332,7 +368,13 @@ export function createNativeToasts(options: NativeToastOptions): NativeToasts {
   return {
     available: () => !failed,
     show(entryId, kind, title, extra) {
-      const text = toastText(options.language(), kind, title, extra?.textQuestionCount ?? null);
+      const text = toastText(
+        options.language(),
+        kind,
+        title,
+        extra?.textQuestionCount ?? null,
+        extra?.laterPrompt ?? null,
+      );
       options.log.info(
         {
           entryId,
@@ -359,15 +401,22 @@ export function createNativeToasts(options: NativeToastOptions): NativeToasts {
     showSchedule(notification, extra) {
       const language = options.language();
       options.log.info(
-        { kind: notification.kind, plans: notification.scheduleIds.length, silent: extra.silent },
+        {
+          kind: notification.kind,
+          plans: notification.scheduleIds.length,
+          click: extra.launchUri !== null,
+          silent: extra.silent,
+        },
         'native schedule toast',
       );
+      const texts = TOAST_TEXTS[language];
       const request: ToastRequest = {
         title: scheduleToastText(language, notification, now()),
-        body: TOAST_TEXTS[language].schedules.body,
+        body: texts.schedules.body,
         tag: scheduleToastTag(notification.id),
-        launchUri: null,
+        launchUri: extra.launchUri,
         silent: extra.silent,
+        ...(extra.launchUri === null ? {} : { actionLabel: texts.open }),
       };
       enqueue('show', () => show(request));
     },

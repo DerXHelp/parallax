@@ -109,7 +109,14 @@ export function summaryOf(
     scheduledRun:
       entry.scheduledRun === null
         ? null
-        : { scheduleId: entry.scheduledRun.scheduleId, dueAt: entry.scheduledRun.dueAt },
+        : {
+            scheduleId: entry.scheduledRun.scheduleId,
+            dueAt: entry.scheduledRun.dueAt,
+            stopped: entry.scheduledRun.stopped,
+          },
+    // WP-161: the registry cache (in step with `later-prompts.json`).
+    laterPromptAt: entry.laterPromptAt,
+    laterPromptsHeld: entry.laterPromptsHeld,
   };
 }
 

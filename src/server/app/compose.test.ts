@@ -98,6 +98,7 @@ function systemHook(hook: () => Promise<void> | void): SystemIntegration {
       await hook();
     },
     toastLaunchUri: () => null,
+    schedulesLaunchUri: () => null,
     warnings: () => [],
     onChange: () => () => undefined,
   };
@@ -177,6 +178,9 @@ describe('startServer (composition)', () => {
       planReplace: true,
       planReview: true,
       textQuestions: true,
+      // WP-161: stage 2 of the scheduled sessions (one-off plans, "send later" …).
+      schedules: true,
+      schedulesV2: true,
     });
 
     await server.shutdown.stop('command');
@@ -533,6 +537,7 @@ describe('startServer: Phase-2 wiring (WP-40)', () => {
         return Promise.resolve();
       },
       toastLaunchUri: () => null,
+      schedulesLaunchUri: () => null,
       warnings: () => warnings,
       onChange: (listener) => {
         listeners.add(listener);

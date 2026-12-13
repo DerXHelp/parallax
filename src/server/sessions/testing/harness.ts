@@ -153,6 +153,11 @@ export interface EngineHarnessOptions {
    */
   textQuestions?: boolean;
   /**
+   * WP-161: pass the memory store of messages scheduled for later to the engine (default true); false =
+   * they live in memory only.
+   */
+  laterPrompts?: boolean;
+  /**
    * Phase 3 (WP-52): `FakeBackendOptions.filesRoot` – the real files of `fake:plan`,
    * `fake:background`, `fake:files`. Default: a fresh folder below the test home
    * (`PARALLAX_HOME`, else the OS temp), created on the first write and removed by `close()`; never
@@ -326,7 +331,7 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
   });
   const proc = createHarnessProc(options.proc);
   const errors: { error: unknown; context: string }[] = [];
-  const { attachments, drafts, textQuestions, ...base } = stores;
+  const { attachments, drafts, textQuestions, laterPrompts, ...base } = stores;
   const manager = createSessionManager({
     backend,
     claude,
@@ -335,6 +340,7 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
       ...(options.attachments === false ? {} : { attachments }),
       ...(options.drafts === false ? {} : { drafts }),
       ...(options.textQuestions === true ? { textQuestions } : {}),
+      ...(options.laterPrompts === false ? {} : { laterPrompts }),
     },
     host: {
       ...HARNESS_HOST,

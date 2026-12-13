@@ -10,7 +10,8 @@
  * unchanged, a start runs neither PowerShell nor reg.exe.
  *
  * `available: false` (tests, dev, fake, another data directory – `systemIntegrationAvailable` in
- * config.ts) → `apply` does nothing, `toastLaunchUri` is null, no process is started. When the
+ * config.ts) → `apply` does nothing, `toastLaunchUri` and `schedulesLaunchUri` (WP-161, plan links over the
+ * same scheme-wide handler) are null, no process is started. When the
  * server does not run on the default data directory (only with `--system-integration=on`), the
  * registered commands carry `--home=<home>`. A test run never reaches the real runner or
  * environment (system/run.ts, R6).
@@ -30,7 +31,7 @@
 import type { Logger } from 'pino';
 import type { EntryId } from '@shared/common';
 import { makeError, type ErrorCode } from '@shared/errors';
-import { sessionProtocolUri } from '@shared/http';
+import { schedulesProtocolUri, sessionProtocolUri, type SchedulesTarget } from '@shared/http';
 import type { HostWarning, Settings } from '@shared/model';
 import { pathFlavorOf, pathRules } from '@shared/paths';
 import { defaultHome } from '../config';
@@ -417,6 +418,8 @@ export function createSystemIntegration(opts: SystemIntegrationOptions): SystemI
     },
     toastLaunchUri: (entryId: EntryId) =>
       available && openOnClick && registered ? sessionProtocolUri(entryId) : null,
+    schedulesLaunchUri: (target: SchedulesTarget) =>
+      available && openOnClick && registered ? schedulesProtocolUri(target) : null,
     warnings: () => [...warnings.values()],
     onChange: (listener) => {
       listeners.add(listener);

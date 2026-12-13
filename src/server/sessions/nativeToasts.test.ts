@@ -293,6 +293,10 @@ describe('notices about plans (WP-160, ADR-316)', () => {
       reason: null,
       since: null,
       limitUntil: null,
+      limitKind: null,
+      thresholdPercent: null,
+      stoppedMinutes: null,
+      entryId: null,
       windowNotified: false,
       ...p,
     };
@@ -403,11 +407,15 @@ describe('notices about plans (WP-160, ADR-316)', () => {
     expect(scheduleToastTag('x'.repeat(500)).length).toBeLessThanOrEqual(64);
   });
 
-  it('showSchedule: own tag, no click target, silent as asked, texts of the language', async () => {
+  it('showSchedule: own tag, click target as given, silent as asked, texts of the language', async () => {
     const { toasts, shown, clock } = setup([], 'de');
     clock.ms = NOW;
-    toasts.showSchedule(notice({ kind: 'failed' }), { silent: true });
-    toasts.showSchedule(notice({ id: 'schedule-notice-2', count: 3 }), { silent: false });
+    toasts.showSchedule(notice({ kind: 'failed' }), { silent: true, launchUri: null });
+    toasts.showSchedule(notice({ id: 'schedule-notice-2', count: 3 }), { silent: false, launchUri: null });
+    toasts.showSchedule(notice({ id: 'schedule-notice-3', kind: 'stopped', stoppedMinutes: 60 }), {
+      silent: false,
+      launchUri: 'parallax://schedules',
+    });
     await toasts.idle();
     expect(shown).toEqual([
       {
@@ -425,6 +433,30 @@ describe('notices about plans (WP-160, ADR-316)', () => {
         launchUri: null,
         silent: false,
       },
+      {
+        title: 'Plan „Nightly check“: Lauf nach 60 min gestoppt (höchste Laufzeit)',
+        body: TOAST_TEXTS.de.schedules.body,
+        tag: scheduleToastTag('schedule-notice-3'),
+        launchUri: 'parallax://schedules',
+        silent: false,
+        actionLabel: TOAST_TEXTS.de.open,
+      },
     ]);
+  });
+
+  it('WP-161: names the limit kind of a skipped plan and a message scheduled for later', () => {
+    const until = '2026-12-13T15:00:00.000Z';
+    const overage = notice({ kind: 'skipped', reason: 'limit', limitUntil: until, limitKind: 'overage' });
+    expect(scheduleToastText('en', overage, NOW)).toContain('extra usage would cost money');
+    const threshold = notice({
+      kind: 'skipped',
+      reason: 'limit',
+      limitUntil: until,
+      limitKind: 'threshold',
+      thresholdPercent: 80,
+    });
+    expect(scheduleToastText('en', threshold, NOW)).toContain('above 80 %');
+    expect(toastText('de', 'error', 'Bericht', null, 'late')).toBe('Bericht – geplante Nachricht verpasst');
+    expect(toastText('en', 'error', 'Report', null, 'failed')).toBe('Report – the scheduled message could not be sent');
   });
 });
