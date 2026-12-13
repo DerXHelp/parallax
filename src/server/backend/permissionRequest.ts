@@ -3,6 +3,10 @@
  * SdkBackend (13c) and FakeBackend (13a). Tolerant: untyped keys (`decisionReasonType`,
  * `requiresUserInteraction`) are taken over, invalid `suggestions` are dropped (logged), wrong
  * types become null/false – this function never throws. `raw` = every option key except `signal`.
+ *
+ * SDK 0.3.341 (`askWhenAutoModeCannotCheck`, sdkOptions.ts): `autoModeUnchecked` marks a call the auto
+ * mode's safety check did not judge. An allow covers that call only – the CLI drops permission updates
+ * sent with it – so such a request offers nothing persistent: no suggestions, `suppressAlwaysAllowRule`.
  */
 import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -25,7 +29,7 @@ const rulesUpdate = <T extends 'addRules' | 'replaceRules' | 'removeRules'>(type
 const directoriesUpdate = <T extends 'addDirectories' | 'removeDirectories'>(type: T) =>
   z.object({ type: z.literal(type), directories: z.array(z.string()), destination: destinationSchema });
 
-/** SDK 0.3.335 `PermissionUpdate` (unchanged since 0.3.296; unknown keys are stripped). */
+/** SDK 0.3.341 `PermissionUpdate` (unchanged since 0.3.296; unknown keys are stripped). */
 export const permissionUpdateSchema: z.ZodType<PermissionUpdate> = z.discriminatedUnion('type', [
   rulesUpdate('addRules'),
   rulesUpdate('replaceRules'),
@@ -51,6 +55,7 @@ const optionsSchema = z.looseObject({
   description: optString,
   defaultToNo: optBoolean,
   suppressAlwaysAllowRule: optBoolean,
+  autoModeUnchecked: optBoolean,
   requiresUserInteraction: optBoolean,
   mcpServer: z.object({ name: z.string(), source: z.string() }).optional().catch(undefined),
 });
@@ -105,13 +110,14 @@ export function toPermissionRequest(
       'canUseTool without ids',
     );
   }
+  const autoModeUnchecked = o.autoModeUnchecked === true;
   return {
     toolName,
     input,
     toolUseId: o.toolUseID ?? '',
     requestId: o.requestId ?? '',
     agentId: o.agentID ?? null,
-    suggestions: validSuggestions(toolName, o.suggestions),
+    suggestions: autoModeUnchecked ? [] : validSuggestions(toolName, o.suggestions),
     blockedPath: o.blockedPath ?? null,
     decisionReason: o.decisionReason ?? null,
     decisionReasonType: o.decisionReasonType ?? null,
@@ -119,7 +125,7 @@ export function toPermissionRequest(
     displayName: o.displayName ?? null,
     description: o.description ?? null,
     defaultToNo: o.defaultToNo === true,
-    suppressAlwaysAllowRule: o.suppressAlwaysAllowRule === true,
+    suppressAlwaysAllowRule: autoModeUnchecked || o.suppressAlwaysAllowRule === true,
     requiresUserInteraction: o.requiresUserInteraction === true,
     mcpServer: o.mcpServer ?? null,
     raw,

@@ -99,6 +99,22 @@ describe('toHistoryMessages', () => {
     ]);
   });
 
+  it('SDK 0.3.337: transcript entries `api-request-route` (route metadata, no message) are skipped', () => {
+    const route = { type: 'api-request-route', provider: 'anthropic', credential: 'login', sessionId: 's1' };
+    const user = { type: 'user', uuid: 'u1', session_id: 's1', message: { role: 'user', content: 'hi' } };
+    expect(toHistoryMessages([route, user, { ...route, uuid: 'r2', session_id: 's1' }])).toEqual([
+      {
+        type: 'user',
+        uuid: 'u1',
+        sessionId: 's1',
+        message: { role: 'user', content: 'hi' },
+        parentToolUseId: null,
+        timestamp: null,
+        origin: null,
+      },
+    ]);
+  });
+
   it('non-arrays (summary calls, null) → []', () => {
     expect(toHistoryMessages({ count: 4, types: [] })).toEqual([]);
     expect(toHistoryMessages(null)).toEqual([]);

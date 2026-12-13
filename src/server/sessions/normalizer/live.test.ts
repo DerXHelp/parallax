@@ -768,3 +768,92 @@ describe('live normalizer: startup failures (WP-156)', () => {
     });
   });
 });
+
+describe('live normalizer: SDK 0.3.337–0.3.341 messages (SDK-0.3.341)', () => {
+  const system = (subtype: string, fields: Record<string, unknown>) => ({ type: 'system', subtype, uuid: `${subtype}-uuid`, session_id: SESSION, ...fields });
+
+  it('0.3.339: an assistant message cut by a broken stream (aborted) keeps its text as an aborted text item', () => {
+    const n = fresh();
+    n.push({ type: 'stream_event', event: { type: 'message_start', message: { id: 'msg_cut', model: 'm' } }, parent_tool_use_id: null }, AT);
+    n.push({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, parent_tool_use_id: null }, AT);
+    n.push({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'The answer is hal' } }, parent_tool_use_id: null }, AT);
+    const out = n.push(
+      {
+        type: 'assistant',
+        message: { id: 'msg_cut', model: 'm', content: [{ type: 'text', text: 'The answer is hal' }] },
+        parent_tool_use_id: null,
+        aborted: true,
+        uuid: 'uuid-cut',
+        session_id: SESSION,
+      },
+      AT,
+    );
+    expect(upserts(out)).toEqual([
+      expect.objectContaining({ id: 'msg_cut:0', kind: 'assistant_text', text: 'The answer is hal', streaming: false, aborted: true }),
+    ]);
+    expect(n.unknownCounts).toEqual({});
+  });
+
+  it('0.3.337: task_notification unfinished_at_resume of an unknown task takes task_type; a shell task has none', () => {
+    const n = fresh();
+    const agent = upserts(
+      n.push(system('task_notification', { task_id: 'a-old', status: 'stopped', reason: 'unfinished_at_resume', task_type: 'local_agent', output_file: '', summary: '' }), AT),
+    );
+    expect(agent).toHaveLength(1);
+    expect(agent[0]).toMatchObject({ kind: 'system', event: 'task_notification', task: { taskId: 'a-old', taskType: 'local_agent', status: 'stopped' } });
+    const shell = upserts(n.push(system('task_notification', { task_id: 'b-old', status: 'failed', reason: 'unfinished_at_resume', output_file: '', summary: '' }), AT));
+    expect(shell).toHaveLength(1);
+    expect(shell[0]).toMatchObject({ event: 'task_notification', task: { taskId: 'b-old', taskType: null, status: 'failed' } });
+    expect(n.unknownCounts).toEqual({});
+  });
+
+  it('task_type of task_notification never replaces the type of task_started', () => {
+    const n = fresh();
+    n.push(toolUse('toolu_wf', 'Agent', { description: 'Flow', prompt: 'x' }), AT);
+    n.push(system('task_started', { task_id: 'wf-1', tool_use_id: 'toolu_wf', task_type: 'local_agent' }), AT);
+    const done = upserts(n.push(system('task_notification', { task_id: 'wf-1', tool_use_id: 'toolu_wf', status: 'completed', task_type: 'local_workflow', output_file: '', summary: 'ok' }), AT));
+    const call = done.find((i) => i.kind === 'tool_call');
+    expect(call?.kind === 'tool_call' ? call.task : null).toMatchObject({ taskType: 'local_agent', status: 'completed' });
+  });
+
+  it('0.3.337: permission_denials with auto_mode_unchecked are counted like any denial', () => {
+    const n = fresh();
+    const out = n.push(
+      {
+        type: 'result',
+        subtype: 'success',
+        uuid: 'r-unchecked',
+        session_id: SESSION,
+        is_error: false,
+        num_turns: 1,
+        duration_ms: 10,
+        permission_denials: [
+          { tool_name: 'Bash', tool_use_id: 'toolu_x', tool_input: { command: 'curl example.com' }, auto_mode_unchecked: 'no_verdict' },
+          { tool_name: 'Write', tool_use_id: 'toolu_y', tool_input: {}, auto_mode_unchecked: 'something_newer' },
+        ],
+      },
+      AT,
+    );
+    expect(upserts(out).find((i) => i.kind === 'turn_result')).toMatchObject({ outcome: 'success', permissionDenials: 2 });
+    expect(n.unknownCounts).toEqual({});
+  });
+
+  it('0.3.341: plugin_errors in init (also missing managed plugins) are ignored, the init is read', () => {
+    const n = fresh();
+    const out = n.push(
+      system('init', {
+        session_id: 'sess-plugins',
+        model: 'claude-haiku-5-5',
+        claude_code_version: '2.1.346',
+        plugins: [{ name: 'tools', path: 'D:\\plugins\\tools' }],
+        plugin_errors: [
+          { plugin: 'review@company', type: 'generic-error', message: 'managed plugin not installed', managed_lock: { plugin_enabled: true, name: 'review', marketplace: 'company' } },
+          { plugin: 'inline[0]', type: 'path-not-found', message: 'missing', path: 'D:\\plugins\\gone' },
+        ],
+      }),
+      AT,
+    );
+    expect(out.signals).toContainEqual(expect.objectContaining({ type: 'init', sessionId: 'sess-plugins', cliVersion: '2.1.346' }));
+    expect(n.unknownCounts).toEqual({});
+  });
+});

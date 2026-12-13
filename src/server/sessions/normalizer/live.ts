@@ -1480,6 +1480,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
           d.tool_use_id,
           (task) => ({
             ...task,
+            // SDK 0.3.337 (unfinished_at_resume): the only source of the type when no task_started came.
+            taskType: task.taskType ?? d.task_type ?? null,
             status: d.status ?? 'completed',
             summary: d.summary ?? task.summary,
             usage: taskUsage(d.usage) ?? task.usage,

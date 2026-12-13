@@ -94,6 +94,29 @@ describe('toPermissionRequest – tolerance', () => {
     ]);
   });
 
+  it('SDK 0.3.341: an auto-mode call without safety check offers nothing persistent; raw keeps the flag', () => {
+    const options = {
+      toolUseID: 'toolu_3',
+      requestId: 'req_3',
+      autoModeUnchecked: true,
+      decisionReason: 'Auto mode could not check this action',
+      suggestions: [
+        { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'session' },
+        { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+      ],
+    };
+    const req = toPermissionRequest('Bash', { command: 'npm test' }, options);
+    // The CLI drops permission updates sent with such an allow: no rule, no mode switch on the card.
+    expect(req.suggestions).toEqual([]);
+    expect(req.suppressAlwaysAllowRule).toBe(true);
+    expect(req.decisionReason).toBe('Auto mode could not check this action');
+    expect(req.raw).toEqual(options);
+    // Absent or not `true`: everything as before.
+    const plain = toPermissionRequest('Bash', { command: 'npm test' }, { ...options, autoModeUnchecked: 'yes' });
+    expect(plain.suggestions).toHaveLength(2);
+    expect(plain.suppressAlwaysAllowRule).toBe(false);
+  });
+
   it('never throws: non-object options, wrong types and missing ids', () => {
     for (const options of [
       undefined,

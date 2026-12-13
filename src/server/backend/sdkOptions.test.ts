@@ -68,6 +68,7 @@ function request(p: Partial<StartSessionRequest> = {}): StartSessionRequest {
  */
 const BASE_KEYS = [
   'agentProgressSummaries',
+  'askWhenAutoModeCannotCheck',
   'canUseTool',
   'cwd',
   'env',
@@ -109,6 +110,11 @@ describe('buildQueryOptions – fixed rows', () => {
     ['perTaskStopAffordance on (Phase 3, ADR-149)', 'perTaskStopAffordance', true],
     ['agentProgressSummaries on (Phase 3, task_progress.summary)', 'agentProgressSummaries', true],
     ['includeHookEvents on (WP-69: every hook run in the transcript)', 'includeHookEvents', true],
+    [
+      'askWhenAutoModeCannotCheck on (SDK 0.3.341: an unchecked auto-mode call becomes a decision)',
+      'askWhenAutoModeCannotCheck',
+      true,
+    ],
   ])('%s', (_label, key, value) => {
     expect(options[key]).toEqual(value);
   });
@@ -601,6 +607,8 @@ describe('buildPlanReviewOptions (WP-141, ADR-294)', () => {
       expect(options).not.toHaveProperty(key);
     }
     expect(options).not.toHaveProperty('allowDangerouslySkipPermissions');
+    // SDK 0.3.341: nobody answers a plan reviewer's requests – an unchecked call stays refused.
+    expect(options).not.toHaveProperty('askWhenAutoModeCannotCheck');
     // A copy: the SDK mutates the env it gets.
     expect(options.env).not.toBe(env);
   });
