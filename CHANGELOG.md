@@ -5,6 +5,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+## [2.5.0] – 2026-12-13
+
 ### Neu
 - Geplante Sessions, Stufe 2: Pläne gibt es jetzt auch einmalig an einem Datum (Kurzwahl „In 1 h“, „Morgen 9:00“,
   „Nach dem Limit-Reset“); danach heißt der Plan „Erledigt“ und lässt sich erneut planen. Pläne starten nie in bezahlte
