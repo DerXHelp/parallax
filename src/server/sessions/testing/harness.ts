@@ -263,7 +263,11 @@ export interface EngineHarness {
   readonly filesRoot: string;
 }
 
-function createHarnessProc(overrides: Partial<ProcDeps> = {}): HarnessProc {
+/** `onKill`: after the recorded `killProcessTree` (the harness ends its fake process at `close()`). */
+function createHarnessProc(
+  overrides: Partial<ProcDeps> = {},
+  onKill: (pid: number) => void = () => undefined,
+): HarnessProc {
   const killed: number[] = [];
   const info = new Map<number, ProcessInfo>();
   const queries: ProcessFilter[] = [];
@@ -289,6 +293,7 @@ function createHarnessProc(overrides: Partial<ProcDeps> = {}): HarnessProc {
       overrides.killProcessTree ??
       ((pid) => {
         killed.push(pid);
+        onKill(pid);
         return Promise.resolve();
       }),
   };
@@ -329,7 +334,16 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
     ...(options.consoleEnv === undefined ? {} : { consoleEnv: options.consoleEnv }),
     now,
   });
-  const proc = createHarnessProc(options.proc);
+  let closing = false;
+  // At close() and restart() a killed tree ends its fake process like a real one: the shutdown waits
+  // for the exit of a session with queued work behind an open decision (no close(), only the tree –
+  // CR-06). Before, kills stay records only (tests look at them, the fake keeps running).
+  const proc = createHarnessProc(options.proc, (pid) => {
+    if (!closing) return;
+    for (const session of backend.sessions) {
+      if (session.pid === pid && session.state !== 'exited') void session.kill();
+    }
+  });
   const errors: { error: unknown; context: string }[] = [];
   const { attachments, drafts, textQuestions, laterPrompts, ...base } = stores;
   const manager = createSessionManager({
@@ -551,6 +565,7 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
     },
 
     async restart(next = {}) {
+      closing = true;
       await manager.shutdown();
       // The fake files survive the restart (the plan file of a resumed session stays readable).
       const keepRoot = next.filesRoot === undefined;
@@ -565,6 +580,7 @@ export async function createEngineHarness(options: EngineHarnessOptions = {}): P
     },
 
     async close() {
+      closing = true;
       await manager.shutdown();
       if (ownsFilesRoot)
         await rm(filesRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

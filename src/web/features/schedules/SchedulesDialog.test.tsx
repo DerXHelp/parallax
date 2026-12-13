@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ import { DEMO_HOSTS, startHostsDemo, type RunningHostsDemo } from '@web/shell/ho
 import type { NewSessionDemo } from '@web/shell/new-session/demo-host';
 import type { SchedulesSlotProps } from '@web/shell/slots';
 import { refreshClock } from '@web/state/clock';
-import type { FakeHost } from '@web/state/fake-host';
+import type { FakeAck, FakeHost } from '@web/state/fake-host';
 import { getSelectedSession, setSelectedSession } from '@web/state/selection';
 import { resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
@@ -617,6 +617,45 @@ describe('SchedulesDialog – stage 2 (WP-161 §A, §D, §G)', () => {
     expect(textsOf(view, 'run-cleanup-warning')).toEqual([]);
     const submit = within(view).getByRole('button', { name: 'Clean up selected (1)' });
     expect(submit.className).not.toContain('bg-destructive');
+  });
+
+  it('cleanup: while it runs the dialog does not close (no ×, Esc and a click outside do nothing)', async () => {
+    const base = demoWorktreeCommands();
+    let finish: (() => void) | null = null;
+    await startV2({
+      onCommand: (cmd, host) =>
+        cmd.name === 'worktree.remove'
+          ? new Promise<FakeAck>((resolve) => {
+              finish = () => {
+                resolve(base(cmd, host) ?? { ok: true, result: {} });
+              };
+            })
+          : base(cmd, host),
+    });
+    const { onClose } = renderDialog();
+    const user = userEvent.setup();
+    const view = await openCleanup(user);
+    const dialog = view.closest<HTMLElement>('[data-slot="schedules-dialog"]');
+    if (dialog === null) throw new Error('no dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeNull();
+    await user.click(within(view).getByRole('button', { name: 'Clean up selected (1)' }));
+    await waitFor(() => {
+      expect(finish).not.toBeNull();
+    });
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
+    await user.keyboard('{Escape}');
+    // A modal dialog: the page behind takes no pointer – a press outside as Radix sees it.
+    fireEvent.pointerDown(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.isConnected).toBe(true);
+
+    act(() => {
+      finish?.();
+    });
+    await waitFor(() => {
+      expect(cleanupRow(view, DEMO_RUNS.merged).dataset.result).toBe('done');
+    });
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeNull();
   });
 
   it('cleanup: a running run and unsaved work only when picked, with a warning; then close, remove, archive', async () => {

@@ -126,6 +126,7 @@ import {
 } from './entryState';
 import { restoreExternal } from './external';
 import { readGitBranch } from './lib/gitBranch';
+import { createNoticeHold, NOTICE_HOLD_MS } from './lib/noticeHold';
 import { realTimers, settledWithin, type TimerHandle, type Timers } from './lib/timers';
 import { catalogOrFallback, type ModelCatalog } from './models';
 import {
@@ -681,6 +682,15 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
   };
 
   const presence = (): readonly ClientPresence[] => publisher?.presence() ?? [];
+  /**
+   * WP-161: notices of scheduled messages in the first minute after the start ("too late" while the
+   * server was off) wait for a window or a watcher, like the plan notices.
+   */
+  const laterNoticeHold = createNoticeHold({
+    audience: () => presence().length > 0,
+    nowMs: () => now().getTime(),
+    timers,
+  });
 
   /** WP-81: who had the focus last (also closed windows) – decides the watcher's toast. */
   let focusHistory: FocusHistory = EMPTY_FOCUS_HISTORY;
@@ -1075,20 +1085,26 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     },
     accountLimit: (profileId) => accountLimits.get(profileId) ?? null,
     laterPromptNotice: (s, notice, preview) => {
-      if (shuttingDown || publisher === null) return;
-      const settings = stores.settings.get();
-      const clients = publisher.presence();
-      focusHistory = observeFocus(focusHistory, clients);
-      const route = routeLaterPromptNotice(
-        clients,
-        s.id,
-        toasts.available(),
-        settings.notifications,
-        focusHistory,
-        isProjectMuted(s.entry, settings.notifications.mutedProjects),
-      );
-      const body = preview.slice(0, LIMITS.notificationBodyChars);
-      deliverNotification(s, route, clients, settings, body === '' ? null : body, null, notice);
+      const deliver = (): void => {
+        // Held: the session may be gone meanwhile.
+        if (shuttingDown || publisher === null || states.get(s.id) !== s) return;
+        const settings = stores.settings.get();
+        const clients = publisher.presence();
+        focusHistory = observeFocus(focusHistory, clients);
+        const route = routeLaterPromptNotice(
+          clients,
+          s.id,
+          toasts.available(),
+          settings.notifications,
+          focusHistory,
+          isProjectMuted(s.entry, settings.notifications.mutedProjects),
+        );
+        const body = preview.slice(0, LIMITS.notificationBodyChars);
+        deliverNotification(s, route, clients, settings, body === '' ? null : body, null, notice);
+      };
+      if (laterNoticeHold.emit(deliver) === 'held') {
+        log.debug({ entryId: s.id, notice }, 'scheduled message notice held until a window connects');
+      }
     },
     models: (profileId) => modelCache.get(profileId) ?? null,
     setModels: (profileId, catalog) => {
@@ -1404,6 +1420,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
 
     async start() {
       publisherOrThrow();
+      laterNoticeHold.holdUntil(now().getTime() + NOTICE_HOLD_MS);
       let records: Awaited<ReturnType<ProcessStore['load']>> = [];
       try {
         records = await stores.processes.load();
@@ -1432,6 +1449,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         shuttingDown = true;
         hostTimer?.cancel();
         hostTimer = null;
+        laterNoticeHold.dispose();
         cancelGitRefresh();
         cancelProcessSnapshot();
         usagePoller.stop();

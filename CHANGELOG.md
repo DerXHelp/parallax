@@ -71,6 +71,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - In einer schmalen Seitenleiste überlappen sich die Reiter nicht mehr: Jeder behält seine Beschriftung, nur der Name im
   Reiter „Datei“ bzw. „Agent“ wird gekürzt; reicht der Platz nicht, blendet die Leiste am Rand aus und lässt sich mit dem
   Mausrad seitlich scrollen (fix/panel-tabs).
+- War eine geplante Nachricht beim Start von Parallax schon zu spät, erscheint die Meldung jetzt im Fenster, sobald es
+  sich in der ersten Minute verbindet, statt nur als Systembenachrichtigung (WARTUNG-2026-12).
 
 ### Sicherheit
 - Eine bekannte Lücke (niedrig) in `minimatch`, das `@fastify/static` mitbringt, ist geschlossen: `minimatch` 11.0.10;

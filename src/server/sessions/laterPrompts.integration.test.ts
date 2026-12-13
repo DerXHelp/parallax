@@ -169,15 +169,7 @@ describe('send later: on time (§2 C)', () => {
     await advance(h, MINUTE);
     expect(sent(h, entryId)).toEqual(['fake:bash', 'Reply with exactly: OK']);
     expect(h.facts(entryId).decisions.permission).toBe(1);
-    const [decision] = await h.decisions(entryId);
-    if (decision === undefined) throw new Error('no decision');
-    await h.cmd({
-      name: 'decision.respond',
-      entryId,
-      decisionId: decision.id,
-      response: { kind: 'permission', response: { behavior: 'allow', remember: null, acceptEdits: false } },
-    });
-    await idle(h, entryId);
+    // The harness closes with the decision still open and the message queued (its tree ends).
   });
 
   it('several: in the order of their times, the earliest is the badge', async () => {
@@ -374,6 +366,25 @@ describe('send later: restart, stop, archive, failures', () => {
     await idle(again, entryId);
     expect(sent(again, entryId)).toEqual(['Too late now']);
     expect(again.summary(entryId).laterPromptsHeld).toBe(0);
+  });
+
+  it('beyond the hour without a window: the notice waits for one (the first minute after the start)', async () => {
+    const h = await setup();
+    const entryId = await h.create();
+    await idle(h, entryId);
+    await schedule(h, entryId, 'Too late now', sampleTime(600));
+    const again = await restart(h, {
+      clockStart: new Date(Date.parse(SAMPLE_TIME) + 2 * HOUR).toISOString(),
+      presence: [],
+    });
+    await again.settle();
+    expect(stored(again, entryId)).toMatchObject([{ held: 'late' }]);
+    await advance(again, 10_000);
+    expect(laterNotices(again, entryId)).toEqual([]);
+    // A window connects: the next look (every 2 s) delivers it there.
+    again.publisher.setPresence([windowClient()]);
+    await advance(again, 2_000);
+    expect(laterNotices(again, entryId)).toEqual([['error', 'late', 'Too late now']]);
   });
 
   it('the computer slept past the hour: held (late) when the next timer piece sees the wall clock', async () => {
