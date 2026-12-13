@@ -61,6 +61,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Prompt-Vorschläge sind jetzt standardmäßig eingeschaltet: Nach jedem Turn steht Claudes Vorschlag für den nächsten
   Prompt grau im Eingabefeld, Tab übernimmt ihn. Wer die Einstellungen schon einmal gespeichert hat, behält den
   bisherigen Wert und schaltet sie unter Einstellungen → Sessions ein (feature/prompt-vorschlaege-standard).
+- Kann der Auto-Modus eine Aktion nicht prüfen, legt Parallax sie dir als Entscheidung vor, statt dass der Lauf mit
+  einem Fehler endet (SDK-0.3.341).
 
 ### Behoben
 - „Im Editor öffnen“ gibt es nur noch für Textdateien: PDFs, Bilder und andere Binärdateien öffnen nicht mehr sinnlos im
@@ -79,8 +81,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   `@fastify/static` 11 liefert zudem keine Dateien mit Punkt am Anfang mehr aus (DEPS-2026-12 §5).
 
 ### Hinweise zum Update
-- Parallax nutzt jetzt das Agent SDK 0.3.335 und erwartet Claude Code 2.1.335 oder neuer; ein älteres `claude`
-  meldet Parallax als „zu alt“ – vorher `claude update` ausführen (SDK-0.3.335).
+- Parallax nutzt jetzt das Agent SDK 0.3.341 und erwartet Claude Code 2.1.341 oder neuer; ein älteres `claude`
+  meldet Parallax als „zu alt“ – vorher `claude update` ausführen (SDK-0.3.335, SDK-0.3.341).
 
 ## [2.4.0] – 2026-12-06
 

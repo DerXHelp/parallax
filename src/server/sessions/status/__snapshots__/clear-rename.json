@@ -97,8 +97,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-07T06:57:37.283Z",
-      "durationMs": 2466
+      "endedAt": "2026-12-13T15:29:39.315Z",
+      "durationMs": 1894
     },
     "errorCode": null,
     "openTextQuestions": 0

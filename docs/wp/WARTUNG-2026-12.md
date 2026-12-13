@@ -57,3 +57,12 @@ Lauf und Ergebnis: `docs/wp/DEPS-2026-12.md` §6.
 ## 5. Agent SDK 0.3.335 → 0.3.341
 
 Auftrag und Ergebnis: `docs/wp/SDK-0.3.341.md`.
+
+- Vorgezogen auf Wunsch des Nutzers, wenige Stunden vor Ablauf der 4 Tage. Dafür steht genau diese Version unter
+  `minimumReleaseAgeExclude` (ADR-322); der Eintrag wird nach Ablauf der 4 Tage entfernt.
+- Der Subagent hat das Upgrade mit Live-Aufnahme und Live-Smoke durchgezogen; Kosten 0,2180 USD.
+  `askWhenAutoModeCannotCheck: true` ist eingeschaltet. Eine Aktion, die der Auto-Modus nicht prüfen konnte, kommt
+  damit als Entscheidung, ohne dauerhafte Regelvorschläge.
+- Danach Kurz-Check mit dem neuen SDK: Live-Smoke 6/6, 0,0074 USD. Einzige Abweichung ist der neue Schlüssel
+  `stored_login_organization_uuid` in `initializationResult()`; das Profil ist übernommen.
+- Die Demodaten des Composers (`composer/demo/data.ts`) tragen jetzt die Modellbeschreibungen von CLI 2.1.346.

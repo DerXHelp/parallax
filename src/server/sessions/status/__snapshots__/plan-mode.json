@@ -17,37 +17,37 @@
       "display": "working"
     },
     {
-      "seq": 60,
+      "seq": 56,
       "event": "decisions_changed",
       "display": "needs-review"
     },
     {
-      "seq": 61,
+      "seq": 57,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 102,
+      "seq": 98,
       "event": "decisions_changed",
       "display": "needs-review"
     },
     {
-      "seq": 103,
+      "seq": 99,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 247,
+      "seq": 221,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 249,
+      "seq": 223,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 256,
+      "seq": 230,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -72,8 +72,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-07T06:57:24.170Z",
-      "durationMs": 14403
+      "endedAt": "2026-12-13T15:29:28.738Z",
+      "durationMs": 13826
     },
     "errorCode": null,
     "openTextQuestions": 0

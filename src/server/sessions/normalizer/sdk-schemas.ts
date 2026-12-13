@@ -1,5 +1,5 @@
 /**
- * Tolerant zod views of the raw SDK messages (SDK 0.3.335 / CLI 2.1.337, docs/sdk-findings.md).
+ * Tolerant zod views of the raw SDK messages (SDK 0.3.341 / CLI 2.1.346, docs/sdk-findings.md).
  * Only the fields the normalizer reads are declared; every object is a `looseObject` (extra keys
  * are kept and ignored) and non-essential fields are wrapped in `opt()`, so a newer CLI that
  * changes or drops such a field degrades to "field missing" instead of rejecting the message.
@@ -323,6 +323,11 @@ export const taskNotificationMessageSchema = z.looseObject({
   usage: opt(taskUsageSchema),
   /** Agent transcript/output file; `''` when the task has none (WP-52). */
   output_file: opt(str),
+  /**
+   * SDK 0.3.337: only with `reason: 'unfinished_at_resume'` (a resumed process closed a task the
+   * transcript left open and sent no task_started for it): 'local_agent' or 'local_workflow'.
+   */
+  task_type: opt(str),
 });
 
 /** CLI-owned: transcript or `~/.claude.json` writes failed (disk full, quota) – SDK-0.3.322 §5.8. */
@@ -477,7 +482,7 @@ export const commandsChangedMessageSchema = z.looseObject({
 
 // ---- other top-level types ----
 
-/** Untyped in 0.3.296 and still in 0.3.335 (F.9). */
+/** Untyped in 0.3.296 and still in 0.3.341 (F.9). */
 export const commandLifecycleMessageSchema = z.looseObject({
   type: z.literal('command_lifecycle'),
   command_uuid: str,

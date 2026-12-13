@@ -17,17 +17,17 @@
       "display": "working"
     },
     {
-      "seq": 102,
+      "seq": 74,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 117,
+      "seq": 89,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 121,
+      "seq": 93,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -52,8 +52,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-07T06:58:48.344Z",
-      "durationMs": 1218
+      "endedAt": "2026-12-13T15:30:46.799Z",
+      "durationMs": 997
     },
     "errorCode": null,
     "openTextQuestions": 0

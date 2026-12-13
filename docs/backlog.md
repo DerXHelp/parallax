@@ -15,6 +15,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **ESLint 10:** sobald `eslint-plugin-react` es unterstützt; ESLint 9 bekommt keine Sicherheitsfixes mehr. Ersatz
   prüfen, falls es dauert: `react/jsx-no-literals` trägt die i18n-Regel (DEPS-2026-11 §5).
 - **TypeScript 7:** sobald `typescript-eslint` es unterstützt (WP-00, DEPS-2026-11 §5).
+- **Ausnahme Agent SDK entfernen:** `@anthropic-ai/claude-agent-sdk@0.3.341` unter `minimumReleaseAgeExclude` ab
+  13.12.2026 18:22 UTC (ADR-322).
 - **pnpm 13:** `ignoredOptionalDependencies` (Plattform-Binaries des Agent SDK ausschließen) liest pnpm 13 nicht mehr;
   vorher auf `overrides` mit `:optional` umstellen und prüfen, dass `node_modules` keine `claude-agent-sdk-*` enthält
   (DEPS-2026-12 §6.3).
@@ -50,7 +52,11 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
 ## 4. Weitere Notizen (klein, nicht priorisiert)
-- SDK 0.3.335: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.337 sind nicht live geprüft (SDK-0.3.335 §2.9).
+- SDK 0.3.341: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.346 sind nicht live geprüft (SDK-0.3.341 §2.9).
+- Nächstes SDK-Upgrade: Eine 0.3.x ab etwa 15.12.2026 ersetzt den Peer `@modelcontextprotocol/sdk` (MCP SDK v1) durch
+  `@modelcontextprotocol/server` `^2.3.0`; Parallax deklariert ihn nur (SDK-0.3.341 §2.7).
+- Auto-Modus nicht geprüft: `autoModeUnchecked` bis zur Entscheidungskarte führen (Hinweis „nicht geprüft“), eigener
+  Fehlercode für `org_signin_ended`; beides Contract-Wünsche (SDK-0.3.341 §2.9).
 - Rechnerweite `NPM_CONFIG_*`/`PNPM_HOME` in Sessions erhalten (Firmen-Mirror)? Heute nur über `${env:NAME}` im Profil
   (WP-11).
 - `DecisionStore.hasPlan(entryId, version)` (nur `stat`), damit `plan.list` nach einem Neustart keine Plantexte liest

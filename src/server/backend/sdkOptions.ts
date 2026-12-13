@@ -22,6 +22,12 @@
  * WP-112 (ADR-256): `onElicitation` only when the request carries a handler (without one the SDK
  * declines every MCP elicitation, as before); `toElicitationRequest`/`toElicitResult` map the SDK
  * types tolerantly (zod) to the backend types and back.
+ *
+ * SDK 0.3.341: `askWhenAutoModeCannotCheck` is always on for sessions. Since 0.3.337 a call that the
+ * auto mode's safety check could not judge (a gateway that drops it, an outage) ends the run with
+ * `is_error`; with the option it reaches `canUseTool` with `autoModeUnchecked: true` instead. A
+ * person always answers Parallax's decisions. Not for plan reviews (they deny every request) and
+ * logins (no prompt).
  */
 import type {
   CanUseTool,
@@ -164,6 +170,8 @@ export function buildQueryOptions(req: StartSessionRequest, hooks: QueryOptionHo
     // shows them according to `settings.hookDisplay`.
     includeHookEvents: true,
     canUseTool: hooks.canUseTool,
+    // SDK 0.3.341: a call the auto mode could not check becomes a decision instead of an error.
+    askWhenAutoModeCannotCheck: true,
     stderr: hooks.stderr,
     spawnClaudeCodeProcess: hooks.spawn,
   };

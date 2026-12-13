@@ -142,8 +142,9 @@ export function oversizedPdf(): File {
 
 // ---- models (WP-57: the picker with 14 rows, like FAKE_MODELS of WP-52 / CLI 2.1.322) ----
 
-const EVERYDAY = 'Best for everyday, complex tasks';
-const HARDEST = 'Most capable for your hardest and longest-running tasks';
+const EVERYDAY = 'For complex work and everyday tasks';
+const HARDEST = 'For your toughest challenges';
+const SIMPLER = 'Most efficient for simpler tasks';
 const FULL_EFFORT: ModelOption['supportedEffortLevels'] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 function demoModel(value: string, displayName: string, description: string, fast = false): ModelOption {
@@ -158,19 +159,19 @@ function demoModel(value: string, displayName: string, description: string, fast
 
 export const DEMO_MODELS_14: ModelOption[] = [
   demoModel('default', 'Default (recommended)', `Opus 5.5 · ${EVERYDAY}`, true),
-  demoModel('opus', 'Opus 5.5', 'For complex work and everyday tasks', true),
-  demoModel('fable', 'Fable 5.2', 'For your toughest challenges', true),
-  demoModel('sonnet', 'Sonnet 5.5', 'Most efficient for simpler tasks'),
+  demoModel('opus', 'Opus 5.5', EVERYDAY, true),
+  demoModel('fable', 'Fable 5.2', HARDEST, true),
+  demoModel('sonnet', 'Sonnet 5.5', SIMPLER),
   demoModel('haiku', 'Haiku 5.5', 'Fastest for quick answers'),
   demoModel('claude-fable-5-1', 'Fable 5.1', HARDEST),
   demoModel('claude-haiku-4-5-20251001', 'Haiku 4.5', 'Fastest for quick answers'),
-  demoModel('claude-sonnet-5', 'Sonnet 5', 'Efficient for routine tasks'),
+  demoModel('claude-sonnet-5', 'Sonnet 5', SIMPLER),
   demoModel('claude-opus-5', 'Opus 5', EVERYDAY, true),
   demoModel('claude-fable-5', 'Fable 5', HARDEST),
   demoModel('claude-opus-4-8', 'Opus 4.8', EVERYDAY, true),
   demoModel('claude-opus-4-7', 'Opus 4.7', EVERYDAY),
   demoModel('claude-opus-4-6', 'Opus 4.6', EVERYDAY),
-  demoModel('claude-sonnet-4-6', 'Sonnet 4.6', 'Efficient for routine tasks'),
+  demoModel('claude-sonnet-4-6', 'Sonnet 4.6', SIMPLER),
 ];
 
 // ---- @ picker (ADR-151): a project list and a loader with selectable behaviour ----

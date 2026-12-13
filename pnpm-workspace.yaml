@@ -12,10 +12,13 @@
 # (also --frozen-lockfile) checks the locked versions (ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION).
 # A security fix the user lets in earlier goes to minimumReleaseAgeExclude as `name@version`.
 minimumReleaseAge: 5760
+# ADR-322: the user let the Agent SDK in a few hours early – remove once it is 4 days old (13.12.2026 18:22 UTC).
+minimumReleaseAgeExclude:
+  - '@anthropic-ai/claude-agent-sdk@0.3.341'
 
 # Platform binaries of @anthropic-ai/claude-agent-sdk (~270 MB each) are never installed,
 # Parallax uses the installed `claude` CLI (pathToClaudeCodeExecutable).
-# SDK 0.3.335 declares: -win32-x64, -win32-arm64, -darwin-x64, -darwin-arm64,
+# SDK 0.3.341 declares: -win32-x64, -win32-arm64, -darwin-x64, -darwin-arm64,
 # -linux-x64, -linux-arm64, -linux-x64-musl, -linux-arm64-musl.
 ignoredOptionalDependencies:
   - '@anthropic-ai/claude-agent-sdk-*'

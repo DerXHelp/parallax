@@ -4247,3 +4247,14 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   CI, die `pnpm check` laufen lässt. Kein einzelner Datei-Ausreißer: jede Datei für sich lintet schnell.
 - **Folgen:** Der Lauf nutzt bei Bedarf mehr Speicher (Rechner 64 GB, CI-Runner 16 GB); höchstens ein schwerer Lauf
   gleichzeitig (ADR-154) bleibt die Regel. Wächst der Bedarf weiter, ESLint in Teilläufe je Projekt teilen.
+
+## ADR-322 – Agent SDK 0.3.341 einige Stunden vor Ablauf der 4 Tage
+- **Datum/WP:** 13.12.2026, WARTUNG-2026-12 / SDK-0.3.341, Koordinator.
+- **Entscheidung:** Der Nutzer lässt `@anthropic-ai/claude-agent-sdk@0.3.341` (veröffentlicht 09.12.2026 18:21 UTC)
+  am 13.12.2026 nachmittags zu, rund drei Stunden bevor es 4 Tage alt ist („auf die paar Stunden kommt es nicht an“).
+  `pnpm-workspace.yaml` führt dafür genau diese Version unter `minimumReleaseAgeExclude`; `minimumReleaseAge` bleibt
+  unverändert, nie per `--config` abgeschwächt.
+- **Begründung:** Der Weg aus ADR-307 für vorgezogene Versionen ist der Eintrag `name@version` mit ADR. Er gilt nur für
+  dieses Paket in dieser Version; seine Abhängigkeiten prüft pnpm weiter gegen das Mindestalter.
+- **Folgen:** Der Eintrag wird entfernt, sobald 0.3.341 4 Tage alt ist (13.12.2026 nach 18:22 UTC), danach
+  `pnpm install --frozen-lockfile` als Gegenprobe.

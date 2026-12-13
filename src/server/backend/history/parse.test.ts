@@ -99,6 +99,22 @@ describe('toHistoryMessages', () => {
     ]);
   });
 
+  it('SDK 0.3.337: transcript entries `api-request-route` (route metadata, no message) are skipped', () => {
+    const route = { type: 'api-request-route', provider: 'anthropic', credential: 'login', sessionId: 's1' };
+    const user = { type: 'user', uuid: 'u1', session_id: 's1', message: { role: 'user', content: 'hi' } };
+    expect(toHistoryMessages([route, user, { ...route, uuid: 'r2', session_id: 's1' }])).toEqual([
+      {
+        type: 'user',
+        uuid: 'u1',
+        sessionId: 's1',
+        message: { role: 'user', content: 'hi' },
+        parentToolUseId: null,
+        timestamp: null,
+        origin: null,
+      },
+    ]);
+  });
+
   it('non-arrays (summary calls, null) → []', () => {
     expect(toHistoryMessages({ count: 4, types: [] })).toEqual([]);
     expect(toHistoryMessages(null)).toEqual([]);
@@ -138,7 +154,7 @@ describe('mergeHistory', () => {
   });
 
   it('equals the WP-12 harness merge for the recorded subagent history', () => {
-    const subagentSession = '69d09a65-b893-48cb-83ae-f0559f9ff018';
+    const subagentSession = 'adbd9c2f-d83b-4c9b-a6f5-ef8eab7f88fc';
     const mainCall = calls.find(
       (c) => c.fn === 'getSessionMessages' && c.args[0] === subagentSession && Array.isArray(c.result),
     );
@@ -163,11 +179,11 @@ describe('toSessionInfo', () => {
     }
     const first = toSessionInfo(infos[0]?.result);
     expect(first).toEqual({
-      sessionId: 'd0ef45ce-8572-41eb-b062-60cb629c839d',
+      sessionId: 'f1c3161e-a074-4724-82dd-de31c1d70274',
       summary: 'OK',
       customTitle: 'OK',
       firstPrompt: 'Reply with exactly: OK',
-      lastModified: 1796626763159,
+      lastModified: 1797175881332,
     });
   });
 
