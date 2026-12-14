@@ -2,7 +2,13 @@ import { memo, useEffect, useState } from 'react';
 import { parseSessionKey } from '@shared/common';
 import { useI18n, useT } from '@web/i18n';
 import { sessionTitle } from '@web/lib/session-title';
-import { useSelectedSession, useSessionMeta, useSummariesLoaded, useSummarySelector } from '@web/state/hooks';
+import {
+  useSelectedSession,
+  useSessionHidden,
+  useSessionMeta,
+  useSummariesLoaded,
+  useSummarySelector,
+} from '@web/state/hooks';
 import { getSelectedSession } from '@web/state/selection';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
@@ -117,6 +123,25 @@ export function SessionPane({ sessionKey }: { sessionKey: string }) {
   useEffect(() => {
     if (removed && getSelectedSession() === sessionKey) select(null);
   }, [removed, sessionKey, select]);
+  // WP-164: a session of a project hidden while presenting shows nothing of itself – not even its name.
+  const hidden = useSessionHidden(sessionKey);
+
+  if (hidden) {
+    return (
+      <div data-slot="session-hidden" className="flex h-full flex-col items-center justify-center gap-3 p-6">
+        <p className="text-muted-foreground text-ui">{t('shell.session.hidden')}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            select(null);
+          }}
+        >
+          {t('shell.session.backToOverview')}
+        </Button>
+      </div>
+    );
+  }
 
   if (title === null) {
     if (!summariesLoaded) return <TranscriptSkeleton />;

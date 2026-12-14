@@ -15,7 +15,7 @@ Vermittler reicht Fenster-Verbindungen und Inhalte über gepinnte mTLS-Verbindun
 | `naming.ts` | `slugify`, `uniqueHostId`, `pickColor` | WP-79 |
 | `failures.ts` | `connectionFailure` – `PinnedConnectionError` → `HOST_UNREACHABLE {reason}` bzw. abgelehnter Schlüssel | WP-79 |
 | `windows.ts` | Schließcodes weitergeleiteter Fenster (`markWindowClosed`, `browserCloseCode`, `forwarderErrorCloseCode`) | WP-79 |
-| `relayToasts.ts` | `createRelayToasts(options) → { close, idle }` – nativer Toast des Wächters (`onRelay`) mit Sprache und Filtern dieses Rechners, `relayToastTag`, `RELAY_TOAST_BODY` | WP-81 |
+| `relayToasts.ts` | `createRelayToasts(options) → { close, idle }` – nativer Toast des Wächters (`onRelay`) mit Sprache und Filtern dieses Rechners, `relayToastTag`, `RELAY_TOAST_BODY`; WP-164: während des Präsentationsmodus neutral (Titel mit dem Rechnernamen, ohne Session-Titel und Text) | WP-81, WP-164 |
 | `testKit.ts` | **nur Tests:** `startSharing` (echter freigebender Rechner mit Hub), `startControl`, `hostCommand`, `rejection` | WP-79 |
 | `*.test.ts` | Namen/Fehler, `hosts.json`, Dienst gegen einen echten freigebenden Rechner | WP-79 |
 

@@ -10,6 +10,7 @@ import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
 import { useConnectionStatus, useSummaries } from '@web/state/hooks';
 import { sendHostCommand } from '@web/state/hosts';
+import { useVisibleByFolder } from '@web/state/presentation';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { useScheduleT } from '../i18n-lazy';
@@ -105,6 +106,8 @@ export function HostSchedules({
   const shownZone = shownTimeZone(zone);
   const context: WhenContext = { now, zone, t, language };
   const profiles = new Set(hostState.profiles.map((profile) => profile.id));
+  // WP-164: plans in projects hidden while presenting are left out ("Pause all" still means all).
+  const plans = useVisibleByFolder(hostId, hostState.schedules);
   const name = label?.name ?? t('dialog.thisComputer');
   return (
     <section
@@ -138,11 +141,11 @@ export function HostSchedules({
         </p>
       )}
       {online ? null : <p className="text-warning text-2xs">{t('dialog.offline')}</p>}
-      {hostState.schedules.length === 0 ? (
+      {plans.length === 0 ? (
         <p className="text-muted-foreground text-xs">{t('dialog.empty')}</p>
       ) : (
         <ul className="grid gap-2">
-          {hostState.schedules.map((schedule) => {
+          {plans.map((schedule) => {
             const key = planKey(hostId, schedule.id);
             return (
               <ScheduleRow

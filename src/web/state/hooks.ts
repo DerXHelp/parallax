@@ -29,6 +29,7 @@ import {
   subscribeConnectionRegistry,
 } from './connection';
 import { sendHostCommand } from './hosts';
+import { selectPresentationFilters, selectSessionHidden } from './presentation';
 import { setSelectedSession } from './selection';
 import {
   EMPTY_SESSION_RECORD,
@@ -141,7 +142,11 @@ export interface SummaryEntry {
 /** One stable entry object per summary object (keeps the shallow comparison effective). */
 const entryCache = new WeakMap<SessionSummary, SummaryEntry>();
 
-export function selectSummaryEntries(state: ClientState): SummaryEntry[] {
+/**
+ * All summaries of all hosts, also those hidden by the presentation mode (WP-164) – only for what must
+ * count them (the hint "hidden sessions are waiting"); every list takes `selectSummaryEntries`.
+ */
+export function selectAllSummaryEntries(state: ClientState): SummaryEntry[] {
   const result: SummaryEntry[] = [];
   for (const host of Object.values(state.hosts)) {
     for (const summary of Object.values(host.summaries)) {
@@ -154,6 +159,17 @@ export function selectSummaryEntries(state: ClientState): SummaryEntry[] {
     }
   }
   return result;
+}
+
+/**
+ * The summaries of all hosts the windows show: without the sessions of projects hidden by the
+ * presentation mode (WP-164, `state/presentation.ts`) – sidebar, switcher, search, new session,
+ * counters and dialogs leave them out alike.
+ */
+export function selectSummaryEntries(state: ClientState): SummaryEntry[] {
+  const all = selectAllSummaryEntries(state);
+  if (!selectPresentationFilters(state)) return all;
+  return all.filter((entry) => !selectSessionHidden(state, entry.hostId, entry.summary));
 }
 
 /** All summaries of all hosts (unsorted; archived included – filter in the view). */
@@ -197,6 +213,31 @@ export function useDisplayStatus(sessionKey: string | null): DisplayStatus | nul
   const facts = useSummary(sessionKey)?.status ?? null;
   const now = useNowUntil(facts === null ? NO_DEADLINES : [facts.rateLimitedUntil, facts.wakeupAt]);
   return useMemo(() => (facts === null ? null : deriveDisplayStatus(facts, new Date(now))), [facts, now]);
+}
+
+/** WP-164: the session belongs to a project the presentation mode hides right now (pane, notifications). */
+export function selectSessionKeyHidden(state: ClientState, sessionKey: string): boolean {
+  if (!selectPresentationFilters(state)) return false;
+  const parsed = parseSessionKey(sessionKey);
+  const summary = selectSummary(state, sessionKey);
+  return parsed !== null && summary !== null && selectSessionHidden(state, parsed.hostId, summary);
+}
+
+export function useSessionHidden(sessionKey: string | null): boolean {
+  return useStore(clientStore, (state) => sessionKey !== null && selectSessionKeyHidden(state, sessionKey));
+}
+
+/** WP-164: sessions hidden by the presentation mode that wait for the user (a hint without names). */
+export function useHiddenAttentionCount(): number {
+  return useStore(clientStore, (state) => {
+    if (!selectPresentationFilters(state)) return 0;
+    return selectAllSummaryEntries(state).filter(
+      (entry) =>
+        !entry.summary.archived &&
+        selectSessionHidden(state, entry.hostId, entry.summary) &&
+        deriveDisplayStatus(entry.summary.status, ANY_TIME).needsAttention,
+    ).length;
+  });
 }
 
 /** Number of non-archived sessions waiting for the user (window title, "Wartet auf dich (n)"). */

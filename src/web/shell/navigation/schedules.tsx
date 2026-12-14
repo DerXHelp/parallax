@@ -10,6 +10,7 @@ import { dueParts, summarizeSchedules, type DueParts, type SchedulesOverview } f
 import { useNow } from '@web/state/clock';
 import { useHostStates } from '@web/state/hooks';
 import { canSendTo, selectHostFeature } from '@web/state/hosts';
+import { selectVisibleByFolder } from '@web/state/presentation';
 import { clientStore, type ClientState } from '@web/state/store';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
@@ -67,7 +68,8 @@ export function useCanCreateSchedule(hostId: HostId): boolean {
 function selectScheduleLists(state: ClientState): (readonly ScheduleSummary[])[] {
   const lists: (readonly ScheduleSummary[])[] = [];
   for (const hostId of hostsWithSchedules(state)) {
-    const list = state.hosts[hostId]?.hostState?.schedules ?? [];
+    // WP-164: plans in projects hidden while presenting do not count.
+    const list = selectVisibleByFolder(state, hostId, state.hosts[hostId]?.hostState?.schedules ?? []);
     if (list.length > 0) lists.push(list);
   }
   return lists;

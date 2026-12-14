@@ -65,6 +65,7 @@ import {
   useCollapsedGroups,
 } from './navigation/sidebar-view';
 import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting';
+import { PresentationLine, usePresentationShortcut } from './navigation/presentation';
 import { useSidebarLayout } from './navigation/use-sidebar-layout';
 import { openNewSession } from './NewSessionDialog';
 import { SettingsMenu } from './SettingsMenu';
@@ -197,6 +198,7 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>): void {
  * `onCollapse` adds the collapse button, `onChoose` follows a chosen row (the overlay closes).
  * WP-119: the favorites bar under the title row, Alt+Shift+1…9 starts a session in the n-th favorite.
  * WP-160: the line of the plans below it (only with plans), the badge of a run names its plan.
+ * WP-164: the presentation mode – its line above the favorites, Alt+Shift+P.
  */
 export function Sidebar({
   onCollapse,
@@ -240,6 +242,8 @@ export function Sidebar({
   useExitSession(shownOrder);
   // WP-159 (ADR-313): the walk-through – candidates from this layout, Alt+Shift+N, own actions.
   useWalkthroughDriver(layout);
+  // WP-164: Alt+Shift+P turns the presentation mode on and off.
+  usePresentationShortcut();
 
   // WP-75 §4.4: collapsed groups that no longer exist are dropped – once every computer's list is
   // there (else a group of a computer still loading would lose its state).
@@ -431,6 +435,8 @@ export function Sidebar({
           </IconButton>
         )}
       </div>
+      {/* WP-164: "Presentation mode" while it is on – above everything it filters. */}
+      <PresentationLine />
       {/* WP-119: favorite folders (nothing without favorites). */}
       <FavoritesBar variant="bar" onChoose={onChoose} />
       {/* A row of its own: the title row of the w-72 sidebar has no room for a text button. */}

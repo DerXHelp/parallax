@@ -979,6 +979,29 @@ export const accountNamesSchema = z
 export type AccountNames = z.infer<typeof accountNamesSchema>;
 
 /**
+ * WP-164 (ADR-325): a project hidden while presenting – its computer as this computer sees it
+ * (`local` = this one, else the id of a computer in its host list) and its path, the exact string of
+ * its sidebar group (`worktree?.repoRoot ?? cwd`); compared by the path rules of that computer.
+ */
+export const hiddenProjectSchema = z.object({
+  hostId: hostIdSchema,
+  path: z.string().min(1).max(LIMITS.pathChars),
+});
+export type HiddenProject = z.infer<typeof hiddenProjectSchema>;
+
+/**
+ * WP-164 (ADR-325): presentation mode of this computer's windows. While `active`, the sessions of
+ * the `hiddenProjects` (of any computer) are left out of every list of the UI, and this computer's
+ * toasts name no hidden project. A patch replaces the whole object.
+ */
+export const presentationSettingsSchema = z.object({
+  active: z.boolean().default(false),
+  hiddenProjects: z.array(hiddenProjectSchema).max(LIMITS.projectsMax).readonly().default([]),
+});
+export type PresentationSettings = z.infer<typeof presentationSettingsSchema>;
+export const DEFAULT_PRESENTATION_SETTINGS: PresentationSettings = { active: false, hiddenProjects: [] };
+
+/**
  * Long edge of a stored folder picture (WP-128; 256 since WP-146: sharp at every zoom and pixel ratio).
  * The UI (`web/lib/folder-image.ts`) and `parallax setup` (`server/setup/picture.ts`) scale to it.
  */
@@ -1051,6 +1074,8 @@ const settingsFields = {
   folderIcons: folderIconsSchema,
   /** WP-163: own names of sign-ins in the limit display; a patch replaces the map. */
   accountNames: accountNamesSchema,
+  /** WP-164: presentation mode and the projects it hides; a patch replaces the whole object. */
+  presentation: presentationSettingsSchema,
 };
 
 export const settingsSchema = z.object({
@@ -1073,6 +1098,7 @@ export const settingsSchema = z.object({
   favorites: favoritesSchema.default(() => []),
   folderIcons: folderIconsSchema.default(() => []),
   accountNames: accountNamesSchema.default(() => ({})),
+  presentation: presentationSettingsSchema.default(() => ({ active: false, hiddenProjects: [] })),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

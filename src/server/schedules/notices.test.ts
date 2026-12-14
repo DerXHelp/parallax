@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS } from '@shared/common';
+import { LIMITS, LOCAL_HOST_ID, type HostId } from '@shared/common';
 import type { Entry, Settings } from '@shared/model';
 import { WIN32_PATHS } from '@shared/paths';
 import {
@@ -143,6 +143,38 @@ describe('muted projects', () => {
     s.state.settings = sampleSettings();
     s.notices.skipped(A, cause);
     expect(s.delivered).toEqual([]);
+  });
+});
+
+describe('projects hidden while presenting (WP-164)', () => {
+  const presenting = (active: boolean, paths: string[], hostId: HostId = LOCAL_HOST_ID): Settings =>
+    sampleSettings({ presentation: { active, hiddenProjects: paths.map((path) => ({ hostId, path })) } });
+
+  it('drop out like muted ones while active – by the folder of the plan or the repository of its runs', () => {
+    const repo = sampleWorktreeRef({ repoRoot: 'D:\\work\\repo' });
+    const s = setup({ runs: { [B.id]: [{ cwd: repo.path, worktree: repo }] } });
+    s.state.settings = presenting(true, ['d:\\WORK\\a', 'D:\\work\\repo']);
+    s.notices.failed(A);
+    s.notices.failed(B);
+    const c = sampleSchedule({ id: sampleId('sc', 3), name: 'Plan C', cwd: 'D:\\work\\c' });
+    s.notices.missed([
+      { schedule: A, count: 2 },
+      { schedule: c, count: 1 },
+    ]);
+    s.notices.stopped(A, { entryId: sampleId('en', 7), minutes: 60 });
+    expect(s.delivered.map((d) => [d.kind, d.names])).toEqual([['missed', ['Plan C']]]);
+  });
+
+  it('inactive, or hidden on another computer: unchanged', () => {
+    const s = setup();
+    s.state.settings = presenting(false, ['D:\\work\\a']);
+    s.notices.failed(A);
+    s.state.settings = presenting(true, ['D:\\work\\a'], 'computer-b');
+    s.notices.failed(A);
+    expect(s.delivered.map((d) => [d.kind, d.scheduleIds[0]])).toEqual([
+      ['failed', A.id],
+      ['failed', A.id],
+    ]);
   });
 });
 

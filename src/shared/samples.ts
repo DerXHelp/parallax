@@ -286,6 +286,7 @@ export function sampleSettings(p: Partial<Settings> = {}): Settings {
     favorites: [],
     folderIcons: [],
     accountNames: {},
+    presentation: { active: false, hiddenProjects: [] },
     ...p,
   };
 }

@@ -230,6 +230,7 @@ export const de: typeof en = {
     openShell: 'Standard-Shell als Fenster im Ordner der gewählten Session öffnen',
     openTerminal: 'Terminal im Seitenpanel; im Terminal: zurück zum Eingabefeld',
     newTerminal: 'Neues Terminal mit der Standard-Shell im Seitenpanel',
+    presentation: 'Präsentationsmodus an oder aus: blendet die dafür markierten Projekte aus',
   },
   conversations: {
     title: 'Frühere Unterhaltungen',
@@ -368,6 +369,21 @@ export const de: typeof en = {
     empty: 'Keine Session passt zum Filter ({filter}).',
     reset: 'Alle Sessions zeigen',
     railActive: 'Filter: {filter} – alle Sessions zeigen',
+  },
+  presentation: {
+    hide: 'Beim Präsentieren ausblenden',
+    show: 'Beim Präsentieren zeigen',
+    marked: 'Beim Präsentieren ausgeblendet',
+    menuItem: 'Präsentationsmodus',
+    line: 'Präsentationsmodus',
+    nothingMarked: 'kein Projekt markiert',
+    waiting: { one: '{count} ausgeblendete Session wartet', other: '{count} ausgeblendete Sessions warten' },
+    end: 'Beenden',
+    rail: 'Präsentationsmodus ist an – beenden',
+    railWaiting: {
+      one: 'Präsentationsmodus ist an, {count} ausgeblendete Session wartet – beenden',
+      other: 'Präsentationsmodus ist an, {count} ausgeblendete Sessions warten – beenden',
+    },
   },
   mute: {
     mute: 'Benachrichtigungen stummschalten',

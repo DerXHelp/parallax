@@ -21,6 +21,7 @@ import {
 } from '@web/shell/new-session/project-roots';
 import { projectKeyFor, projectSettingsFor } from '@web/shell/new-session/worktree-lib';
 import { useConnectionStatus, useSummaries } from '@web/state/hooks';
+import { useFolderHiddenCheck } from '@web/state/presentation';
 import { sendHostCommand } from '@web/state/hosts';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
@@ -349,7 +350,11 @@ export function ProjectsSection({ editor, hostState, hostId }: ProjectsSectionPr
   const known = knownProjectRoots(Object.keys(projects), sessions, rules);
   const folders = foldersToResolve(sessions, known, rules);
   const resolved = useResolvedRoots(hostId, folders, rules, gitService && online);
-  const roots = sortProjectRoots(distinctRoots([...known, ...resolved.roots], rules), rules);
+  // WP-164: projects hidden while presenting are left out (their stored settings stay).
+  const hidden = useFolderHiddenCheck(hostId);
+  const roots = sortProjectRoots(distinctRoots([...known, ...resolved.roots], rules), rules).filter(
+    (root) => !hidden(root),
+  );
   const detected = useDetectedShells(hostId, gitService && online);
   const shells = shellChoices(flavor, detected);
   const consoleShell = effectiveShell(settings.console.defaultShell, flavor, shells);

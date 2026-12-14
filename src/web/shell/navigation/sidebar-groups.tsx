@@ -2,6 +2,8 @@ import {
   BellDotIcon,
   BellIcon,
   BellOffIcon,
+  EyeIcon,
+  EyeOffIcon,
   ChevronRightIcon,
   ClockIcon,
   FolderIcon,
@@ -63,6 +65,7 @@ import { HostBadge } from '../hosts/HostBadge';
 import { openNewSession } from '../NewSessionDialog';
 import { PathTail } from './PathTail';
 import { setProjectMuted, useProjectMute } from './project-mute';
+import { setProjectHiddenWhilePresenting, useProjectMarked } from '@web/state/presentation';
 import { useCanCreateSchedule, type ScheduleNames } from './schedules';
 import { newSessionIn } from './session-actions';
 import { SessionRow } from './SessionRow';
@@ -205,6 +208,17 @@ const HEADER_LINE = 'group/header hover:bg-sidebar-accent/70 flex min-w-0 items-
 const ON_HEADER_HOVER =
   'opacity-0 transition-opacity group-focus-within/header:opacity-100 group-hover/header:opacity-100 motion-reduce:transition-none';
 
+/** WP-164: a project hidden while presenting (shown while the mode is off, so the mark is visible). */
+function PresentationMarker() {
+  const t = useT();
+  return (
+    <span data-slot="group-presentation-hidden" className="flex shrink-0 items-center">
+      <EyeOffIcon aria-hidden className="size-3" />
+      <span className="sr-only">{t('navigation.presentation.marked')}</span>
+    </span>
+  );
+}
+
 /**
  * WP-115: the muted symbol of a project header (the color never stands alone: sr-only text).
  */
@@ -254,6 +268,7 @@ export function FolderGroupSection({
   const groupName = t('navigation.sidebar.group', { name: look?.name ?? group.cwd });
   const host = hostId === LOCAL_HOST_ID ? undefined : context.hosts.get(hostId);
   const mute = useProjectMute(hostId, group.cwd);
+  const marked = useProjectMarked(hostId, group.cwd);
   const newHere = () => {
     newSessionIn(group.cwd, hostId);
   };
@@ -315,6 +330,7 @@ export function FolderGroupSection({
                     <HostBadge name={host.name} color={host.color} availability={host.availability} />
                   ) : null}
                   {mute.muted ? <MutedMarker /> : null}
+                  {marked ? <PresentationMarker /> : null}
                   <span
                     data-slot="group-count"
                     className={cn('shrink-0 tabular-nums', !collapsed && ON_HEADER_HOVER)}
@@ -429,6 +445,17 @@ export function FolderGroupSection({
               </ContextMenuItem>
             </>
           ) : null}
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            data-action="presentation-hide-project"
+            data-marked={marked || undefined}
+            onSelect={() => {
+              setProjectHiddenWhilePresenting(hostId, group.cwd, !marked);
+            }}
+          >
+            {marked ? <EyeIcon aria-hidden /> : <EyeOffIcon aria-hidden />}
+            {t(marked ? 'navigation.presentation.show' : 'navigation.presentation.hide')}
+          </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
       {collapsed ? null : (

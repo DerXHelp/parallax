@@ -22,6 +22,7 @@ import { ConnectionIndicator } from './ConnectionIndicator';
 import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { FavoritesBar } from './favorites/FavoritesBar';
 import { MultiHostIndicator } from './hosts/MultiHostIndicator';
+import { PresentationRailButton } from './navigation/presentation';
 import { SchedulesRailButton } from './navigation/schedules';
 import { RailFilterIndicator } from './navigation/SidebarFilter';
 import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting';
@@ -158,6 +159,8 @@ const SidebarRail = memo(function SidebarRail({
       <RailFilterIndicator />
       {/* WP-160: the plans as a clock (only with plans; a dot on problems). */}
       <SchedulesRailButton />
+      {/* WP-164: the presentation mode is on (a click ends it). */}
+      <PresentationRailButton />
       {/* WP-87: the update hint as an icon (features/updates; the placeholder renders nothing). */}
       <SidebarUpdateNotice compact />
       <ul

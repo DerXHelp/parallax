@@ -135,7 +135,7 @@ function SectionContent({
 }) {
   switch (section) {
     case 'general':
-      return <GeneralSection editor={editor} />;
+      return <GeneralSection editor={editor} hostId={hostId} />;
     case 'notifications':
       return <NotificationsSection editor={editor} hostState={hostState} />;
     case 'sessions':

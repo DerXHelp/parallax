@@ -14,7 +14,8 @@
  *
  * Plans in muted projects drop out of the notices (never out of the history): the project of a plan is
  * its folder, and the repository of its worktree runs (`worktree.repoRoot ?? cwd` like its sessions),
- * compared by this computer's path rules. Notices of the first minute after the server start wait up to
+ * compared by this computer's path rules. WP-164: so do plans in projects of this computer hidden while
+ * presenting (`isProjectSilenced`). Notices of the first minute after the server start wait up to
  * `NOTICE_HOLD_MS` for a window or a watcher, then go to the channel there is (native toast or nothing).
  * Every notice gets a random, unique `id`.
  */
@@ -27,7 +28,7 @@ import type { PathRules } from '@shared/paths';
 import type { Schedule, ScheduleId, ScheduleLimitKind, ScheduleSkipReason } from '@shared/schedules';
 import { HOST_PATH_RULES } from '../lib/paths';
 import type { HostNotice } from '../sessions/manager';
-import { isProjectMuted } from '../sessions/notifier';
+import { isProjectSilenced } from '../sessions/notifier';
 import { createNoticeHold } from '../sessions/lib/noticeHold';
 import type { Timers } from '../sessions/lib/timers';
 
@@ -99,10 +100,13 @@ export function createScheduleNotices(options: ScheduleNoticesOptions): Schedule
   });
 
   const muted = (schedule: Schedule): boolean => {
-    const list = options.settings().notifications.mutedProjects;
-    if (list.length === 0) return false;
-    if (isProjectMuted({ cwd: schedule.cwd, worktree: null }, list, rules)) return true;
-    return options.runs(schedule.id).some((entry) => isProjectMuted(entry, list, rules));
+    const settings = options.settings();
+    const { active, hiddenProjects } = settings.presentation;
+    if (settings.notifications.mutedProjects.length === 0 && (!active || hiddenProjects.length === 0)) {
+      return false;
+    }
+    if (isProjectSilenced({ cwd: schedule.cwd, worktree: null }, settings, rules)) return true;
+    return options.runs(schedule.id).some((entry) => isProjectSilenced(entry, settings, rules));
   };
 
   const emit = (notice: HostNotice): void => {
