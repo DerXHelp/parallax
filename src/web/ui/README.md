@@ -27,6 +27,7 @@ Primitive, **kein Barrel** (`index.ts`). Kompakt: Standardhöhe 28 px, Text `tex
 | `input.tsx`, `textarea.tsx`, `label.tsx` | `Input`, `Textarea` (`field-sizing: content`), `Label` |
 | `toggle.tsx`, `toggle-group.tsx` | `Toggle`, `toggleVariants`, `ToggleGroup`, `ToggleGroupItem` |
 | `radio-group.tsx`, `checkbox.tsx`, `switch.tsx` | `RadioGroup`, `RadioGroupItem`, `Checkbox`, `Switch` |
+| `option-row.tsx` | WP-162: Auswahl als ganze Zeile – `RadioRow`, `CheckboxRow` (Radix-Item ohne eigenen Punkt/Kasten, Markenton wenn gewählt), `RadioMark`/`CheckboxMark` (nur das Steuerelement, für Zeilen mit Textfeld + `optionRowClassName`), `OptionMark` (Häkchen bzw. Kasten), `OptionKey` (Tastenkappe) |
 | `tabs.tsx` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` |
 | `kbd.tsx` | `Kbd`, `KbdGroup` (Tastennamen übersetzt: `shortcutKeyLabels` in `shell/shortcuts.ts`) |
 | `progress.tsx`, `gauge.tsx` | `Progress` (Fortschritt), `Gauge` (Pegel, `role="meter"`, Schwellen 70/85 %; WP-63: `level` von außen, `valueText` statt Prozent, `valueLabel` als `aria-valuetext`; WP-147: `reserveText` hält die Breite des breitesten Werts), `gaugeLevel`, `GAUGE_THRESHOLDS` |

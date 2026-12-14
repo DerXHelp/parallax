@@ -125,6 +125,11 @@ export interface DecisionCardShellProps {
   actions: ReactNode;
   /** Answer of `Mod+Enter` when no answer button has the focus (null = none, e.g. incomplete). */
   primary: CardAnswer | null;
+  /**
+   * Keys inside the card that are not answers (the question card's digits select an option). Runs
+   * in the bubble phase, after the answer guard; `disabled` = sending or offline.
+   */
+  onCardKeyDown?: (event: ReactKeyboardEvent, state: { disabled: boolean }) => void;
   className?: string;
 }
 
@@ -138,6 +143,7 @@ export function DecisionCardShell({
   children,
   actions,
   primary,
+  onCardKeyDown,
   className,
 }: DecisionCardShellProps) {
   const t = useT();
@@ -264,6 +270,13 @@ export function DecisionCardShell({
         data-armed={armed ? 'true' : 'false'}
         tabIndex={-1}
         onKeyDownCapture={onKeyDownCapture}
+        onKeyDown={
+          onCardKeyDown === undefined
+            ? undefined
+            : (event) => {
+                onCardKeyDown(event, { disabled });
+              }
+        }
         onFocusCapture={onFocusCapture}
         aria-busy={sending}
         className={cn(

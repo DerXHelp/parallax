@@ -91,19 +91,28 @@ export const en = {
     title: { one: 'Claude has a question', other: 'Claude has {count} questions' },
     multiSelect: 'Select one or more',
     otherOption: 'Other',
-    otherPlaceholder: 'Your own answer',
+    otherPlaceholder: 'Your own answer…',
+    /** "(Recommended)" at the end of an option label, shown as a badge. */
+    recommended: 'Recommended',
+    addNote: 'Note for Claude',
+    removeNote: 'Remove note',
     notes: 'Note for Claude (optional)',
     notesPlaceholder: 'Add context to your answer',
+    /** Preview column: accessible name, visible title, option without a preview. */
     preview: 'Preview: {label}',
+    previewTitle: 'Preview',
+    noPreview: 'No preview for this option.',
     answer: 'Answer',
     decline: 'Skip',
-    incomplete: 'Answer every question to send.',
-    /** Several questions: one tab per question (name = the question's header). */
+    /** Several questions: one tab per question (name = the question's header, then the answer). */
     tabs: 'Questions',
     tab: 'Question {number}',
-    tabAnswered: '{label} (answered)',
+    tabAnswered: '{label} (answered: {answer})',
     tabOpen: '{label} (not answered yet)',
-    next: 'Next question',
+    open: 'open',
+    answersMore: '{answers} +{count}',
+    nextTo: 'Next: {label}',
+    progress: '{answered} of {count} answered',
   },
   plan: {
     ready: 'Plan v{version} ready',
