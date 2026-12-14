@@ -4258,3 +4258,15 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   dieses Paket in dieser Version; seine Abhängigkeiten prüft pnpm weiter gegen das Mindestalter.
 - **Folgen:** Der Eintrag wird entfernt, sobald 0.3.341 4 Tage alt ist (13.12.2026 nach 18:22 UTC), danach
   `pnpm install --frozen-lockfile` als Gegenprobe.
+
+## ADR-323 – Frage-Karte: Zeilen, „Weiter“ als Hauptknopf, Ziffern wählen
+- **Datum/WP:** 14.12.2026, WP-162, Koordinator (Entwurf A + B vom Nutzer gewählt).
+- **Entscheidung:** Die Optionen einer Frage sind ganze Zeilen (`@web/ui/option-row`); Ziffern 1–9 wählen eine Option
+  der angezeigten Frage, solange der Fokus in der Karte und nicht in einem Textfeld liegt (`card-shell`:
+  `onCardKeyDown`). Der Hauptknopf heißt „Weiter: <Frage>“, solange die angezeigte Frage beantwortet und eine andere
+  offen ist, sonst „Antworten“ (gesperrt, bis alles beantwortet ist). „(Recommended)“ am Labelende ist nur Anzeige.
+- **Begründung:** Wie Claude Code im Terminal (nummerierte Optionen) und ohne ausgegrauten Knopf mit Hinweistext. Die
+  Schutzregel „Tippen kann nie antworten“ bleibt: Ziffern ändern nur den Entwurf, antworten tut weiter nur Klick oder
+  Strg+Enter. „Weiter“ ist keine Antwort-Schaltfläche; Strg+Enter darauf tut nichts. Nach „Weiter“ steht der Fokus auf
+  einer offenen Frage, „Antworten“ ist dort gesperrt – ein Doppelklick kann nicht antworten.
+- **Folgen:** `QuestionDraft`/`buildQuestionAnswer` liegen in `lib/question.ts`; das Antwortformat bleibt gleich.

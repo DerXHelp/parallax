@@ -5,6 +5,12 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Fragen von Claude sind übersichtlicher: Jede Antwortmöglichkeit ist eine ganze Zeile mit Nummer (die Tasten 1–9
+  wählen), die Empfehlung trägt das Abzeichen „Empfohlen“, „Andere“ ist eine Zeile mit eigenem Feld, und die Notiz für
+  Claude bleibt eingeklappt, bis man sie braucht. Vorschauen stehen neben den Optionen und wechseln beim Überfahren;
+  mehrere Fragen sind Reiter mit der gewählten Antwort, und „Weiter“ führt zur nächsten offenen Frage (WP-162).
+
 ## [2.5.0] – 2026-12-13
 
 ### Neu

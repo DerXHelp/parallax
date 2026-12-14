@@ -150,6 +150,10 @@ Limit-Reset.
 - **Nicht-modal:** Freigaben, Fragen von Claude und Eingabe-Anfragen von MCP-Servern (Formular oder Link) warten in
   einer Leiste über dem Eingabefeld, die übrigen Sessions laufen weiter. Geantwortet wird per Klick oder Strg+Enter –
   „Einmal erlauben“, „Immer erlauben“, „Ablehnen“, auch mit Begründung.
+- **Fragen von Claude:** Jede Antwortmöglichkeit ist eine ganze Zeile mit Nummer, die Empfehlung trägt das Abzeichen
+  „Empfohlen“, „Andere“ ist die letzte Zeile mit eigenem Textfeld, eine Notiz für Claude bleibt eingeklappt, bis man
+  sie braucht. Bringt Claude Vorschauen mit (Code, Layout), stehen sie neben den Optionen und wechseln beim Überfahren.
+  Mehrere Fragen sind Reiter, die die gewählte Antwort zeigen; „Weiter“ führt zur nächsten offenen Frage.
 - **Fragen im Text:** Stellt Claude Fragen einfach in seiner Antwort statt über sein Fragen-Werkzeug, findet Parallax
   sie: Die Session zeigt „Fragen im Text“, im Transkript sind die Fragen markiert und nummeriert, und über dem
   Eingabefeld steht eine Karte mit einem Antwortfeld je Frage (Schnellantworten „Ja“, „Nein“, „Entscheide du“; ✕ für
@@ -315,6 +319,7 @@ Limit-Reset.
 | Strg+K | Session suchen und öffnen, in einem Favoriten starten |
 | Strg+Umschalt+F | In den Inhalten aller Sessions suchen |
 | Strg+Enter | In der Entscheidungsleiste antworten |
+| 1 … 9 | In einer Frage von Claude die Option wählen (antwortet nicht) |
 | Umschalt+Tab | Nächster Berechtigungsmodus (im Nachrichtenfeld) |
 | Strg+B | Laufende Befehle und Subagenten in den Hintergrund |
 | Alt+T / Alt+K | Terminal im Seitenpanel / Shell im Ordner als Fenster |

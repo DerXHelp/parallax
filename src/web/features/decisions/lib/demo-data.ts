@@ -540,14 +540,21 @@ function questionDecisions(entryId: EntryId): Decision[] {
           multiSelect: false,
           options: [
             {
-              label: 'JSON files',
+              // Claude Code's convention for its recommendation (shown as a badge, sent as is).
+              label: 'JSON files (Recommended)',
               description: 'Readable, atomic via rename',
-              preview: '```json\n{ "schemaVersion": 1, "entries": [] }\n```',
+              preview:
+                '```json\n{\n  "schemaVersion": 1,\n  "entries": [{ "id": "en_0001", "title": "…" }]\n}\n```',
             },
             {
               label: 'SQLite',
               description: 'Needs a native module',
-              preview: '```sql\nCREATE TABLE entries (id TEXT PRIMARY KEY);\n```',
+              preview: '```sql\nCREATE TABLE entries (id TEXT PRIMARY KEY, title TEXT);\n```',
+            },
+            {
+              label: 'One file per entry',
+              description: 'No locks, but many small files',
+              preview: null,
             },
           ],
         },
