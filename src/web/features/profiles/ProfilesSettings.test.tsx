@@ -292,6 +292,7 @@ describe('ProfilesSettings – editor', () => {
                 method: 'claude.ai',
                 apiProvider: 'firstParty',
                 subscriptionType: 'team',
+                accountId: null,
               },
             }),
           },
@@ -699,7 +700,7 @@ describe('WP-149: the profiles of a managed computer', () => {
       server: {
         testResults: {
           [lab]: sampleClaudeInstallStatus({
-            auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null },
+            auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null, accountId: null },
           }),
         },
       },

@@ -53,14 +53,20 @@ test('line under the name: Parallax words, summary, CLI sentence with Remote Con
   await expect(header).toHaveAttribute('title', FALLBACK_SUMMARY);
   await expect(line).not.toHaveAttribute('data-attention', 'true');
 
-  // The usage query fills the limit bar without any rate_limit event (fake account: 8 %, 3 h).
-  const bar = page.locator('[data-slot="account-limits"] [data-limit="five_hour"]');
-  await expect(bar.locator('[role="meter"]')).toHaveAttribute('aria-valuenow', '8', { timeout: 30_000 });
-  await bar.hover();
-  // WP-127: the tooltip names the window and the reset (the line itself stays short).
-  await expect(page.getByRole('tooltip')).toContainText('5-hour limit');
-  await expect(page.getByRole('tooltip')).toContainText(/8% used · resets in [23] hours/);
-  await page.mouse.move(0, 0);
+  // The usage query fills the limits without any rate_limit event (fake account: 5 h 8 % in 3 h, week 23 %).
+  // WP-163: the line shows the fullest window; the panel every window with its reset.
+  const limits = page.locator('[data-slot="account-limits"]');
+  await expect(limits.locator('[data-limit="seven_day"] [role="meter"]')).toHaveAttribute('aria-valuenow', '23', {
+    timeout: 30_000,
+  });
+  await limits.locator('[data-slot="account-limits-details"]').click();
+  const panel = page.locator('[data-slot="limit-panel"]');
+  const fiveHour = panel.locator('[data-limit="five_hour"] [role="meter"]');
+  await expect(fiveHour).toHaveAccessibleName('5-hour limit');
+  await expect(fiveHour).toHaveAttribute('aria-valuenow', '8');
+  await expect(fiveHour).toHaveAttribute('aria-valuetext', /^8\s?% · Resets at /);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
 
   // With Remote Control: the CLI's live sentence, then its turn summary.
   await session.headerAction('remoteControl');

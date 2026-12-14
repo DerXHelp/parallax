@@ -532,7 +532,7 @@ export const SCENARIOS: Readonly<Record<ScenarioId, Scenario>> = {
               path: null,
               version: null,
               versionStatus: 'unknown',
-              auth: { state: 'unknown', method: null, apiProvider: null, subscriptionType: null },
+              auth: { state: 'unknown', method: null, apiProvider: null, subscriptionType: null, accountId: null },
               error: null,
               checkedAt: null,
             }),

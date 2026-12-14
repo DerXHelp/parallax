@@ -347,9 +347,6 @@ export const en = {
   },
   limits: {
     label: 'Subscription limits',
-    profile: 'Profile {name}',
-    /** One account shared by several profiles (same config folder, WP41-05); `names` joined by ", ". */
-    profiles: 'Profiles {names}',
     windows: {
       five_hour: '5-hour limit',
       seven_day: 'Weekly limit',
@@ -357,7 +354,7 @@ export const en = {
       seven_day_sonnet: 'Weekly limit Sonnet',
       overage: 'Extra usage',
     } satisfies Record<LabeledLimitWindow, string>,
-    /** WP-127: the names in the one line of the limits (the full name is in the tooltip). */
+    /** WP-127: the short names in the lines (the full name is the meter's label). */
     windowsShort: {
       five_hour: '5 h',
       seven_day: 'Week',
@@ -368,10 +365,28 @@ export const en = {
     window: 'Limit ({name})',
     resetsAt: 'Resets at {time}',
     resetsOn: 'Resets on {date}',
-    /** WP-65 §1.4: tooltip of a limit bar, `when` relative ("in 2 hours"). */
-    resetsIn: '{percent} used · resets {when}',
-    /** WP-127: value text of a limit's meter (screen readers; the reset is no longer visible). */
+    /** WP-127: value text of a limit's meter (screen readers). */
     valueText: '{percent} · {resets}',
+    /** WP-163: the one line of a single sign-in: short window name and its reset ("Week · Mon 09:00"). */
+    solo: '{window} · {when}',
+    /** WP-163: a sign-in whose default label another one shares: its computer added. */
+    qualified: '{name} · {host}',
+    thisComputer: 'This computer',
+    /** Button over the lines: opens the panel. */
+    details: 'Show all sign-ins and limits',
+    more: '{count} more',
+    /** A reached limit: until its reset ("until 14:35"). */
+    until: 'until {when}',
+    blocked: 'Limit reached until {when}',
+    asOf: 'as of {when}',
+    /** Panel: where a sign-in is used ("lab: Standard, Plain"). */
+    where: '{host}: {profiles}',
+    waiting: 'No current values yet',
+    /** Profiles with an API key, an own endpoint or a third-party provider (`list` joined). */
+    unlimited: 'No subscription limit: {list}',
+    rename: 'Rename {name}',
+    nameLabel: 'Name of this sign-in',
+    renameFailed: 'The name could not be saved.',
   },
   /** Actions of window hints (NotificationCenter, `ClientNotice.action`). */
   notices: {

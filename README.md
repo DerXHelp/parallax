@@ -118,8 +118,11 @@ Limit-Reset.
   die nächste Nachricht setzt sie fort. Angeheftete Sessions und eine Session, die ein Fenster im Vordergrund zeigt,
   schlafen nie.
 - **„Seit du zuletzt hier warst“** markiert, was neu ist, mit Sprung zur ersten neuen Nachricht.
-- **Abo-Limits** (5-Stunden- und Wochenlimit) in einer Zeile unten in der Seitenleiste, die Reset-Zeit im Tooltip. Ist
-  ein Limit erreicht, setzt „Fortsetzen um …“ die Session nach dem Zurücksetzen von selbst fort.
+- **Abo-Limits** unten in der Seitenleiste: je Anmeldung eine Zeile mit dem Fenster, das am vollsten ist – über alle
+  verbundenen Rechner, dieselbe Anmeldung nur einmal, egal auf wie vielen Profilen und Rechnern sie läuft. Profile mit
+  API-Key oder eigenem Endpunkt haben keine Zeile. Ein Klick zeigt alle Fenster mit Reset-Zeit, wo eine Anmeldung läuft,
+  und lässt sie umbenennen. Ist ein Limit erreicht, setzt „Fortsetzen um …“ die Session nach dem Zurücksetzen von selbst
+  fort.
 - **Remote Control:** eine Session zusätzlich in der Claude-App (Handy oder claude.ai) verfolgen und beantworten.
 - Die Seitenleiste lässt sich breiter ziehen und mit Alt+B zu einer schmalen Leiste einklappen; jede Session kann in
   einem eigenen Fenster laufen.

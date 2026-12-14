@@ -1,17 +1,33 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProfileSummary, RateLimitInfo } from '@shared/model';
+import type { ProfileSummary, RateLimitInfo, SessionSummary, Settings, SettingsPatch } from '@shared/model';
 import {
+  SAMPLE_REMOTE_HOST_ID,
+  sampleClaudeInstallStatus,
   sampleHostState,
   sampleId,
   sampleProfileSummary,
   sampleRateLimitInfo,
+  sampleRemoteHost,
+  sampleSettings,
+  sampleSummary,
   sampleTime,
 } from '@shared/samples';
 import { setLanguage } from '@web/i18n';
 import { refreshClock } from '@web/state/clock';
+import type * as SettingsModule from '@web/state/settings';
 import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
 import { AccountLimits } from './AccountLimits';
+
+const mocks = vi.hoisted(() => ({ updates: [] as SettingsPatch[] }));
+
+vi.mock('@web/state/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof SettingsModule>()),
+  updateSettings: (patch: SettingsPatch) => {
+    mocks.updates.push(patch);
+    return Promise.resolve(sampleSettings());
+  },
+}));
 
 const NOW = Date.parse(sampleTime());
 const PROFILE = sampleProfileSummary();
@@ -19,6 +35,7 @@ const PROFILE = sampleProfileSummary();
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   refreshClock();
+  mocks.updates = [];
 });
 
 afterEach(() => {
@@ -29,15 +46,64 @@ afterEach(() => {
   resetClientStore();
 });
 
-function setLimits(info: RateLimitInfo): void {
+interface HostSetup {
+  profiles: ProfileSummary[];
+  limits?: Record<string, RateLimitInfo>;
+  platform?: string;
+  summaries?: SessionSummary[];
+  settings?: Partial<Settings>;
+}
+
+/** This computer and the other computers (`hostId` → setup), each with profiles, reports and sessions. */
+function setHosts(local: HostSetup, remotes: Record<string, HostSetup & { name: string }> = {}): void {
+  const record = (hostId: string, setup: HostSetup, extra: Parameters<typeof sampleHostState>[0] = {}) => ({
+    ...emptyHostRecord(hostId),
+    hostState: sampleHostState({
+      profiles: setup.profiles,
+      accountLimits: setup.limits ?? {},
+      platform: setup.platform ?? 'win32',
+      settings: sampleSettings(setup.settings),
+      ...extra,
+    }),
+    summaries: Object.fromEntries((setup.summaries ?? []).map((summary) => [summary.entryId, summary])),
+  });
+  const remoteHosts = Object.entries(remotes).map(([hostId, setup]) => sampleRemoteHost({ hostId, name: setup.name }));
   clientStore.setState({
     hosts: {
-      local: {
-        ...emptyHostRecord('local'),
-        hostState: sampleHostState({ profiles: [PROFILE], accountLimits: { [PROFILE.id]: info } }),
-      },
+      local: record('local', local, { remoteHosts }),
+      ...Object.fromEntries(Object.entries(remotes).map(([hostId, setup]) => [hostId, record(hostId, setup)])),
     },
   });
+}
+
+function setLimits(info: RateLimitInfo): void {
+  setHosts({ profiles: [PROFILE], limits: { [PROFILE.id]: info } });
+}
+
+/** A profile signed in with the sign-in `accountId` (WP-163). */
+function signedIn(profile: ProfileSummary, accountId: string | null): ProfileSummary {
+  const claude = sampleClaudeInstallStatus();
+  return { ...profile, claude: { ...claude, auth: { ...claude.auth, accountId } } };
+}
+
+function region(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-slot="account-limits"]');
+}
+
+function meters(): string[] {
+  const section = region();
+  if (section === null) return [];
+  return within(section)
+    .queryAllByRole('meter')
+    .map((meter) => meter.getAttribute('aria-label') ?? '');
+}
+
+function values(): string[] {
+  const section = region();
+  if (section === null) return [];
+  return within(section)
+    .queryAllByRole('meter')
+    .map((meter) => meter.getAttribute('aria-valuenow') ?? '');
 }
 
 function valueTexts(): string[] {
@@ -46,53 +112,79 @@ function valueTexts(): string[] {
   );
 }
 
-function meters(): string[] {
-  const region = document.querySelector<HTMLElement>('[data-slot="account-limits"]');
-  if (region === null) return [];
-  return within(region)
-    .getAllByRole('meter')
-    .map((meter) => meter.getAttribute('aria-label') ?? '');
+function lineNames(): string[] {
+  const section = region();
+  if (section === null) return [];
+  return within(section)
+    .queryAllByRole('group')
+    .map((group) => group.getAttribute('aria-label') ?? '');
 }
 
-describe('subscription limits over time (R4W-06, V3-07)', () => {
-  it('a window disappears exactly at its reset; the texts name a future time or date', () => {
+function openPanel(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Show all sign-ins and limits' }));
+  const panel = document.querySelector<HTMLElement>('[data-slot="limit-panel"]');
+  if (panel === null) throw new Error('panel not open');
+  return panel;
+}
+
+/** A report of the 5-hour window, `seconds` after the sample time. */
+function report(utilization: number, seconds: number): RateLimitInfo {
+  return sampleRateLimitInfo({
+    windows: { five_hour: { utilization, resetsAt: sampleTime(3600) } },
+    utilization,
+    at: sampleTime(seconds),
+  });
+}
+
+describe('one sign-in: one line with its fullest window (WP-163, R4W-06, V3-07)', () => {
+  it('shows the fullest window and its reset; at the reset the next window takes over', () => {
     setLimits(
       sampleRateLimitInfo({
         windows: {
-          five_hour: { utilization: 1, resetsAt: sampleTime(60) },
+          five_hour: { utilization: 0.9, resetsAt: sampleTime(60) },
           seven_day: { utilization: 0.5, resetsAt: sampleTime(3 * 86_400) },
         },
         rateLimitType: 'five_hour',
-        utilization: 1,
+        utilization: 0.9,
         resetsAt: sampleTime(60),
       }),
     );
     render(<AccountLimits />);
-    expect(meters()).toEqual(['5-hour limit', 'Weekly limit']);
-    // WP-127: the reset is in the meter's value text (and the tooltip), the line stays short.
-    expect(valueTexts()).toEqual([
-      expect.stringMatching(/^100% · Resets at /),
-      expect.stringMatching(/^50% · Resets on /),
-    ]);
+    expect(meters()).toEqual(['5-hour limit']);
+    expect(valueTexts()).toEqual([expect.stringMatching(/^90% · Resets at /)]);
+    // The only sign-in: no name, the window and its reset instead.
+    expect(lineNames()).toEqual([]);
+    expect(region()?.textContent).toMatch(/^5 h · /);
     act(() => {
       setLanguage('de');
     });
-    // "Zurückgesetzt um" read like the past (V3-07).
-    expect(valueTexts()).toEqual([
-      expect.stringMatching(/^100\s%\s·\sReset um /),
-      expect.stringMatching(/^50\s%\s·\sReset am /),
-    ]);
+    expect(valueTexts()).toEqual([expect.stringMatching(/^90\s%\s·\sReset um /)]);
 
-    // No new rate_limit_event: the clock alone removes the 5-hour bar at its reset.
+    // No new rate_limit_event: the clock alone moves on to the weekly window at the reset.
     act(() => {
       vi.advanceTimersByTime(61_000);
     });
     expect(meters()).toEqual(['Wochenlimit']);
+    expect(valueTexts()).toEqual([expect.stringMatching(/^50\s%\s·\sReset am /)]);
     act(() => {
       vi.advanceTimersByTime(3 * 86_400_000);
     });
-    expect(meters()).toEqual([]);
-    expect(screen.queryByRole('region', { name: 'Abo-Limits' })).toBeNull();
+    expect(region()).toBeNull();
+  });
+
+  it('only a weekly window: the same one line', () => {
+    setLimits(
+      sampleRateLimitInfo({
+        windows: { seven_day: { utilization: 0.61, resetsAt: sampleTime(2 * 86_400) } },
+        rateLimitType: 'seven_day',
+        utilization: 0.61,
+        resetsAt: sampleTime(2 * 86_400),
+      }),
+    );
+    render(<AccountLimits />);
+    expect(meters()).toEqual(['Weekly limit']);
+    expect(values()).toEqual(['61']);
+    expect(region()?.textContent).toMatch(/^Week · /);
   });
 
   it('values persisted from yesterday (ADR-114) show nothing after a restart', () => {
@@ -103,38 +195,36 @@ describe('subscription limits over time (R4W-06, V3-07)', () => {
       }),
     );
     render(<AccountLimits />);
-    expect(screen.queryByRole('region', { name: 'Subscription limits' })).toBeNull();
+    expect(region()).toBeNull();
+  });
+
+  it('a reached limit says until when instead of a bar', () => {
+    setLimits(
+      sampleRateLimitInfo({
+        status: 'rejected',
+        windows: { five_hour: { utilization: 1, resetsAt: sampleTime(1800) } },
+        rateLimitType: 'five_hour',
+        utilization: 1,
+        resetsAt: sampleTime(1800),
+      }),
+    );
+    render(<AccountLimits />);
+    expect(meters()).toEqual([]);
+    expect(region()?.textContent).toContain('until ');
+    expect(screen.getByText(/^Limit reached until /)).toBeTruthy();
   });
 });
 
-describe('every new value updates the bars at once (WP-63 §1.2)', () => {
-  function values(): Record<string, string> {
-    const region = document.querySelector<HTMLElement>('[data-slot="account-limits"]');
-    if (region === null) return {};
-    return Object.fromEntries(
-      within(region)
-        .getAllByRole('meter')
-        .map((meter) => [meter.getAttribute('aria-label') ?? '', meter.getAttribute('aria-valuenow') ?? '']),
-    );
-  }
-
-  it('allowed, allowed_warning and the warned window replace the shown values without delay', () => {
+describe('every new value updates the line at once (WP-63 §1.2)', () => {
+  it('the fullest window follows each report, also a window outside unifiedWindows', () => {
     const windows = (fiveHour: number, weekly: number): RateLimitInfo['windows'] => ({
       five_hour: { utilization: fiveHour, resetsAt: sampleTime(3600) },
       seven_day: { utilization: weekly, resetsAt: sampleTime(3 * 86_400) },
     });
-    setLimits(
-      sampleRateLimitInfo({
-        status: 'allowed',
-        windows: windows(0.1, 0.3),
-        utilization: 0.1,
-        at: sampleTime(0),
-      }),
-    );
+    setLimits(sampleRateLimitInfo({ windows: windows(0.1, 0.3), utilization: 0.1, at: sampleTime(0) }));
     render(<AccountLimits />);
-    expect(values()).toEqual({ '5-hour limit': '10', 'Weekly limit': '30' });
+    expect([meters(), values()]).toEqual([['Weekly limit'], ['30']]);
 
-    // The warning that used to be a transcript notice: the bar follows the same tick.
     act(() => {
       setLimits(
         sampleRateLimitInfo({
@@ -145,9 +235,9 @@ describe('every new value updates the bars at once (WP-63 §1.2)', () => {
         }),
       );
     });
-    expect(values()).toEqual({ '5-hour limit': '82', 'Weekly limit': '31' });
+    expect([meters(), values()]).toEqual([['5-hour limit'], ['82']]);
 
-    // A warning for a window outside unifiedWindows (weekly Opus) gets a bar of its own …
+    // A warning for weekly Opus is a window of its own (and here the fullest one) …
     act(() => {
       setLimits(
         sampleRateLimitInfo({
@@ -160,24 +250,17 @@ describe('every new value updates the bars at once (WP-63 §1.2)', () => {
         }),
       );
     });
-    expect(values()).toEqual({ '5-hour limit': '83', 'Weekly limit': '31', 'Weekly limit Opus': '90' });
+    expect([meters(), values()]).toEqual([['Weekly limit Opus'], ['90']]);
 
     // … and the next event of another window replaces it again (the newest event is the state).
     act(() => {
-      setLimits(
-        sampleRateLimitInfo({
-          status: 'allowed',
-          windows: windows(0.84, 0.32),
-          utilization: 0.84,
-          at: sampleTime(30),
-        }),
-      );
+      setLimits(sampleRateLimitInfo({ windows: windows(0.84, 0.32), utilization: 0.84, at: sampleTime(30) }));
     });
-    expect(values()).toEqual({ '5-hour limit': '84', 'Weekly limit': '32' });
+    expect([meters(), values()]).toEqual([['5-hour limit'], ['84']]);
   });
 });
 
-describe('one block per account (WP41-05)', () => {
+describe('one line per sign-in (WP41-05, WP-163)', () => {
   const PLAIN = sampleProfileSummary({
     id: sampleId('pf', 1),
     name: 'Plain',
@@ -211,86 +294,117 @@ describe('one block per account (WP41-05)', () => {
     configDir: 'C:\\Users\\user\\.claude-private',
   });
 
-  /** A report of the 5-hour window, `seconds` after the sample time. */
-  function report(utilization: number, seconds: number): RateLimitInfo {
-    return sampleRateLimitInfo({
-      windows: { five_hour: { utilization, resetsAt: sampleTime(3600) } },
-      utilization,
-      at: sampleTime(seconds),
-    });
-  }
-
-  function setHost(
-    profiles: ProfileSummary[],
-    accountLimits: Record<string, RateLimitInfo>,
-    platform = 'win32',
-  ): void {
-    clientStore.setState({
-      hosts: {
-        local: {
-          ...emptyHostRecord('local'),
-          hostState: sampleHostState({ profiles, accountLimits, platform }),
-        },
-      },
-    });
-  }
-
-  function values(): string[] {
-    const region = document.querySelector<HTMLElement>('[data-slot="account-limits"]');
-    if (region === null) return [];
-    return within(region)
-      .getAllByRole('meter')
-      .map((meter) => meter.getAttribute('aria-valuenow') ?? '');
-  }
-
-  it('two profiles on the default folder are one account: one block, the newest report', () => {
-    setHost([PROFILE, PLAIN], { [PROFILE.id]: report(0.03, -60), [PLAIN.id]: report(0.05, 0) });
+  it('two profiles on the default folder are one sign-in: one line, the newest report', () => {
+    setHosts({ profiles: [PROFILE, PLAIN], limits: { [PROFILE.id]: report(0.03, -60), [PLAIN.id]: report(0.05, 0) } });
     render(<AccountLimits />);
     expect(meters()).toEqual(['5-hour limit']);
     expect(values()).toEqual(['5']);
-    // One account: no name above the bars (as with a single profile).
-    expect(screen.queryByRole('group')).toBeNull();
+    expect(lineNames()).toEqual([]);
   });
 
-  it('several accounts: one block each, named after all profiles of the account', () => {
-    setHost([PROFILE, WORK, WORK_FAST, PRIVATE], {
-      [WORK.id]: report(0.2, -30),
-      [WORK_FAST.id]: report(0.25, 0),
-      [PRIVATE.id]: report(0.6, 0),
+  it('several sign-ins: one line each, named after the first profile', () => {
+    setHosts({
+      profiles: [PROFILE, WORK, WORK_FAST, PRIVATE],
+      limits: { [WORK.id]: report(0.2, -30), [WORK_FAST.id]: report(0.25, 0), [PRIVATE.id]: report(0.6, 0) },
     });
     render(<AccountLimits />);
-    const groups = screen.getAllByRole('group');
-    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
-      'Profiles Work, Work fast',
-      'Profile Private',
-    ]);
-    expect(groups[0]?.textContent).toContain('Work, Work fast');
-    expect(
-      within(groups[0] ?? document.body)
-        .getByRole('meter')
-        .getAttribute('aria-valuenow'),
-    ).toBe('25');
-    expect(
-      within(groups[1] ?? document.body)
-        .getByRole('meter')
-        .getAttribute('aria-valuenow'),
-    ).toBe('60');
-    // The standard profile has not reported: its account shows nothing.
+    // The standard profile has not reported: no line.
+    expect(lineNames()).toEqual(['Work', 'Private']);
     expect(values()).toEqual(['25', '60']);
-    act(() => {
-      setLanguage('de');
-    });
-    expect(screen.getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual([
-      'Profile Work, Work fast',
-      'Profil Private',
-    ]);
   });
 
-  it('on a Linux computer config folders that differ in case are two accounts (WP-104)', () => {
+  it('on a Linux computer config folders that differ in case are two sign-ins (WP-104)', () => {
     const upper = { ...WORK, configDir: '/home/user/.Claude-work' };
     const lower = { ...WORK_FAST, configDir: '/home/user/.claude-work/' };
-    setHost([upper, lower], { [upper.id]: report(0.2, 0), [lower.id]: report(0.3, 0) }, 'linux');
+    setHosts({ profiles: [upper, lower], limits: { [upper.id]: report(0.2, 0), [lower.id]: report(0.3, 0) }, platform: 'linux' });
     render(<AccountLimits />);
+    expect(lineNames()).toEqual(['Work', 'Work fast']);
     expect(values()).toEqual(['20', '30']);
+  });
+
+  it('the same fingerprint is one sign-in over folders and computers; the panel says where', () => {
+    const local = signedIn(WORK, 'aaaaaaaaaaaaaaaa');
+    const other = signedIn(PRIVATE, 'bbbbbbbbbbbbbbbb');
+    const remote = signedIn(sampleProfileSummary({ id: sampleId('pf', 7), name: 'Lab work' }), 'aaaaaaaaaaaaaaaa');
+    setHosts(
+      { profiles: [local, other], limits: { [local.id]: report(0.2, -60), [other.id]: report(0.4, 0) } },
+      { [SAMPLE_REMOTE_HOST_ID]: { name: 'Lab', profiles: [remote], limits: { [remote.id]: report(0.7, 0) } } },
+    );
+    render(<AccountLimits />);
+    expect(lineNames()).toEqual(['Work', 'Private']);
+    // The newest report of the sign-in counts – here the one from the other computer.
+    expect(values()).toEqual(['70', '40']);
+    const panel = openPanel();
+    const work = within(panel).getByRole('region', { name: 'Work' });
+    expect(work.textContent).toContain('This computer: Work · Lab: Lab work');
+  });
+
+  it('two sign-ins with the same profile name: the computer tells them apart', () => {
+    const remote = signedIn(sampleProfileSummary({ id: sampleId('pf', 7) }), 'cccccccccccccccc');
+    setHosts(
+      { profiles: [signedIn(PROFILE, 'aaaaaaaaaaaaaaaa'), PRIVATE], limits: { [PROFILE.id]: report(0.1, 0), [PRIVATE.id]: report(0.2, 0) } },
+      { [SAMPLE_REMOTE_HOST_ID]: { name: 'Lab', profiles: [remote], limits: { [remote.id]: report(0.3, 0) } } },
+    );
+    render(<AccountLimits />);
+    expect(lineNames()).toEqual(['Standard · This computer', 'Private', 'Standard · Lab']);
+  });
+
+  it('a profile whose newest session uses an API key gets no line, old bars included; the panel names it', () => {
+    const internal = { ...PRIVATE, name: 'Internal' };
+    setHosts({
+      profiles: [WORK, internal],
+      limits: { [WORK.id]: report(0.2, 0), [internal.id]: report(0.9, -3600) },
+      summaries: [
+        sampleSummary({ entryId: sampleId('en', 1), profileId: internal.id, apiKeySource: 'none', lastActivityAt: sampleTime(-7200) }),
+        sampleSummary({ entryId: sampleId('en', 2), profileId: internal.id, apiKeySource: 'ANTHROPIC_API_KEY', lastActivityAt: sampleTime(-60) }),
+      ],
+    });
+    render(<AccountLimits />);
+    expect(values()).toEqual(['20']);
+    expect(openPanel().textContent).toContain('No subscription limit: Internal');
+  });
+
+  it('beyond four sign-ins the last line counts the rest', () => {
+    const profiles = [1, 2, 3, 4, 5].map((n) =>
+      sampleProfileSummary({ id: sampleId('pf', n), name: `P${String(n)}`, configDir: `C:\\claude-${String(n)}` }),
+    );
+    setHosts({ profiles, limits: Object.fromEntries(profiles.map((profile) => [profile.id, report(0.1, 0)])) });
+    render(<AccountLimits />);
+    expect(lineNames()).toEqual(['P1', 'P2', 'P3']);
+    expect(region()?.textContent).toContain('2 more');
+    // The panel lists all of them.
+    expect(within(openPanel()).getAllByRole('region').map((section) => section.getAttribute('aria-label'))).toEqual([
+      'P1',
+      'P2',
+      'P3',
+      'P4',
+      'P5',
+    ]);
+  });
+
+  it('an own name replaces the default label; renaming saves it per sign-in', () => {
+    const work = signedIn(WORK, 'aaaaaaaaaaaaaaaa');
+    setHosts({
+      profiles: [work, PRIVATE],
+      limits: { [work.id]: report(0.2, 0), [PRIVATE.id]: report(0.3, 0) },
+      settings: { accountNames: { 'id:aaaaaaaaaaaaaaaa': 'Company' } },
+    });
+    render(<AccountLimits />);
+    expect(lineNames()).toEqual(['Company', 'Private']);
+
+    const panel = openPanel();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Rename Private' }));
+    const field = within(panel).getByRole('textbox', { name: 'Name of this sign-in' });
+    fireEvent.change(field, { target: { value: '  Home  ' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const key = `dir:local:${'C:\\Users\\user\\.claude-private'.toLowerCase()}`;
+    expect(mocks.updates).toEqual([{ accountNames: { 'id:aaaaaaaaaaaaaaaa': 'Company', [key]: 'Home' } }]);
+
+    // Empty (or the default label) goes back to the default label.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Rename Company' }));
+    const again = within(panel).getByRole('textbox', { name: 'Name of this sign-in' });
+    fireEvent.change(again, { target: { value: '' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
+    expect(mocks.updates[1]).toEqual({ accountNames: {} });
   });
 });

@@ -28,12 +28,12 @@ describe('precheck (WP-62, ADR-011 guards before any live call)', () => {
     ['unknown version', { versionStatus: 'unknown' as const }, 'claude version unknown or not comparable with the SDK requirement'],
     [
       'logged out',
-      { auth: { state: 'logged_out' as const, method: null, apiProvider: null, subscriptionType: null } },
+      { auth: { state: 'logged_out' as const, method: null, apiProvider: null, subscriptionType: null, accountId: null } },
       'claude auth status: logged_out',
     ],
     [
       'console login',
-      { auth: { state: 'logged_in' as const, method: 'console', apiProvider: 'firstParty', subscriptionType: null } },
+      { auth: { state: 'logged_in' as const, method: 'console', apiProvider: 'firstParty', subscriptionType: null, accountId: null } },
       'claude auth status: console/firstParty – subscription login (claude.ai/firstParty) required',
     ],
   ])('refuses: %s', (_name, partial, problem) => {

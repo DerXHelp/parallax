@@ -1,193 +1,457 @@
-import { useMemo } from 'react';
-import type { HostState, RateLimitInfo } from '@shared/model';
-import { pathFlavorOf, pathRules, type PathRules } from '@shared/paths';
-import { useFormat, useT } from '@web/i18n';
-import { isKnownLimitWindow, limitBars, limitDeadlines, type LimitBar } from '@web/lib/account-limits';
+import { LockIcon, PencilIcon } from 'lucide-react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useStore } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
+import { LIMITS, LOCAL_HOST_ID, type HostId } from '@shared/common';
+import { useFormat, useI18n, useT, type TranslationParams } from '@web/i18n';
+import {
+  isKnownLimitWindow,
+  keySourcesOf,
+  limitDeadlines,
+  limitOverview,
+  planLabel,
+  renamedAccounts,
+  type LimitAccount,
+  type LimitBar,
+  type LimitHostInput,
+  type LimitOverview,
+} from '@web/lib/account-limits';
 import { cn } from '@web/lib/cn';
-import { useNow, useNowUntil } from '@web/state/clock';
-import { useHostState } from '@web/state/hooks';
+import { dueParts, type DueParts } from '@web/lib/schedules';
+import { useNowUntil } from '@web/state/clock';
+import { useHostStates } from '@web/state/hooks';
+import { useHostLabels } from '@web/state/hosts';
+import { updateSettings, useSettings } from '@web/state/settings';
+import { clientStore, type ClientState } from '@web/state/store';
+import { Alert } from '@web/ui/alert';
+import { Badge } from '@web/ui/badge';
 import { Gauge } from '@web/ui/gauge';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
+import { IconButton } from '@web/ui/icon-button';
+import { Input } from '@web/ui/input';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@web/ui/popover';
 import { PROFILE_BG } from './profile-colors';
 
 const DAY_MS = 24 * 3_600_000;
+/** Lines in the sidebar; beyond them the last line says "n more" (the panel lists all). */
+const MAX_LINES = 4;
 
-/** WP-65 §1.4: tooltip line of a bar – used share and the reset as relative time (mounted while open). */
-function ResetIn({ bar, resetsAt }: { bar: LimitBar; resetsAt: string }) {
-  const t = useT();
+type Translate = ReturnType<typeof useI18n>['t'];
+
+/** "09:00", "Mon 09:00" or "12/15 09:00" (the words of the schedules, `navigation.schedules.at.*`). */
+function whenText(t: Translate, parts: DueParts): string {
+  const params: TranslationParams = { weekday: parts.weekday, date: parts.date, time: parts.time };
+  return t(`navigation.schedules.at.${parts.when}`, params);
+}
+
+/** Every computer with a host state: this one first, the others in their display order. */
+function useLimitHosts(): LimitHostInput[] {
+  const states = useHostStates();
+  const labels = useHostLabels();
+  return useMemo(() => {
+    const result: LimitHostInput[] = [];
+    const local = states[LOCAL_HOST_ID];
+    if (local !== undefined) result.push({ hostId: LOCAL_HOST_ID, name: null, state: local });
+    for (const label of labels.list) {
+      const state = states[label.hostId];
+      if (state !== undefined) result.push({ hostId: label.hostId, name: label.name, state });
+    }
+    return result;
+  }, [states, labels]);
+}
+
+const selectKeySources = (state: ClientState): Record<string, string> => keySourcesOf(state.hosts);
+
+/** Names and texts of windows, resets and sign-ins. */
+function useLimitTexts() {
+  const { t, language } = useI18n();
   const format = useFormat();
-  const now = useNow(30_000);
+  return useMemo(
+    () => ({
+      short: (window: string) => (isKnownLimitWindow(window) ? t(`navigation.limits.windowsShort.${window}`) : window),
+      label: (window: string) =>
+        isKnownLimitWindow(window)
+          ? t(`navigation.limits.windows.${window}`)
+          : t('navigation.limits.window', { name: window }),
+      when: (iso: string, now: number) => whenText(t, dueParts(iso, now, language)),
+      /** Value text of a meter: share and reset (WP-127; "Resets at 22:35" within a day, else the date). */
+      valueText: (bar: LimitBar, now: number) => {
+        const percent = format.percent(bar.percent);
+        if (bar.resetsAt === null) return percent;
+        const resets =
+          Date.parse(bar.resetsAt) - now < DAY_MS
+            ? t('navigation.limits.resetsAt', { time: format.time(bar.resetsAt) })
+            : t('navigation.limits.resetsOn', { date: format.dateTime(bar.resetsAt) });
+        return t('navigation.limits.valueText', { percent, resets });
+      },
+      host: (name: string | null) => name ?? t('navigation.limits.thisComputer'),
+      account: (account: LimitAccount) =>
+        account.customName ??
+        (account.qualifier === null
+          ? account.profileName
+          : t('navigation.limits.qualified', {
+              name: account.profileName,
+              host: account.qualifier.hostName ?? t('navigation.limits.thisComputer'),
+            })),
+    }),
+    [t, language, format],
+  );
+}
+
+type LimitTexts = ReturnType<typeof useLimitTexts>;
+
+/** A reached limit: lock and "until 14:35" (the full sentence for screen readers). */
+function Blocked({ until, now, texts, className }: { until: string; now: number; texts: LimitTexts; className?: string }) {
+  const t = useT();
+  const when = texts.when(until, now);
   return (
-    <span data-slot="limit-resets-in" className="tabular-nums">
-      {t('navigation.limits.resetsIn', {
-        percent: format.percent(Math.round(bar.percent)),
-        when: format.relative(resetsAt, now),
-      })}
+    <span className={cn('text-destructive inline-flex items-center gap-1 tabular-nums', className)}>
+      <LockIcon aria-hidden className="size-3 shrink-0" />
+      <span aria-hidden>{t('navigation.limits.until', { when })}</span>
+      <span className="sr-only">{t('navigation.limits.blocked', { when })}</span>
     </span>
   );
 }
 
 /**
- * One window in the line of its account (WP-127): short name, bar and percent; the full name and the
- * reset are in the tooltip and in the meter's value text (screen readers).
+ * One sign-in in the sidebar (WP-163, Entwurf B): name, its fullest window and the bar – or, as the
+ * only sign-in, the window and its reset in place of the name.
  */
-function LimitItem({ bar, now }: { bar: LimitBar; now: number }) {
+function LimitLine({
+  account,
+  solo,
+  now,
+  texts,
+}: {
+  account: LimitAccount;
+  solo: boolean;
+  now: number;
+  texts: LimitTexts;
+}) {
   const t = useT();
   const format = useFormat();
-  const name = bar.window;
-  const label = isKnownLimitWindow(name)
-    ? t(`navigation.limits.windows.${name}`)
-    : t('navigation.limits.window', { name });
-  const short = isKnownLimitWindow(name) ? t(`navigation.limits.windowsShort.${name}`) : name;
-  // Within a day the time is enough ("resets at 22:35"), later windows name the date (bars only
-  // carry future resets – limitBars leaves the past ones out).
-  const resets =
-    bar.resetsAt === null
-      ? null
-      : Date.parse(bar.resetsAt) - now < DAY_MS
-        ? t('navigation.limits.resetsAt', { time: format.time(bar.resetsAt) })
-        : t('navigation.limits.resetsOn', { date: format.dateTime(bar.resetsAt) });
-  const percent = format.percent(bar.percent);
+  const bar = account.bottleneck;
+  const name = texts.account(account);
+  let lead: string | null = null;
+  if (solo && bar !== null) {
+    lead =
+      account.blockedUntil !== null || bar.resetsAt === null
+        ? texts.short(bar.window)
+        : t('navigation.limits.solo', { window: texts.short(bar.window), when: texts.when(bar.resetsAt, now) });
+  }
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          data-limit={bar.window}
-          className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-2xs"
-        >
-          <span aria-hidden className="max-w-24 truncate">
-            {short}
-          </span>
-          <Gauge
-            value={bar.percent}
-            label={label}
-            valueLabel={resets === null ? undefined : t('navigation.limits.valueText', { percent, resets })}
-            barClassName="h-1 w-10"
-          />
-        </div>
-      </TooltipTrigger>
-      <TooltipContent side="top" align="start">
-        <div className="grid gap-0.5">
-          <span className="font-medium">{label}</span>
-          {resets === null ? null : <span className="tabular-nums">{resets}</span>}
-          {bar.resetsAt === null ? null : <ResetIn bar={bar} resetsAt={bar.resetsAt} />}
-        </div>
-      </TooltipContent>
-    </Tooltip>
+    <div
+      role={solo ? undefined : 'group'}
+      aria-label={solo ? undefined : name}
+      data-account={account.key}
+      data-limit={bar?.window}
+      className="contents"
+    >
+      {solo ? (
+        <span aria-hidden className="text-sidebar-foreground truncate">
+          {lead}
+        </span>
+      ) : (
+        <span className="text-foreground flex min-w-0 items-center gap-1.5 font-medium">
+          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', PROFILE_BG[account.color])} />
+          <span className="truncate">{name}</span>
+        </span>
+      )}
+      <span aria-hidden className="text-muted-foreground text-right">
+        {solo || bar === null ? null : texts.short(bar.window)}
+      </span>
+      {account.blockedUntil !== null ? (
+        <Blocked until={account.blockedUntil} now={now} texts={texts} className="justify-end" />
+      ) : bar === null ? (
+        <span />
+      ) : (
+        <Gauge
+          value={bar.percent}
+          label={texts.label(bar.window)}
+          valueLabel={texts.valueText(bar, now)}
+          reserveText={format.percent(100)}
+          className="flex w-full"
+          barClassName="h-1 w-auto flex-1"
+        />
+      )}
+    </div>
   );
 }
 
-type ProfileSummary = HostState['profiles'][number];
-
-interface AccountLimitsBlock {
-  /** Comparison key of the config folder (`rules.key` of the host); null = the default folder of Claude Code. */
-  key: string | null;
-  /** Every profile of this account (also those that have not reported yet), in profile order. */
-  profiles: ProfileSummary[];
-  bars: LimitBar[];
+/** Where a sign-in runs: per computer its profiles ("lab: Standard, Plain · This computer: Work"). */
+function whereText(account: LimitAccount, showHosts: boolean, texts: LimitTexts, t: Translate): string | null {
+  if (!showHosts) {
+    return account.profiles.length > 1 ? account.profiles.map((ref) => ref.profile.name).join(', ') : null;
+  }
+  const byHost = new Map<HostId, { name: string | null; profiles: string[] }>();
+  for (const ref of account.profiles) {
+    const entry = byHost.get(ref.hostId);
+    if (entry === undefined) byHost.set(ref.hostId, { name: ref.hostName, profiles: [ref.profile.name] });
+    else entry.profiles.push(ref.profile.name);
+  }
+  return [...byHost.values()]
+    .map((entry) => t('navigation.limits.where', { host: texts.host(entry.name), profiles: entry.profiles.join(', ') }))
+    .join(' · ');
 }
 
-/** The account of a profile: its config folder (sign-in and subscription live there, WP41-05). */
-function accountKey(profile: ProfileSummary, rules: PathRules): string | null {
-  const dir = profile.configDir?.trim() ?? '';
-  return dir === '' ? null : rules.key(dir);
+interface PanelProps {
+  overview: LimitOverview;
+  now: number;
+  texts: LimitTexts;
+  showHosts: boolean;
+  editing: string | null;
+  onEdit: (key: string | null) => void;
+}
+
+/** The panel (WP-163): every sign-in with all its windows, where it runs, its own name. */
+function LimitPanel({ overview, now, texts, showHosts, editing, onEdit }: PanelProps) {
+  const t = useT();
+  const format = useFormat();
+  const names = useSettings().accountNames;
+  const [failed, setFailed] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const committed = useRef(false);
+  const accounts = [...overview.accounts, ...overview.waiting];
+  let newest: string | null = null;
+  for (const account of overview.accounts) {
+    const at = account.info?.at ?? null;
+    if (at !== null && (newest === null || Date.parse(at) > Date.parse(newest))) newest = at;
+  }
+
+  const startEdit = (key: string): void => {
+    committed.current = false;
+    setFailed(false);
+    onEdit(key);
+  };
+  const commit = (account: LimitAccount, value: string): void => {
+    if (committed.current) return;
+    committed.current = true;
+    onEdit(null);
+    // Back to the rename button (the field goes away with the focus in it).
+    requestAnimationFrame(() => {
+      const buttons = panel.current?.querySelectorAll<HTMLElement>('[data-rename]') ?? [];
+      [...buttons].find((button) => button.dataset.rename === account.key)?.focus();
+    });
+    const trimmed = value.trim();
+    const fallback = texts.account({ ...account, customName: null });
+    const name = trimmed === fallback ? '' : trimmed;
+    if (name === (account.customName ?? '')) return;
+    updateSettings({ accountNames: renamedAccounts(names, account.key, name, LIMITS.accountNamesMax) }).catch(
+      () => {
+        setFailed(true);
+      },
+    );
+  };
+  const onKeyDown = (account: LimitAccount) => (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    commit(account, event.currentTarget.value);
+  };
+
+  const unlimited = overview.unlimited.map((host) =>
+    host.all || !showHosts
+      ? host.all
+        ? texts.host(host.hostName)
+        : host.profiles.map((profile) => profile.name).join(', ')
+      : t('navigation.limits.where', {
+          host: texts.host(host.hostName),
+          profiles: host.profiles.map((profile) => profile.name).join(', '),
+        }),
+  );
+
+  return (
+    <div ref={panel} data-slot="limit-panel" className="grid max-h-[70vh] overflow-y-auto text-xs">
+      <div className="flex items-baseline gap-2 px-3 pt-2 pb-1.5">
+        <h2 className="text-ui font-semibold">{t('navigation.limits.label')}</h2>
+        {newest === null ? null : (
+          <span className="text-muted-foreground ml-auto text-2xs">
+            {t('navigation.limits.asOf', { when: format.relative(newest, now) })}
+          </span>
+        )}
+      </div>
+      {failed ? (
+        <Alert tone="error" className="mx-3 mb-2">
+          {t('navigation.limits.renameFailed')}
+        </Alert>
+      ) : null}
+      {accounts.map((account) => {
+        const name = texts.account(account);
+        const where = whereText(account, showHosts, texts, t);
+        return (
+          <section
+            key={account.key}
+            aria-label={name}
+            data-account={account.key}
+            className="border-border grid gap-1 border-t px-3 py-2"
+          >
+            <div className="flex min-h-6 min-w-0 items-center gap-1.5">
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-full', PROFILE_BG[account.color])} />
+              {editing === account.key ? (
+                <Input
+                  autoFocus
+                  aria-label={t('navigation.limits.nameLabel')}
+                  defaultValue={account.customName ?? ''}
+                  placeholder={texts.account({ ...account, customName: null })}
+                  maxLength={LIMITS.accountNameChars}
+                  className="h-6 min-w-0 flex-1 px-1.5 text-xs"
+                  onKeyDown={onKeyDown(account)}
+                  onBlur={(event) => {
+                    commit(account, event.currentTarget.value);
+                  }}
+                />
+              ) : (
+                <span className="truncate font-medium">{name}</span>
+              )}
+              {account.plan === null ? null : <Badge variant="outline">{planLabel(account.plan)}</Badge>}
+              {editing === account.key ? null : (
+                <IconButton
+                  label={t('navigation.limits.rename', { name })}
+                  size="icon-xs"
+                  className="text-muted-foreground ml-auto"
+                  data-rename={account.key}
+                  onClick={() => {
+                    startEdit(account.key);
+                  }}
+                >
+                  <PencilIcon aria-hidden />
+                </IconButton>
+              )}
+            </div>
+            {where === null ? null : <p className="text-muted-foreground pl-3.5 text-2xs">{where}</p>}
+            {account.bars.length === 0 ? (
+              account.blockedUntil === null ? (
+                <p className="text-muted-foreground pl-3.5 text-2xs">{t('navigation.limits.waiting')}</p>
+              ) : (
+                <Blocked until={account.blockedUntil} now={now} texts={texts} className="pl-3.5 text-2xs" />
+              )
+            ) : (
+              <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 pl-3.5 text-2xs">
+                {account.bars.map((bar) => {
+                  const reached = account.blockedUntil !== null && bar.percent >= 100;
+                  return (
+                    <div key={bar.window} data-limit={bar.window} className="contents">
+                      <span aria-hidden className="text-sidebar-foreground truncate">
+                        {texts.short(bar.window)}
+                      </span>
+                      <Gauge
+                        value={bar.percent}
+                        label={texts.label(bar.window)}
+                        valueLabel={texts.valueText(bar, now)}
+                        reserveText={format.percent(100)}
+                        className="flex w-full"
+                        barClassName="h-1 w-auto flex-1"
+                      />
+                      <span
+                        aria-hidden
+                        className={cn('text-muted-foreground text-right tabular-nums', reached && 'text-destructive')}
+                      >
+                        {bar.resetsAt === null
+                          ? null
+                          : reached
+                            ? t('navigation.limits.until', { when: texts.when(bar.resetsAt, now) })
+                            : texts.when(bar.resetsAt, now)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {unlimited.length === 0 ? null : (
+        <p className="border-border text-muted-foreground border-t px-3 py-2 text-2xs">
+          {t('navigation.limits.unlimited', { list: format.list(unlimited) })}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /**
- * One block per account (WP41-05): the server keeps the limits per profile (ADR-114), but profiles
- * with the same config folder share one sign-in – their values are the same subscription. Within an
- * account the newest report (`at`) counts.
- */
-function accountLimits(hostState: HostState | null, now: number): AccountLimitsBlock[] {
-  if (hostState === null) return [];
-  // WP-104: config folders follow the paths of the host (case-sensitive on Linux).
-  const rules = pathRules(pathFlavorOf(hostState.platform));
-  const accounts = new Map<string | null, { profiles: ProfileSummary[]; newest: RateLimitInfo | null }>();
-  for (const profile of hostState.profiles) {
-    const key = accountKey(profile, rules);
-    let account = accounts.get(key);
-    if (account === undefined) {
-      account = { profiles: [], newest: null };
-      accounts.set(key, account);
-    }
-    account.profiles.push(profile);
-    const info = hostState.accountLimits[profile.id];
-    if (
-      info !== undefined &&
-      (account.newest === null || Date.parse(info.at) > Date.parse(account.newest.at))
-    ) {
-      account.newest = info;
-    }
-  }
-  const result: AccountLimitsBlock[] = [];
-  for (const [key, account] of accounts) {
-    if (account.newest === null) continue;
-    const bars = limitBars(account.newest, now);
-    if (bars.length > 0) result.push({ key, profiles: account.profiles, bars });
-  }
-  return result;
-}
-
-/**
- * Subscription limits at the bottom of the sidebar (Plan "Abo-Limit-Anzeige"): per account – the
- * profiles sharing a config folder, WP41-05 – with an entry in `HostState.accountLimits` (the server
- * keeps subscription sessions only) the 5-hour and the weekly window in one line ("5 h ▬ 34 %
- * Week ▬ 61 %", WP-127; more windows wrap), "resets at HH:MM" in the tooltip; the profile names and
- * colors only when several accounts report. Display only. A window disappears at its reset (R4W-06,
- * V3-07) – the clock re-renders exactly then (and a day before, when the text switches from the date
- * to the time).
+ * Subscription limits at the bottom of the sidebar (WP-163, ADR-324; Plan "Abo-Limit-Anzeige"): one
+ * line per sign-in over every computer – profiles with the same config folder or the same
+ * fingerprint (`auth.accountId`) are one sign-in – with its fullest window; API key profiles never
+ * get a line. A click opens the panel: every window with its reset, where the sign-in runs, an own
+ * name (`settings.accountNames`). A window disappears at its reset (R4W-06, V3-07) – the clock
+ * re-renders exactly then (and a day before, when the text switches from the date to the time).
  */
 export function AccountLimits() {
   const t = useT();
-  const hostState = useHostState();
+  const hosts = useLimitHosts();
+  const sources = useStore(clientStore, useShallow(selectKeySources));
+  const names = useSettings().accountNames;
+  const texts = useLimitTexts();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const deadlines = useMemo(
-    () => limitDeadlines(Object.values(hostState?.accountLimits ?? {}), DAY_MS),
-    [hostState],
+    () => limitDeadlines(hosts.flatMap((host) => Object.values(host.state.accountLimits)), DAY_MS),
+    [hosts],
   );
   const now = useNowUntil(deadlines);
-  const accounts = useMemo(() => accountLimits(hostState, now), [hostState, now]);
-  if (accounts.length === 0) return null;
-  const several = accounts.length > 1;
+  const overview = useMemo(() => limitOverview(hosts, sources, names, now), [hosts, sources, names, now]);
+  if (overview.accounts.length === 0) return null;
+  const solo = overview.accounts.length === 1;
+  const lines =
+    overview.accounts.length > MAX_LINES ? overview.accounts.slice(0, MAX_LINES - 1) : overview.accounts;
+  const hidden = overview.accounts.length - lines.length;
   return (
     <section
       aria-label={t('navigation.limits.label')}
       data-slot="account-limits"
-      className="border-sidebar-border grid shrink-0 gap-1.5 border-t px-3 py-1.5"
+      className="border-sidebar-border relative shrink-0 border-t"
     >
-      {accounts.map((account) => {
-        const names = account.profiles.map((profile) => profile.name).join(', ');
-        return (
-          <div
-            key={account.key ?? ''}
-            data-account-profiles={account.profiles.map((profile) => profile.id).join(' ')}
-            role={several ? 'group' : undefined}
-            aria-label={
-              several
-                ? account.profiles.length === 1
-                  ? t('navigation.limits.profile', { name: names })
-                  : t('navigation.limits.profiles', { names })
-                : undefined
-            }
-            className="grid gap-0.5"
-          >
-            {several ? (
-              <div aria-hidden className="flex min-w-0 items-center gap-1.5 text-2xs font-medium">
-                <span className="flex shrink-0 items-center gap-0.5">
-                  {account.profiles.map((profile) => (
-                    <span key={profile.id} className={cn('size-2 rounded-full', PROFILE_BG[profile.color])} />
-                  ))}
-                </span>
-                <span className="truncate">{names}</span>
-              </div>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              {account.bars.map((bar) => (
-                <LimitItem key={bar.window} bar={bar} now={now} />
-              ))}
-            </div>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setEditing(null);
+        }}
+      >
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-slot="account-limits-details"
+            aria-label={t('navigation.limits.details')}
+            className="hover:bg-sidebar-accent/50 data-[state=open]:bg-sidebar-accent/50 focus-visible:ring-ring absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+          />
+        </PopoverTrigger>
+        <PopoverAnchor asChild>
+          <div className="pointer-events-none relative grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-center gap-x-2 gap-y-1 px-3 py-1.5 text-2xs">
+            {lines.map((account) => (
+              <LimitLine key={account.key} account={account} solo={solo} now={now} texts={texts} />
+            ))}
+            {hidden === 0 ? null : (
+              <span className="text-muted-foreground col-span-3">{t('navigation.limits.more', { count: hidden })}</span>
+            )}
           </div>
-        );
-      })}
+        </PopoverAnchor>
+        <PopoverContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="w-80 p-0"
+          onOpenAutoFocus={(event) => {
+            // The panel itself, not its first rename button (its tooltip would cover the header).
+            event.preventDefault();
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+          }}
+          onEscapeKeyDown={(event) => {
+            // Escape in the name field only ends the editing.
+            if (editing === null) return;
+            event.preventDefault();
+            setEditing(null);
+          }}
+        >
+          <LimitPanel
+            overview={overview}
+            now={now}
+            texts={texts}
+            showHosts={hosts.length > 1}
+            editing={editing}
+            onEdit={setEditing}
+          />
+        </PopoverContent>
+      </Popover>
     </section>
   );
 }

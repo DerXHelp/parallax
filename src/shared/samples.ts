@@ -174,7 +174,7 @@ export function sampleClaudeInstallStatus(p: Partial<ClaudeInstallStatus> = {}):
     version: '2.1.300',
     versionStatus: 'ok',
     testedVersion: null,
-    auth: { state: 'logged_in', method: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' },
+    auth: { state: 'logged_in', method: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', accountId: null },
     error: null,
     checkedAt: sampleTime(),
     ...p,
@@ -285,6 +285,7 @@ export function sampleSettings(p: Partial<Settings> = {}): Settings {
     projects: {},
     favorites: [],
     folderIcons: [],
+    accountNames: {},
     ...p,
   };
 }

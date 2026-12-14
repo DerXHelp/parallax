@@ -235,31 +235,22 @@ describe('pane banners (WP-35 §9)', () => {
   });
 });
 
-describe('subscription limits (WP-35 §10)', () => {
-  it('per account with limits: 5-hour and weekly bars, reset time, names with several accounts', async () => {
-    // WP41-05: one block per account – "Work" has its own config folder in the scenario.
+describe('subscription limits (WP-35 §10, WP-163)', () => {
+  it('one line per sign-in with its fullest window; names only with several sign-ins', async () => {
+    // WP41-05: "Work" has its own config folder in the scenario – a sign-in of its own.
     const scenario = await start();
     const limits = screen.getByRole('region', { name: 'Subscription limits' });
-    const standard = within(limits).getByRole('group', { name: 'Profile Standard' });
-    const meters = within(standard).getAllByRole('meter');
-    expect(
-      meters.map((meter) => [meter.getAttribute('aria-label'), meter.getAttribute('aria-valuenow')]),
-    ).toEqual([
-      ['5-hour limit', '42'],
-      ['Weekly limit', '78'],
-    ]);
-    // WP-127: one line per account – the reset is in the tooltip and the meter's value text.
-    expect(meters.map((meter) => meter.getAttribute('aria-valuetext'))).toEqual([
-      expect.stringMatching(/^42% · Resets at /),
-      expect.stringMatching(/^78% · Resets on /),
-    ]);
-    expect(standard.textContent).toContain('5 h');
+    const standard = within(limits).getByRole('group', { name: 'Standard' });
+    // WP-163: the fullest window only (5 h 42 %, week 78 %); the panel shows both.
+    const meter = within(standard).getByRole('meter');
+    expect([meter.getAttribute('aria-label'), meter.getAttribute('aria-valuenow')]).toEqual(['Weekly limit', '78']);
+    expect(meter.getAttribute('aria-valuetext')).toMatch(/^78% · Resets on /);
     expect(standard.textContent).toContain('Week');
-    const work = within(limits).getByRole('group', { name: 'Profile Work' });
+    const work = within(limits).getByRole('group', { name: 'Work' });
     // No windows: the event's own window (rateLimitType + utilization).
     expect(within(work).getByRole('meter', { name: '5-hour limit' }).dataset.level).toBe('danger');
 
-    // Only one profile left with limits: no names any more.
+    // Only one sign-in left with limits: no names any more, the reset in the line instead.
     act(() => {
       const state = scenario.host.hostState;
       const { [NAVIGATION_WORK_PROFILE]: _removed, ...rest } = state.accountLimits;
@@ -268,7 +259,8 @@ describe('subscription limits (WP-35 §10)', () => {
     await waitFor(() => {
       expect(within(limits).queryByRole('group')).toBeNull();
     });
-    expect(within(limits).getAllByRole('meter')).toHaveLength(2);
+    expect(within(limits).getAllByRole('meter')).toHaveLength(1);
+    expect(limits.textContent).toMatch(/^Week · /);
 
     // Nothing reported: no section at all.
     act(() => {

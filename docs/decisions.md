@@ -4270,3 +4270,19 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Strg+Enter. „Weiter“ ist keine Antwort-Schaltfläche; Strg+Enter darauf tut nichts. Nach „Weiter“ steht der Fokus auf
   einer offenen Frage, „Antworten“ ist dort gesperrt – ein Doppelklick kann nicht antworten.
 - **Folgen:** `QuestionDraft`/`buildQuestionAnswer` liegen in `lib/question.ts`; das Antwortformat bleibt gleich.
+
+## ADR-324 – Abo-Limits je Anmeldung: Fingerabdruck statt E-Mail, eigener Name
+- **Datum/WP:** 14.12.2026, WP-163, Koordinator (Entwurf B, Erkennung und Benennung vom Nutzer gewählt).
+- **Entscheidung:** Jeder Rechner bildet aus E-Mail und Organisation von `claude auth status` je Profil einen
+  Fingerabdruck (`auth.accountId`: SHA-256 über festen Kontext, E-Mail klein geschrieben und Organisation, 16
+  Hex-Ziffern; nur angemeldet). Die Limit-Anzeige fasst Abo-Profile mit gleichem Fingerabdruck – auf jedem Rechner – oder
+  gleichem Konfigurationsordner auf einem Rechner zu einer Anmeldung zusammen und zeigt je Anmeldung eine Zeile mit dem
+  vollsten Fenster. Eine Anmeldung heißt wie ihr erstes Profil oder wie der Nutzer sie nennt (`settings.accountNames`).
+- **Begründung:** Profile teilen oft eine Anmeldung (gleicher Ordner) oder dieselbe Anmeldung läuft auf mehreren Rechnern;
+  ohne Kennung erschiene sie mehrfach. Gleiche Reset-Zeiten als Merkmal sind unsicher (veraltete Werte), eine Zuordnung von
+  Hand ist Arbeit je Profil und Rechner, die E-Mail im Browser hebt F.17 auf. Der Fingerabdruck verrät die Adresse nicht
+  und bleibt innerhalb der eigenen Parallax-Instanzen; wer die Adresse schon kennt, könnte sie bestätigen – hingenommen.
+- **Folgen:** E-Mail und Organisation verlassen `authStatus.ts` weiter nie, auch nicht im Log. Ältere Server senden
+  `accountId: null` – ihre Profile zählen dann nur über den Ordner. Profile, deren neueste Session ein `apiKeySource`
+  außer `none` meldet, gelten als ohne Abo-Limit (alte Balken verschwinden sofort). Die Tooltips je Balken (WP-65 §1.4,
+  WP-127) entfallen; Details zeigt das Panel per Klick.
