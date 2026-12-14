@@ -2,6 +2,7 @@ import { languageSchema, themeSchema } from '@shared/common';
 import { zoomSchema } from '@shared/model';
 import { useT } from '@web/i18n';
 import { ZOOM_LEVELS } from '@web/lib/zoom';
+import { HiddenLimitAccounts } from '@web/shell/navigation/AccountLimits';
 import { HOOK_DISPLAYS } from '@web/state/hook-display';
 import { TRANSCRIPT_VIEWS } from '@web/state/transcript-view';
 import { Label } from '@web/ui/label';
@@ -14,7 +15,8 @@ import type { SettingsEditor } from '../state/settings-editor';
  * Language and theme – the same choice as the settings menu (which keeps its quick choice); WP-63:
  * the transcript view (compact / all steps; WP-65: a server setting like the others); WP-69: hook
  * runs in the transcript (all / failed and blocking only – default / off); WP-92: the zoom of every
- * window (the steps of Chrome; a value between two steps, e.g. edited by hand, is listed as well).
+ * window (the steps of Chrome; a value between two steps, e.g. edited by hand, is listed as well);
+ * WP-163: the sign-ins hidden from the limit display (this browser, `limits-view.ts`).
  */
 export function GeneralSection({ editor }: { editor: SettingsEditor }) {
   const t = useT();
@@ -152,6 +154,12 @@ export function GeneralSection({ editor }: { editor: SettingsEditor }) {
             ))}
           </RadioGroup>
         )}
+      />
+      <SettingField
+        name="limits"
+        label={t('preferences.general.limits')}
+        description={t('preferences.general.limitsHint')}
+        below={() => <HiddenLimitAccounts />}
       />
     </SettingList>
   );

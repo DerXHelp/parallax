@@ -173,6 +173,8 @@ export interface LimitOverview {
   accounts: LimitAccount[];
   /** Subscription sign-ins without current values (panel only). */
   waiting: LimitAccount[];
+  /** Sign-ins the user hid (with or without values): only under "Not shown" and in the settings. */
+  hidden: LimitAccount[];
   unlimited: UnlimitedHost[];
 }
 
@@ -285,13 +287,16 @@ function accountOf(
  * The limit display over every computer (WP-163, ADR-324): subscription profiles grouped into
  * sign-ins – the same config folder on one computer (WP41-05) or the same fingerprint
  * (`auth.accountId`) on any – each with its newest report; API key profiles apart. Computers in
- * the given order, profiles in profile order, so a line keeps its place.
+ * the given order, profiles in profile order, so a line keeps its place. Sign-ins whose key is in
+ * `hidden` go to `hidden` only (their labels still count for the computer qualifier, so a sign-in
+ * keeps its label in every list).
  */
 export function limitOverview(
   hosts: readonly LimitHostInput[],
   sources: KeySources,
   names: Readonly<Record<string, string>>,
   now: number,
+  hidden: ReadonlySet<string> = new Set(),
 ): LimitOverview {
   const members: Member[] = [];
   const unlimited: UnlimitedHost[] = [];
@@ -335,9 +340,11 @@ export function limitOverview(
       continue;
     account.qualifier = { hostName: account.profiles[0]?.hostName ?? null };
   }
+  const shown = all.filter((account) => !hidden.has(account.key));
   return {
-    accounts: all.filter((account) => account.bars.length > 0 || account.blockedUntil !== null),
-    waiting: all.filter((account) => account.bars.length === 0 && account.blockedUntil === null),
+    accounts: shown.filter((account) => account.bars.length > 0 || account.blockedUntil !== null),
+    waiting: shown.filter((account) => account.bars.length === 0 && account.blockedUntil === null),
+    hidden: all.filter((account) => hidden.has(account.key)),
     unlimited,
   };
 }

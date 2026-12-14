@@ -13,7 +13,7 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Abo-Limits unten in der Seitenleiste: je Anmeldung eine Zeile mit dem Fenster, das am vollsten ist – über alle
   verbundenen Rechner. Dieselbe Anmeldung erscheint nur einmal, auch auf mehreren Profilen und Rechnern, und Profile
   mit API-Key oder eigenem Endpunkt haben keine Zeile mehr. Ein Klick zeigt alle Fenster mit Reset-Zeit, Abo-Art und
-  wo eine Anmeldung läuft; dort lässt sie sich umbenennen und für die zugeklappte Leiste anheften. Zugeklappt bleibt
+  wo eine Anmeldung läuft; dort lässt sie sich umbenennen, für die zugeklappte Leiste anheften oder ausblenden. Zugeklappt bleibt
   eine Zeile: die angeheftete Anmeldung oder die, deren Limit am knappsten ist (WP-163).
 
 ## [2.5.0] – 2026-12-13

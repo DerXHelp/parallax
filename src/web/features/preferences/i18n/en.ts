@@ -58,6 +58,10 @@ export const en = {
     hooksHint:
       'Failed runs show as errors with their output. All: successful ones too, as steps. Off: none – a failed start hook still shows.',
     hookDisplays: { all: 'All', failed: 'Failed and blocking only', off: 'Off' },
+    /** WP-163: hidden sign-ins of the limit display. */
+    limits: 'Subscription limits',
+    limitsHint:
+      'Hidden sign-ins do not appear in the limit display at the bottom of the sidebar. Hide one in the window of the limit display, in its menu “…”. Applies to this browser.',
   },
   notifications: {
     events: 'Events',

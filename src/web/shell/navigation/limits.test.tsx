@@ -17,7 +17,7 @@ import { setLanguage } from '@web/i18n';
 import { refreshClock } from '@web/state/clock';
 import type * as SettingsModule from '@web/state/settings';
 import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
-import { AccountLimits } from './AccountLimits';
+import { AccountLimits, HiddenLimitAccounts } from './AccountLimits';
 import { LIMITS_VIEW_KEYS, resetLimitsView } from './limits-view';
 
 const mocks = vi.hoisted(() => ({ updates: [] as SettingsPatch[] }));
@@ -132,6 +132,17 @@ function openPanel(): HTMLElement {
   const panel = document.querySelector<HTMLElement>('[data-slot="limit-panel"]');
   if (panel === null) throw new Error('panel not open');
   return panel;
+}
+
+/** Opens the menu "…" of a sign-in in the panel and returns the menu. */
+function accountMenu(panel: HTMLElement, name: string): HTMLElement {
+  fireEvent.keyDown(within(panel).getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
+  return screen.getByRole('menu');
+}
+
+/** Opens "Not shown (n)" at the bottom of the panel. */
+function openNotShown(panel: HTMLElement): void {
+  fireEvent.click(within(panel).getByRole('button', { name: /^Not shown \(\d+\)$/ }));
 }
 
 /** A report of the 5-hour window, `seconds` after the sample time. */
@@ -395,7 +406,11 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
     });
     render(<AccountLimits />);
     expect(values()).toEqual(['20']);
-    expect(openPanel().textContent).toContain('No subscription limit: Internal');
+    // Folded under "Not shown" at the bottom of the panel.
+    const panel = openPanel();
+    expect(panel.textContent).not.toContain('Internal');
+    openNotShown(panel);
+    expect(panel.textContent).toContain('No subscription limit: Internal');
   });
 
   it('beyond four sign-ins the last line counts the rest', () => {
@@ -432,7 +447,7 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
     expect(lineNames()).toEqual(['Company', 'Private']);
 
     const panel = openPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Rename Private' }));
+    fireEvent.click(within(accountMenu(panel, 'Private')).getByRole('menuitem', { name: 'Rename' }));
     const field = within(panel).getByRole('textbox', { name: 'Name of this sign-in' });
     fireEvent.change(field, { target: { value: '  Home  ' } });
     fireEvent.keyDown(field, { key: 'Enter' });
@@ -440,7 +455,7 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
     expect(mocks.updates).toEqual([{ accountNames: { 'id:aaaaaaaaaaaaaaaa': 'Company', [key]: 'Home' } }]);
 
     // Empty (or the default label) goes back to the default label.
-    fireEvent.click(within(panel).getByRole('button', { name: 'Rename Company' }));
+    fireEvent.click(within(accountMenu(panel, 'Company')).getByRole('menuitem', { name: 'Rename' }));
     const again = within(panel).getByRole('textbox', { name: 'Name of this sign-in' });
     fireEvent.change(again, { target: { value: '' } });
     fireEvent.keyDown(again, { key: 'Enter' });
@@ -461,14 +476,20 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
     expect(localStorage.getItem(LIMITS_VIEW_KEYS.collapsed)).toBe('true');
     expect(screen.getByRole('button', { name: 'Expand limits' }).getAttribute('aria-expanded')).toBe('false');
 
-    // The panel pins a sign-in for the collapsed line; pinning it again goes back to the fullest.
-    const pin = within(openPanel()).getByRole('button', { name: 'Show Work when collapsed' });
-    expect(pin.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(pin);
-    expect(pin.getAttribute('aria-pressed')).toBe('true');
+    // The menu of a sign-in pins it for the collapsed line; unpinning goes back to the fullest.
+    const panel = openPanel();
+    const pin = (): HTMLElement =>
+      within(accountMenu(panel, 'Work')).getByRole('menuitemcheckbox', { name: 'Show when collapsed' });
+    const item = pin();
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
     expect(lineNames()).toEqual(['Work']);
-    expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).toBe(pin.dataset.pin);
-    fireEvent.click(pin);
+    const work = within(panel).getByRole('region', { name: 'Work' });
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).toBe(work.dataset.account);
+    expect(work.textContent).toContain('Shown when collapsed');
+    const again = pin();
+    expect(again.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(again);
     expect(lineNames()).toEqual(['Private']);
     expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).toBeNull();
 
@@ -501,6 +522,87 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
     expect(meters()).toEqual(['5-hour limit']);
     expect(region()?.dataset.collapsed).toBeUndefined();
     expect(screen.queryByRole('button', { name: /^(Collapse|Expand) limits$/ })).toBeNull();
-    expect(within(openPanel()).queryByRole('button', { name: /when collapsed/ })).toBeNull();
+    const menu = accountMenu(openPanel(), 'Standard');
+    expect(within(menu).queryByRole('menuitemcheckbox')).toBeNull();
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Rename', 'Hide']);
+  });
+});
+
+describe('hidden sign-ins (WP-163)', () => {
+  const WORK = sampleProfileSummary({
+    id: sampleId('pf', 2),
+    name: 'Work',
+    color: 'blue',
+    isDefault: false,
+    builtin: false,
+    configDir: 'C:\\Users\\user\\.claude-work',
+  });
+  const PRIVATE = sampleProfileSummary({
+    id: sampleId('pf', 4),
+    name: 'Private',
+    color: 'pink',
+    isDefault: false,
+    builtin: false,
+    configDir: 'C:\\Users\\user\\.claude-private',
+  });
+  const WORK_KEY = `dir:local:${'C:\\Users\\user\\.claude-work'.toLowerCase()}`;
+
+  it('"Hide" removes a sign-in from the line and the panel; "Not shown" brings it back; a pin goes with it', () => {
+    setHosts({
+      profiles: [WORK, PRIVATE],
+      limits: { [WORK.id]: report(0.2, 0), [PRIVATE.id]: report(0.6, 0) },
+    });
+    render(<AccountLimits />);
+    const panel = openPanel();
+    fireEvent.click(
+      within(accountMenu(panel, 'Private')).getByRole('menuitemcheckbox', { name: 'Show when collapsed' }),
+    );
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).not.toBeNull();
+
+    fireEvent.click(within(accountMenu(panel, 'Private')).getByRole('menuitem', { name: 'Hide' }));
+    // One sign-in left: its window instead of a name, no collapse toggle.
+    expect(values()).toEqual(['20']);
+    expect(lineNames()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Collapse limits' })).toBeNull();
+    expect(
+      within(panel)
+        .getAllByRole('region')
+        .map((section) => section.getAttribute('aria-label')),
+    ).toEqual(['Work']);
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(LIMITS_VIEW_KEYS.hidden) ?? '[]')).toHaveLength(1);
+    // Folded: no name until opened.
+    expect(panel.textContent).not.toContain('Private');
+
+    openNotShown(panel);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Show Private' }));
+    expect(lineNames()).toEqual(['Work', 'Private']);
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.hidden)).toBeNull();
+  });
+
+  it('every sign-in hidden: no display; the settings list them, count offline ones and show all again', () => {
+    localStorage.setItem(LIMITS_VIEW_KEYS.hidden, JSON.stringify([WORK_KEY, 'id:on-another-computer']));
+    resetLimitsView();
+    setHosts({ profiles: [WORK], limits: { [WORK.id]: report(0.2, 0) } });
+    render(
+      <>
+        <AccountLimits />
+        <HiddenLimitAccounts />
+      </>,
+    );
+    expect(region()).toBeNull();
+    const list = document.querySelector<HTMLElement>('[data-slot="hidden-limit-accounts"]');
+    if (list === null) throw new Error('no list');
+    expect(list.textContent).toContain('Work');
+    expect(list.textContent).toContain('1 more on computers that are not connected');
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Show all' }));
+    expect(values()).toEqual(['20']);
+    expect(screen.getByText('No sign-in is hidden.')).toBeTruthy();
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.hidden)).toBeNull();
   });
 });
