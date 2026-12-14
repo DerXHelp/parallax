@@ -1,10 +1,11 @@
-import { LockIcon, PencilIcon } from 'lucide-react';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ChevronDownIcon, ChevronUpIcon, LockIcon, PencilIcon, PinIcon } from 'lucide-react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { LIMITS, LOCAL_HOST_ID, type HostId } from '@shared/common';
 import { useFormat, useI18n, useT, type TranslationParams } from '@web/i18n';
 import {
+  collapsedAccount,
   isKnownLimitWindow,
   keySourcesOf,
   limitDeadlines,
@@ -29,6 +30,7 @@ import { Gauge } from '@web/ui/gauge';
 import { IconButton } from '@web/ui/icon-button';
 import { Input } from '@web/ui/input';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@web/ui/popover';
+import { setLimitsCollapsed, setPinnedAccount, useLimitsView } from './limits-view';
 import { PROFILE_BG } from './profile-colors';
 
 const DAY_MS = 24 * 3_600_000;
@@ -67,7 +69,8 @@ function useLimitTexts() {
   const format = useFormat();
   return useMemo(
     () => ({
-      short: (window: string) => (isKnownLimitWindow(window) ? t(`navigation.limits.windowsShort.${window}`) : window),
+      short: (window: string) =>
+        isKnownLimitWindow(window) ? t(`navigation.limits.windowsShort.${window}`) : window,
       label: (window: string) =>
         isKnownLimitWindow(window)
           ? t(`navigation.limits.windows.${window}`)
@@ -100,7 +103,17 @@ function useLimitTexts() {
 type LimitTexts = ReturnType<typeof useLimitTexts>;
 
 /** A reached limit: lock and "until 14:35" (the full sentence for screen readers). */
-function Blocked({ until, now, texts, className }: { until: string; now: number; texts: LimitTexts; className?: string }) {
+function Blocked({
+  until,
+  now,
+  texts,
+  className,
+}: {
+  until: string;
+  now: number;
+  texts: LimitTexts;
+  className?: string;
+}) {
   const t = useT();
   const when = texts.when(until, now);
   return (
@@ -114,18 +127,21 @@ function Blocked({ until, now, texts, className }: { until: string; now: number;
 
 /**
  * One sign-in in the sidebar (WP-163, Entwurf B): name, its fullest window and the bar – or, as the
- * only sign-in, the window and its reset in place of the name.
+ * only sign-in, the window and its reset in place of the name. `trailing` is the fourth cell while the
+ * bar can be collapsed (the toggle on the first line).
  */
 function LimitLine({
   account,
   solo,
   now,
   texts,
+  trailing,
 }: {
   account: LimitAccount;
   solo: boolean;
   now: number;
   texts: LimitTexts;
+  trailing?: ReactNode;
 }) {
   const t = useT();
   const format = useFormat();
@@ -136,7 +152,10 @@ function LimitLine({
     lead =
       account.blockedUntil !== null || bar.resetsAt === null
         ? texts.short(bar.window)
-        : t('navigation.limits.solo', { window: texts.short(bar.window), when: texts.when(bar.resetsAt, now) });
+        : t('navigation.limits.solo', {
+            window: texts.short(bar.window),
+            when: texts.when(bar.resetsAt, now),
+          });
   }
   return (
     <div
@@ -173,12 +192,18 @@ function LimitLine({
           barClassName="h-1 w-auto flex-1"
         />
       )}
+      {trailing}
     </div>
   );
 }
 
 /** Where a sign-in runs: per computer its profiles ("lab: Standard, Plain · This computer: Work"). */
-function whereText(account: LimitAccount, showHosts: boolean, texts: LimitTexts, t: Translate): string | null {
+function whereText(
+  account: LimitAccount,
+  showHosts: boolean,
+  texts: LimitTexts,
+  t: Translate,
+): string | null {
   if (!showHosts) {
     return account.profiles.length > 1 ? account.profiles.map((ref) => ref.profile.name).join(', ') : null;
   }
@@ -189,7 +214,9 @@ function whereText(account: LimitAccount, showHosts: boolean, texts: LimitTexts,
     else entry.profiles.push(ref.profile.name);
   }
   return [...byHost.values()]
-    .map((entry) => t('navigation.limits.where', { host: texts.host(entry.name), profiles: entry.profiles.join(', ') }))
+    .map((entry) =>
+      t('navigation.limits.where', { host: texts.host(entry.name), profiles: entry.profiles.join(', ') }),
+    )
     .join(' · ');
 }
 
@@ -200,10 +227,13 @@ interface PanelProps {
   showHosts: boolean;
   editing: string | null;
   onEdit: (key: string | null) => void;
+  /** Several sign-ins with values: each can be pinned for the collapsed bar. */
+  canPin: boolean;
+  pinned: string | null;
 }
 
 /** The panel (WP-163): every sign-in with all its windows, where it runs, its own name. */
-function LimitPanel({ overview, now, texts, showHosts, editing, onEdit }: PanelProps) {
+function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, pinned }: PanelProps) {
   const t = useT();
   const format = useFormat();
   const names = useSettings().accountNames;
@@ -276,6 +306,8 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit }: PanelP
       {accounts.map((account) => {
         const name = texts.account(account);
         const where = whereText(account, showHosts, texts, t);
+        const pinnable = canPin && overview.accounts.includes(account);
+        const isPinned = pinnable && pinned === account.key;
         return (
           <section
             key={account.key}
@@ -303,17 +335,33 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit }: PanelP
               )}
               {account.plan === null ? null : <Badge variant="outline">{planLabel(account.plan)}</Badge>}
               {editing === account.key ? null : (
-                <IconButton
-                  label={t('navigation.limits.rename', { name })}
-                  size="icon-xs"
-                  className="text-muted-foreground ml-auto"
-                  data-rename={account.key}
-                  onClick={() => {
-                    startEdit(account.key);
-                  }}
-                >
-                  <PencilIcon aria-hidden />
-                </IconButton>
+                <div className="ml-auto flex shrink-0 items-center">
+                  {pinnable ? (
+                    <IconButton
+                      label={t('navigation.limits.pin', { name })}
+                      size="icon-xs"
+                      aria-pressed={isPinned}
+                      className={cn('text-muted-foreground', isPinned && 'text-foreground')}
+                      data-pin={account.key}
+                      onClick={() => {
+                        setPinnedAccount(isPinned ? null : account.key);
+                      }}
+                    >
+                      <PinIcon aria-hidden className={cn(isPinned && 'fill-current')} />
+                    </IconButton>
+                  ) : null}
+                  <IconButton
+                    label={t('navigation.limits.rename', { name })}
+                    size="icon-xs"
+                    className="text-muted-foreground"
+                    data-rename={account.key}
+                    onClick={() => {
+                      startEdit(account.key);
+                    }}
+                  >
+                    <PencilIcon aria-hidden />
+                  </IconButton>
+                </div>
               )}
             </div>
             {where === null ? null : <p className="text-muted-foreground pl-3.5 text-2xs">{where}</p>}
@@ -342,7 +390,10 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit }: PanelP
                       />
                       <span
                         aria-hidden
-                        className={cn('text-muted-foreground text-right tabular-nums', reached && 'text-destructive')}
+                        className={cn(
+                          'text-muted-foreground text-right tabular-nums',
+                          reached && 'text-destructive',
+                        )}
                       >
                         {bar.resetsAt === null
                           ? null
@@ -372,8 +423,10 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit }: PanelP
  * line per sign-in over every computer – profiles with the same config folder or the same
  * fingerprint (`auth.accountId`) are one sign-in – with its fullest window; API key profiles never
  * get a line. A click opens the panel: every window with its reset, where the sign-in runs, an own
- * name (`settings.accountNames`). A window disappears at its reset (R4W-06, V3-07) – the clock
- * re-renders exactly then (and a day before, when the text switches from the date to the time).
+ * name (`settings.accountNames`). With several sign-ins the bar collapses to one line: the pinned
+ * sign-in or the fullest (`limits-view.ts`, `collapsedAccount`). A window disappears at its reset
+ * (R4W-06, V3-07) – the clock re-renders exactly then (and a day before, when the text switches from
+ * the date to the time).
  */
 export function AccountLimits() {
   const t = useT();
@@ -383,21 +436,49 @@ export function AccountLimits() {
   const texts = useLimitTexts();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const view = useLimitsView();
   const deadlines = useMemo(
-    () => limitDeadlines(hosts.flatMap((host) => Object.values(host.state.accountLimits)), DAY_MS),
+    () =>
+      limitDeadlines(
+        hosts.flatMap((host) => Object.values(host.state.accountLimits)),
+        DAY_MS,
+      ),
     [hosts],
   );
   const now = useNowUntil(deadlines);
   const overview = useMemo(() => limitOverview(hosts, sources, names, now), [hosts, sources, names, now]);
   if (overview.accounts.length === 0) return null;
   const solo = overview.accounts.length === 1;
-  const lines =
-    overview.accounts.length > MAX_LINES ? overview.accounts.slice(0, MAX_LINES - 1) : overview.accounts;
-  const hidden = overview.accounts.length - lines.length;
+  const collapsed = !solo && view.collapsed;
+  const shown = collapsed ? collapsedAccount(overview.accounts, view.pinned) : null;
+  const lines = collapsed
+    ? shown === null
+      ? []
+      : [shown]
+    : overview.accounts.length > MAX_LINES
+      ? overview.accounts.slice(0, MAX_LINES - 1)
+      : overview.accounts;
+  const hidden = collapsed ? 0 : overview.accounts.length - lines.length;
+  const toggle = solo ? null : (
+    <IconButton
+      label={collapsed ? t('navigation.limits.expand') : t('navigation.limits.collapse')}
+      size="icon-xs"
+      aria-expanded={!collapsed}
+      tooltipSide="top"
+      data-slot="account-limits-toggle"
+      className="text-muted-foreground pointer-events-auto -my-1"
+      onClick={() => {
+        setLimitsCollapsed(!collapsed);
+      }}
+    >
+      {collapsed ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
+    </IconButton>
+  );
   return (
     <section
       aria-label={t('navigation.limits.label')}
       data-slot="account-limits"
+      data-collapsed={collapsed ? 'true' : undefined}
       className="border-sidebar-border relative shrink-0 border-t"
     >
       <Popover
@@ -416,12 +497,28 @@ export function AccountLimits() {
           />
         </PopoverTrigger>
         <PopoverAnchor asChild>
-          <div className="pointer-events-none relative grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-center gap-x-2 gap-y-1 px-3 py-1.5 text-2xs">
-            {lines.map((account) => (
-              <LimitLine key={account.key} account={account} solo={solo} now={now} texts={texts} />
+          <div
+            className={cn(
+              'pointer-events-none relative grid items-center gap-x-2 gap-y-1 py-1.5 text-2xs',
+              solo
+                ? 'grid-cols-[minmax(0,1fr)_auto_5.5rem] px-3'
+                : 'grid-cols-[minmax(0,1fr)_auto_5.5rem_auto] pr-1.5 pl-3',
+            )}
+          >
+            {lines.map((account, index) => (
+              <LimitLine
+                key={account.key}
+                account={account}
+                solo={solo}
+                now={now}
+                texts={texts}
+                trailing={toggle === null ? undefined : index === 0 ? toggle : <span />}
+              />
             ))}
             {hidden === 0 ? null : (
-              <span className="text-muted-foreground col-span-3">{t('navigation.limits.more', { count: hidden })}</span>
+              <span className="text-muted-foreground col-span-3">
+                {t('navigation.limits.more', { count: hidden })}
+              </span>
             )}
           </div>
         </PopoverAnchor>
@@ -449,6 +546,8 @@ export function AccountLimits() {
             showHosts={hosts.length > 1}
             editing={editing}
             onEdit={setEditing}
+            canPin={!solo}
+            pinned={view.pinned}
           />
         </PopoverContent>
       </Popover>

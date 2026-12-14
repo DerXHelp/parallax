@@ -385,6 +385,11 @@ export const en = {
     /** Profiles with an API key, an own endpoint or a third-party provider (`list` joined). */
     unlimited: 'No subscription limit: {list}',
     rename: 'Rename {name}',
+    /** WP-163: the bar with several sign-ins collapses to one line (the pinned or the fullest). */
+    collapse: 'Collapse limits',
+    expand: 'Expand limits',
+    /** Panel: pin a sign-in for the collapsed bar (a toggle button). */
+    pin: 'Show {name} when collapsed',
     nameLabel: 'Name of this sign-in',
     renameFailed: 'The name could not be saved.',
   },

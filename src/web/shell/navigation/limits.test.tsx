@@ -18,6 +18,7 @@ import { refreshClock } from '@web/state/clock';
 import type * as SettingsModule from '@web/state/settings';
 import { clientStore, emptyHostRecord, resetClientStore } from '@web/state/store';
 import { AccountLimits } from './AccountLimits';
+import { LIMITS_VIEW_KEYS, resetLimitsView } from './limits-view';
 
 const mocks = vi.hoisted(() => ({ updates: [] as SettingsPatch[] }));
 
@@ -44,6 +45,8 @@ afterEach(() => {
   });
   vi.useRealTimers();
   resetClientStore();
+  localStorage.clear();
+  resetLimitsView();
 });
 
 interface HostSetup {
@@ -67,11 +70,15 @@ function setHosts(local: HostSetup, remotes: Record<string, HostSetup & { name: 
     }),
     summaries: Object.fromEntries((setup.summaries ?? []).map((summary) => [summary.entryId, summary])),
   });
-  const remoteHosts = Object.entries(remotes).map(([hostId, setup]) => sampleRemoteHost({ hostId, name: setup.name }));
+  const remoteHosts = Object.entries(remotes).map(([hostId, setup]) =>
+    sampleRemoteHost({ hostId, name: setup.name }),
+  );
   clientStore.setState({
     hosts: {
       local: record('local', local, { remoteHosts }),
-      ...Object.fromEntries(Object.entries(remotes).map(([hostId, setup]) => [hostId, record(hostId, setup)])),
+      ...Object.fromEntries(
+        Object.entries(remotes).map(([hostId, setup]) => [hostId, record(hostId, setup)]),
+      ),
     },
   });
 }
@@ -295,7 +302,10 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
   });
 
   it('two profiles on the default folder are one sign-in: one line, the newest report', () => {
-    setHosts({ profiles: [PROFILE, PLAIN], limits: { [PROFILE.id]: report(0.03, -60), [PLAIN.id]: report(0.05, 0) } });
+    setHosts({
+      profiles: [PROFILE, PLAIN],
+      limits: { [PROFILE.id]: report(0.03, -60), [PLAIN.id]: report(0.05, 0) },
+    });
     render(<AccountLimits />);
     expect(meters()).toEqual(['5-hour limit']);
     expect(values()).toEqual(['5']);
@@ -316,7 +326,11 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
   it('on a Linux computer config folders that differ in case are two sign-ins (WP-104)', () => {
     const upper = { ...WORK, configDir: '/home/user/.Claude-work' };
     const lower = { ...WORK_FAST, configDir: '/home/user/.claude-work/' };
-    setHosts({ profiles: [upper, lower], limits: { [upper.id]: report(0.2, 0), [lower.id]: report(0.3, 0) }, platform: 'linux' });
+    setHosts({
+      profiles: [upper, lower],
+      limits: { [upper.id]: report(0.2, 0), [lower.id]: report(0.3, 0) },
+      platform: 'linux',
+    });
     render(<AccountLimits />);
     expect(lineNames()).toEqual(['Work', 'Work fast']);
     expect(values()).toEqual(['20', '30']);
@@ -325,10 +339,15 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
   it('the same fingerprint is one sign-in over folders and computers; the panel says where', () => {
     const local = signedIn(WORK, 'aaaaaaaaaaaaaaaa');
     const other = signedIn(PRIVATE, 'bbbbbbbbbbbbbbbb');
-    const remote = signedIn(sampleProfileSummary({ id: sampleId('pf', 7), name: 'Lab work' }), 'aaaaaaaaaaaaaaaa');
+    const remote = signedIn(
+      sampleProfileSummary({ id: sampleId('pf', 7), name: 'Lab work' }),
+      'aaaaaaaaaaaaaaaa',
+    );
     setHosts(
       { profiles: [local, other], limits: { [local.id]: report(0.2, -60), [other.id]: report(0.4, 0) } },
-      { [SAMPLE_REMOTE_HOST_ID]: { name: 'Lab', profiles: [remote], limits: { [remote.id]: report(0.7, 0) } } },
+      {
+        [SAMPLE_REMOTE_HOST_ID]: { name: 'Lab', profiles: [remote], limits: { [remote.id]: report(0.7, 0) } },
+      },
     );
     render(<AccountLimits />);
     expect(lineNames()).toEqual(['Work', 'Private']);
@@ -342,8 +361,13 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
   it('two sign-ins with the same profile name: the computer tells them apart', () => {
     const remote = signedIn(sampleProfileSummary({ id: sampleId('pf', 7) }), 'cccccccccccccccc');
     setHosts(
-      { profiles: [signedIn(PROFILE, 'aaaaaaaaaaaaaaaa'), PRIVATE], limits: { [PROFILE.id]: report(0.1, 0), [PRIVATE.id]: report(0.2, 0) } },
-      { [SAMPLE_REMOTE_HOST_ID]: { name: 'Lab', profiles: [remote], limits: { [remote.id]: report(0.3, 0) } } },
+      {
+        profiles: [signedIn(PROFILE, 'aaaaaaaaaaaaaaaa'), PRIVATE],
+        limits: { [PROFILE.id]: report(0.1, 0), [PRIVATE.id]: report(0.2, 0) },
+      },
+      {
+        [SAMPLE_REMOTE_HOST_ID]: { name: 'Lab', profiles: [remote], limits: { [remote.id]: report(0.3, 0) } },
+      },
     );
     render(<AccountLimits />);
     expect(lineNames()).toEqual(['Standard · This computer', 'Private', 'Standard · Lab']);
@@ -355,8 +379,18 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
       profiles: [WORK, internal],
       limits: { [WORK.id]: report(0.2, 0), [internal.id]: report(0.9, -3600) },
       summaries: [
-        sampleSummary({ entryId: sampleId('en', 1), profileId: internal.id, apiKeySource: 'none', lastActivityAt: sampleTime(-7200) }),
-        sampleSummary({ entryId: sampleId('en', 2), profileId: internal.id, apiKeySource: 'ANTHROPIC_API_KEY', lastActivityAt: sampleTime(-60) }),
+        sampleSummary({
+          entryId: sampleId('en', 1),
+          profileId: internal.id,
+          apiKeySource: 'none',
+          lastActivityAt: sampleTime(-7200),
+        }),
+        sampleSummary({
+          entryId: sampleId('en', 2),
+          profileId: internal.id,
+          apiKeySource: 'ANTHROPIC_API_KEY',
+          lastActivityAt: sampleTime(-60),
+        }),
       ],
     });
     render(<AccountLimits />);
@@ -366,20 +400,25 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
 
   it('beyond four sign-ins the last line counts the rest', () => {
     const profiles = [1, 2, 3, 4, 5].map((n) =>
-      sampleProfileSummary({ id: sampleId('pf', n), name: `P${String(n)}`, configDir: `C:\\claude-${String(n)}` }),
+      sampleProfileSummary({
+        id: sampleId('pf', n),
+        name: `P${String(n)}`,
+        configDir: `C:\\claude-${String(n)}`,
+      }),
     );
-    setHosts({ profiles, limits: Object.fromEntries(profiles.map((profile) => [profile.id, report(0.1, 0)])) });
+    setHosts({
+      profiles,
+      limits: Object.fromEntries(profiles.map((profile) => [profile.id, report(0.1, 0)])),
+    });
     render(<AccountLimits />);
     expect(lineNames()).toEqual(['P1', 'P2', 'P3']);
     expect(region()?.textContent).toContain('2 more');
     // The panel lists all of them.
-    expect(within(openPanel()).getAllByRole('region').map((section) => section.getAttribute('aria-label'))).toEqual([
-      'P1',
-      'P2',
-      'P3',
-      'P4',
-      'P5',
-    ]);
+    expect(
+      within(openPanel())
+        .getAllByRole('region')
+        .map((section) => section.getAttribute('aria-label')),
+    ).toEqual(['P1', 'P2', 'P3', 'P4', 'P5']);
   });
 
   it('an own name replaces the default label; renaming saves it per sign-in', () => {
@@ -406,5 +445,62 @@ describe('one line per sign-in (WP41-05, WP-163)', () => {
     fireEvent.change(again, { target: { value: '' } });
     fireEvent.keyDown(again, { key: 'Enter' });
     expect(mocks.updates[1]).toEqual({ accountNames: {} });
+  });
+
+  it('several sign-ins collapse to one line: the fullest, or the pinned one (kept in the browser)', () => {
+    setHosts({
+      profiles: [WORK, PRIVATE],
+      limits: { [WORK.id]: report(0.2, 0), [PRIVATE.id]: report(0.6, 0) },
+    });
+    render(<AccountLimits />);
+    expect(lineNames()).toEqual(['Work', 'Private']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse limits' }));
+    expect(lineNames()).toEqual(['Private']);
+    expect(region()?.dataset.collapsed).toBe('true');
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.collapsed)).toBe('true');
+    expect(screen.getByRole('button', { name: 'Expand limits' }).getAttribute('aria-expanded')).toBe('false');
+
+    // The panel pins a sign-in for the collapsed line; pinning it again goes back to the fullest.
+    const pin = within(openPanel()).getByRole('button', { name: 'Show Work when collapsed' });
+    expect(pin.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(pin);
+    expect(pin.getAttribute('aria-pressed')).toBe('true');
+    expect(lineNames()).toEqual(['Work']);
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).toBe(pin.dataset.pin);
+    fireEvent.click(pin);
+    expect(lineNames()).toEqual(['Private']);
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.pinned)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand limits' }));
+    expect(lineNames()).toEqual(['Work', 'Private']);
+    expect(localStorage.getItem(LIMITS_VIEW_KEYS.collapsed)).toBeNull();
+  });
+
+  it('a pinned sign-in that is gone falls back to the fullest; a reached limit counts as fullest', () => {
+    localStorage.setItem(LIMITS_VIEW_KEYS.collapsed, 'true');
+    localStorage.setItem(LIMITS_VIEW_KEYS.pinned, 'id:gone');
+    resetLimitsView();
+    const blocked = sampleRateLimitInfo({
+      status: 'rejected',
+      windows: { five_hour: { utilization: 1, resetsAt: sampleTime(3600) } },
+      rateLimitType: 'five_hour',
+      utilization: 1,
+      resetsAt: sampleTime(3600),
+    });
+    setHosts({ profiles: [WORK, PRIVATE], limits: { [WORK.id]: blocked, [PRIVATE.id]: report(0.9, 0) } });
+    render(<AccountLimits />);
+    expect(lineNames()).toEqual(['Work']);
+  });
+
+  it('a single sign-in has nothing to collapse or pin', () => {
+    localStorage.setItem(LIMITS_VIEW_KEYS.collapsed, 'true');
+    resetLimitsView();
+    setLimits(report(0.3, 0));
+    render(<AccountLimits />);
+    expect(meters()).toEqual(['5-hour limit']);
+    expect(region()?.dataset.collapsed).toBeUndefined();
+    expect(screen.queryByRole('button', { name: /^(Collapse|Expand) limits$/ })).toBeNull();
+    expect(within(openPanel()).queryByRole('button', { name: /when collapsed/ })).toBeNull();
   });
 });

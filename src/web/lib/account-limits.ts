@@ -242,12 +242,17 @@ function groupMembers(members: readonly Member[]): Member[][] {
   return [...groups.values()];
 }
 
-function accountOf(group: readonly Member[], names: Readonly<Record<string, string>>, now: number): LimitAccount {
+function accountOf(
+  group: readonly Member[],
+  names: Readonly<Record<string, string>>,
+  now: number,
+): LimitAccount {
   const first = group[0];
   if (first === undefined) throw new Error('empty account group');
   const accountId = group.find((member) => member.profile.claude.auth.accountId !== null)?.profile.claude.auth
     .accountId;
-  const key = accountId === undefined || accountId === null ? `dir:${first.hostId}:${first.dirKey}` : `id:${accountId}`;
+  const key =
+    accountId === undefined || accountId === null ? `dir:${first.hostId}:${first.dirKey}` : `id:${accountId}`;
   let info: RateLimitInfo | null = null;
   for (const member of group) {
     if (member.info !== undefined && (info === null || Date.parse(member.info.at) > Date.parse(info.at))) {
@@ -326,7 +331,8 @@ export function limitOverview(
     labels.set(label, (labels.get(label) ?? 0) + 1);
   }
   for (const account of all) {
-    if (account.customName !== null || (labels.get(account.profileName.toLocaleLowerCase()) ?? 0) < 2) continue;
+    if (account.customName !== null || (labels.get(account.profileName.toLocaleLowerCase()) ?? 0) < 2)
+      continue;
     account.qualifier = { hostName: account.profiles[0]?.hostName ?? null };
   }
   return {
@@ -353,4 +359,27 @@ export function renamedAccounts(
   const keys = Object.keys(next);
   for (const old of keys.slice(0, Math.max(0, keys.length - max))) Reflect.deleteProperty(next, old);
   return next;
+}
+
+/**
+ * The sign-in of the collapsed bar (WP-163): the pinned one while it has values, else the fullest –
+ * a reached limit first, then the highest share of its fullest window (ties: display order).
+ */
+export function collapsedAccount(
+  accounts: readonly LimitAccount[],
+  pinned: string | null,
+): LimitAccount | null {
+  const chosen = pinned === null ? undefined : accounts.find((account) => account.key === pinned);
+  if (chosen !== undefined) return chosen;
+  let fullest: LimitAccount | null = null;
+  let best = -1;
+  for (const account of accounts) {
+    const share =
+      account.blockedUntil !== null ? Number.POSITIVE_INFINITY : (account.bottleneck?.percent ?? 0);
+    if (share > best) {
+      fullest = account;
+      best = share;
+    }
+  }
+  return fullest;
 }
