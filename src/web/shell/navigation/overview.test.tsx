@@ -176,8 +176,8 @@ describe('session line in the header (WP-65 §1.1)', () => {
   });
 });
 
-describe('limit bar tooltip (WP-65 §1.4)', () => {
-  it('used share and the reset as relative time', async () => {
+describe('limit panel (WP-163, replaces the tooltip of WP-65 §1.4)', () => {
+  it('a click on the limits opens every window with its share and reset', async () => {
     const profile = sampleProfileSummary();
     const resetsAt = new Date(Date.now() + 2 * 3_600_000 + 60_000).toISOString();
     clientStore.setState({
@@ -188,7 +188,10 @@ describe('limit bar tooltip (WP-65 §1.4)', () => {
             profiles: [profile],
             accountLimits: {
               [profile.id]: sampleRateLimitInfo({
-                windows: { five_hour: { utilization: 0.08, resetsAt } },
+                windows: {
+                  five_hour: { utilization: 0.08, resetsAt },
+                  seven_day: { utilization: 0.4, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
+                },
                 rateLimitType: null,
                 utilization: null,
                 resetsAt: null,
@@ -203,13 +206,12 @@ describe('limit bar tooltip (WP-65 §1.4)', () => {
         <AccountLimits />
       </TooltipProvider>,
     );
-    const bar = document.querySelector<HTMLElement>('[data-limit="five_hour"]');
-    if (bar === null) throw new Error('no limit bar');
-    await userEvent.setup().hover(bar);
-    // WP-127: the tooltip names the window and the reset time too (no longer visible in the line).
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.textContent).toContain('5-hour limit');
-    expect(tooltip.textContent).toMatch(/Resets at /);
-    expect(tooltip.textContent).toContain('8% used · resets in 2 hours');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show all sign-ins and limits' }));
+    const panel = document.querySelector<HTMLElement>('[data-slot="limit-panel"]');
+    if (panel === null) throw new Error('no limit panel');
+    const meters = [...panel.querySelectorAll('[role="meter"]')];
+    expect(meters.map((meter) => meter.getAttribute('aria-label'))).toEqual(['5-hour limit', 'Weekly limit']);
+    expect(meters[0]?.getAttribute('aria-valuetext')).toMatch(/^8% · Resets at /);
+    expect(panel.textContent).toContain('Standard');
   });
 });

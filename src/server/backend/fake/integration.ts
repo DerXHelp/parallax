@@ -108,7 +108,7 @@ function okStatus(at: Date): ClaudeInstallStatus {
     versionStatus: 'ok',
     // WP-62: the fake "installed" CLI is the tested one – no "newer than tested" hint.
     testedVersion: FAKE_CLAUDE_VERSION,
-    auth: { state: 'logged_in', method: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' },
+    auth: { state: 'logged_in', method: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', accountId: null },
     error: null,
     checkedAt: at.toISOString(),
   };

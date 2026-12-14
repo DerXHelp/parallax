@@ -494,7 +494,7 @@ Email: <EMAIL>
   (C.7 bestätigt). `.cmd`-Shim-Auflösung ist auf diesem Rechner **nicht verifizierbar** (keine
   npm-Installation) → in WP-11 mit Test-Fixture/Fake-Verzeichnis prüfen. Preflight/„Profil testen“:
   `auth status --json` parsen (`loggedIn`, `authMethod`, `apiProvider`, `subscriptionType`); `email`/`org*`
-  nicht loggen.
+  nicht loggen. WP-163 (ADR-324): beide nur als Fingerabdruck `auth.accountId` weitergeben.
 
 ---
 

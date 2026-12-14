@@ -10,6 +10,10 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   wählen), die Empfehlung trägt das Abzeichen „Empfohlen“, „Andere“ ist eine Zeile mit eigenem Feld, und die Notiz für
   Claude bleibt eingeklappt, bis man sie braucht. Vorschauen stehen neben den Optionen und wechseln beim Überfahren;
   mehrere Fragen sind Reiter mit der gewählten Antwort, und „Weiter“ führt zur nächsten offenen Frage (WP-162).
+- Abo-Limits unten in der Seitenleiste: je Anmeldung eine Zeile mit dem Fenster, das am vollsten ist – über alle
+  verbundenen Rechner. Dieselbe Anmeldung erscheint nur einmal, auch auf mehreren Profilen und Rechnern, und Profile
+  mit API-Key oder eigenem Endpunkt haben keine Zeile mehr. Ein Klick zeigt alle Fenster mit Reset-Zeit, Abo-Art und
+  wo eine Anmeldung läuft; dort lässt sie sich umbenennen (WP-163).
 
 ## [2.5.0] – 2026-12-13
 

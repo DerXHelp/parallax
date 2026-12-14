@@ -3,9 +3,11 @@
  *   { "loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
  *     "subscriptionType": "max", "email": …, "orgId": …, "orgName": …,
  *     "configDirectory": …, "projectsDirectory": …, "analyticsDisabled": false }
- * The contract view (`ClaudeInstallStatus['auth']`) never contains e-mail or organization; only
- * the fixture recorder reads those (to replace them in recordings) via parseRawAuthStatus().
+ * The contract view (`ClaudeInstallStatus['auth']`) never contains e-mail or organization – only a
+ * fingerprint of both (`accountId`, WP-163/ADR-324); the fixture recorder reads them (to replace
+ * them in recordings) via parseRawAuthStatus().
  */
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { ClaudeInstallStatus } from '@shared/model';
 
@@ -51,19 +53,43 @@ function field(value: string | null | undefined): string | null {
   return trimmed === '' ? null : trimmed.slice(0, MAX_FIELD_CHARS);
 }
 
+/** Fixed context of the fingerprint: the same sign-in must give the same value on every computer. */
+const ACCOUNT_ID_CONTEXT = 'parallax-account-v1';
+const ACCOUNT_ID_HEX_DIGITS = 16;
+
+/**
+ * WP-163 (ADR-324): the fingerprint of a sign-in – SHA-256 over e-mail (case-insensitive) and
+ * organization, cut to 16 hex digits. Equal for the same sign-in on every profile and computer, so
+ * the limit display shows a subscription once; e-mail and organization never leave this module.
+ * Null without an e-mail (API key, third-party provider, logged out).
+ */
+export function accountFingerprint(email: string | null | undefined, orgId: string | null | undefined): string | null {
+  const mail = email?.trim().toLowerCase() ?? '';
+  if (mail === '') return null;
+  const org = orgId?.trim() ?? '';
+  return createHash('sha256')
+    .update([ACCOUNT_ID_CONTEXT, mail, org].join('\n'))
+    .digest('hex')
+    .slice(0, ACCOUNT_ID_HEX_DIGITS);
+}
+
 /**
  * Contract view of `claude auth status --json` (stdout text or parsed JSON): `logged_in` /
  * `logged_out` from `loggedIn`, `error` if the output is not the expected JSON. Method, provider
- * and subscription type are passed through as given (open sets); e-mail and org are dropped.
+ * and subscription type are passed through as given (open sets); e-mail and org are dropped – only
+ * their fingerprint stays (`accountId`, logged in only).
  */
 export function parseAuthStatus(input: unknown): AuthStatusView {
   const raw = parseRawAuthStatus(input);
-  if (raw === null) return { state: 'error', method: null, apiProvider: null, subscriptionType: null };
+  if (raw === null) {
+    return { state: 'error', method: null, apiProvider: null, subscriptionType: null, accountId: null };
+  }
   return {
     state: raw.loggedIn ? 'logged_in' : 'logged_out',
     method: field(raw.authMethod),
     apiProvider: field(raw.apiProvider),
     subscriptionType: field(raw.subscriptionType),
+    accountId: raw.loggedIn ? accountFingerprint(raw.email, raw.orgId) : null,
   };
 }
 
@@ -73,4 +99,5 @@ export const UNKNOWN_AUTH: AuthStatusView = {
   method: null,
   apiProvider: null,
   subscriptionType: null,
+  accountId: null,
 };

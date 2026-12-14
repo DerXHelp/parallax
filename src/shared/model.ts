@@ -160,6 +160,13 @@ export const claudeInstallStatusSchema = z.object({
     apiProvider: z.string().nullable(),
     /** 'max' …; never e-mail/org (F.17). */
     subscriptionType: z.string().nullable(),
+    /**
+     * WP-163 (ADR-324): fingerprint of the sign-in – the first 16 hex digits of a SHA-256 over e-mail and
+     * organization, computed where `claude auth status` runs; neither leaves that module. The same sign-in
+     * gives the same value on every profile and computer (limit display: one line per sign-in). Null
+     * without an e-mail (API key, third-party provider, logged out) and from older servers.
+     */
+    accountId: z.string().max(64).nullable().default(null),
   }),
   error: errorPayloadSchema.nullable(),
   checkedAt: isoDateTimeSchema.nullable(),
@@ -963,6 +970,15 @@ export const folderIconsSchema = z.array(folderIconSchema).max(LIMITS.folderIcon
 export type FolderIcons = z.infer<typeof folderIconsSchema>;
 
 /**
+ * WP-163: own names of sign-ins in the limit display, keyed by the account key of the web
+ * (`id:<accountId>` or `dir:<hostId>:<config folder>`); a patch replaces the map.
+ */
+export const accountNamesSchema = z
+  .record(z.string().min(1).max(LIMITS.accountKeyChars), z.string().trim().min(1).max(LIMITS.accountNameChars))
+  .refine((names) => Object.keys(names).length <= LIMITS.accountNamesMax, 'too many account names');
+export type AccountNames = z.infer<typeof accountNamesSchema>;
+
+/**
  * Long edge of a stored folder picture (WP-128; 256 since WP-146: sharp at every zoom and pixel ratio).
  * The UI (`web/lib/folder-image.ts`) and `parallax setup` (`server/setup/picture.ts`) scale to it.
  */
@@ -1033,6 +1049,8 @@ const settingsFields = {
   favorites: favoritesSchema,
   /** WP-128: looks of folders that are no favorites; a patch replaces the list. */
   folderIcons: folderIconsSchema,
+  /** WP-163: own names of sign-ins in the limit display; a patch replaces the map. */
+  accountNames: accountNamesSchema,
 };
 
 export const settingsSchema = z.object({
@@ -1054,6 +1072,7 @@ export const settingsSchema = z.object({
   projects: projectSettingsMapSchema.default(() => ({})),
   favorites: favoritesSchema.default(() => []),
   folderIcons: folderIconsSchema.default(() => []),
+  accountNames: accountNamesSchema.default(() => ({})),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

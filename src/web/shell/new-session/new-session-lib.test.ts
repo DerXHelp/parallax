@@ -105,7 +105,7 @@ describe('profile findings', () => {
     expect(
       profileStatusText(
         sampleClaudeInstallStatus({
-          auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null },
+          auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null, accountId: null },
         }),
       ),
     ).toMatchObject({ tone: 'warning', key: 'newSession.status.loggedOut' });
@@ -122,7 +122,7 @@ describe('profile findings', () => {
         sampleClaudeInstallStatus({
           version: '2.1.330',
           testedVersion: '2.1.322',
-          auth: { state: 'logged_in', method: 'claude.ai', apiProvider: 'firstParty', subscriptionType: null },
+          auth: { state: 'logged_in', method: 'claude.ai', apiProvider: 'firstParty', subscriptionType: null, accountId: null },
         }),
       ),
     ).toMatchObject({ tone: 'info', key: 'newSession.status.untested' });

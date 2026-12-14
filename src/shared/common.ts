@@ -357,6 +357,10 @@ export const LIMITS = {
   favoriteTextChars: 8,
   /** WP-128: looks of folders that are no favorites (`settings.folderIcons`). */
   folderIconsMax: 100,
+  /** WP-163: own names of sign-ins in the limit display (`settings.accountNames`): entries, chars of a key and a name. */
+  accountNamesMax: 50,
+  accountKeyChars: 600,
+  accountNameChars: 40,
   /** WP-130: text of a notification `message` (PushNotification asks for < 200; longer is cut with …). */
   notificationBodyChars: 300,
   /** Search text (`search.query`), trimmed. */

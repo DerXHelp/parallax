@@ -9,6 +9,7 @@ import { REDACTED, logger, redactText } from '../lib/logger';
 import type { RunFileOptions, RunFileResult } from '../lib/process';
 import { createStoreWarnings } from '../store/jsonStore';
 import { CommandError } from '../sync/ports';
+import { accountFingerprint } from './authStatus';
 import { testedCliVersion } from './cliProfile';
 import { createClaudeIntegration, profileNeedsSetup } from './integration';
 import type { ConsoleLaunchRequest } from './ports';
@@ -27,6 +28,12 @@ const AUTH_OK = JSON.stringify({
   orgId: 'org-123',
   subscriptionType: 'max',
 });
+/** The contract view of AUTH_OK: e-mail and organization only as their fingerprint (WP-163). */
+const OK_STATUS = (p: Partial<ReturnType<typeof sampleClaudeInstallStatus>> = {}) =>
+  sampleClaudeInstallStatus({
+    auth: { ...sampleClaudeInstallStatus().auth, accountId: accountFingerprint(EMAIL, 'org-123') },
+    ...p,
+  });
 
 /** The env of a dev shell inside Claude Code (session variables that must not leak). */
 const BASE_ENV = {
@@ -279,7 +286,7 @@ describe('checkProfile ("Profil testen")', () => {
   it('runs exactly `--version` and `auth status --json` with buildEnv and stores the status', async () => {
     const { integration, calls } = setup();
     const status = await integration.checkProfile(STANDARD_PROFILE_ID);
-    expect(status).toEqual(sampleClaudeInstallStatus({ path: LOCAL }));
+    expect(status).toEqual(OK_STATUS({ path: LOCAL }));
     expect(claudeInstallStatusSchema.parse(status)).toEqual(status);
     expect(calls.map((call) => [call.file, ...call.args])).toEqual([
       [LOCAL, '--version'],
@@ -297,7 +304,7 @@ describe('checkProfile ("Profil testen")', () => {
 
   it('WP-62: reports the tested version (deps, default: the bundled CLI profile)', async () => {
     const tested = await setup({ testedVersion: '2.1.290' }).integration.checkProfile(STANDARD_PROFILE_ID);
-    expect(tested).toEqual(sampleClaudeInstallStatus({ path: LOCAL, testedVersion: '2.1.290' }));
+    expect(tested).toEqual(OK_STATUS({ path: LOCAL, testedVersion: '2.1.290' }));
     const bundled = createClaudeIntegration({
       appVersion: '1.2.3',
       platform: 'win32',
@@ -340,7 +347,7 @@ describe('checkProfile ("Profil testen")', () => {
           Promise.resolve(result('{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}', 1)),
       },
       {
-        auth: { state: 'logged_out', method: 'none', apiProvider: 'firstParty', subscriptionType: null },
+        auth: { state: 'logged_out', method: 'none', apiProvider: 'firstParty', subscriptionType: null, accountId: null },
         error: { code: 'CLAUDE_NOT_LOGGED_IN', params: {} },
       },
     ],
@@ -348,7 +355,7 @@ describe('checkProfile ("Profil testen")', () => {
       'unparsable auth status',
       { auth: () => Promise.resolve(result('error: something', 2)) },
       {
-        auth: { state: 'error', method: null, apiProvider: null, subscriptionType: null },
+        auth: { state: 'error', method: null, apiProvider: null, subscriptionType: null, accountId: null },
         error: { code: 'CLAUDE_AUTH_FAILED', params: { reason: 'unparsable', exitCode: 2 } },
       },
     ],
@@ -356,14 +363,14 @@ describe('checkProfile ("Profil testen")', () => {
       'auth status timeout',
       { auth: () => Promise.resolve({ ...result(''), timedOut: true, exitCode: null }) },
       {
-        auth: { state: 'error', method: null, apiProvider: null, subscriptionType: null },
+        auth: { state: 'error', method: null, apiProvider: null, subscriptionType: null, accountId: null },
         error: { code: 'CLAUDE_AUTH_FAILED', params: { reason: 'timeout' } },
       },
     ],
   ])('%s', async (_name, options, expected) => {
     const { integration } = setup(options);
     const status = await integration.checkProfile(STANDARD_PROFILE_ID);
-    expect(status).toEqual(sampleClaudeInstallStatus({ path: LOCAL, ...expected }));
+    expect(status).toEqual(OK_STATUS({ path: LOCAL, ...expected }));
   });
 
   it('reports a broken executable as error without asking auth', async () => {
@@ -390,7 +397,7 @@ describe('checkProfile ("Profil testen")', () => {
       version: null,
       versionStatus: 'unknown',
       testedVersion: null,
-      auth: { state: 'unknown', method: null, apiProvider: null, subscriptionType: null },
+      auth: { state: 'unknown', method: null, apiProvider: null, subscriptionType: null, accountId: null },
       error: { code: 'CLAUDE_NOT_FOUND', params: { source: 'path', candidates: 0 } },
       checkedAt: '2026-10-15T08:00:00.000Z',
     });
@@ -639,8 +646,8 @@ describe('profileNeedsSetup', () => {
     [{ state: 'not_found' }, true],
     [{ state: 'error' }, true],
     [{ state: 'checking' }, true],
-    [{ auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null } }, true],
-    [{ auth: { state: 'unknown', method: null, apiProvider: null, subscriptionType: null } }, true],
+    [{ auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null, accountId: null } }, true],
+    [{ auth: { state: 'unknown', method: null, apiProvider: null, subscriptionType: null, accountId: null } }, true],
   ])('%j → %s', (partial, needsSetup) => {
     expect(profileNeedsSetup(sampleClaudeInstallStatus(partial))).toBe(needsSetup);
   });

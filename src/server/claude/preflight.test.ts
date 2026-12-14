@@ -37,7 +37,7 @@ import { PROFILES_FILE, type ProfilesFileRead } from './profileStore';
 import { STANDARD_PROFILE, createProfileStore } from './profiles';
 
 const STANDARD = { id: STANDARD_PROFILE.id, name: STANDARD_PROFILE.name };
-const LOGGED_OUT = { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null } as const;
+const LOGGED_OUT = { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null, accountId: null } as const;
 
 describe('rating', () => {
   it.each<[string, PreflightCheck['level']]>([
