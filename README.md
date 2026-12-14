@@ -121,7 +121,7 @@ Limit-Reset.
 - **Abo-Limits** unten in der Seitenleiste: je Anmeldung eine Zeile mit dem Fenster, das am vollsten ist – über alle
   verbundenen Rechner, dieselbe Anmeldung nur einmal, egal auf wie vielen Profilen und Rechnern sie läuft. Profile mit
   API-Key oder eigenem Endpunkt haben keine Zeile. Ein Klick zeigt alle Fenster mit Reset-Zeit, wo eine Anmeldung läuft,
-  und lässt sie umbenennen. Mit mehreren Anmeldungen klappt der Pfeil die Leiste auf eine Zeile zu – die angeheftete
+  und lässt sie umbenennen oder ausblenden (zurück über Einstellungen → Allgemein). Mit mehreren Anmeldungen klappt der Pfeil die Leiste auf eine Zeile zu – die angeheftete
   Anmeldung oder die vollste. Ist ein Limit erreicht, setzt „Fortsetzen um …“ die Session nach dem Zurücksetzen von selbst
   fort.
 - **Remote Control:** eine Session zusätzlich in der Claude-App (Handy oder claude.ai) verfolgen und beantworten.

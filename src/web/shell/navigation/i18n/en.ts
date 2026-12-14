@@ -384,12 +384,23 @@ export const en = {
     waiting: 'No current values yet',
     /** Profiles with an API key, an own endpoint or a third-party provider (`list` joined). */
     unlimited: 'No subscription limit: {list}',
-    rename: 'Rename {name}',
     /** WP-163: the bar with several sign-ins collapses to one line (the pinned or the fullest). */
     collapse: 'Collapse limits',
     expand: 'Expand limits',
-    /** Panel: pin a sign-in for the collapsed bar (a toggle button). */
-    pin: 'Show {name} when collapsed',
+    /** Panel: the menu of a sign-in (pin, rename, hide). */
+    actions: 'Actions for {name}',
+    pinItem: 'Show when collapsed',
+    renameItem: 'Rename',
+    hide: 'Hide',
+    pinned: 'Shown when collapsed',
+    /** Panel footer, folded: hidden sign-ins and profiles without a subscription limit. */
+    notShown: 'Not shown ({count})',
+    show: 'Show',
+    showLabel: 'Show {name}',
+    /** Settings → General: the hidden sign-ins. */
+    noneHidden: 'No sign-in is hidden.',
+    hiddenOffline: '{count} more on computers that are not connected',
+    showAll: 'Show all',
     nameLabel: 'Name of this sign-in',
     renameFailed: 'The name could not be saved.',
   },

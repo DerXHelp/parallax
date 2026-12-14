@@ -46,6 +46,9 @@ export const de: typeof en = {
     hooksHint:
       'Fehlgeschlagene Läufe erscheinen als Fehler mit ihrer Ausgabe. Alle: auch erfolgreiche, als Schritte. Aus: keine – ein fehlgeschlagener Start-Hook bleibt sichtbar.',
     hookDisplays: { all: 'Alle', failed: 'Nur fehlgeschlagene und blockierende', off: 'Aus' },
+    limits: 'Abo-Limits',
+    limitsHint:
+      'Ausgeblendete Anmeldungen erscheinen nicht in der Limit-Anzeige unten in der Seitenleiste. Ausblenden geht im Fenster der Limit-Anzeige über das Menü „…“ einer Anmeldung. Gilt für diesen Browser.',
   },
   notifications: {
     events: 'Ereignisse',

@@ -1,4 +1,12 @@
-import { ChevronDownIcon, ChevronUpIcon, LockIcon, PencilIcon, PinIcon } from 'lucide-react';
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  EyeOffIcon,
+  LockIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PinIcon,
+} from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -26,11 +34,27 @@ import { updateSettings, useSettings } from '@web/state/settings';
 import { clientStore, type ClientState } from '@web/state/store';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
+import { Button } from '@web/ui/button';
+import { Disclosure } from '@web/ui/disclosure';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@web/ui/dropdown-menu';
 import { Gauge } from '@web/ui/gauge';
 import { IconButton } from '@web/ui/icon-button';
 import { Input } from '@web/ui/input';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@web/ui/popover';
-import { setLimitsCollapsed, setPinnedAccount, useLimitsView } from './limits-view';
+import {
+  hideAccount,
+  setLimitsCollapsed,
+  setPinnedAccount,
+  showAccounts,
+  useLimitsView,
+} from './limits-view';
 import { PROFILE_BG } from './profile-colors';
 
 const DAY_MS = 24 * 3_600_000;
@@ -240,6 +264,8 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, 
   const [failed, setFailed] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const committed = useRef(false);
+  /** What the closing menu of a sign-in must not undo by focusing its trigger. */
+  const afterMenu = useRef<'rename' | 'hide' | null>(null);
   const accounts = [...overview.accounts, ...overview.waiting];
   let newest: string | null = null;
   for (const account of overview.accounts) {
@@ -256,10 +282,10 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, 
     if (committed.current) return;
     committed.current = true;
     onEdit(null);
-    // Back to the rename button (the field goes away with the focus in it).
+    // Back to the menu of the sign-in (the field goes away with the focus in it).
     requestAnimationFrame(() => {
-      const buttons = panel.current?.querySelectorAll<HTMLElement>('[data-rename]') ?? [];
-      [...buttons].find((button) => button.dataset.rename === account.key)?.focus();
+      const buttons = panel.current?.querySelectorAll<HTMLElement>('[data-actions]') ?? [];
+      [...buttons].find((button) => button.dataset.actions === account.key)?.focus();
     });
     const trimmed = value.trim();
     const fallback = texts.account({ ...account, customName: null });
@@ -277,6 +303,15 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, 
     commit(account, event.currentTarget.value);
   };
 
+  const onMenuCloseFocus = (event: Event): void => {
+    const next = afterMenu.current;
+    afterMenu.current = null;
+    if (next === null) return;
+    // Rename: the field keeps the focus. Hide: the trigger is gone with its sign-in – the panel takes it.
+    event.preventDefault();
+    if (next === 'hide') panel.current?.focus();
+  };
+
   const unlimited = overview.unlimited.map((host) =>
     host.all || !showHosts
       ? host.all
@@ -289,7 +324,12 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, 
   );
 
   return (
-    <div ref={panel} data-slot="limit-panel" className="grid max-h-[70vh] overflow-y-auto text-xs">
+    <div
+      ref={panel}
+      tabIndex={-1}
+      data-slot="limit-panel"
+      className="grid max-h-[70vh] overflow-y-auto text-xs outline-none"
+    >
       <div className="flex items-baseline gap-2 px-3 pt-2 pb-1.5">
         <h2 className="text-ui font-semibold">{t('navigation.limits.label')}</h2>
         {newest === null ? null : (
@@ -333,35 +373,58 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, 
               ) : (
                 <span className="truncate font-medium">{name}</span>
               )}
+              {isPinned ? (
+                <span data-slot="limit-pinned" className="text-muted-foreground inline-flex shrink-0">
+                  <PinIcon aria-hidden className="size-3 fill-current" />
+                  <span className="sr-only">{t('navigation.limits.pinned')}</span>
+                </span>
+              ) : null}
               {account.plan === null ? null : <Badge variant="outline">{planLabel(account.plan)}</Badge>}
               {editing === account.key ? null : (
-                <div className="ml-auto flex shrink-0 items-center">
-                  {pinnable ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
                     <IconButton
-                      label={t('navigation.limits.pin', { name })}
+                      label={t('navigation.limits.actions', { name })}
                       size="icon-xs"
-                      aria-pressed={isPinned}
-                      className={cn('text-muted-foreground', isPinned && 'text-foreground')}
-                      data-pin={account.key}
-                      onClick={() => {
-                        setPinnedAccount(isPinned ? null : account.key);
+                      showTooltip={false}
+                      className="text-muted-foreground ml-auto shrink-0"
+                      data-actions={account.key}
+                    >
+                      <MoreHorizontalIcon aria-hidden />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" onCloseAutoFocus={onMenuCloseFocus}>
+                    {pinnable ? (
+                      <DropdownMenuCheckboxItem
+                        checked={isPinned}
+                        onCheckedChange={(checked) => {
+                          setPinnedAccount(checked ? account.key : null);
+                        }}
+                      >
+                        {t('navigation.limits.pinItem')}
+                      </DropdownMenuCheckboxItem>
+                    ) : null}
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        afterMenu.current = 'rename';
+                        startEdit(account.key);
                       }}
                     >
-                      <PinIcon aria-hidden className={cn(isPinned && 'fill-current')} />
-                    </IconButton>
-                  ) : null}
-                  <IconButton
-                    label={t('navigation.limits.rename', { name })}
-                    size="icon-xs"
-                    className="text-muted-foreground"
-                    data-rename={account.key}
-                    onClick={() => {
-                      startEdit(account.key);
-                    }}
-                  >
-                    <PencilIcon aria-hidden />
-                  </IconButton>
-                </div>
+                      <PencilIcon aria-hidden />
+                      {t('navigation.limits.renameItem')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        afterMenu.current = 'hide';
+                        hideAccount(account.key);
+                      }}
+                    >
+                      <EyeOffIcon aria-hidden />
+                      {t('navigation.limits.hide')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
             {where === null ? null : <p className="text-muted-foreground pl-3.5 text-2xs">{where}</p>}
@@ -409,11 +472,62 @@ function LimitPanel({ overview, now, texts, showHosts, editing, onEdit, canPin, 
           </section>
         );
       })}
-      {unlimited.length === 0 ? null : (
-        <p className="border-border text-muted-foreground border-t px-3 py-2 text-2xs">
-          {t('navigation.limits.unlimited', { list: format.list(unlimited) })}
-        </p>
+      {overview.hidden.length + unlimited.length === 0 ? null : (
+        <Disclosure
+          header={
+            <span className="text-muted-foreground text-2xs">
+              {t('navigation.limits.notShown', { count: overview.hidden.length + unlimited.length })}
+            </span>
+          }
+          className="border-border border-t px-2 py-1.5"
+          contentClassName="grid gap-1 pt-1 pl-5 pr-1"
+        >
+          <div data-slot="limit-not-shown" className="contents">
+            {overview.hidden.map((account) => (
+              <HiddenRow key={account.key} account={account} texts={texts} />
+            ))}
+            {unlimited.length === 0 ? null : (
+              <p className="text-muted-foreground text-2xs">
+                {t('navigation.limits.unlimited', { list: format.list(unlimited) })}
+              </p>
+            )}
+          </div>
+        </Disclosure>
       )}
+    </div>
+  );
+}
+
+/** A hidden sign-in: color, name and "Show" (panel footer and settings). */
+function HiddenRow({
+  account,
+  texts,
+  where,
+}: {
+  account: LimitAccount;
+  texts: LimitTexts;
+  where?: string | null;
+}) {
+  const t = useT();
+  const name = texts.account(account);
+  return (
+    <div data-hidden-account={account.key} className="flex min-h-6 min-w-0 items-center gap-1.5 text-xs">
+      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', PROFILE_BG[account.color])} />
+      <span className="min-w-0 truncate">{name}</span>
+      {where === undefined || where === null ? null : (
+        <span className="text-muted-foreground min-w-0 truncate text-2xs">{where}</span>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={t('navigation.limits.showLabel', { name })}
+        className="ml-auto shrink-0"
+        onClick={() => {
+          showAccounts([account.key]);
+        }}
+      >
+        {t('navigation.limits.show')}
+      </Button>
     </div>
   );
 }
@@ -437,6 +551,7 @@ export function AccountLimits() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const view = useLimitsView();
+  const hiddenKeys = useMemo(() => new Set(view.hidden), [view.hidden]);
   const deadlines = useMemo(
     () =>
       limitDeadlines(
@@ -446,7 +561,10 @@ export function AccountLimits() {
     [hosts],
   );
   const now = useNowUntil(deadlines);
-  const overview = useMemo(() => limitOverview(hosts, sources, names, now), [hosts, sources, names, now]);
+  const overview = useMemo(
+    () => limitOverview(hosts, sources, names, now, hiddenKeys),
+    [hosts, sources, names, now, hiddenKeys],
+  );
   if (overview.accounts.length === 0) return null;
   const solo = overview.accounts.length === 1;
   const collapsed = !solo && view.collapsed;
@@ -552,5 +670,58 @@ export function AccountLimits() {
         </PopoverContent>
       </Popover>
     </section>
+  );
+}
+
+/**
+ * Settings → General (WP-163): the hidden sign-ins with "Show" – the way back when every sign-in is
+ * hidden and the limit display is gone. Sign-ins of computers not connected now are counted only;
+ * "Show all" brings them back as well.
+ */
+export function HiddenLimitAccounts() {
+  const t = useT();
+  const hosts = useLimitHosts();
+  const sources = useStore(clientStore, useShallow(selectKeySources));
+  const names = useSettings().accountNames;
+  const texts = useLimitTexts();
+  const view = useLimitsView();
+  const hiddenKeys = useMemo(() => new Set(view.hidden), [view.hidden]);
+  const now = useNowUntil([]);
+  const overview = useMemo(
+    () => limitOverview(hosts, sources, names, now, hiddenKeys),
+    [hosts, sources, names, now, hiddenKeys],
+  );
+  if (view.hidden.length === 0) {
+    return <p className="text-muted-foreground text-xs">{t('navigation.limits.noneHidden')}</p>;
+  }
+  const offline = view.hidden.length - overview.hidden.length;
+  return (
+    <div data-slot="hidden-limit-accounts" className="grid max-w-md gap-1">
+      {overview.hidden.map((account) => (
+        <HiddenRow
+          key={account.key}
+          account={account}
+          texts={texts}
+          where={whereText(account, hosts.length > 1, texts, t)}
+        />
+      ))}
+      {offline <= 0 ? null : (
+        <p className="text-muted-foreground text-xs">
+          {t('navigation.limits.hiddenOffline', { count: offline })}
+        </p>
+      )}
+      {view.hidden.length < 2 && offline <= 0 ? null : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={() => {
+            showAccounts();
+          }}
+        >
+          {t('navigation.limits.showAll')}
+        </Button>
+      )}
+    </div>
   );
 }
