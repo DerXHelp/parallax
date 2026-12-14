@@ -15,7 +15,9 @@ import { focusSessionInput } from '@web/shell/NewSessionForm';
 import { useNow } from '@web/state/clock';
 import { useFavorite } from '@web/state/favorites';
 import { useHostPathKey } from '@web/state/host-platform';
-import { useSelectedSession, useSummaries } from '@web/state/hooks';
+import { selectSessionKeyHidden, useSelectedSession, useSummaries } from '@web/state/hooks';
+import { usePresentation } from '@web/state/presentation';
+import { clientStore } from '@web/state/store';
 import { useHostLabels, type HostLabels } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
@@ -184,7 +186,13 @@ function SearchContent({
     () => new Map(entries.map((entry) => [entry.sessionKey, entry.summary])),
     [entries],
   );
-  const groups = useMemo(() => groupHits(search.hits), [search.hits]);
+  // WP-164: no hits in sessions hidden while presenting.
+  const presentation = usePresentation();
+  const groups = useMemo(() => {
+    if (!presentation.active) return groupHits(search.hits);
+    const state = clientStore.getState();
+    return groupHits(search.hits.filter((hit) => !selectSessionKeyHidden(state, hit.sessionKey)));
+  }, [search.hits, presentation]);
   const flat = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
   const activeIndex = flat.length === 0 ? -1 : Math.min(active, flat.length - 1);
 

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { EntryId } from '@shared/common';
-import type { NotificationSettings } from '@shared/model';
+import { LOCAL_HOST_ID, type EntryId, type HostId } from '@shared/common';
+import type { NotificationSettings, PresentationSettings } from '@shared/model';
 import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import {
   SAMPLE_TIME,
   sampleEntry,
   sampleId,
   sampleNotificationSettings,
+  sampleSettings,
   sampleStatusFacts,
   sampleWorktreeEntry,
 } from '@shared/samples';
@@ -17,7 +18,9 @@ import {
   chooseChannel,
   chooseChannelWithReason,
   decisionsCleared,
+  isProjectHiddenWhilePresenting,
   isProjectMuted,
+  isProjectSilenced,
   isTextQuestionRoute,
   isViewedByVisibleClient,
   isWatchedByFocusedClient,
@@ -1147,6 +1150,52 @@ describe('muted projects (WP-112, WP-110 §3.7)', () => {
     expect(isProjectMuted(entry, ['/home/user//work/sample'], POSIX_PATHS)).toBe(true);
     expect(isProjectMuted(entry, ['/home/user/work/Sample'], POSIX_PATHS)).toBe(false);
     expect(isProjectMuted(entry, ['/home/user/work'], POSIX_PATHS)).toBe(false);
+  });
+});
+
+describe('projects hidden while presenting (WP-164, ADR-325)', () => {
+  const entry = sampleEntry({ cwd: 'D:\\Work\\Sample' });
+  const hidden = (
+    active: boolean,
+    path = 'd:\\work\\sample/',
+    hostId: HostId = LOCAL_HOST_ID,
+  ): PresentationSettings => ({
+    active,
+    hiddenProjects: [{ hostId, path }],
+  });
+
+  it('only while active, only projects of this host, by its path rules', () => {
+    expect(isProjectHiddenWhilePresenting(entry, hidden(true), WIN32_PATHS)).toBe(true);
+    expect(isProjectHiddenWhilePresenting(entry, hidden(false), WIN32_PATHS)).toBe(false);
+    expect(isProjectHiddenWhilePresenting(entry, hidden(true, 'D:\\work\\other'), WIN32_PATHS)).toBe(false);
+    // The same path of another computer hides that computer's project, not this one's.
+    expect(
+      isProjectHiddenWhilePresenting(entry, hidden(true, 'D:\\work\\sample', 'computer-b'), WIN32_PATHS),
+    ).toBe(false);
+    expect(isProjectHiddenWhilePresenting(entry, { active: true, hiddenProjects: [] }, WIN32_PATHS)).toBe(
+      false,
+    );
+    // A worktree session belongs to its repository's project.
+    expect(isProjectHiddenWhilePresenting(sampleWorktreeEntry(), hidden(true), WIN32_PATHS)).toBe(true);
+    const posix = sampleEntry({ cwd: '/home/user/work/sample' });
+    expect(isProjectHiddenWhilePresenting(posix, hidden(true, '/home/user//work/sample/'), POSIX_PATHS)).toBe(
+      true,
+    );
+    expect(isProjectHiddenWhilePresenting(posix, hidden(true, '/home/user/work/Sample'), POSIX_PATHS)).toBe(
+      false,
+    );
+  });
+
+  it('isProjectSilenced: muted or hidden while presenting', () => {
+    const muted = sampleSettings({
+      notifications: sampleNotificationSettings({ mutedProjects: ['D:\\work\\sample'] }),
+    });
+    expect(isProjectSilenced(entry, muted, WIN32_PATHS)).toBe(true);
+    expect(isProjectSilenced(entry, sampleSettings({ presentation: hidden(true) }), WIN32_PATHS)).toBe(true);
+    expect(isProjectSilenced(entry, sampleSettings({ presentation: hidden(false) }), WIN32_PATHS)).toBe(
+      false,
+    );
+    expect(isProjectSilenced(entry, sampleSettings(), WIN32_PATHS)).toBe(false);
   });
 });
 

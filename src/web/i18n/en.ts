@@ -92,6 +92,8 @@ export const en = {
       loading: 'Loading session…',
       notFound: 'This session no longer exists.',
       backToOverview: 'Back to overview',
+      /** WP-164: a session of a project the presentation mode hides (no name). */
+      hidden: 'Hidden while presenting.',
       unavailable: 'The session could not be loaded.',
       cwd: 'Working directory',
       /** WP-130 (ADR-275): the worktree Claude switched to (EnterWorktree). */
@@ -232,7 +234,8 @@ export const en = {
         skippedWaiting: 'Schedule “{name}” skipped – the previous run has been waiting for you since {since}',
         skippedLimit: 'Schedule “{name}” skipped – usage limit reached until {until}',
         /** WP-161: a reached limit while paid extra usage is on; the plan's threshold for the 5-hour window. */
-        skippedOverage: 'Schedule “{name}” skipped – usage limit reached until {until}, extra usage would cost money',
+        skippedOverage:
+          'Schedule “{name}” skipped – usage limit reached until {until}, extra usage would cost money',
         skippedThreshold: 'Schedule “{name}” skipped – the 5-hour window is above {percent} % until {until}',
         failed: 'Schedule “{name}” could not start',
         /** WP-161: a run stopped after the plan's maximum run time. */

@@ -32,9 +32,18 @@
  * WP-112 (WP-110 §3.7): a session of a muted project (`notifications.mutedProjects`, `isProjectMuted`)
  * gets no notification at all – no toast, no Web Notification, no watcher toast and no in-app
  * `notify` (the window rings on every `notify`); status, counters and the unread mark stay.
+ *
+ * WP-164 (ADR-325): a session of a project hidden while presenting (`presentation.hiddenProjects` of
+ * this host, `isProjectHiddenWhilePresenting`) is treated like a muted one (`isProjectSilenced`).
  */
-import type { ClientId, EntryId } from '@shared/common';
-import { DEFAULT_NOTIFICATION_SETTINGS, type Entry, type NotificationSettings } from '@shared/model';
+import { LOCAL_HOST_ID, type ClientId, type EntryId } from '@shared/common';
+import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  type Entry,
+  type NotificationSettings,
+  type PresentationSettings,
+  type Settings,
+} from '@shared/model';
 import type { PathRules } from '@shared/paths';
 import type { Notification } from '@shared/protocol';
 import {
@@ -343,7 +352,8 @@ export interface PlannedNotification {
 
 /**
  * The settings filter that turned an OS notification into the in-app hint (or into nothing);
- * `muted` (WP-112) = the session's project is muted – nothing is delivered.
+ * `muted` (WP-112) = the session's project is muted (WP-164: or hidden while presenting) – nothing is
+ * delivered.
  */
 export type NotificationFilter = 'do_not_disturb' | 'toast_off' | 'muted';
 
@@ -364,6 +374,37 @@ export function isProjectMuted(
   if (mutedProjects.length === 0) return false;
   const project = projectOf(entry);
   return mutedProjects.some((muted) => rules.equal(muted, project));
+}
+
+/**
+ * WP-164 (ADR-325): presentation mode is on and hides the entry's project – one of this server's own
+ * sessions (`hostId` LOCAL_HOST_ID), compared with the path rules of this host like `isProjectMuted`.
+ */
+export function isProjectHiddenWhilePresenting(
+  entry: Pick<Entry, 'cwd' | 'worktree'>,
+  presentation: PresentationSettings,
+  rules: PathRules = HOST_PATH_RULES,
+): boolean {
+  if (!presentation.active || presentation.hiddenProjects.length === 0) return false;
+  const project = projectOf(entry);
+  return presentation.hiddenProjects.some(
+    (hidden) => hidden.hostId === LOCAL_HOST_ID && rules.equal(hidden.path, project),
+  );
+}
+
+/**
+ * WP-164: the entry's project gets no notification at all – muted (WP-112) or hidden while presenting
+ * (both take the path of `muted`: no toast, no sound, no watcher; status, counters and unread stay).
+ */
+export function isProjectSilenced(
+  entry: Pick<Entry, 'cwd' | 'worktree'>,
+  settings: Pick<Settings, 'notifications' | 'presentation'>,
+  rules: PathRules = HOST_PATH_RULES,
+): boolean {
+  return (
+    isProjectMuted(entry, settings.notifications.mutedProjects, rules) ||
+    isProjectHiddenWhilePresenting(entry, settings.presentation, rules)
+  );
 }
 
 /** One notification event: what is delivered (null = nothing) and why (WP41-04). */

@@ -75,6 +75,7 @@ export const de: typeof en = {
       loading: 'Session wird geladen…',
       notFound: 'Diese Session gibt es nicht mehr.',
       backToOverview: 'Zur Übersicht',
+      hidden: 'Beim Präsentieren ausgeblendet.',
       unavailable: 'Die Session konnte nicht geladen werden.',
       cwd: 'Arbeitsverzeichnis',
       workDir: 'Claude arbeitet in',
@@ -201,12 +202,14 @@ export const de: typeof en = {
           other:
             'Plan „{name}“ hat {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
         },
-        missedMany: '{plans} Pläne haben {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        missedMany:
+          '{plans} Pläne haben {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
         skipped: 'Plan „{name}“ ausgelassen',
         skippedWorking: 'Plan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
         skippedWaiting: 'Plan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
         skippedLimit: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}',
-        skippedOverage: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}, Extra-Nutzung würde Geld kosten',
+        skippedOverage:
+          'Plan „{name}“ ausgelassen – Limit erreicht bis {until}, Extra-Nutzung würde Geld kosten',
         skippedThreshold: 'Plan „{name}“ ausgelassen – 5-Stunden-Fenster über {percent} % bis {until}',
         failed: 'Plan „{name}“ konnte nicht starten',
         stopped: 'Plan „{name}“: Lauf nach {minutes} min gestoppt (höchste Laufzeit)',

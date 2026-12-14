@@ -112,6 +112,10 @@ Limit-Reset.
   Branch) über die Lupe oben oder indem du in der Liste einfach lostippst.
 - **Ordnung halten:** anheften, archivieren (das Archiv bleibt durchsuchbar), „Als ungelesen markieren“ und je Projekt
   „Benachrichtigungen stummschalten“ (Rechtsklick auf den Projektkopf).
+- **Präsentationsmodus** für geteilte Bildschirme: Projekte per Rechtsklick auf den Projektkopf „Beim Präsentieren
+  ausblenden“ markieren. Ist der Modus an (Zahnrad-Menü oder Alt+Umschalt+P), verschwinden ihre Sessions, Favoriten,
+  Pläne und Suchtreffer, und ihre Benachrichtigungen bleiben aus; eine Zeile oben in der Seitenleiste sagt, dass er an
+  ist, und zählt ausgeblendete Sessions, die warten – ohne Namen.
 - **Fertig mit einer Aufgabe:** `/exit` (oder `/quit`) im Eingabefeld archiviert die Session und wechselt zur nächsten
   in der Seitenleiste.
 - **Schlafen legen:** Untätige Sessions schlafen nach einer einstellbaren Zeit ein und geben ihren Claude-Prozess frei;
@@ -329,6 +333,7 @@ Limit-Reset.
 | Alt+T / Alt+K | Terminal im Seitenpanel / Shell im Ordner als Fenster |
 | Alt+Umschalt+T | Neues Terminal mit der Standard-Shell |
 | Alt+B | Seitenleiste ein- oder ausklappen |
+| Alt+Umschalt+P | Präsentationsmodus ein oder aus |
 | F2 | Session umbenennen |
 | Strg+Plus / Strg+Minus / Strg+0 | Zoom |
 
@@ -541,7 +546,7 @@ Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmeld
 Zahnrad → „Einstellungen…“ öffnet die Einstellungen in diesen Bereichen:
 
 - **Allgemein:** Sprache (Deutsch, Englisch), Design (hell, dunkel, System), Zoom, Transkript kompakt oder mit allen
-  Schritten.
+  Schritten, Präsentationsmodus mit der Liste der markierten Projekte.
 - **Benachrichtigungen:** Benachrichtigung und Ton je Ereignis, Lautstärke, „Nicht stören“, Mindestdauer für „Fertig“,
   Klick öffnet die Session.
 - **Sessions:** „Untätige Sessions schlafen legen“, Prompt-Vorschläge, „Fragen im Text erkennen“, Remote Control für

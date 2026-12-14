@@ -4,9 +4,15 @@ import type { NotificationKind } from '@shared/status';
 import { t, type TranslationKey } from '@web/i18n';
 import { sessionTitle } from '@web/lib/session-title';
 import { requestShell } from '@web/shell/requests';
-import { dismissNotification, dismissSessionNotifications, selectSummary } from '@web/state/hooks';
+import {
+  dismissNotification,
+  dismissSessionNotifications,
+  selectSessionKeyHidden,
+  selectSummary,
+} from '@web/state/hooks';
 import { dismissNotice, showNotice } from '@web/state/notices';
 import { setSelectedSession } from '@web/state/selection';
+import { selectScheduleHidden } from '@web/state/presentation';
 import { selectSettings } from '@web/state/settings';
 import {
   clientStore,
@@ -249,6 +255,19 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
   function deliver(notification: ClientNotification): void {
     const state = store.getState();
     const { presence } = state;
+    const rank = KIND_RANK[notification.kind];
+    // WP-164 (ADR-325): a session hidden while presenting (also one of another computer, whose server
+    // does not know this window's marks) gets nothing – no toast, no hint, no sound; counted as delivered.
+    if (selectSessionKeyHidden(state, notification.sessionKey)) {
+      delivered.set(notification.id, {
+        sessionKey: notification.sessionKey,
+        noticeId: null,
+        toast: null,
+        rank,
+        shownAt: now(),
+      });
+      return;
+    }
     // WP-81: always this computer's settings, never those of the session's computer.
     const settings = selectSettings(state, LOCAL_HOST_ID).notifications;
     const event = settings.events[notification.kind];
@@ -264,7 +283,6 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
       focusedElsewhere: settings.focusedElsewhere,
       osAllowed: event.toast && !settings.doNotDisturb,
     });
-    const rank = KIND_RANK[notification.kind];
     if (withSound) ring(event.soundId, settings.volume, rank);
     if (channel === 'system') {
       makeRoom(notification.sessionKey, rank);
@@ -318,18 +336,18 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
               params: { ...params, body: notification.body },
             }
         : notification.textQuestionCount !== null
-        ? notification.body === null
-          ? {
-              text: 'shell.notifications.textQuestions',
-              params: { ...params, count: notification.textQuestionCount },
-            }
-          : {
-              text: 'shell.notifications.textQuestionsWithBody',
-              params: { ...params, count: notification.textQuestionCount, body: notification.body },
-            }
-        : notification.body === null
-          ? { text: textKey(notification.kind), params }
-          : { text: 'shell.notifications.messageWithBody', params: { ...params, body: notification.body } },
+          ? notification.body === null
+            ? {
+                text: 'shell.notifications.textQuestions',
+                params: { ...params, count: notification.textQuestionCount },
+              }
+            : {
+                text: 'shell.notifications.textQuestionsWithBody',
+                params: { ...params, count: notification.textQuestionCount, body: notification.body },
+              }
+          : notification.body === null
+            ? { text: textKey(notification.kind), params }
+            : { text: 'shell.notifications.messageWithBody', params: { ...params, body: notification.body } },
       {
         id: noticeIdOf(notification.id),
         sessionKey: notification.sessionKey,
@@ -363,6 +381,14 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
   function deliverSchedule(notice: ClientScheduleNotice): void {
     scheduleDelivered.add(`${notice.hostId}:${notice.id}`);
     const state = store.getState();
+    // WP-164: nothing about plans that are all hidden while presenting (one shown plan: a count text
+    // names none of the others).
+    if (
+      notice.scheduleIds.length > 0 &&
+      notice.scheduleIds.every((id) => selectScheduleHidden(state, notice.hostId, id))
+    ) {
+      return;
+    }
     const settings = selectSettings(state, LOCAL_HOST_ID).notifications;
     const event = settings.events.error;
     const withSound = event.sound && !settings.doNotDisturb;

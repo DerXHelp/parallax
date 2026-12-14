@@ -272,6 +272,7 @@ export const en = {
     openShell: 'Open the default shell as a window in the folder of the selected session',
     openTerminal: 'Terminal in the side panel; in the terminal: back to the message field',
     newTerminal: 'New terminal with the default shell in the side panel',
+    presentation: 'Presentation mode on or off: hides the projects marked for it',
   },
   conversations: {
     title: 'Earlier conversations',
@@ -433,6 +434,23 @@ export const en = {
     railActive: 'Filter: {filter} – show all sessions',
   },
   /** WP-115 (F6): muted projects (context menu of a project header, `project-mute.ts`). */
+  /** WP-164: presentation mode – mark of a project group, the toggle and its hint in the sidebar. */
+  /** WP-164: presentation mode – marks on folder groups, the line in the sidebar, the menu item. */
+  presentation: {
+    hide: 'Hide while presenting',
+    show: 'Show while presenting',
+    marked: 'Hidden while presenting',
+    menuItem: 'Presentation mode',
+    line: 'Presentation mode',
+    nothingMarked: 'no project marked',
+    waiting: { one: '{count} hidden session waiting', other: '{count} hidden sessions waiting' },
+    end: 'End',
+    rail: 'Presentation mode is on – end it',
+    railWaiting: {
+      one: 'Presentation mode is on, {count} hidden session waiting – end it',
+      other: 'Presentation mode is on, {count} hidden sessions waiting – end it',
+    },
+  },
   mute: {
     mute: 'Mute notifications',
     unmute: 'Unmute notifications',

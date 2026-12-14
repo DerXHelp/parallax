@@ -6,7 +6,9 @@ import {
   sampleHostState,
   sampleId,
   sampleNotificationSettings,
+  sampleScheduleSummary,
   sampleSettings,
+  sampleSummary,
   sampleTime,
 } from '@shared/samples';
 import type { NotificationKind } from '@shared/status';
@@ -649,6 +651,28 @@ describe('notices about plans (WP-160, ADR-316)', () => {
 
   const MISSED_EN = 'Schedule “Nightly check” missed 2 runs – computer off, asleep or Parallax not running';
 
+  it('WP-164: nothing about a plan of a project hidden while presenting (also of another computer)', () => {
+    const notifier = fakeNotifier('granted');
+    const sounds = fakeSounds();
+    updateHost(store, HOST, () => ({
+      hostState: sampleHostState({
+        schedules: [sampleScheduleSummary({ id: sampleId('sc', 1), cwd: 'D:\\work\\shop' })],
+      }),
+    }));
+    store.setState({
+      localSettings: sampleSettings({
+        presentation: { active: true, hiddenProjects: [{ hostId: HOST, path: 'D:\\work\\shop' }] },
+      }),
+    });
+    stop = startNotificationDelivery({ store, notifier, sounds: sounds.player });
+    setFocus(store, false);
+    pushSchedule(store, scheduleNotice('s1', 'missed', 'system', HOST));
+    setFocus(store, true);
+    pushSchedule(store, scheduleNotice('s2', 'failed', 'in_app', HOST));
+    expect(notifier.shown).toHaveLength(0);
+    expect(store.getState().notices).toHaveLength(0);
+  });
+
   it('a focused window shows an in-app hint with the action "Open schedules"', () => {
     const notifier = fakeNotifier('granted');
     stop = startNotificationDelivery({ store, notifier, sounds: fakeSounds().player });
@@ -808,5 +832,32 @@ describe('notices about plans (WP-160, ADR-316)', () => {
       [OTHER_KEY, false],
       [makeSessionKey(LOCAL_HOST_ID, sampleId('en', 3)), false],
     ]);
+  });
+});
+
+describe('presentation mode (WP-164, ADR-325)', () => {
+  it('a session of a hidden project gets no toast, hint or sound; another one does', async () => {
+    const notifier = fakeNotifier('granted');
+    const sounds = fakeSounds();
+    updateHost(store, LOCAL_HOST_ID, () => ({
+      summaries: {
+        [ENTRY]: sampleSummary({ entryId: ENTRY, cwd: 'D:\\work\\shop' }),
+        [OTHER]: sampleSummary({ entryId: OTHER, cwd: 'D:\\work\\api' }),
+      },
+    }));
+    store.setState({
+      localSettings: sampleSettings({
+        presentation: { active: true, hiddenProjects: [{ hostId: LOCAL_HOST_ID, path: 'D:\\work\\shop' }] },
+      }),
+    });
+    stop = startNotificationDelivery({ store, notifier, sounds: sounds.player });
+    setFocus(store, false);
+    push(store, notification('n1', 'permission'), notification('n2', 'permission', OTHER));
+    await settle();
+    expect(notifier.shown.map((toast) => toast.tag)).toEqual([OTHER_KEY]);
+    expect(sounds.played).toHaveLength(1);
+    setFocus(store, true);
+    push(store, notification('n3', 'question', ENTRY, 'in_app'));
+    expect(store.getState().notices).toHaveLength(0);
   });
 });

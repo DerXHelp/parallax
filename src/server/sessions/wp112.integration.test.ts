@@ -2,10 +2,11 @@
  * WP-112 through the engine (SessionManager + FakeBackend + memory stores): the unread mark of
  * `session.setUnread` (unread.ts), muted projects (notifier), pinned sessions that never sleep, and
  * MCP elicitations as decisions (broker, FakeBackend scenarios elicitation-form/-url/-unsupported).
+ * WP-164: projects hidden while presenting take the path of a muted project.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { EntryId } from '@shared/common';
-import type { ElicitationDecision } from '@shared/model';
+import { LOCAL_HOST_ID, type EntryId } from '@shared/common';
+import type { ElicitationDecision, PresentationSettings } from '@shared/model';
 import { SAMPLE_TIME, sampleId, sampleNotificationSettings } from '@shared/samples';
 import { eventsScenario } from '../backend/fakeBackend';
 import { ELICITATION_FORM_CONTENT } from '../backend/fake/elicitation-form';
@@ -150,6 +151,34 @@ describe('muted projects (F6)', () => {
     await h.waitFor(() => h.facts(entryId).decisions.permission === 1);
     await h.settle();
     expect(h.publisher.notifications.map((n) => n.notification.kind)).toEqual(['permission']);
+  });
+});
+
+describe('projects hidden while presenting (WP-164): like a muted project', () => {
+  async function permissionNotices(presentation: PresentationSettings): Promise<string[]> {
+    const h = await setup({ presence: [away()] });
+    h.stores.settings.update({ presentation });
+    setPresence(h, [away()]);
+    const entryId = await h.create('fake:bash');
+    await h.waitFor(() => h.facts(entryId).decisions.permission === 1);
+    await h.settle();
+    expect(h.status(entryId).kind).toBe('needs-permission');
+    return h.publisher.notifications.map((n) => n.notification.kind);
+  }
+
+  it('active and hidden: no notification; status and counters stay', async () => {
+    const hidden = [{ hostId: LOCAL_HOST_ID, path: HARNESS_CWD }];
+    expect(await permissionNotices({ active: true, hiddenProjects: hidden })).toEqual([]);
+  });
+
+  it('inactive, another project or another computer: notified as usual', async () => {
+    const hidden = [{ hostId: LOCAL_HOST_ID, path: HARNESS_CWD }];
+    expect(await permissionNotices({ active: false, hiddenProjects: hidden })).toEqual(['permission']);
+    const elsewhere = [
+      { hostId: LOCAL_HOST_ID, path: `${HARNESS_CWD}-other` },
+      { hostId: 'computer-b', path: HARNESS_CWD },
+    ];
+    expect(await permissionNotices({ active: true, hiddenProjects: elsewhere })).toEqual(['permission']);
   });
 });
 

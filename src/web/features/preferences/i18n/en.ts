@@ -62,6 +62,19 @@ export const en = {
     limits: 'Subscription limits',
     limitsHint:
       'Hidden sign-ins do not appear in the limit display at the bottom of the sidebar. Hide one in the window of the limit display, in its menu “…”. Applies to this browser.',
+    /** WP-164: presentation mode. */
+    presentation: 'Presentation mode',
+    presentationHint:
+      'Hides the marked projects in every window of this computer while you share your screen: their sessions, favorites, schedules, search hits and notifications. Mark a project with a right-click on its folder group in the sidebar. Shortcut Alt+Shift+P.',
+    presentationNone: 'No project is marked.',
+    presentationConcealed: {
+      one: '{count} project marked. The list shows once the presentation mode is off.',
+      other: '{count} projects marked. The list shows once the presentation mode is off.',
+    },
+    presentationList: 'Projects hidden while presenting',
+    presentationUnknownHost: 'Computer not connected',
+    presentationRemove: 'Remove',
+    presentationRemoveLabel: 'Show {name} while presenting',
   },
   notifications: {
     events: 'Events',

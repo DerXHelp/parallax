@@ -26,6 +26,11 @@
  * of the engine's plan toasts (`scheduleToastText`, times in THIS computer's zone) with a body naming
  * the other computer.
  *
+ * WP-164 (ADR-325): while THIS computer presents (`presentation.active`), the toasts are neutral – the
+ * relay names no project path, so hidden projects cannot be told apart: the other computer's name
+ * instead of the session title or the plan text, never Claude's message. Filters, rate limit, tags and
+ * click targets stay.
+ *
  * Calls run one after the other in an own short queue (a second PowerShell at most next to the
  * engine's toasts). A permanent failure (CR-05) switches it off for this server run, so does a
  * permanent failure of the engine's channel (`available`); transient failures pause it like the
@@ -110,7 +115,9 @@ export interface RelayToastsOptions {
   /** The engine's channel (`NativeToasts.available`): its permanent failure holds here too. */
   available?: () => boolean;
   /** Click target (ADR-109; WP-161 also of plan notices); absent/null → a click only dismisses. */
-  system?: (Pick<SystemIntegration, 'toastLaunchUri'> & Partial<Pick<SystemIntegration, 'schedulesLaunchUri'>>) | null;
+  system?:
+    | (Pick<SystemIntegration, 'toastLaunchUri'> & Partial<Pick<SystemIntegration, 'schedulesLaunchUri'>>)
+    | null;
   logger?: Logger;
   /** Test seams (default lib/toast.ts, Date.now). */
   show?: (request: ToastRequest) => Promise<ToastResult>;
@@ -250,16 +257,19 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
         : hostSessionProtocolUri(hostId, entryId);
     // WP-150 (ADR-122 for watcher toasts): a window got the notification and plays the sound itself.
     const silent = notification.windowNotified || !settings.notifications.events[kind].sound;
-    const title = (notification.title.trim() === '' ? host.name : notification.title).slice(
+    // WP-164: while presenting, neither the session's title nor Claude's message (no project path to
+    // filter by) – the other computer's name stands in.
+    const presenting = settings.presentation.active;
+    const title = (presenting || notification.title.trim() === '' ? host.name : notification.title).slice(
       0,
       LIMITS.titleChars,
     );
     const tag = relayToastTag(hostId, entryId);
-    log.info({ hostId, entryId, kind, click: launchUri !== null, silent }, 'relay toast');
+    log.info({ hostId, entryId, kind, click: launchUri !== null, silent, presenting }, 'relay toast');
     shown.set(tag, hostId);
     const request: ToastRequest = {
       title: toastText(language, kind, title, notification.textQuestionCount, notification.laterPrompt),
-      body: relayToastBody(language, host.name, notification.body),
+      body: relayToastBody(language, host.name, presenting ? null : notification.body),
       tag,
       launchUri,
       silent,
@@ -300,10 +310,18 @@ export function createRelayToasts(options: RelayToastsOptions): RelayToasts {
         hostId,
         scheduleId: only !== undefined && more.length === 0 ? only : null,
       }) ?? null;
-    log.info({ hostId, kind: notification.kind, click: launchUri !== null, silent }, 'relay schedule toast');
+    // WP-164: while presenting, no plan name – the other computer's name stands in.
+    const presenting = settings.presentation.active;
+    log.info(
+      { hostId, kind: notification.kind, click: launchUri !== null, silent, presenting },
+      'relay schedule toast',
+    );
     shown.set(tag, hostId);
     const request: ToastRequest = {
-      title: scheduleToastText(language, notification, now()).slice(0, LIMITS.notificationBodyChars),
+      title: (presenting ? host.name : scheduleToastText(language, notification, now())).slice(
+        0,
+        LIMITS.notificationBodyChars,
+      ),
       body: RELAY_SCHEDULE_TOAST_BODY[language].replace('{host}', () => host.name),
       tag,
       launchUri,

@@ -1,4 +1,4 @@
-import { languageSchema, themeSchema } from '@shared/common';
+import { LOCAL_HOST_ID, languageSchema, themeSchema, type HostId } from '@shared/common';
 import { zoomSchema } from '@shared/model';
 import { useT } from '@web/i18n';
 import { ZOOM_LEVELS } from '@web/lib/zoom';
@@ -10,15 +10,23 @@ import { RadioGroup, RadioGroupItem } from '@web/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@web/ui/select';
 import { SettingField, SettingList } from '../components/SettingField';
 import type { SettingsEditor } from '../state/settings-editor';
+import { PresentationField } from './PresentationField';
 
 /**
  * Language and theme – the same choice as the settings menu (which keeps its quick choice); WP-63:
  * the transcript view (compact / all steps; WP-65: a server setting like the others); WP-69: hook
  * runs in the transcript (all / failed and blocking only – default / off); WP-92: the zoom of every
  * window (the steps of Chrome; a value between two steps, e.g. edited by hand, is listed as well);
- * WP-163: the sign-ins hidden from the limit display (this browser, `limits-view.ts`).
+ * WP-163: the sign-ins hidden from the limit display (this browser, `limits-view.ts`); WP-164: the
+ * presentation mode – only on the page of this computer (its settings hold the marks of every computer).
  */
-export function GeneralSection({ editor }: { editor: SettingsEditor }) {
+export function GeneralSection({
+  editor,
+  hostId = LOCAL_HOST_ID,
+}: {
+  editor: SettingsEditor;
+  hostId?: HostId;
+}) {
   const t = useT();
   const { settings, save } = editor;
   const zoomLevels: readonly number[] = ZOOM_LEVELS.some((level) => level === settings.zoom)
@@ -161,6 +169,7 @@ export function GeneralSection({ editor }: { editor: SettingsEditor }) {
         description={t('preferences.general.limitsHint')}
         below={() => <HiddenLimitAccounts />}
       />
+      {hostId === LOCAL_HOST_ID ? <PresentationField /> : null}
     </SettingList>
   );
 }

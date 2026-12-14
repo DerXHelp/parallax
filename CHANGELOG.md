@@ -5,6 +5,12 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Neu
+- Präsentationsmodus für geteilte Bildschirme: Projekte lassen sich per Rechtsklick auf den Projektkopf „Beim
+  Präsentieren ausblenden“. Ist der Modus an (Zahnrad-Menü, Alt+Umschalt+P oder Einstellungen → Allgemein), verschwinden
+  ihre Sessions, Favoriten, Pläne und Suchtreffer, ihre Benachrichtigungen bleiben aus, und eine Zeile oben in der
+  Seitenleiste zählt ausgeblendete Sessions, die warten – ohne Namen (WP-164).
+
 ### Geändert
 - Fragen von Claude sind übersichtlicher: Jede Antwortmöglichkeit ist eine ganze Zeile mit Nummer (die Tasten 1–9
   wählen), die Empfehlung trägt das Abzeichen „Empfohlen“, „Andere“ ist eine Zeile mit eigenem Feld, und die Notiz für

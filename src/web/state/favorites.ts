@@ -1,10 +1,11 @@
 import { useStore } from 'zustand';
 import { LOCAL_HOST_ID, type HostId } from '@shared/common';
-import type { Favorite, Favorites, FolderIcons } from '@shared/model';
+import type { Favorite, Favorites, FolderIcons, PresentationSettings } from '@shared/model';
 import { pathRules, type PathFlavor, type PathRules } from '@shared/paths';
 import { distinctFavorites, favoriteNames } from '@web/lib/favorites';
 import { selectHostFlavor } from './host-platform';
 import { canSendTo, selectHostFeature } from './hosts';
+import { selectFolderHidden, selectPresentation, selectPresentationFilters } from './presentation';
 import { selectRemoteHosts } from './remote-hosts';
 import { selectSettings } from './settings';
 import { clientStore, type ClientState } from './store';
@@ -19,6 +20,9 @@ import { clientStore, type ClientState } from './store';
  * WP-128 (ADR-269): the same index holds the looks of folders that are no favorites
  * (`settings.folderIcons`, `pinned: false`) – `find` knows both (icon and name wherever a folder shows),
  * `list` only the favorites (bar, shortcuts, quick start). A folder in both lists is the favorite.
+ *
+ * WP-164 (ADR-325): while the presentation mode hides projects, `list` leaves out the favorites in them
+ * (and with it Alt+Shift+n and the quick start); changes go to the stored lists (`favorite-changes.ts`).
  */
 
 export interface HostFavorite {
@@ -123,6 +127,20 @@ interface Memo {
 }
 
 let memo: Memo | null = null;
+/** WP-164: the index without hidden favorites, per full index and marks. */
+let shownMemo: { index: FavoriteIndex; presentation: PresentationSettings; shown: FavoriteIndex } | null =
+  null;
+
+function shownFavorites(state: ClientState, index: FavoriteIndex): FavoriteIndex {
+  if (!selectPresentationFilters(state)) return index;
+  const presentation = selectPresentation(state);
+  if (shownMemo?.index === index && shownMemo.presentation === presentation) return shownMemo.shown;
+  const list = index.list.filter((item) => !selectFolderHidden(state, item.hostId, item.favorite.path));
+  const shown: FavoriteIndex =
+    list.length === index.list.length ? index : { list, find: (hostId, path) => index.find(hostId, path) };
+  shownMemo = { index, presentation, shown };
+  return shown;
+}
 
 /**
  * The favorites of every computer. Memoized twice: by the references in the state (a delta of a
@@ -145,7 +163,7 @@ export function selectFavorites(state: ClientState): FavoriteIndex {
     previous.refs.length === refs.length &&
     refs.every((ref, index) => Object.is(ref, previous.refs[index]))
   ) {
-    return previous.index;
+    return shownFavorites(state, previous.index);
   }
   const hosts = new Map<HostId, HostItems>();
   let same = previous !== null && previous.hosts.size === hostIds.length;
@@ -162,7 +180,7 @@ export function selectFavorites(state: ClientState): FavoriteIndex {
   if (same && previous !== null) same = [...previous.hosts.keys()].join('\n') === hostIds.join('\n');
   const index = same && previous !== null ? previous.index : buildIndex(hosts);
   memo = { refs, hosts, index };
-  return index;
+  return shownFavorites(state, index);
 }
 
 /** How many there are (the terminal: which Alt+Shift+n start something). */

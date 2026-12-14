@@ -4286,3 +4286,18 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   `accountId: null` – ihre Profile zählen dann nur über den Ordner. Profile, deren neueste Session ein `apiKeySource`
   außer `none` meldet, gelten als ohne Abo-Limit (alte Balken verschwinden sofort). Die Tooltips je Balken (WP-65 §1.4,
   WP-127) entfallen; Details zeigt das Panel per Klick.
+
+## ADR-325 – Präsentationsmodus: Sperrliste je Projekt, entfernen statt verschleiern
+- **Datum/WP:** 14.12.2026, WP-164, Koordinator (Sperrliste und Trennung von der Limit-Anzeige vom Nutzer gewählt).
+- **Entscheidung:** `settings.presentation {active, hiddenProjects: [{hostId, path}]}` in den Einstellungen dieses
+  Rechners. Markiert werden Projekte (Ordnergruppe `worktree.repoRoot ?? cwd`, auch anderer Rechner); solange der Modus an
+  ist, fallen ihre Sessions aus `selectSummaryEntries` und damit aus jeder Liste und jedem Zähler, Favoriten und Pläne in
+  einem markierten Ordner oder darunter ebenso; eine offene Session zeigt einen neutralen Platzhalter. Der Server behandelt
+  markierte Projekte dieses Rechners wie stummgeschaltete; das Web verschluckt Meldungen ausgeblendeter Sessions und Pläne,
+  und Vermittler-Toasts anderer Rechner sind während des Modus neutral. Die Abo-Limits bleiben unberührt.
+- **Begründung:** Unschärfe verrät Anzahl, Länge und Status und lässt sich per Hover aufdecken; Entfernen ist sicher. Eine
+  Sperrliste ist weniger Arbeit als eine Freigabeliste vor jeder Präsentation. Native Toasts kommen vom Server und tragen
+  Titel bzw. Ordner – deshalb liegen die Marken auf dem Server dieses Rechners statt im Browser, und alle Fenster folgen.
+  Vermittler-Toasts haben keinen Projektpfad, daher pauschal neutral.
+- **Folgen:** Ausblenden und Stummschalten teilen den Filter `muted` (`isProjectSilenced`). Einstellungen → Allgemein
+  zeigt die Liste der Marken nur bei ausgeschaltetem Modus. Andere Rechner zeigen auf ihrem eigenen Bildschirm weiter alles.

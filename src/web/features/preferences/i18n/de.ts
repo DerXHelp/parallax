@@ -49,6 +49,18 @@ export const de: typeof en = {
     limits: 'Abo-Limits',
     limitsHint:
       'Ausgeblendete Anmeldungen erscheinen nicht in der Limit-Anzeige unten in der Seitenleiste. Ausblenden geht im Fenster der Limit-Anzeige über das Menü „…“ einer Anmeldung. Gilt für diesen Browser.',
+    presentation: 'Präsentationsmodus',
+    presentationHint:
+      'Blendet die markierten Projekte in allen Fenstern dieses Rechners aus, während du deinen Bildschirm teilst: ihre Sessions, Favoriten, Pläne, Suchtreffer und Benachrichtigungen. Ein Projekt markierst du per Rechtsklick auf seine Ordnergruppe in der Seitenleiste. Kürzel Alt+Shift+P.',
+    presentationNone: 'Kein Projekt markiert.',
+    presentationConcealed: {
+      one: '{count} Projekt markiert. Die Liste erscheint, sobald der Präsentationsmodus aus ist.',
+      other: '{count} Projekte markiert. Die Liste erscheint, sobald der Präsentationsmodus aus ist.',
+    },
+    presentationList: 'Beim Präsentieren ausgeblendete Projekte',
+    presentationUnknownHost: 'Rechner nicht verbunden',
+    presentationRemove: 'Entfernen',
+    presentationRemoveLabel: '{name} beim Präsentieren zeigen',
   },
   notifications: {
     events: 'Ereignisse',

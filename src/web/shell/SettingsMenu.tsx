@@ -12,9 +12,11 @@ import { useT } from '@web/i18n';
 import { useNotificationPermission } from '@web/notifications/permission';
 import { useHostState } from '@web/state/hooks';
 import { showTextNotice } from '@web/state/notices';
+import { setPresentationActive, usePresentation } from '@web/state/presentation';
 import { updateSettings, useSettings } from '@web/state/settings';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -26,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '@web/ui/dropdown-menu';
 import { IconButton } from '@web/ui/icon-button';
+import { PRESENTATION_KEYS } from './navigation/presentation';
 import { openSchedules, useSchedulesAvailable } from './navigation/schedules';
 import { enableNotifications } from './NotificationPermissionBanner';
 import { requestShell, useShellRequestHandler, type SettingsSection } from './requests';
@@ -110,6 +113,7 @@ export function SettingsMenu({
   const t = useT();
   const rail = placement === 'rail';
   const settings = useSettings();
+  const presentation = usePresentation();
   const permission = useNotificationPermission();
   const { SettingsPage } = useFeatureSlots();
   const schedules = useSchedulesAvailable();
@@ -177,6 +181,18 @@ export function SettingsMenu({
               {t('settings.languages.de')}
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          {/* WP-164 (ADR-325): hides the marked projects while sharing the screen. */}
+          <DropdownMenuCheckboxItem
+            data-action="toggle-presentation"
+            checked={presentation.active}
+            onCheckedChange={(checked) => {
+              setPresentationActive(checked);
+            }}
+          >
+            {t('navigation.presentation.menuItem')}
+            <DropdownMenuShortcut>{shortcutKeyLabels(PRESENTATION_KEYS, t).join('+')}</DropdownMenuShortcut>
+          </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           {SettingsPage === DEFAULT_FEATURE_SLOTS.SettingsPage ? null : (
             <DropdownMenuItem

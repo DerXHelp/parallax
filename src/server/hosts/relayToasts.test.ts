@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, type EntryId, type HostId } from '@shared/common';
+import { LIMITS, type EntryId, type HostId, type Language } from '@shared/common';
 import type { RemoteHost, Settings } from '@shared/model';
 import type { Notification, ScheduleNotification } from '@shared/protocol';
 import {
@@ -125,6 +125,14 @@ function rig(extra: Partial<RelayToastsOptions> = {}): Rig {
       toasts.close();
     },
   };
+}
+
+/** WP-164: presentation mode with a hidden project on the other computer (the relay names no path). */
+function presenting(active: boolean, language: Language = 'en'): Settings {
+  return sampleSettings({
+    language,
+    presentation: { active, hiddenProjects: [{ hostId: HOST, path: 'D:\\work\\sample' }] },
+  });
 }
 
 function withEvent(kind: NotificationKind, patch: { toast?: boolean; sound?: boolean }): Settings {
@@ -324,6 +332,59 @@ describe('createRelayToasts (WP-81, ADR-211)', () => {
     expect(r.shown[0]?.title).toBe(`${'x'.repeat(LIMITS.titleChars)} – needs permission`);
   });
 
+  it('WP-164: while presenting neutral – the computer name, never the session title or the message', async () => {
+    const r = rig({ system: { toastLaunchUri: (entryId) => `parallax://session/${entryId}` } });
+    r.settings.value = presenting(true);
+    r.relay.notify(HOST, notification());
+    r.relay.notify(
+      HOST,
+      notification({ kind: 'message', entryId: ENTRY_2, body: 'Secret plan for the client' }),
+    );
+    r.relay.notify(OTHER_HOST, notification({ textQuestionCount: 2 }));
+    await r.idle();
+    expect(r.shown).toEqual([
+      {
+        title: 'Computer B – needs permission',
+        body: RELAY_TOAST_BODY.en.replace('{host}', 'Computer B'),
+        tag: relayToastTag(HOST, ENTRY),
+        launchUri: `parallax://session/${HOST}/${ENTRY}`,
+        silent: false,
+      },
+      {
+        title: 'Computer B – message from Claude',
+        body: RELAY_TOAST_BODY.en.replace('{host}', 'Computer B'),
+        tag: relayToastTag(HOST, ENTRY_2),
+        launchUri: `parallax://session/${HOST}/${ENTRY_2}`,
+        silent: false,
+      },
+      {
+        title: 'Computer C – Parallax: 2 questions in Claude’s answer',
+        body: RELAY_TOAST_BODY.en.replace('{host}', 'Computer C'),
+        tag: relayToastTag(OTHER_HOST, ENTRY),
+        launchUri: `parallax://session/${OTHER_HOST}/${ENTRY}`,
+        silent: false,
+      },
+    ]);
+    // The filters stay: Do not disturb also while presenting.
+    r.settings.value = sampleSettings({
+      notifications: sampleNotificationSettings({ doNotDisturb: true }),
+      presentation: { active: true, hiddenProjects: [] },
+    });
+    r.relay.notify(HOST, notification());
+    await r.idle();
+    expect(r.shown).toHaveLength(3);
+  });
+
+  it('WP-164: presentation mode off (hidden projects kept) → title and message as usual', async () => {
+    const r = rig();
+    r.settings.value = presenting(false);
+    r.relay.notify(HOST, notification({ kind: 'message', body: 'Build is green' }));
+    await r.idle();
+    expect(r.shown.map((toast) => [toast.title, toast.body])).toEqual([
+      ['Auth service – message from Claude', 'On Computer B: Build is green'],
+    ]);
+  });
+
   it('close stops listening', async () => {
     const r = rig();
     expect(r.listeners()).toEqual({ relay: 1, change: 1 });
@@ -393,6 +454,31 @@ describe('notices about plans of the other computer (WP-160, ADR-316)', () => {
       body: RELAY_SCHEDULE_TOAST_BODY.en.replace('{host}', 'Computer C'),
       tag: relayScheduleToastTag(OTHER_HOST, 'n2'),
     });
+  });
+
+  it('WP-164: while presenting no plan name – the computer name stands in; off → the plan text', async () => {
+    const r = rig();
+    r.settings.value = presenting(true, 'de');
+    r.relay.notifySchedule(HOST, scheduleNotice());
+    r.settings.value = presenting(false);
+    r.relay.notifySchedule(HOST, scheduleNotice({ id: 'n2' }));
+    await r.idle();
+    expect(r.shown).toEqual([
+      {
+        title: 'Computer B',
+        body: RELAY_SCHEDULE_TOAST_BODY.de.replace('{host}', 'Computer B'),
+        tag: relayScheduleToastTag(HOST, 'schedule-notice-1'),
+        launchUri: null,
+        silent: false,
+      },
+      {
+        title: 'Schedule “Nightly check” could not start',
+        body: RELAY_SCHEDULE_TOAST_BODY.en.replace('{host}', 'Computer B'),
+        tag: relayScheduleToastTag(HOST, 'n2'),
+        launchUri: null,
+        silent: false,
+      },
+    ]);
   });
 
   it('the computer name goes in literally', async () => {

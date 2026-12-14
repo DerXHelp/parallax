@@ -142,7 +142,7 @@ import { DISABLED_NATIVE_TOASTS, toastShowOptions, type NativeToasts } from './n
 import {
   EMPTY_FOCUS_HISTORY,
   decisionsCleared,
-  isProjectMuted,
+  isProjectSilenced,
   isTextQuestionRoute,
   isViewedByVisibleClient,
   isWatchedByFocusedClient,
@@ -1097,7 +1097,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
           toasts.available(),
           settings.notifications,
           focusHistory,
-          isProjectMuted(s.entry, settings.notifications.mutedProjects),
+          isProjectSilenced(s.entry, settings),
         );
         const body = preview.slice(0, LIMITS.notificationBodyChars);
         deliverNotification(s, route, clients, settings, body === '' ? null : body, null, notice);
@@ -1152,8 +1152,9 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         toasts.available(),
         settings.notifications,
         focusHistory,
-        // WP-112: a muted project gets no toast and no sound (status and counters stay).
-        isProjectMuted(s.entry, settings.notifications.mutedProjects),
+        // WP-112: a muted project gets no toast and no sound (status and counters stay); WP-164: nor
+        // one hidden while presenting.
+        isProjectSilenced(s.entry, settings),
         turnStarts.get(s.id) ?? null,
       );
       if (route !== null) {
@@ -1191,7 +1192,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
         toasts.available(),
         settings.notifications,
         focusHistory,
-        isProjectMuted(s.entry, settings.notifications.mutedProjects),
+        isProjectSilenced(s.entry, settings),
       );
       deliverNotification(s, route, clients, settings, body);
       // Delivered like a status notification (no filter): it stands in for the turn's "done".
