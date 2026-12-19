@@ -34,7 +34,7 @@ import {
   START_SH,
   startCommandFile,
 } from '../../src/server/install/layout';
-import { commandScriptRoot } from '../../src/server/install/templates';
+import { commandScriptRoot } from '../../src/server/install/command';
 import {
   PACKAGE_NODE_FLAGS,
   RELEASE_FILE,

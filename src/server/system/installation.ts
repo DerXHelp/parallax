@@ -22,6 +22,7 @@ import {
   removeAutostartShortcut,
   removeStartMenuShortcut,
   startMenuLinkPath,
+  type ShortcutFs,
   type ShortcutOptions,
   type StartCommand,
 } from './autostart';
@@ -53,6 +54,8 @@ export interface InstallationEntriesOptions {
   platform?: NodeJS.Platform;
   /** Linux: file access of the `.desktop` entries (default the real file system; tests: memory). */
   desktopFs?: DesktopFs;
+  /** Windows: file access of the `.lnk` shortcuts (default the real one; tests: memory). */
+  shortcutFs?: ShortcutFs;
 }
 
 export interface StartMenuEntryOptions extends InstallationEntriesOptions {
@@ -95,7 +98,10 @@ export async function ensureStartMenuEntry(opts: StartMenuEntryOptions): Promise
   }
   const link = startMenuLinkPath(env);
   if (link === null) return { ok: false, reason: APPDATA_MISSING };
-  return createStartMenuShortcut(link, command, installIconPath(opts.installRoot), { run, env, markers });
+  return createStartMenuShortcut(link, command, installIconPath(opts.installRoot), {
+    markers,
+    ...(opts.shortcutFs === undefined ? {} : { fs: opts.shortcutFs }),
+  });
 }
 
 export interface InstallationEntriesRemoval {
@@ -139,13 +145,16 @@ export async function removeInstallationEntries(
   const platform = opts.platform ?? process.platform;
   if (platform === 'linux') return removeLinuxEntries(opts, run, env);
   const markers = installationOnlyMarkers(opts.installRoot);
-  const shortcut: ShortcutOptions = { run, env, markers };
+  const shortcut: ShortcutOptions = {
+    markers,
+    ...(opts.shortcutFs === undefined ? {} : { fs: opts.shortcutFs }),
+  };
   const removeLink = async (
     link: string | null,
     remove: (link: string, opts: ShortcutOptions) => Promise<SystemOpResult>,
   ): Promise<SystemOpResult> => {
     if (link === null) return { ok: false, reason: APPDATA_MISSING };
-    return (await autostartLinkExists(link)) ? remove(link, shortcut) : { ok: true };
+    return (await autostartLinkExists(link, opts.shortcutFs)) ? remove(link, shortcut) : { ok: true };
   };
   const autostart = await removeLink(autostartLinkPath(env), removeAutostartShortcut);
   const protocol = await unregisterProtocolHandler({

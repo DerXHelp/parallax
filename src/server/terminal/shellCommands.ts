@@ -2,12 +2,11 @@
  * Host commands of "Open shell in folder" (WP-97, ADR-238):
  *
  * - `session.openShell {entryId, shell}`: cmd, PowerShell or Git Bash as a VISIBLE window in the
- *   entry's cwd. The window opens through the `ConsoleLauncher` of the external console (ADR-104:
- *   hidden Windows PowerShell, constant script, `Start-Process -WorkingDirectory`, data only in
- *   environment variables) – `spawnGui` starts GUI programs only, and a console program started
- *   by Node directly would get no console (libuv std handles, DETACHED_PROCESS). Routed like a host
- *   command: no lifecycle gate (a sleeping, archived or external entry has a folder too), nothing
- *   tracked afterwards. Checks: entry known (ENTRY_NOT_FOUND), `checkCwd` (PATH_REJECTED,
+ *   entry's cwd. The window opens through the `ConsoleLauncher` of the external console (ADR-104,
+ *   ADR-326: `CreateProcessW` with `CREATE_NEW_CONSOLE`, lib/consoleWindow.ts) – `spawnGui` starts
+ *   GUI programs only, and a console program started by Node directly would get no console (libuv
+ *   std handles, DETACHED_PROCESS). Routed like a host command: no lifecycle gate (a sleeping,
+ *   archived or external entry has a folder too), nothing tracked afterwards. Checks: entry known (ENTRY_NOT_FOUND), `checkCwd` (PATH_REJECTED,
  *   CWD_NOT_FOUND, CWD_NOT_DIRECTORY), Git for Windows for `gitbash` (SHELL_NOT_FOUND); a launcher
  *   failure → SHELL_OPEN_FAILED {reason} (scrubbed like the external console's).
  * - `shell.detect`: the Git for Windows folder for the settings (fresh lookup) and the shells of this

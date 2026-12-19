@@ -47,10 +47,10 @@ und gibt die Quelle zurück (`cache` | `tarball` | `npm` | `download`).
 | `uninstall.ts` | Einträge entfernen, dann genau die Namen aus `rootEntries()` der Plattform; fremde Dateien bleiben, Daten bleiben |
 | `versions.ts` | installierte Versionen, Version eines laufenden Servers (Build-ID), Aufräumen über `.trash-*` |
 | `layout.ts` | Ordner und Dateinamen, `current.json`, `defaultInstallRoot`, Testsperre `assertNotRealUserFolder` |
-| `templates.ts` | `start.mjs`, `parallax.cmd` und `install.cmd` (eine Quelle; `.cmd` mit CRLF); Linux: `parallax`, `install.sh` und der Befehl (POSIX-`sh`, LF) |
-| `command.ts` | Linux: der Befehl `~/.local/bin/parallax` (Markierungszeile mit dem Stammordner; fremde Dateien bleiben) |
+| `templates.ts` | Nur beim Packen und in Tests (ADR-326): `start.mjs`, `parallax.cmd` und `install.cmd` (eine Quelle; `.cmd` mit CRLF); Linux: `parallax`, `install.sh` (POSIX-`sh`, LF); `packageRootFiles(minNode)`. Die ausgelieferten Bundles importieren es nie |
+| `command.ts` | Linux: der Befehl `~/.local/bin/parallax` (Markierungszeile mit dem Stammordner; fremde Dateien bleiben), `commandScript`, `commandScriptRoot`, `shellQuote` |
 | `parallax.ico` | Symbol des Startmenü-Eintrags (aus `favicon.svg` gerendert, 16–256 px) |
-| `testPackage.ts` | nur für Tests: kleines synthetisches Paket, signiert mit einem Test-Schlüssel (`rootFiles: true` liefert `root/` mit) |
+| `testPackage.ts` | nur für Tests: kleines synthetisches Paket, signiert mit einem Test-Schlüssel (mit `root/` wie jedes echte Paket; `rootFiles: false` für ein kaputtes) |
 
 - **Vertrauen:** Geprüft wird mit dem Code und den Schlüsseln, die gerade laufen. Startet `install.cmd` eines neuen
   Pakets und gibt es schon eine Installation, übergibt es an deren `start.mjs --install <paket>`; nur die erste
@@ -80,10 +80,11 @@ Teile einzeln.
   Version, jede gelistete Datei samt Hash (keine zu viel), Name und Version des Agent SDK; wirft `InstallError`.
 - **`InstallError.reason`** (`INSTALL_ERROR_REASONS`): `signature`, `node`, `files`, `sdk`, `in_use`, `io` (Standard).
   `installErrorReason(error)` liefert sie für jeden Fehler: `SdkError` → `sdk`, alles andere ohne Grund → `io`.
-- **Stammdateien aus dem Paket:** `scripts/release-pack.ts` legt `root/start.mjs` und `root/parallax.cmd`
-  (`packageRootFiles(minNode)`) ins Paket, gelistet in `release.json` und damit signiert. `writeRootFiles` nimmt
-  jede der beiden aus `versions\<v>\root\`, wenn sie dort liegt, sonst die Vorlage des laufenden Codes – nach einer
-  Übergabe schreibt so die neue Version ihre eigenen Stammdateien.
+- **Stammdateien aus dem Paket:** `scripts/release-pack.ts` legt `root/start.mjs`, `root/parallax.cmd` und
+  `root/parallax` (`packageRootFiles(minNode)` aus `templates.ts`) ins Paket, gelistet in `release.json` und damit
+  signiert. `writeRootFiles(root, version)` kopiert `start.mjs` und das Startskript der Plattform nur aus
+  `versions\<v>\root\` – nach einer Übergabe schreibt so die neue Version ihre eigenen Stammdateien. Fehlt eine, bricht
+  es ab, bevor etwas geschrieben ist (ADR-326: kein Skripttext im Installer; jedes Paket seit 2.0.0 hat sie).
 
 ## Linux (WP-108, Ablage nach WP-100 E7)
 

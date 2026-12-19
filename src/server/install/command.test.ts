@@ -2,8 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SCRIPT_MODE, ensureCommand, isOnPath, removeCommand } from './command';
-import { commandScriptRoot } from './templates';
+import { SCRIPT_MODE, commandScriptRoot, ensureCommand, isOnPath, removeCommand } from './command';
 
 const temps: string[] = [];
 afterEach(async () => {

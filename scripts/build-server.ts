@@ -15,7 +15,11 @@
  * local release server, test keys and registry from the environment, src/server/update/endpoints.ts)
  * for the update E2E. It never goes to `dist/` – release-pack copies all of `dist/`. Every other
  * build defines the switch as false, so esbuild drops the test branch.
+ *
+ * ADR-326: worker modules that run as files (`WORKER_FILES`, plain JavaScript) are copied next to the
+ * bundles under the same name, so `new URL('./<name>', import.meta.url)` finds them in src/ and dist/.
  */
+import { copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -33,6 +37,8 @@ import { PRODUCT_NAME } from '../src/shared/product.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UPDATE_TEST_DEFINE = '__PARALLAX_UPDATE_TEST__';
+/** Plain JavaScript worker modules copied unchanged next to the bundles (ADR-326). */
+const WORKER_FILES: readonly string[] = ['src/server/secure/secretServiceWorker.mjs'];
 const argsSchema = z.array(z.union([z.literal('--update-test'), z.string().regex(/^--out-dir=.+$/u)])).max(2);
 const args = argsSchema.parse(process.argv.slice(2));
 const updateTest = args.includes('--update-test');
@@ -96,6 +102,13 @@ try {
       metafile: true,
     });
     outputs.push(...Object.keys(result.metafile.outputs));
+  }
+  // Worker files run as files next to the bundle (ADR-326: never code from a string); the module
+  // resolves them relative to itself, so src/ and dist/ hold the same name.
+  for (const worker of WORKER_FILES) {
+    const target = path.join(outDir, path.basename(worker));
+    await copyFile(path.join(repoRoot, worker), target);
+    outputs.push(path.relative(repoRoot, target).replaceAll('\\', '/'));
   }
   const label = updateTest ? 'update test bundles' : 'server bundles';
   process.stdout.write(`${label} written: ${outputs.join(', ')} (build ${buildId})\n`);

@@ -4301,3 +4301,41 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Vermittler-Toasts haben keinen Projektpfad, daher pauschal neutral.
 - **Folgen:** Ausblenden und Stummschalten teilen den Filter `muted` (`isProjectSilenced`). Einstellungen → Allgemein
   zeigt die Liste der Marken nur bei ausgeschaltetem Modus. Andere Rechner zeigen auf ihrem eigenen Bildschirm weiter alles.
+
+## ADR-326 – Keine Muster, die Virenscanner als Downloader werten
+- **Datum/WP:** 19.12.2026, `fix/ohne-powershell-skripte` (Nutzer: keine Ausnahme im Virenscanner, keine Meldung eines
+  Fehlalarms, sondern den Code ändern; Erkennung nie durch Verschleiern umgehen). Ergänzt ADR-229.
+- **Kontext:** Ein nächtlicher Scan eines Virenscanners stufte `dist/server.js` und `dist/install.js` installierter
+  Versionen heuristisch als Skript-Downloader ein und entfernte sie; Parallax startete nach dem Neustart nicht mehr. Die
+  Dateien waren seit Tagen unverändert, ausgelöst hat eine neue Regel. Die Heuristik bewertet die Summe der Merkmale eines
+  ganzen Bundles: Herunterladen und Entpacken (Agent SDK aus der npm-Registry, Update-Archiv) zusammen mit weiteren
+  Mustern. `launcher.js` ohne diese Teile blieb unauffällig. Ein Scan, der nur meldet, auf Kopien mit entfernten Modulen
+  zeigte die Bausteine, die den Ausschlag gaben.
+- **Entscheidung:**
+  - **Verknüpfungen** (Autostart, Startmenü) schreibt und liest der Prozess selbst im dokumentierten Shell-Link-Format
+    (`lib/shellLink.ts`; die Item-ID-Liste des Ziels kommt aus shell32 `ILCreateFromPathW`). Bisher steuerte eine
+    versteckte Windows PowerShell mit `-EncodedCommand` das `WScript.Shell`-Objekt. Inhalt der Verknüpfung, Marker-Regeln
+    (eigene, zurückgestellte, fremde) und Fingerabdruck (ADR-229) bleiben; Dateizugriff über die Naht `ShortcutFs`.
+  - **Konsolenfenster** (`claude --resume`, „Shell im Ordner öffnen“) öffnet `CreateProcessW` mit `CREATE_NEW_CONSOLE`
+    über `node:ffi` (`lib/consoleWindow.ts`), mit genau der Umgebung der Spec, statt `Start-Process` in einer versteckten
+    PowerShell. Ausnahme von „jeder Spawn über `spawnHidden`/`runFile`“ wie `spawnGui` (ADR-144): sichtbares Fenster
+    nach einem Nutzerklick, absoluter Programmpfad, keine Shell.
+  - **Start-Skripte** (`start.mjs`, `parallax.cmd`, `parallax`) erzeugt nur noch `scripts/release-pack.ts` beim Packen
+    (`install/templates.ts`); sie liegen signiert unter `root/` im Paket. Installer und Update kopieren sie nur noch; eine
+    Version ohne diese Dateien wird abgelehnt, bevor etwas geschrieben wird (jedes Paket seit 2.0.0 hat sie). Ein Skript,
+    das Batch- und Shell-Dateien als Text mitbringt und auf die Platte schreibt, ist das Muster eines Droppers.
+  - **Worker laufen als Dateien, nie aus einem String:** Der Secret-Service-Worker (libsecret über `node:ffi`) ist
+    `secure/secretServiceWorker.mjs`; `scripts/build-server.ts` kopiert ihn neben die Bundles. Bisher lag er als Text im
+    Bundle und startete per `eval` – eingebetteter Code, der native Bibliotheken lädt und Zeiger schreibt.
+  - Nicht geändert, weil die Bundles ohne sie unauffällig sind: Windows-Toasts (PowerShell, nur auf Wunsch je Meldung),
+    Entpacken mit `tar.exe`, die Blockliste der Editor-Programme und die übrigen Worker (Verlauf, Suche).
+  - Vor jedem Release prüft der Koordinator die Bundles (`dist/*.js`, `dist/*.mjs`) mit einem lokal installierten
+    Virenscanner, der nur meldet. Ein Fund verhindert den Release, bis das Verhalten geändert ist.
+- **Begründung:** Eine Ausnahme im Virenscanner hilft nur auf einem Rechner und verdeckt das Problem für alle anderen.
+  Strings zu zerlegen oder zu verschleiern wäre genau das Verhalten, das Scanner zu Recht als bösartig werten. Die
+  gewählten Wege sind die, die Windows bzw. Node dafür vorsehen, und jeder ist für sich besser: kein Skript-Host, keine
+  erzeugten Skripte zur Laufzeit, kein Code aus Strings.
+- **Folgen:** Keine PowerShell mehr für Verknüpfungen und Konsole; `lib/powershell.ts` bleibt für Toasts und die
+  Shell-Erkennung. Der Konsole fehlt die Sonderbehandlung von `PSModulePath`/`PSExecutionPolicyPreference` (R4-04),
+  weil keine PowerShell mehr dazwischen steht. Ein Klon braucht nach dem Update einen neuen Build (`pnpm start` baut
+  selbst), damit der Worker neben `dist/server.js` liegt.

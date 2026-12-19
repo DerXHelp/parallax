@@ -1,19 +1,15 @@
 /**
- * Visible console window for `claude --resume <id>` (ADR-104; port `ConsoleLauncher`,
- * system/ports.ts). Node/libuv always hands std handles to a spawned child (a directly started
- * claude.exe would get NUL instead of a console) and `detached` means DETACHED_PROCESS (no console
- * at all); `cmd /c start` is forbidden (C.10). So a hidden Windows PowerShell (absolute System32
- * path, no shell, `windowsHide`) runs a CONSTANT script (`-EncodedCommand`) whose
- * `Start-Process -PassThru` opens the console. The data travel only in environment variables:
- * `PARALLAX_CONSOLE_EXE`, `_ARGS` (one command line, `windowsCommandLine`), `_CWD`; the script
- * removes them from its own environment first, so claude.exe inherits exactly
- * `ConsoleLaunchSpec.env` (built by buildEnv: profile env, CLAUDE_CONFIG_DIR, PARALLAX=1,
- * PARALLAX_ENTRY_ID). R4-04: no `-ExecutionPolicy` (an `-EncodedCommand` is not subject to it; the
- * flag would put `PSExecutionPolicyPreference=Bypass` into the console's environment), and what
- * Windows PowerShell changes in its own environment at its start (`PSModulePath`) is set back to
- * the spec's value (`_PSMODULEPATH`, `_PSPOLICY`; none → removed) before `Start-Process`.
- * Output `pid=<n>;start=<ISO>`; any failure → exit 3 with the reason → `{kind: 'failed', reason}`.
- * Never throws.
+ * Visible console window for `claude --resume <id>` and for "Open shell in folder" (ADR-104,
+ * ADR-326; port `ConsoleLauncher`, system/ports.ts): `CreateProcessW` with `CREATE_NEW_CONSOLE` in
+ * this process (lib/consoleWindow.ts, `node:ffi`). Until ADR-326 a hidden Windows PowerShell ran a
+ * constant `-EncodedCommand` script with `Start-Process` – a hidden script host with an encoded
+ * command is a pattern virus scanners count towards a downloader. Without PowerShell in between the
+ * window gets exactly `ConsoleLaunchSpec.env` (built by
+ * buildEnv: profile env, CLAUDE_CONFIG_DIR, PARALLAX=1, PARALLAX_ENTRY_ID) – the R4-04 handling of
+ * PowerShell's own `PSModulePath`/`PSExecutionPolicyPreference` is gone with it. `cmd /c start`
+ * stays forbidden (C.10). Without `node:ffi` the window cannot open (ADR-231: no fallback). Any
+ * failure → `{kind: 'failed', reason}`; never throws. A test run never opens a real window
+ * (`systemConsoleOpener`, system/run.ts).
  *
  * `state()`: `isProcessAlive(pid)` (gone → `ended`); with a known start time also the exact
  * creation time (± 5 s, PID reuse → `ended`) – R4-05: one native query (ADR-229, no PowerShell) when
@@ -24,87 +20,18 @@
 import { windowsPathIssue } from '@shared/paths';
 import type { ConsoleLaunchSpec } from '../claude/ports';
 import { toError } from '../lib/async';
-import { windowsCommandLine } from '../lib/cmdline';
-import { POWERSHELL_UTC_ISO_FORMAT, encodePowerShell, powerShellPath } from '../lib/powershell';
-import { assertSpawnableFile, isProcessAlive, processStartTime, type RunFileFn } from '../lib/process';
-import { getEnvVar } from '../lib/windows';
-import type { ConsoleLauncher, ConsoleOpenResult, ConsoleProcess } from './ports';
-import { systemRunner } from './run';
+import { assertSpawnableFile, isProcessAlive, processStartTime } from '../lib/process';
+import type { ConsoleLauncher, ConsoleOpenResult } from './ports';
+import { systemConsoleOpener, type ConsoleWindowFn } from './run';
 
-/** PowerShell start + Start-Process: ~1 s idle, much more under load. */
-export const CONSOLE_TIMEOUT_MS = 30_000;
 /** Tolerance of the start time comparison (PID reuse check, like the orphan cleanup). */
 export const CONSOLE_START_TOLERANCE_MS = 5_000;
-/** Exit code of the script when anything fails. */
-export const CONSOLE_EXIT_FAILED = 3;
 /** R4-05: a console's creation time is verified again (PID reuse) at most this often. */
 export const CONSOLE_RECHECK_MS = 60_000;
 
-/** The variables the script reads (and removes from its own environment). */
-export const CONSOLE_ENV = {
-  exe: 'PARALLAX_CONSOLE_EXE',
-  args: 'PARALLAX_CONSOLE_ARGS',
-  cwd: 'PARALLAX_CONSOLE_CWD',
-  /** R4-04: `PSModulePath` of the spec (absent → the console gets none). */
-  psModulePath: 'PARALLAX_CONSOLE_PSMODULEPATH',
-  /** R4-04: `PSExecutionPolicyPreference` of the spec (absent → the console gets none). */
-  psPolicy: 'PARALLAX_CONSOLE_PSPOLICY',
-} as const;
-
-/** R4-04: variables Windows PowerShell sets in its own environment; the console gets the spec's. */
-const PS_OWN_VARS = [
-  { name: 'PSModulePath', carrier: CONSOLE_ENV.psModulePath },
-  { name: 'PSExecutionPolicyPreference', carrier: CONSOLE_ENV.psPolicy },
-] as const;
-
-/** The constant script (data only from the environment, see the file comment). */
-export const CONSOLE_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
-  'try {',
-  `  $exe = $env:${CONSOLE_ENV.exe}`,
-  `  $line = $env:${CONSOLE_ENV.args}`,
-  `  $cwd = $env:${CONSOLE_ENV.cwd}`,
-  `  $modules = $env:${CONSOLE_ENV.psModulePath}`,
-  `  $policy = $env:${CONSOLE_ENV.psPolicy}`,
-  `  foreach ($name in ${Object.values(CONSOLE_ENV)
-    .map((name) => `'${name}'`)
-    .join(', ')}) {`,
-  "    Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue",
-  '  }',
-  '  if ($modules) { $env:PSModulePath = $modules }',
-  "  else { Remove-Item -LiteralPath 'Env:PSModulePath' -ErrorAction SilentlyContinue }",
-  '  if ($policy) { $env:PSExecutionPolicyPreference = $policy }',
-  "  else { Remove-Item -LiteralPath 'Env:PSExecutionPolicyPreference' -ErrorAction SilentlyContinue }",
-  '  if ($line) {',
-  '    $p = Start-Process -FilePath $exe -ArgumentList $line -WorkingDirectory $cwd -PassThru',
-  '  } else {',
-  '    $p = Start-Process -FilePath $exe -WorkingDirectory $cwd -PassThru',
-  '  }',
-  "  $start = ''",
-  `  try { $start = $p.StartTime.ToUniversalTime().ToString("${POWERSHELL_UTC_ISO_FORMAT}") } catch { }`,
-  "  Write-Output ('pid=' + $p.Id + ';start=' + $start)",
-  '  exit 0',
-  '} catch {',
-  "  Write-Output ('error: ' + $_.Exception.Message)",
-  `  exit ${String(CONSOLE_EXIT_FAILED)}`,
-  '}',
-].join('\n');
-
 export interface ConsoleLauncherOptions extends ConsoleStateOptions {
-  /** Default `runFile` – never in a test run (system/run.ts). */
-  run?: RunFileFn;
-  timeoutMs?: number;
-}
-
-/** `pid=<n>;start=<ISO or empty>` → the process, or null for anything else. */
-export function parseConsoleOutput(stdout: string): ConsoleProcess | null {
-  const match = /pid=(\d+);start=(\S*)/.exec(stdout);
-  if (match === null) return null;
-  const pid = Number(match[1]);
-  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
-  const start = match[2] ?? '';
-  const time = start === '' ? Number.NaN : Date.parse(start);
-  return { pid, startedAt: Number.isNaN(time) ? null : new Date(time) };
+  /** Default `CreateProcessW` with a new console – never in a test run (system/run.ts). */
+  openWindow?: ConsoleWindowFn;
 }
 
 export function consoleFailed(reason: string): ConsoleOpenResult {
@@ -174,7 +101,7 @@ export function createConsoleStateCheck(opts: ConsoleStateOptions = {}): Console
 }
 
 export function createConsoleLauncher(opts: ConsoleLauncherOptions = {}): ConsoleLauncher {
-  const run = systemRunner(opts.run);
+  const openWindow = systemConsoleOpener(opts.openWindow);
   const platform = opts.platform ?? process.platform;
   const state = createConsoleStateCheck(opts);
 
@@ -188,33 +115,16 @@ export function createConsoleLauncher(opts: ConsoleLauncherOptions = {}): Consol
       }
       const cwdIssue = windowsPathIssue(spec.cwd);
       if (cwdIssue !== null) return consoleFailed(`working directory rejected (${cwdIssue})`);
-      // spec.env without any (differently cased) carrier, then the carriers of this spec.
-      const carriers = new Set<string>(Object.values(CONSOLE_ENV));
-      const env: Record<string, string> = {};
-      for (const [key, value] of Object.entries(spec.env)) {
-        if (!carriers.has(key.toUpperCase())) env[key] = value;
-      }
-      env[CONSOLE_ENV.exe] = spec.executablePath;
-      env[CONSOLE_ENV.args] = windowsCommandLine(spec.args);
-      env[CONSOLE_ENV.cwd] = spec.cwd;
-      for (const { name, carrier } of PS_OWN_VARS) {
-        const value = getEnvVar(spec.env, name, 'win32');
-        if (value !== undefined && value !== '') env[carrier] = value;
-      }
       try {
-        // R4-04: no `-ExecutionPolicy` (see the file comment).
-        const result = await run(
-          powerShellPath(),
-          ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(CONSOLE_SCRIPT)],
-          { env, timeoutMs: opts.timeoutMs ?? CONSOLE_TIMEOUT_MS, maxOutputBytes: 16 * 1024 },
-        );
-        if (result.timedOut) return consoleFailed('timeout');
-        const output = result.stdout.trim();
-        const opened = result.exitCode === 0 ? parseConsoleOutput(output) : null;
-        if (opened !== null) return { kind: 'opened', process: opened };
-        return consoleFailed(`exit ${String(result.exitCode)}: ${output || result.stderr.trim()}`);
+        const opened = await openWindow({
+          executablePath: spec.executablePath,
+          args: spec.args,
+          cwd: spec.cwd,
+          env: spec.env,
+        });
+        return { kind: 'opened', process: { pid: opened.pid, startedAt: opened.startedAt } };
       } catch (error) {
-        return consoleFailed(`powershell could not be started: ${toError(error).message}`);
+        return consoleFailed(`console window could not be opened: ${toError(error).message}`);
       }
     },
     state,

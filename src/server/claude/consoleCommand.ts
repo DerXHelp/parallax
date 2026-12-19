@@ -19,7 +19,7 @@
  * `'`, `$`, `` ` ``, umlauts, empty arguments, JSON, trailing backslashes and line breaks.
  * Known limit (5.1 only): an argument in which EVERY whitespace follows an odd number of `"`
  * (e.g. `"a b"` with its quotes) is re-quoted by PowerShell and arrives split – the external
- * console itself (WP-33, Start-Process with a complete command line) is not affected.
+ * console itself (`CreateProcessW` with a complete command line, lib/consoleWindow.ts) is not affected.
  *
  * POSIX hosts (WP-106, WP-100 §5.5): one line for sh, bash and zsh (`posixConsoleCommandText`) –
  *

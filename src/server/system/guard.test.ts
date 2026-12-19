@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { settingsSchema } from '@shared/model';
 import { SAMPLE_IDS } from '@shared/samples';
 import { spawnHidden } from '../lib/process';
+import { startMenuLinkPath } from './autostart';
 import { createConsoleLauncher } from './console';
 import { showInFileManager, xdgOpen } from './desktop';
 import { createSystemIntegration } from './index';
@@ -60,12 +61,12 @@ describe('R6: the Windows integration never runs for real in a test run', () => 
     expect(spawned).toEqual([]);
   });
 
-  it('console without an injected run: failed, nothing spawned', async () => {
+  it('console without an injected window opener: failed, no window, nothing spawned', async () => {
     const launcher = createConsoleLauncher({ platform: 'win32' });
     const result = await launcher.open(SPEC);
     expect(result).toEqual({
       kind: 'failed',
-      reason: `powershell could not be started: ${TEST_RUN_REFUSAL}`,
+      reason: `console window could not be opened: ${TEST_RUN_REFUSAL}`,
     });
     // The state query reads the process list in this process (ADR-229): it starts nothing either.
     await launcher.state({ pid: process.pid, startedAt: new Date() });
@@ -113,14 +114,15 @@ describe('R6: the Windows integration never runs for real in a test run', () => 
       ok: false,
       reason: APPDATA_MISSING,
     });
-    // With a temp APPDATA but no runner the PowerShell is refused before it starts (a Windows path:
-    // the shortcut folder is created first). test/setup points PARALLAX_HOME at a temp folder.
+    // With a temp APPDATA but no shortcut file access the existing shortcut is not even read (ADR-326:
+    // the shortcut is written in this process). test/setup points PARALLAX_HOME at a temp folder.
     if (process.platform === 'win32') {
       const appData = await mkdtemp(path.join(process.env.PARALLAX_HOME ?? os.tmpdir(), 'guard-appdata-'));
       expect(await ensureStartMenuEntry({ installRoot, env: { APPDATA: appData } })).toEqual({
         ok: false,
-        reason: `powershell could not be started: ${TEST_RUN_REFUSAL}`,
+        reason: `read ${startMenuLinkPath({ APPDATA: appData }) ?? ''}: ${TEST_RUN_REFUSAL}`,
       });
+      expect(await readdir(appData)).toEqual([]);
     }
     expect(await removeInstallationEntries({ installRoot, platform: 'win32' })).toEqual({
       autostart: { ok: false, reason: APPDATA_MISSING },
@@ -198,7 +200,12 @@ describe('R6: the Windows integration never runs for real in a test run', () => 
       .map((file) => path.join(serverDir, file))
       .filter((file) => file !== self);
     const factories =
-      /\b(createSystemIntegration|createConsoleLauncher|createAutostartShortcut|removeAutostartShortcut|createStartMenuShortcut|removeStartMenuShortcut|ensureStartMenuEntry|removeInstallationEntries)\(/;
+      /\b(createSystemIntegration|createAutostartShortcut|removeAutostartShortcut|createStartMenuShortcut|removeStartMenuShortcut|ensureStartMenuEntry|removeInstallationEntries)\(/;
+    // ADR-326: the Windows console needs an injected window opener (CreateProcessW, no runner), the
+    // shortcuts an injected file access (written in this process, no runner).
+    const consoles = /\bcreateConsoleLauncher\(/;
+    const shortcuts =
+      /\b(createAutostartShortcut|removeAutostartShortcut|createStartMenuShortcut|removeStartMenuShortcut|ensureStartMenuEntry|removeInstallationEntries)\(/;
     // WP-106: the Linux console needs an injected spawn, the `.desktop` entries a memory file system.
     const spawners = /\b(createLinuxConsoleLauncher|xdgOpen|showInFileManager)\(/;
     const desktopFiles =
@@ -213,6 +220,9 @@ describe('R6: the Windows integration never runs for real in a test run', () => 
       if (/process\.env\.APPDATA|process\.env\['APPDATA'\]/.test(text))
         offenders.push(`${file}: real APPDATA`);
       if (factories.test(text) && !/\brun\b/.test(text)) offenders.push(`${file}: no injected run`);
+      if (consoles.test(text) && !/\bopenWindow\b/.test(text)) offenders.push(`${file}: no injected openWindow`);
+      if (shortcuts.test(text) && !/\b(memoryShortcutFs|nodeShortcutFs)\b/.test(text))
+        offenders.push(`${file}: no injected shortcut files`);
       if (spawners.test(text) && !/\bspawn\b/.test(text)) offenders.push(`${file}: no injected spawn`);
       if (desktopFiles.test(text) && !/\bmemoryDesktopFs\b/.test(text))
         offenders.push(`${file}: no memory desktop files`);

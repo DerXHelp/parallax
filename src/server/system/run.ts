@@ -1,11 +1,18 @@
 /**
  * Shared bits of the Windows integration and the R6 guard (WP-30 §9: "Systemintegration aus
  * Tests/Dev auf echtes HKCU/Autostart"): a test run (Vitest, or an E2E server with `NODE_ENV=test`)
- * never reaches the real `runFile` or the real environment through this folder. A test must inject
- * `run` and `env` (temp `APPDATA`); without them every call is refused before anything is spawned
- * – the console, the shortcut and the registry stay untouched even by a forgotten seam.
+ * never reaches the real `runFile`, the real console window or the real environment through this
+ * folder. A test must inject `run`, `openWindow` and `env` (temp `APPDATA`); without them every call
+ * is refused before anything is started – the console, the shortcut and the registry stay untouched
+ * even by a forgotten seam.
  */
 import { isTestRun } from '../config';
+import { toError } from '../lib/async';
+import {
+  loadConsoleWindowOpener,
+  type OpenedConsoleWindow,
+  type ConsoleWindowSpec,
+} from '../lib/consoleWindow';
 import { runFile, spawnHidden, type RunFileFn, type SpawnHiddenOptions } from '../lib/process';
 
 /**
@@ -60,4 +67,28 @@ export function systemSpawner(spawn?: SystemSpawnFn): SystemSpawnFn {
 export function systemEnv(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (env !== undefined) return env;
   return isTestProcess() ? {} : process.env;
+}
+
+/** Opens a console window (Windows console, `session.openShell`); rejects instead of throwing. */
+export type ConsoleWindowFn = (spec: ConsoleWindowSpec) => Promise<OpenedConsoleWindow>;
+
+/** Reason when `node:ffi` or kernel32 is not there (ADR-231: no fallback). */
+export const CONSOLE_WINDOW_UNAVAILABLE = 'console window not available (node:ffi or kernel32 missing)';
+
+/**
+ * The injected opener, else `CreateProcessW` with a new console (lib/consoleWindow.ts) – which a
+ * test run never gets (rejects before anything starts, like `systemRunner`).
+ */
+export function systemConsoleOpener(open?: ConsoleWindowFn): ConsoleWindowFn {
+  if (open !== undefined) return open;
+  return (spec) => {
+    if (isTestProcess()) return Promise.reject(new Error(TEST_RUN_REFUSAL));
+    try {
+      const opener = loadConsoleWindowOpener();
+      if (opener === null) return Promise.reject(new Error(CONSOLE_WINDOW_UNAVAILABLE));
+      return Promise.resolve(opener(spec));
+    } catch (error) {
+      return Promise.reject(toError(error));
+    }
+  };
 }

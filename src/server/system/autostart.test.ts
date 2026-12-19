@@ -3,22 +3,23 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeTempHome } from '../http/testServer';
 import { windowsCommandLine } from '../lib/cmdline';
-import { encodePowerShell } from '../lib/powershell';
-import type { RunFileFn, RunFileOptions, RunFileResult } from '../lib/process';
+import { decodeShellLink, encodeShellLink, isIdList, type ShellLinkFields } from '../lib/shellLink';
 import {
-  AUTOSTART_ENV,
-  AUTOSTART_SCRIPT,
-  DEFERRED_SHORTCUT,
   FOREIGN_SHORTCUT,
   LAUNCHER_MARKER,
+  autostartLinkExists,
   autostartLinkPath,
   createAutostartShortcut,
   createStartMenuShortcut,
+  fakeIdList,
   installedLauncherCommand,
   launcherCommand,
+  memoryShortcutFs,
+  nodeShortcutFs,
   removeAutostartShortcut,
   removeStartMenuShortcut,
   startMenuLinkPath,
+  type ShortcutFs,
   type StartCommand,
 } from './autostart';
 import {
@@ -29,27 +30,36 @@ import {
   installationOnlyMarkers,
   type EntryOwner,
 } from './markers';
+import { TEST_RUN_REFUSAL } from './run';
 
 const REPO = 'D:\\dev\\Parallax Repo';
 const NODE = 'C:\\Program Files\\nodejs\\node.exe';
 /** Shortcut paths from a real temp APPDATA need Windows paths (the folder is created). */
 const onWindows = process.platform === 'win32';
+const LINK = 'C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Parallax.lnk';
 
-function fakeRun(stdout = 'created', extra: Partial<RunFileResult> | Error = {}) {
-  const calls: { file: string; args: readonly string[]; options: RunFileOptions }[] = [];
-  const run: RunFileFn = (file, args, options) => {
-    calls.push({ file, args, options });
-    if (extra instanceof Error) return Promise.reject(extra);
-    return Promise.resolve({
-      exitCode: 0,
-      signal: null,
-      stdout: `${stdout}\r\n`,
-      stderr: '',
-      timedOut: false,
-      ...extra,
-    });
-  };
-  return { run, calls };
+/** A shortcut file as another program (or an older Parallax) left it: `args` on `target`. */
+function shortcutBytes(args: string, target = NODE): Buffer {
+  return encodeShellLink({
+    idList: fakeIdList(target),
+    description: '',
+    workingDirectory: '',
+    arguments: args,
+    iconPath: null,
+    showCommand: 1,
+  });
+}
+
+function fieldsOf(fs: { files: Map<string, Buffer> }, link: string): ShellLinkFields | null {
+  const data = fs.files.get(link);
+  return data === undefined ? null : decodeShellLink(data);
+}
+
+/** File access whose `op` fails with `code` (the others work in memory). */
+function failingFs(op: 'read' | 'write' | 'remove', code: string, initial: Record<string, Buffer> = {}): ShortcutFs {
+  const fs = memoryShortcutFs(initial);
+  const error = Object.assign(new Error(code), { code });
+  return { ...fs, [op]: () => Promise.reject(error) };
 }
 
 describe('launcherCommand (ADR-110)', () => {
@@ -144,133 +154,102 @@ describe('autostart shortcut (ADR-110)', () => {
     expect(autostartLinkPath({ APPDATA: '\\\\server\\roaming' })).toBeNull();
   });
 
-  it.runIf(onWindows)(
-    'creates it with WScript.Shell: constant script, data in the environment, minimized window',
-    async () => {
-      const appData = await makeTempHome('appdata-');
-      const link = autostartLinkPath({ APPDATA: appData });
-      if (link === null) throw new Error('no link path');
-      const { run, calls } = fakeRun('created');
-      const env = { SystemRoot: 'C:\\Windows', PARALLAX_LNK_ARGS: 'inherited' };
-      expect(await createAutostartShortcut(link, COMMAND, { run, env })).toEqual({ ok: true });
-      // The Startup folder exists (created in the temp APPDATA).
-      expect((await stat(path.dirname(link))).isDirectory()).toBe(true);
-      const call = calls[0];
-      if (call === undefined) throw new Error('no call');
-      expect(call.file).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
-      // R4-04: no -ExecutionPolicy.
-      expect(call.args).toEqual([
-        '-NoProfile',
-        '-NonInteractive',
-        '-EncodedCommand',
-        encodePowerShell(AUTOSTART_SCRIPT),
-      ]);
-      expect(call.options.env).toEqual({
-        SystemRoot: 'C:\\Windows',
-        [AUTOSTART_ENV.action]: 'create',
-        [AUTOSTART_ENV.path]: link,
-        [AUTOSTART_ENV.target]: NODE,
-        [AUTOSTART_ENV.args]: windowsCommandLine(COMMAND.args),
-        [AUTOSTART_ENV.cwd]: REPO,
-        [AUTOSTART_ENV.description]: 'Parallax',
-        [AUTOSTART_ENV.marker]: LAUNCHER_MARKER,
-      });
-      expect(AUTOSTART_SCRIPT).toContain('New-Object -ComObject WScript.Shell');
-      expect(AUTOSTART_SCRIPT).toContain('$link.WindowStyle = 7');
-      expect(AUTOSTART_SCRIPT).not.toContain(REPO);
-      expect(AUTOSTART_SCRIPT).not.toMatch(/HKCU|HKLM|cmd\.exe|Invoke-Expression/i);
-    },
-  );
-
-  it('removes it; failures are results, never thrown', async () => {
-    const removed = fakeRun('removed');
-    expect(await removeAutostartShortcut('C:\\x\\Parallax.lnk', { run: removed.run, env: {} })).toEqual({
-      ok: true,
+  it('creates it directly (no script host): ID list of node.exe, arguments, folder, minimized, no icon', async () => {
+    const fs = memoryShortcutFs();
+    expect(await createAutostartShortcut(LINK, COMMAND, { fs })).toEqual({ ok: true });
+    expect(fieldsOf(fs, LINK)).toEqual({
+      description: 'Parallax',
+      relativePath: '',
+      workingDirectory: REPO,
+      arguments: windowsCommandLine(COMMAND.args),
+      iconLocation: '',
+      iconIndex: 0,
+      showCommand: 7,
+      idList: fakeIdList(NODE),
     });
-    expect(removed.calls[0]?.options.env).toMatchObject({
-      [AUTOSTART_ENV.action]: 'remove',
-      [AUTOSTART_ENV.path]: 'C:\\x\\Parallax.lnk',
-      [AUTOSTART_ENV.marker]: LAUNCHER_MARKER,
-    });
-    // R4-11: a shortcut that does not start the launcher stays – also a success.
-    const foreign = fakeRun(FOREIGN_SHORTCUT);
-    expect(await removeAutostartShortcut('C:\\x\\Parallax.lnk', { run: foreign.run, env: {} })).toEqual({
-      ok: true,
-    });
-    const failed = fakeRun('error: Zugriff verweigert', { exitCode: 3 });
-    expect(await removeAutostartShortcut('C:\\x\\Parallax.lnk', { run: failed.run, env: {} })).toEqual({
-      ok: false,
-      reason: 'exit 3: error: Zugriff verweigert',
-    });
-    const slow = fakeRun('', { timedOut: true, exitCode: null });
-    expect(await removeAutostartShortcut('C:\\x\\Parallax.lnk', { run: slow.run, env: {} })).toEqual({
-      ok: false,
-      reason: 'timeout',
-    });
-    const missing = fakeRun('', new Error('spawn EACCES'));
-    const appData = await makeTempHome('appdata-');
-    expect(
-      await createAutostartShortcut(`${appData}\\Startup\\Parallax.lnk`, COMMAND, {
-        run: missing.run,
-        env: {},
-      }),
-    ).toEqual({
-      ok: false,
-      reason: 'powershell could not be started: spawn EACCES',
-    });
+    expect(await autostartLinkExists(LINK, fs)).toBe(true);
+    expect(await autostartLinkExists(`${LINK}.other`, fs)).toBe(false);
   });
 
-  it.runIf(onWindows)(
-    'CR2-03: creating passes the marker and refuses a foreign shortcut (reason foreign, never replaced)',
-    async () => {
-      const appData = await makeTempHome('appdata-');
-      const link = autostartLinkPath({ APPDATA: appData });
-      if (link === null) throw new Error('no link path');
-      const foreign = fakeRun(FOREIGN_SHORTCUT);
-      expect(await createAutostartShortcut(link, COMMAND, { run: foreign.run, env: {} })).toEqual({
+  it('CR2-03: refreshes an own shortcut, never replaces a foreign one or a file that is no shortcut', async () => {
+    const own = shortcutBytes('D:\\old\\src\\server\\launcher\\main.ts --autostart');
+    const fs = memoryShortcutFs({ [LINK]: own });
+    expect(await createAutostartShortcut(LINK, COMMAND, { fs })).toEqual({ ok: true });
+    expect(fieldsOf(fs, LINK)?.arguments).toBe(windowsCommandLine(COMMAND.args));
+    // R4-11: e.g. a `Parallax.lnk` the user made on `parallax.cmd` in Phase 1.
+    for (const other of [shortcutBytes('D:\\dev\\repo\\parallax.cmd --autostart'), Buffer.from('lnk')]) {
+      const foreign = memoryShortcutFs({ [LINK]: other });
+      expect(await createAutostartShortcut(LINK, COMMAND, { fs: foreign })).toEqual({
         ok: false,
         reason: FOREIGN_SHORTCUT,
       });
-      expect(foreign.calls[0]?.options.env).toMatchObject({
-        [AUTOSTART_ENV.action]: 'create',
-        [AUTOSTART_ENV.marker]: LAUNCHER_MARKER,
-      });
-      // An own shortcut (marker in its arguments) is refreshed as before.
-      expect(await createAutostartShortcut(link, COMMAND, { run: fakeRun('created').run, env: {} })).toEqual({
-        ok: true,
-      });
-    },
-  );
-
-  it('CR2-03: the script checks an existing shortcut before either action (create and remove, R4-11)', () => {
-    const lines = AUTOSTART_SCRIPT.split('\n');
-    const read = lines.findIndex((l) => l.includes('.CreateShortcut($path)'));
-    const check = lines.findIndex((l) => l.includes('.Arguments') && l.includes('Contains($marker)'));
-    const keep = lines.findIndex((l) => l.includes(`Write-Output '${FOREIGN_SHORTCUT}'`));
-    const branch = lines.findIndex((l) => l.includes(`$env:${AUTOSTART_ENV.action} -eq 'remove'`));
-    const save = lines.findIndex((l) => l.includes('$link.Save()'));
-    expect(read).toBeGreaterThan(0);
-    expect(read).toBeLessThan(check);
-    expect(check).toBeLessThan(keep);
-    // The check runs before the action branch, so it guards the creation as well.
-    expect(keep).toBeLessThan(branch);
-    expect(branch).toBeLessThan(save);
-    expect(lines.filter((l) => l.includes(`Write-Output '${FOREIGN_SHORTCUT}'`))).toHaveLength(1);
+      expect(foreign.files.get(LINK)).toBe(other);
+    }
   });
 
-  it('R4-11: the removal reads the shortcut first and keeps one without the launcher in its arguments', () => {
-    const lines = AUTOSTART_SCRIPT.split('\n');
-    const read = lines.findIndex((l) => l.includes('.CreateShortcut($path)'));
-    const check = lines.findIndex((l) => l.includes('.Arguments') && l.includes('Contains($marker)'));
-    const keep = lines.findIndex((l) => l.includes(`Write-Output '${FOREIGN_SHORTCUT}'`));
-    const remove = lines.findIndex((l) => l.includes('Remove-Item -LiteralPath $path'));
-    expect(read).toBeGreaterThan(0);
-    expect(read).toBeLessThan(check);
-    expect(check).toBeLessThan(keep);
-    expect(keep).toBeLessThan(remove);
-    // Without a marker (never from Parallax) nothing is removed.
-    expect(lines[check]).toContain('-not $marker');
-    expect(LAUNCHER_MARKER).toBe('launcher\\main.ts');
+  it('R4-11: removes an own shortcut only; a foreign or missing one is a success', async () => {
+    const fs = memoryShortcutFs({ [LINK]: shortcutBytes(`${REPO}\\src\\server\\launcher\\main.ts --autostart`) });
+    expect(await removeAutostartShortcut(LINK, { fs })).toEqual({ ok: true });
+    expect(fs.files.has(LINK)).toBe(false);
+    expect(await removeAutostartShortcut(LINK, { fs })).toEqual({ ok: true });
+    const foreignBytes = shortcutBytes('--other');
+    const foreign = memoryShortcutFs({ [LINK]: foreignBytes });
+    expect(await removeAutostartShortcut(LINK, { fs: foreign })).toEqual({ ok: true });
+    expect(foreign.files.get(LINK)).toBe(foreignBytes);
+  });
+
+  it('failures are results, never thrown; an unresolvable node.exe writes nothing', async () => {
+    const own = { [LINK]: shortcutBytes(`${LAUNCHER_MARKER} --autostart`) };
+    expect(await createAutostartShortcut(LINK, COMMAND, { fs: failingFs('read', 'EACCES') })).toEqual({
+      ok: false,
+      reason: `read ${LINK}: EACCES`,
+    });
+    expect(await createAutostartShortcut(LINK, COMMAND, { fs: failingFs('write', 'EPERM') })).toEqual({
+      ok: false,
+      reason: `write ${LINK}: EPERM`,
+    });
+    expect(await removeAutostartShortcut(LINK, { fs: failingFs('remove', 'EBUSY', own) })).toEqual({
+      ok: false,
+      reason: `remove ${LINK}: EBUSY`,
+    });
+    const fs = memoryShortcutFs();
+    fs.unresolvable.add(NODE);
+    expect(await createAutostartShortcut(LINK, COMMAND, { fs })).toEqual({
+      ok: false,
+      reason: `target not resolvable: ${NODE}`,
+    });
+    expect(fs.files.size).toBe(0);
+  });
+
+  it('R6: a test run without injected file access is refused before anything is read or written', async () => {
+    expect(await createAutostartShortcut(LINK, COMMAND, {})).toEqual({
+      ok: false,
+      reason: `read ${LINK}: ${TEST_RUN_REFUSAL}`,
+    });
+    expect(await removeAutostartShortcut(LINK, {})).toEqual({
+      ok: false,
+      reason: `read ${LINK}: ${TEST_RUN_REFUSAL}`,
+    });
+    expect(await autostartLinkExists(LINK)).toBe(false);
+  });
+
+  it.runIf(onWindows)('on disk: the Startup folder is created, Windows resolves node.exe', async () => {
+    const appData = await makeTempHome('appdata-');
+    const link = autostartLinkPath({ APPDATA: appData });
+    if (link === null) throw new Error('no link path');
+    const command: StartCommand = {
+      node: process.execPath,
+      args: [`${REPO}\\src\\server\\launcher\\main.ts`, '--autostart'],
+      cwd: REPO,
+    };
+    expect(await createAutostartShortcut(link, command, { fs: nodeShortcutFs })).toEqual({ ok: true });
+    expect((await stat(path.dirname(link))).isDirectory()).toBe(true);
+    const data = await nodeShortcutFs.read(link);
+    const fields = data === null ? null : decodeShellLink(data);
+    expect(fields?.arguments).toBe(windowsCommandLine(command.args));
+    expect(fields?.idList !== null && fields?.idList !== undefined && isIdList(fields.idList)).toBe(true);
+    expect(await removeAutostartShortcut(link, { fs: nodeShortcutFs })).toEqual({ ok: true });
+    expect(await nodeShortcutFs.read(link)).toBeNull();
   });
 });
 
@@ -366,104 +345,50 @@ describe('entry markers (WP-86): clone / installation / uninstaller × old / new
   });
 });
 
-describe('shortcut script markers (WP-86)', () => {
+describe('shortcut markers (WP-86)', () => {
   const INSTALLED: StartCommand = {
     node: NODE,
     args: ['--use-system-ca', '--use-env-proxy', `${ROOT}\\start.mjs`, '--autostart'],
     cwd: ROOT,
   };
+  const installationLink = () => shortcutBytes(`--use-system-ca --use-env-proxy ${ROOT}\\start.mjs --autostart`);
+  const cloneLink = () => shortcutBytes(`"${REPO}\\src\\server\\launcher\\main.ts" --autostart`);
 
-  it.runIf(onWindows)(
-    'passes the own markers |-separated and the deferred ones only when there are any',
-    async () => {
-      const appData = await makeTempHome('appdata-');
-      const link = autostartLinkPath({ APPDATA: appData });
-      if (link === null) throw new Error('no link path');
-      const clone = fakeRun('created');
-      const inherited = { PARALLAX_LNK_DEFER: 'x', PARALLAX_LNK_ICON: 'y' };
-      await createAutostartShortcut(link, COMMAND_OF_REPO, {
-        run: clone.run,
-        env: inherited,
-        markers: entryMarkers(null),
-      });
-      expect(clone.calls[0]?.options.env).toMatchObject({
-        [AUTOSTART_ENV.marker]: LAUNCHER_MARKER,
-        [AUTOSTART_ENV.defer]: '\\start.mjs',
-      });
-      // The autostart shortcut never gets an icon, also not an inherited one.
-      expect(clone.calls[0]?.options.env).not.toHaveProperty(AUTOSTART_ENV.icon);
-      const installation = fakeRun('created');
-      await createAutostartShortcut(link, INSTALLED, {
-        run: installation.run,
-        env: inherited,
-        markers: entryMarkers(ROOT),
-      });
-      expect(installation.calls[0]?.options.env).toMatchObject({
-        [AUTOSTART_ENV.marker]: `${LAUNCHER_MARKER}|${ROOT}\\start.mjs`,
-        [AUTOSTART_ENV.args]: `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs --autostart`,
-        [AUTOSTART_ENV.cwd]: ROOT,
-      });
-      expect(installation.calls[0]?.options.env).not.toHaveProperty(AUTOSTART_ENV.defer);
-      const remove = fakeRun('removed');
-      await removeAutostartShortcut(link, {
-        run: remove.run,
-        env: {},
-        markers: installationOnlyMarkers(ROOT),
-      });
-      expect(remove.calls[0]?.options.env).toEqual({
-        [AUTOSTART_ENV.action]: 'remove',
-        [AUTOSTART_ENV.path]: link,
-        [AUTOSTART_ENV.marker]: `${ROOT}\\start.mjs`,
-      });
-    },
-  );
-
-  it('output "deferred": left alone, a success for both actions (no failure, no warning)', async () => {
-    const appData = await makeTempHome('appdata-');
-    const link = `${appData}\\Startup\\Parallax.lnk`;
-    const create = fakeRun(DEFERRED_SHORTCUT);
-    expect(
-      await createAutostartShortcut(link, COMMAND_OF_REPO, {
-        run: create.run,
-        env: {},
-        markers: entryMarkers(null),
-      }),
-    ).toEqual({ ok: true, deferred: true });
-    const remove = fakeRun(DEFERRED_SHORTCUT);
-    expect(
-      await removeAutostartShortcut(link, { run: remove.run, env: {}, markers: entryMarkers(null) }),
-    ).toEqual({ ok: true, deferred: true });
-    // A foreign shortcut stays what it was.
-    expect(
-      await createAutostartShortcut(link, COMMAND_OF_REPO, {
-        run: fakeRun(FOREIGN_SHORTCUT).run,
-        env: {},
-        markers: entryMarkers(null),
-      }),
-    ).toEqual({ ok: false, reason: FOREIGN_SHORTCUT });
+  it('a clone leaves the shortcut of an installation alone: deferred, a success for both actions', async () => {
+    const bytes = installationLink();
+    const fs = memoryShortcutFs({ [LINK]: bytes });
+    const markers = entryMarkers(null);
+    expect(await createAutostartShortcut(LINK, COMMAND_OF_REPO, { fs, markers })).toEqual({
+      ok: true,
+      deferred: true,
+    });
+    expect(await removeAutostartShortcut(LINK, { fs, markers })).toEqual({ ok: true, deferred: true });
+    expect(fs.files.get(LINK)).toBe(bytes);
   });
 
-  it('the script: own markers first, then the deferred ones, then foreign – all before the action', () => {
-    const lines = AUTOSTART_SCRIPT.split('\n');
-    const ownLoop = lines.findIndex((l) => l.includes(`$env:${AUTOSTART_ENV.marker}`));
-    const deferLoop = lines.findIndex((l) => l.includes(`$env:${AUTOSTART_ENV.defer}`));
-    const deferred = lines.findIndex((l) => l.includes(`Write-Output '${DEFERRED_SHORTCUT}'`));
-    const foreign = lines.findIndex((l) => l.includes(`Write-Output '${FOREIGN_SHORTCUT}'`));
-    const branch = lines.findIndex((l) => l.includes(`$env:${AUTOSTART_ENV.action} -eq 'remove'`));
-    expect(ownLoop).toBeGreaterThan(0);
-    expect(lines[ownLoop]).toContain(".Split('|')");
-    expect(lines[deferLoop]).toContain(".Split('|')");
-    expect(ownLoop).toBeLessThan(deferLoop);
-    expect(deferLoop).toBeLessThan(deferred);
-    expect(deferred).toBeLessThan(foreign);
-    expect(foreign).toBeLessThan(branch);
-    expect(lines.filter((l) => l.includes(`Write-Output '${DEFERRED_SHORTCUT}'`))).toHaveLength(1);
-    // The icon only when given, before the save.
-    const icon = lines.findIndex((l) => l.includes(`if ($env:${AUTOSTART_ENV.icon})`));
-    const save = lines.findIndex((l) => l.includes('$link.Save()'));
-    expect(lines[icon + 1]).toContain(`$link.IconLocation = $env:${AUTOSTART_ENV.icon} + ',0'`);
-    expect(icon).toBeGreaterThan(branch);
-    expect(icon).toBeLessThan(save);
+  it('an installation takes over the shortcut of a clone; another program\'s stays', async () => {
+    const fs = memoryShortcutFs({ [LINK]: cloneLink() });
+    expect(await createAutostartShortcut(LINK, INSTALLED, { fs, markers: entryMarkers(ROOT) })).toEqual({ ok: true });
+    expect(fieldsOf(fs, LINK)).toMatchObject({
+      arguments: `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs --autostart`,
+      workingDirectory: ROOT,
+      iconLocation: '',
+    });
+    const other = memoryShortcutFs({ [LINK]: shortcutBytes('--use-system-ca D:\\Tools\\Parallax\\start.mjs') });
+    expect(await createAutostartShortcut(LINK, INSTALLED, { fs: other, markers: entryMarkers(ROOT) })).toEqual({
+      ok: false,
+      reason: FOREIGN_SHORTCUT,
+    });
+  });
+
+  it('the uninstaller removes only the shortcut of exactly this installation', async () => {
+    const markers = installationOnlyMarkers(ROOT);
+    const clone = memoryShortcutFs({ [LINK]: cloneLink() });
+    expect(await removeAutostartShortcut(LINK, { fs: clone, markers })).toEqual({ ok: true });
+    expect(clone.files.has(LINK)).toBe(true);
+    const own = memoryShortcutFs({ [LINK]: installationLink() });
+    expect(await removeAutostartShortcut(LINK, { fs: own, markers })).toEqual({ ok: true });
+    expect(own.files.has(LINK)).toBe(false);
   });
 });
 
@@ -482,62 +407,36 @@ describe('start menu shortcut (WP-86)', () => {
     expect(startMenuLinkPath({ APPDATA: '\\\\server\\roaming' })).toBeNull();
   });
 
-  it.runIf(onWindows)(
-    'creates it with the icon, the minimized window and the marker rules (folder created)',
-    async () => {
-      const appData = await makeTempHome('appdata-');
-      const link = startMenuLinkPath({ APPDATA: appData });
-      if (link === null) throw new Error('no link path');
-      const { run, calls } = fakeRun('created');
-      const icon = installIconPath(ROOT);
-      const env = { SystemRoot: 'C:\\Windows', PARALLAX_LNK_ICON: 'inherited' };
-      expect(
-        await createStartMenuShortcut(link, INSTALLED, icon, { run, env, markers: entryMarkers(ROOT) }),
-      ).toEqual({ ok: true });
-      expect((await stat(path.dirname(link))).isDirectory()).toBe(true);
-      expect(calls[0]?.args).toEqual([
-        '-NoProfile',
-        '-NonInteractive',
-        '-EncodedCommand',
-        encodePowerShell(AUTOSTART_SCRIPT),
-      ]);
-      expect(calls[0]?.options.env).toEqual({
-        SystemRoot: 'C:\\Windows',
-        [AUTOSTART_ENV.action]: 'create',
-        [AUTOSTART_ENV.path]: link,
-        [AUTOSTART_ENV.target]: NODE,
-        [AUTOSTART_ENV.args]: `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs`,
-        [AUTOSTART_ENV.cwd]: ROOT,
-        [AUTOSTART_ENV.description]: 'Parallax',
-        [AUTOSTART_ENV.icon]: `${ROOT}\\parallax.ico`,
-        [AUTOSTART_ENV.marker]: `${LAUNCHER_MARKER}|${ROOT}\\start.mjs`,
-      });
-      expect(AUTOSTART_SCRIPT).toContain('$link.WindowStyle = 7');
-      // A foreign start menu shortcut (e.g. one the user made) is never replaced.
-      expect(
-        await createStartMenuShortcut(link, INSTALLED, icon, {
-          run: fakeRun(FOREIGN_SHORTCUT).run,
-          env: {},
-          markers: entryMarkers(ROOT),
-        }),
-      ).toEqual({ ok: false, reason: FOREIGN_SHORTCUT });
-    },
-  );
-
-  it('removes it with the given markers; no icon, no target', async () => {
-    const removed = fakeRun('removed');
+  it('creates it with the icon and the minimized window; a foreign one is never replaced', async () => {
     const link = 'C:\\x\\Start Menu\\Programs\\Parallax.lnk';
-    expect(
-      await removeStartMenuShortcut(link, {
-        run: removed.run,
-        env: {},
-        markers: installationOnlyMarkers(ROOT),
-      }),
-    ).toEqual({ ok: true });
-    expect(removed.calls[0]?.options.env).toEqual({
-      [AUTOSTART_ENV.action]: 'remove',
-      [AUTOSTART_ENV.path]: link,
-      [AUTOSTART_ENV.marker]: `${ROOT}\\start.mjs`,
+    const fs = memoryShortcutFs();
+    const icon = installIconPath(ROOT);
+    expect(await createStartMenuShortcut(link, INSTALLED, icon, { fs, markers: entryMarkers(ROOT) })).toEqual({
+      ok: true,
     });
+    expect(fieldsOf(fs, link)).toEqual({
+      description: 'Parallax',
+      relativePath: '',
+      workingDirectory: ROOT,
+      arguments: `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs`,
+      iconLocation: `${ROOT}\\parallax.ico`,
+      iconIndex: 0,
+      showCommand: 7,
+      idList: fakeIdList(NODE),
+    });
+    // A foreign start menu shortcut (e.g. one the user made) is never replaced.
+    const foreign = memoryShortcutFs({ [link]: shortcutBytes('--mine') });
+    expect(
+      await createStartMenuShortcut(link, INSTALLED, icon, { fs: foreign, markers: entryMarkers(ROOT) }),
+    ).toEqual({ ok: false, reason: FOREIGN_SHORTCUT });
+  });
+
+  it('removes it with the given markers', async () => {
+    const link = 'C:\\x\\Start Menu\\Programs\\Parallax.lnk';
+    const fs = memoryShortcutFs({ [link]: shortcutBytes(`--use-system-ca --use-env-proxy ${ROOT}\\start.mjs`) });
+    expect(await removeStartMenuShortcut(link, { fs, markers: installationOnlyMarkers(ROOT) })).toEqual({
+      ok: true,
+    });
+    expect(fs.files.size).toBe(0);
   });
 });

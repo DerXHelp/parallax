@@ -54,6 +54,13 @@ function imageName(entry: Buffer): string {
   return raw.subarray(0, end).toString('utf16le');
 }
 
+/** A FILETIME (100 ns since 1601, UTC) as a Date; null for 0 or anything before 1970. */
+export function fileTimeToDate(fileTime: Buffer): Date | null {
+  const ticks = fileTime.readBigUInt64LE(0);
+  if (ticks <= FILETIME_UNIX_EPOCH) return null;
+  return new Date(Number((ticks - FILETIME_UNIX_EPOCH) / 10_000n));
+}
+
 function isValidHandle(handle: bigint): boolean {
   return handle !== 0n && handle !== INVALID_HANDLE && handle !== -1n;
 }
@@ -150,9 +157,7 @@ function loadKernel32ProcessApi(): NativeProcessApi | null {
         const created = Buffer.alloc(8);
         const unused = [Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)];
         if (call(k.GetProcessTimes, handle, created, ...unused) === 0) return null;
-        const ticks = created.readBigUInt64LE(0);
-        if (ticks <= FILETIME_UNIX_EPOCH) return null;
-        return new Date(Number((ticks - FILETIME_UNIX_EPOCH) / 10_000n));
+        return fileTimeToDate(created);
       } catch {
         return null;
       } finally {

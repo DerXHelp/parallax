@@ -8,7 +8,7 @@
  * - Start: `CreateProcessW` with `EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT`, the
  *   pseudo console as attribute `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE`, `STARTF_USESTDHANDLES` with
  *   empty handles (a server with redirected stdio must not hand its own handles to the shell), no
- *   handle inheritance, the environment as a block (`envBlock.ts`).
+ *   handle inheritance, the environment as a block (`lib/envBlock.ts`).
  * - Reading never blocks: `PeekNamedPipe` first, then `ReadFile` of at most the bytes that are there.
  * - Writing never blocks either: the input pipe is `PIPE_NOWAIT`, input waits in a bounded queue and
  *   goes out in small chunks; what does not fit is retried on an unref'd timer. A blocking
@@ -27,9 +27,9 @@
  * `lpAttributeList` 104); PROCESS_INFORMATION 24 bytes (`hProcess` 0, `hThread` 8, `dwProcessId` 16).
  * COORD travels by value as one uint32 (X = columns low word, Y = rows high word).
  */
-import { quoteWindowsArg, windowsCommandLine } from '../lib/cmdline';
+import { programCommandLine } from '../lib/cmdline';
+import { environmentBlock } from '../lib/envBlock';
 import { loadFfi, openLibrary, pointerValue, type FfiFunction } from '../lib/ffi';
-import { environmentBlock } from './envBlock';
 import type { PtyFactory, PtyProcess, PtySpawnOptions } from './ports';
 
 /** Absolute path of the program (`.exe`), arguments, folder, environment and size. */
@@ -105,12 +105,6 @@ function packSize(cols: number, rows: number): number {
 
 function wide(text: string): Buffer {
   return Buffer.from(`${text}\0`, 'utf16le');
-}
-
-/** `"<exe>" <args>` – the program token is always quoted (its parsing knows no escapes). */
-export function conPtyCommandLine(executablePath: string, args: readonly string[]): string {
-  const program = executablePath.includes('"') ? quoteWindowsArg(executablePath) : `"${executablePath}"`;
-  return args.length === 0 ? program : `${program} ${windowsCommandLine(args)}`;
 }
 
 let cached: ConPtyApi | null | undefined;
@@ -255,7 +249,7 @@ export function loadConPty(): ConPtyApi | null {
         const created = call(
           k.CreateProcessW,
           wide(options.executablePath),
-          wide(options.windowsCommandLine ?? conPtyCommandLine(options.executablePath, options.args)),
+          wide(options.windowsCommandLine ?? programCommandLine(options.executablePath, options.args)),
           null,
           null,
           0,

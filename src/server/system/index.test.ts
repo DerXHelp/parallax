@@ -1,4 +1,4 @@
-import { mkdir, realpath, writeFile } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import { pino } from 'pino';
@@ -8,13 +8,13 @@ import { settingsSchema, type Settings } from '@shared/model';
 import { SAMPLE_IDS } from '@shared/samples';
 import { makeTempHome } from '../http/testServer';
 import type { RunFileFn, RunFileOptions } from '../lib/process';
+import { decodeShellLink, encodeShellLink, type ShellLinkFields } from '../lib/shellLink';
 import {
-  AUTOSTART_ENV,
-  DEFERRED_SHORTCUT,
-  FOREIGN_SHORTCUT,
-  LAUNCHER_MARKER,
   autostartLinkPath,
+  fakeIdList,
+  memoryShortcutFs,
   startMenuLinkPath,
+  type ShortcutFs,
   type StartCommand,
 } from './autostart';
 import {
@@ -47,65 +47,82 @@ const settings = (autostart: boolean, openOnClick: boolean): Settings =>
   });
 
 interface Call {
-  tool: 'powershell' | 'reg';
+  tool: 'lnk' | 'reg';
+  /** `lnk`: `[create|remove, path]`; `reg`: the reg.exe arguments. */
   args: readonly string[];
   env: Record<string, string>;
+  /** `lnk create`: the written shortcut. */
+  link?: ShellLinkFields;
+}
+
+/** A shortcut file with `args` on node.exe (another program's, an older Parallax's). */
+function shortcutBytes(args: string): Buffer {
+  return encodeShellLink({
+    idList: fakeIdList(NODE),
+    description: '',
+    workingDirectory: '',
+    arguments: args,
+    iconPath: null,
+    showCommand: 1,
+  });
 }
 
 /**
- * A simulated machine: PowerShell answers the shortcut script, reg.exe works on an in-memory
+ * A simulated machine: the shortcuts in memory (written and removed through `shortcutFs`, recorded
+ * as `lnk` calls), reg.exe works on an in-memory
  * HKCU (`<key>|<value name>`; a key exists while it or a subkey has a value, and like reg.exe a
  * `/ve` query of an existing key without a default value answers "(value not set)").
  * `failShortcut`/`failReg` make the tools fail, `failQuery` the reg.exe queries; `inFlight`
- * checks that nothing overlaps. `links` (WP-86) simulates the shortcuts (path → arguments) with
- * the script's marker rules: an existing one without an own marker is `deferred` or `foreign`.
+ * checks that nothing overlaps. `setLink`/`linkArgs` (WP-86) place and read a shortcut's arguments.
  */
 function machine(
   p: {
     failShortcut?: boolean;
     failReg?: boolean;
     failQuery?: 'timeout' | 'spawn' | 'exit';
-    /** A `Parallax.lnk` of the user: the script keeps it when it gets the marker, else it is replaced. */
-    foreignLink?: boolean;
     hkcu?: Record<string, string>;
   } = {},
 ) {
   const calls: Call[] = [];
   const hkcu = new Map(Object.entries(p.hkcu ?? {}));
-  const links = new Map<string, string>();
+  const lnk = memoryShortcutFs();
   let inFlight = 0;
   let maxInFlight = 0;
-  const run: RunFileFn = async (file, args, options: RunFileOptions) => {
+  const busy = async (): Promise<void> => {
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);
     await new Promise((resolve) => setTimeout(resolve, 5));
     inFlight -= 1;
+  };
+  const denied = () => Object.assign(new Error('EACCES'), { code: 'EACCES' });
+  const shortcutFs: ShortcutFs & { files: Map<string, Buffer> } = {
+    ...lnk,
+    write: async (file, data) => {
+      await busy();
+      const link = decodeShellLink(data);
+      calls.push({ tool: 'lnk', args: ['create', file], env: {}, ...(link === null ? {} : { link }) });
+      if (p.failShortcut === true) throw denied();
+      await lnk.write(file, data);
+    },
+    remove: async (file) => {
+      await busy();
+      calls.push({ tool: 'lnk', args: ['remove', file], env: {} });
+      if (p.failShortcut === true) throw denied();
+      await lnk.remove(file);
+    },
+  };
+  const setLink = (file: string, args: string): void => {
+    lnk.files.set(file, shortcutBytes(args));
+  };
+  const linkArgs = (file: string): string | undefined => {
+    const data = lnk.files.get(file);
+    return data === undefined ? undefined : decodeShellLink(data)?.arguments;
+  };
+  const run: RunFileFn = async (_file, args, options: RunFileOptions) => {
+    await busy();
     const env = options.env ?? {};
     const ok = (stdout: string) => ({ exitCode: 0, signal: null, stdout, stderr: '', timedOut: false });
     const fail = (stderr: string) => ({ exitCode: 1, signal: null, stdout: '', stderr, timedOut: false });
-    if (file.toLowerCase().endsWith('powershell.exe')) {
-      calls.push({ tool: 'powershell', args, env });
-      if (p.failShortcut === true) return { ...ok('error: Zugriff verweigert'), exitCode: 3 };
-      if (p.foreignLink === true && env[AUTOSTART_ENV.marker] === LAUNCHER_MARKER)
-        return ok(FOREIGN_SHORTCUT);
-      const linkPath = env[AUTOSTART_ENV.path] ?? '';
-      const existing = links.get(linkPath)?.toLowerCase();
-      if (existing !== undefined) {
-        const carries = (list: string | undefined) =>
-          (list ?? '')
-            .toLowerCase()
-            .split('|')
-            .some((marker) => marker !== '' && existing.includes(marker));
-        if (!carries(env[AUTOSTART_ENV.marker]))
-          return ok(carries(env[AUTOSTART_ENV.defer]) ? DEFERRED_SHORTCUT : FOREIGN_SHORTCUT);
-      }
-      if (env[AUTOSTART_ENV.action] === 'remove') {
-        links.delete(linkPath);
-        return ok('removed');
-      }
-      links.set(linkPath, env[AUTOSTART_ENV.args] ?? '');
-      return ok('created');
-    }
     calls.push({ tool: 'reg', args, env });
     const [verb, key] = args;
     if (verb === 'query') {
@@ -138,9 +155,11 @@ function machine(
   };
   return {
     run,
+    shortcutFs,
+    setLink,
+    linkArgs,
     calls,
     hkcu,
-    links,
     maxInFlight: () => maxInFlight,
   };
 }
@@ -174,6 +193,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
     });
@@ -192,6 +212,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -199,13 +220,13 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     let changes = 0;
     integration.onChange(() => (changes += 1));
     await integration.apply(settings(true, true));
-    const shortcut = w.m.calls.find((c) => c.tool === 'powershell');
-    expect(shortcut?.env).toMatchObject({
-      [AUTOSTART_ENV.action]: 'create',
-      [AUTOSTART_ENV.path]: w.link,
-      [AUTOSTART_ENV.target]: NODE,
-      [AUTOSTART_ENV.args]: `${REPO}\\src\\server\\launcher\\main.ts --autostart`,
-      [AUTOSTART_ENV.cwd]: REPO,
+    const shortcut = w.m.calls.find((c) => c.tool === 'lnk');
+    expect(shortcut?.args).toEqual(['create', w.link]);
+    expect(shortcut?.link).toMatchObject({
+      idList: fakeIdList(NODE),
+      arguments: `${REPO}\\src\\server\\launcher\\main.ts --autostart`,
+      workingDirectory: REPO,
+      showCommand: 7,
     });
     // Default data directory: no --home in the commands.
     expect(w.m.hkcu.get(`${PROTOCOL_COMMAND_KEY}|`)).toBe(
@@ -223,7 +244,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     );
     expect(integration.warnings()).toEqual([]);
     expect(changes).toBe(1);
-    // The same settings again: nothing to do (no PowerShell per unrelated setting).
+    // The same settings again: nothing to do (no shortcut write per unrelated setting).
     const before = w.m.calls.length;
     await integration.apply(settings(true, true));
     expect(w.m.calls).toHaveLength(before);
@@ -237,12 +258,13 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
     });
     await integration.apply(settings(true, true));
-    expect(w.m.calls.find((c) => c.tool === 'powershell')?.env[AUTOSTART_ENV.args]).toBe(
+    expect(w.m.calls.find((c) => c.tool === 'lnk')?.link?.arguments).toBe(
       `${REPO}\\src\\server\\launcher\\main.ts --home=D:\\px-live --autostart`,
     );
     expect(w.m.hkcu.get(`${PROTOCOL_COMMAND_KEY}|`)).toContain('--home=D:\\px-live --open "%1"');
@@ -250,8 +272,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
 
   it('off: removes an existing shortcut and the own handler; the launch URI is gone', async () => {
     const w = await world();
-    await mkdir(path.dirname(w.link), { recursive: true });
-    await writeFile(w.link, 'lnk');
+    w.m.setLink(w.link, `${REPO}\\src\\server\\launcher\\main.ts --autostart`);
     const own = `"${NODE}" ${REPO}\\src\\server\\launcher\\main.ts --open "%1"`;
     w.m.hkcu.set(`${PROTOCOL_COMMAND_KEY}|`, own);
     const integration = createSystemIntegration({
@@ -259,25 +280,28 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
     });
     await integration.apply(settings(false, false));
-    expect(w.m.calls.find((c) => c.tool === 'powershell')?.env[AUTOSTART_ENV.action]).toBe('remove');
+    expect(w.m.calls.find((c) => c.tool === 'lnk')?.args).toEqual(['remove', w.link]);
+    expect(w.m.linkArgs(w.link)).toBeUndefined();
     expect(w.m.calls.filter((c) => c.tool === 'reg').map((c) => c.args[0])).toEqual(['query', 'delete']);
     expect(w.m.hkcu.size).toBe(0);
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBeNull();
     expect(integration.schedulesLaunchUri({ hostId: 'local', scheduleId: null })).toBeNull();
   });
 
-  it('off with nothing installed: no PowerShell at all (only the registry query)', async () => {
+  it('off with nothing installed: no shortcut write at all (only the registry query)', async () => {
     const w = await world();
     const integration = createSystemIntegration({
       available: true,
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -293,6 +317,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -304,7 +329,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     expect(integration.warnings()).toEqual([
       {
         id: AUTOSTART_WARNING_ID,
-        error: { code: 'AUTOSTART_FAILED', params: { reason: 'exit 3: error: Zugriff verweigert' } },
+        error: { code: 'AUTOSTART_FAILED', params: { reason: `write ${w.link}: EACCES` } },
         at: '2026-10-16T08:00:00.000Z',
       },
       {
@@ -335,6 +360,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -356,6 +382,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
         repoRoot: REPO,
         home: w.home,
         run: w.m.run,
+        shortcutFs: w.m.shortcutFs,
         env: w.env,
         platform: 'win32',
         command: w.command,
@@ -380,6 +407,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -396,14 +424,16 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
   });
 
   it('CR2-03: a foreign Parallax.lnk is never replaced (AUTOSTART_FAILED foreign); off leaves it alone', async () => {
-    const w = await world({ foreignLink: true });
-    await mkdir(path.dirname(w.link), { recursive: true });
-    await writeFile(w.link, 'lnk of the user');
+    const w = await world();
+    // R4-11: e.g. a `Parallax.lnk` the user made on `parallax.cmd` in Phase 1.
+    const users = 'D:\\dev\\repo\\parallax.cmd --autostart';
+    w.m.setLink(w.link, users);
     const integration = createSystemIntegration({
       available: true,
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -415,14 +445,8 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
     // Off: the removal keeps the foreign shortcut too (R4-11) – no warning any more.
     await integration.apply(settings(false, false));
     expect(integration.warnings()).toEqual([]);
-    expect(
-      w.m.calls
-        .filter((c) => c.tool === 'powershell')
-        .map((c) => [c.env[AUTOSTART_ENV.action], c.env[AUTOSTART_ENV.marker]]),
-    ).toEqual([
-      ['create', LAUNCHER_MARKER],
-      ['remove', LAUNCHER_MARKER],
-    ]);
+    expect(w.m.linkArgs(w.link)).toBe(users);
+    expect(w.m.calls.filter((c) => c.tool === 'lnk')).toEqual([]);
   });
 
   it('applies run one after another, never in parallel', async () => {
@@ -432,6 +456,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -454,6 +479,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: { SystemRoot: 'C:\\Windows' },
       platform: 'win32',
       command: w.command,
@@ -469,6 +495,7 @@ describe.runIf(onWindows)('createSystemIntegration (ADR-109, ADR-110)', () => {
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -513,15 +540,14 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
 
   it('clone: the entries of an installation stay – no warning, an info log, no launch URI', async () => {
     const w = await world({ hkcu: { [`${PROTOCOL_COMMAND_KEY}|`]: INSTALLED_PROTOCOL } });
-    w.m.links.set(w.link, INSTALLED_AUTOSTART);
-    await mkdir(path.dirname(w.link), { recursive: true });
-    await writeFile(w.link, 'lnk of the installation');
+    w.m.setLink(w.link, INSTALLED_AUTOSTART);
     const log = captureLog();
     const integration = createSystemIntegration({
       available: true,
       repoRoot: REPO,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -533,17 +559,13 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
     expect(integration.warnings()).toEqual([]);
     expect(changes).toBe(0);
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBeNull();
-    expect(w.m.links.get(w.link)).toBe(INSTALLED_AUTOSTART);
+    expect(w.m.linkArgs(w.link)).toBe(INSTALLED_AUTOSTART);
     expect(w.m.hkcu.get(`${PROTOCOL_COMMAND_KEY}|`)).toBe(INSTALLED_PROTOCOL);
-    expect(w.m.calls.find((c) => c.tool === 'powershell')?.env).toMatchObject({
-      [AUTOSTART_ENV.action]: 'create',
-      [AUTOSTART_ENV.marker]: LAUNCHER_MARKER,
-      [AUTOSTART_ENV.defer]: '\\start.mjs',
-    });
+    expect(w.m.calls.filter((c) => c.tool === 'lnk')).toEqual([]);
     // Off leaves them alone as well.
     await integration.apply(settings(false, false));
     expect(integration.warnings()).toEqual([]);
-    expect(w.m.links.get(w.link)).toBe(INSTALLED_AUTOSTART);
+    expect(w.m.linkArgs(w.link)).toBe(INSTALLED_AUTOSTART);
     expect(w.m.hkcu.get(`${PROTOCOL_COMMAND_KEY}|`)).toBe(INSTALLED_PROTOCOL);
     expect(w.m.calls.filter((c) => c.tool === 'reg').map((c) => c.args[0])).toEqual(['query', 'query']);
     expect(
@@ -560,13 +582,13 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
     expect(log.entries().filter((e) => e.level >= 40)).toEqual([]);
     // A clone keeps no start menu shortcut.
     const startMenu = startMenuLinkPath(w.env);
-    expect(w.m.calls.some((c) => c.env[AUTOSTART_ENV.path] === startMenu)).toBe(false);
+    expect(w.m.calls.some((c) => c.args[1] === startMenu)).toBe(false);
   });
 
   it('installation: <root>\\start.mjs, old clone entries bent over, the start menu ensured once per start', async () => {
     const clone = `"${NODE}" ${REPO}\\src\\server\\launcher\\main.ts --open "%1"`;
     const w = await world({ hkcu: { [`${PROTOCOL_COMMAND_KEY}|`]: clone } });
-    w.m.links.set(w.link, `${REPO}\\src\\server\\launcher\\main.ts --autostart`);
+    w.m.setLink(w.link, `${REPO}\\src\\server\\launcher\\main.ts --autostart`);
     const node = await realpath(process.execPath);
     const integration = createSystemIntegration({
       available: true,
@@ -574,47 +596,43 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
       installRoot: ROOT,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
     });
     await integration.apply(settings(true, true));
     expect(integration.warnings()).toEqual([]);
-    expect(w.m.links.get(w.link)).toBe(INSTALLED_AUTOSTART);
-    const autostart = w.m.calls.find((c) => c.env[AUTOSTART_ENV.path] === w.link);
-    expect(autostart?.env).toMatchObject({
-      [AUTOSTART_ENV.target]: node,
-      [AUTOSTART_ENV.cwd]: ROOT,
-      [AUTOSTART_ENV.marker]: `${LAUNCHER_MARKER}|${ROOT}\\start.mjs`,
-    });
-    expect(autostart?.env).not.toHaveProperty(AUTOSTART_ENV.defer);
-    expect(autostart?.env).not.toHaveProperty(AUTOSTART_ENV.icon);
+    expect(w.m.linkArgs(w.link)).toBe(INSTALLED_AUTOSTART);
+    // The old clone shortcut (launcher\\main.ts) is own for an installation and bent over.
+    const autostart = w.m.calls.find((c) => c.args[1] === w.link);
+    expect(autostart?.link).toMatchObject({ idList: fakeIdList(node), workingDirectory: ROOT, iconLocation: '' });
     expect(w.m.hkcu.get(`${PROTOCOL_COMMAND_KEY}|`)).toBe(
       `"${node}" --use-system-ca --use-env-proxy ${ROOT}\\start.mjs --open "%1"`,
     );
     expect(integration.toastLaunchUri(SAMPLE_IDS.entry)).toBe(`parallax://session/${SAMPLE_IDS.entry}`);
     const startMenu = startMenuLinkPath(w.env);
-    const menuCalls = () => w.m.calls.filter((c) => c.env[AUTOSTART_ENV.path] === startMenu);
-    expect(menuCalls().map((c) => c.env)).toEqual([
-      expect.objectContaining({
-        [AUTOSTART_ENV.action]: 'create',
-        [AUTOSTART_ENV.target]: node,
-        [AUTOSTART_ENV.args]: `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs`,
-        [AUTOSTART_ENV.cwd]: ROOT,
-        [AUTOSTART_ENV.icon]: `${ROOT}\\parallax.ico`,
-        [AUTOSTART_ENV.marker]: `${LAUNCHER_MARKER}|${ROOT}\\start.mjs`,
-      }),
+    const menuCalls = () => w.m.calls.filter((c) => c.args[1] === startMenu);
+    expect(menuCalls().map((c) => [c.args[0], c.link])).toEqual([
+      [
+        'create',
+        expect.objectContaining({
+          idList: fakeIdList(node),
+          arguments: `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs`,
+          workingDirectory: ROOT,
+          iconLocation: `${ROOT}\\parallax.ico`,
+          showCommand: 7,
+        }),
+      ],
     ]);
     // Once per server start, independent of the settings; off removes the own entries.
-    await mkdir(path.dirname(w.link), { recursive: true });
-    await writeFile(w.link, 'lnk');
     await integration.apply(settings(false, false));
     expect(menuCalls()).toHaveLength(1);
-    expect(w.m.links.has(w.link)).toBe(false);
+    expect(w.m.linkArgs(w.link)).toBeUndefined();
     expect(w.m.hkcu.size).toBe(0);
     expect(integration.warnings()).toEqual([]);
   });
 
-  it('ADR-229: a new start with the same memo runs no PowerShell and no reg.exe; a new node.exe does', async () => {
+  it('ADR-229: a new start with the same memo writes no shortcut and runs no reg.exe; a new node.exe does', async () => {
     const w = await world();
     const memo = memoryMemo();
     const start = (command = w.command) =>
@@ -623,6 +641,7 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
         repoRoot: REPO,
         home: w.home,
         run: w.m.run,
+        shortcutFs: w.m.shortcutFs,
         env: w.env,
         platform: 'win32',
         command,
@@ -663,7 +682,7 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
     const w = await world();
     const memo = memoryMemo();
     const startMenu = startMenuLinkPath(w.env);
-    const menuCalls = () => w.m.calls.filter((c) => c.env[AUTOSTART_ENV.path] === startMenu);
+    const menuCalls = () => w.m.calls.filter((c) => c.args[1] === startMenu);
     const start = () =>
       createSystemIntegration({
         available: true,
@@ -671,6 +690,7 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
         installRoot: ROOT,
         home: w.home,
         run: w.m.run,
+        shortcutFs: w.m.shortcutFs,
         env: w.env,
         platform: 'win32',
         memo,
@@ -681,8 +701,7 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
     expect(menuCalls()).toHaveLength(1);
     // The shortcut changed on disk (another program, by hand) → ensured again.
     if (startMenu === null) throw new Error('no start menu path');
-    await mkdir(path.dirname(startMenu), { recursive: true });
-    await writeFile(startMenu, 'changed');
+    w.m.setLink(startMenu, `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs --changed-by-hand`);
     await start().apply(settings(false, false));
     expect(menuCalls()).toHaveLength(2);
   });
@@ -695,17 +714,18 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
       installRoot: ROOT,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
     });
     await integration.apply(settings(true, true));
-    expect(w.m.links.get(w.link)).toBe(
+    expect(w.m.linkArgs(w.link)).toBe(
       `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs --home=D:\\px-live --system-integration=on --autostart`,
     );
     expect(w.m.hkcu.get(`${PROTOCOL_COMMAND_KEY}|`)).toContain(
       `${ROOT}\\start.mjs --home=D:\\px-live --system-integration=on --open "%1"`,
     );
-    expect(w.m.links.get(startMenuLinkPath(w.env) ?? '')).toBe(
+    expect(w.m.linkArgs(startMenuLinkPath(w.env) ?? '')).toBe(
       `--use-system-ca --use-env-proxy ${ROOT}\\start.mjs`,
     );
   });
@@ -713,13 +733,14 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
   it("installation: another installation's shortcut is foreign (AUTOSTART_FAILED foreign, never replaced)", async () => {
     const other = '--use-system-ca --use-env-proxy D:\\Tools\\Parallax\\start.mjs --autostart';
     const w = await world();
-    w.m.links.set(w.link, other);
+    w.m.setLink(w.link, other);
     const integration = createSystemIntegration({
       available: true,
       repoRoot: REPO,
       installRoot: ROOT,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -728,7 +749,7 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
     expect(integration.warnings().map((x) => x.error)).toEqual([
       { code: 'AUTOSTART_FAILED', params: { reason: 'foreign' } },
     ]);
-    expect(w.m.links.get(w.link)).toBe(other);
+    expect(w.m.linkArgs(w.link)).toBe(other);
   });
 
   it('installation: a failing start menu shortcut is only logged – no host warning, no onChange, no retry', async () => {
@@ -740,6 +761,7 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
       installRoot: ROOT,
       home: w.home,
       run: w.m.run,
+      shortcutFs: w.m.shortcutFs,
       env: w.env,
       platform: 'win32',
       command: w.command,
@@ -755,9 +777,9 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
         .entries()
         .filter((e) => e.msg === 'start menu shortcut failed')
         .map((e) => [e.level, e.reason]),
-    ).toEqual([[40, 'exit 3: error: Zugriff verweigert']]);
+    ).toEqual([[40, `write ${startMenuLinkPath(w.env) ?? ''}: EACCES`]]);
     await integration.apply(settings(false, true));
-    expect(w.m.calls.filter((c) => c.tool === 'powershell')).toHaveLength(1);
+    expect(w.m.calls.filter((c) => c.tool === 'lnk')).toHaveLength(1);
   });
 
   it('available: false or another platform → no start menu shortcut either', async () => {
@@ -772,13 +794,14 @@ describe.runIf(onWindows)('createSystemIntegration: installation and clone (WP-8
         installRoot: ROOT,
         home: w.home,
         run: w.m.run,
+        shortcutFs: w.m.shortcutFs,
         env: w.env,
         platform,
         command: w.command,
       });
       await integration.apply(settings(false, false));
     }
-    expect(w.m.calls.filter((c) => c.tool === 'powershell')).toEqual([]);
+    expect(w.m.calls.filter((c) => c.tool === 'lnk')).toEqual([]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quoteWindowsArg, windowsCommandLine } from './cmdline';
+import { programCommandLine, quoteWindowsArg, windowsCommandLine } from './cmdline';
 import { spawnHidden } from './process';
 
 /** [argument, expected quoting] – CommandLineToArgvW rules (MS docs). */
@@ -57,4 +57,16 @@ describe('windowsCommandLine (CommandLineToArgvW rules)', () => {
     },
     60_000,
   );
+});
+
+describe('programCommandLine (WP-98, ConPTY and console window)', () => {
+  it('always quotes the program and quotes arguments only when needed', () => {
+    expect(programCommandLine('C:\\Windows\\System32\\cmd.exe', [])).toBe('"C:\\Windows\\System32\\cmd.exe"');
+    expect(programCommandLine('C:\\Program Files\\Git\\bin\\bash.exe', ['--login', '-i'])).toBe(
+      '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i',
+    );
+    expect(programCommandLine('D:\\Tools\\x.exe', ['a b', 'c"d', 'e\\'])).toBe(
+      '"D:\\Tools\\x.exe" "a b" "c\\"d" e\\',
+    );
+  });
 });

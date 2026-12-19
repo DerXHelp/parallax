@@ -37,8 +37,7 @@ import {
   INSTALLER_BUNDLE,
   LAUNCHER_BUNDLE,
 } from '../src/server/install/layout';
-import { packageRootFiles } from '../src/server/install/install';
-import { installCmd, installSh } from '../src/server/install/templates';
+import { installCmd, installSh, packageRootFiles } from '../src/server/install/templates';
 import { HOST_PATH_RULES } from '../src/server/lib/paths';
 import { runFile } from '../src/server/lib/process';
 import { resolveExecutable } from '../src/server/lib/windows';

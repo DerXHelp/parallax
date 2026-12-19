@@ -3,7 +3,11 @@
  * `systemd-creds` runner, a fake Secret Service, a worker that never answers). Never the keyring or
  * the credentials of this computer.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createFileKeyStore } from './fileKeyStore';
 import { createMemoryKeyStore } from './memoryKeyStore';
 import { createPlatformKeyStore, linuxSchemeOrder } from './platformKeyStore';
@@ -18,6 +22,20 @@ import {
 import { createSystemdCredsKeyStore, credentialName, type CredsRunner } from './systemdCredsKeyStore';
 
 const SECRET = Buffer.from('a 32 byte secret of the coupling');
+
+const temps: string[] = [];
+afterAll(async () => {
+  await Promise.all(temps.map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+/** A worker file with `lines` (ES module) in a fresh temp folder. */
+async function workerFile(lines: readonly string[]): Promise<URL> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'parallax-test-keyring-worker-'));
+  temps.push(dir);
+  const file = path.join(dir, 'worker.mjs');
+  await writeFile(file, `${lines.join('\n')}\n`);
+  return pathToFileURL(file);
+}
 
 async function reason(promise: Promise<unknown>): Promise<string> {
   try {
@@ -169,7 +187,10 @@ describe('Secret Service (libsecret in a worker, §B.14)', () => {
     const worker = createSecretServiceWorker({
       timeoutMs: 150,
       // Answers nothing: stands for a keyring prompt nobody confirms.
-      source: "require('node:worker_threads').parentPort.on('message', () => {});",
+      script: await workerFile([
+        "import { parentPort } from 'node:worker_threads';",
+        "parentPort.on('message', () => {});",
+      ]),
     });
     try {
       expect(await reason(worker.lookup('identity'))).toBe('timeout');
@@ -184,14 +205,14 @@ describe('Secret Service (libsecret in a worker, §B.14)', () => {
       timeoutMs: 200,
       // `spawnSync` blocks the thread natively – like libsecret waiting for a password prompt;
       // `terminate()` cannot interrupt it.
-      source: [
-        "const { parentPort } = require('node:worker_threads');",
-        "const { spawnSync } = require('node:child_process');",
+      script: await workerFile([
+        "import { parentPort } from 'node:worker_threads';",
+        "import { spawnSync } from 'node:child_process';",
         'parentPort.on("message", (m) => {',
         "  if (m.purpose === 'auth:slow') spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 1500)']);",
         "  parentPort.postMessage({ id: m.id, ok: true, value: 'v' });",
         '});',
-      ].join('\n'),
+      ]),
     });
     try {
       expect(await reason(worker.lookup('auth:slow'))).toBe('timeout');
@@ -206,6 +227,20 @@ describe('Secret Service (libsecret in a worker, §B.14)', () => {
         },
         { timeout: 15_000, interval: 100 },
       );
+    } finally {
+      worker.close();
+    }
+  });
+});
+
+describe('the worker file (ADR-326)', () => {
+  // Off Linux the real worker answers "unavailable" before it opens a library – it starts as a file
+  // (no code from a string) and never reaches a keyring. On Linux it would ask the real one: skipped.
+  it.skipIf(process.platform === 'linux')('starts as its own module and answers', async () => {
+    const worker = createSecretServiceWorker({ timeoutMs: 10_000 });
+    try {
+      expect(await reason(worker.probe())).toBe('unavailable');
+      expect(await reason(worker.lookup('identity'))).toBe('unavailable');
     } finally {
       worker.close();
     }

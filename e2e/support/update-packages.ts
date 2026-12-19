@@ -39,10 +39,9 @@ import {
   releaseInfoSchema,
   type ReleaseInfo,
 } from '../../src/server/launcher/release';
-import { packageRootFiles } from '../../src/server/install/install';
 import { ICON_FILE, INSTALL_CMD } from '../../src/server/install/layout';
 import { sha512Integrity } from '../../src/server/install/sdk';
-import { installCmd } from '../../src/server/install/templates';
+import { installCmd, packageRootFiles } from '../../src/server/install/templates';
 import type { TestKey } from '../../src/server/install/testPackage';
 import { sleep } from '../../src/server/lib/async';
 import { runFile, systemTool } from '../../src/server/lib/process';
