@@ -22,6 +22,12 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   wo eine Anmeldung läuft; dort lässt sie sich umbenennen, für die zugeklappte Leiste anheften oder ausblenden. Zugeklappt bleibt
   eine Zeile: die angeheftete Anmeldung oder die, deren Limit am knappsten ist (WP-163).
 
+### Behoben
+- Ein Virenscanner konnte Programmdateien von Parallax fälschlich als Schadsoftware entfernen, sodass Parallax nach
+  einem Neustart nicht mehr startete. Die Muster, auf die er ansprang, sind weg: Verknüpfungen und Konsolenfenster
+  entstehen ohne PowerShell-Skripte, Start-Skripte kommen fertig und signiert aus dem Paket, und kein Programmteil
+  startet Code aus Text (fix/ohne-powershell-skripte).
+
 ## [2.5.0] – 2026-12-13
 
 ### Neu

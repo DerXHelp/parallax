@@ -13,7 +13,8 @@ import {
   RELEASE_SIGNATURE_FILE,
   type ReleaseInfo,
 } from '../launcher/release';
-import { packageRootFiles, type SdkRequest } from './install';
+import type { SdkRequest } from './install';
+import { packageRootFiles } from './templates';
 
 export interface TestKey {
   privateKey: KeyObject;
@@ -39,8 +40,8 @@ export interface TestPackageOptions {
   key: TestKey;
   minNode?: string;
   /**
-   * Also `root/start.mjs`, `root/parallax.cmd` and `root/parallax` like release-pack (WP-87,
-   * WP-108); `files` may replace them.
+   * `root/start.mjs`, `root/parallax.cmd` and `root/parallax` like release-pack (WP-87, WP-108);
+   * default on (every real package has them), `false` for a broken package; `files` may replace them.
    */
   rootFiles?: boolean;
   /** Extra or replaced files (`/`-separated path → content). */
@@ -61,7 +62,7 @@ export async function makeTestPackage(dir: string, options: TestPackageOptions):
     'parallax.ico': `icon ${options.version}`,
     'parallax.svg': `icon ${options.version}`,
     'node_modules/zod/index.js': 'export {};\n',
-    ...(options.rootFiles === true ? packageRootFiles(options.minNode ?? '26.9.0') : {}),
+    ...(options.rootFiles === false ? {} : packageRootFiles(options.minNode ?? '26.9.0')),
     ...options.files,
   };
   for (const [rel, content] of Object.entries(files)) {

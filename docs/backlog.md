@@ -38,6 +38,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - **Optional:** Elicitation mit einem echten MCP-Server, Formular und URL (WP-112 §4, WP-117); fremder
   `parallax:`-Schlüssel, fremde `Parallax.lnk`, getrenntes Netzlaufwerk im Ordner-Browser (CODE-REVIEW-2-S2); WP61-01
   und WP61-03 erneut (CODE-REVIEW-3-S).
+- **Verknüpfung und Konsole ohne PowerShell** (ADR-326): nach dem Update einmal neu anmelden (Autostart minimiert),
+  Parallax übers Startmenü starten, „In Konsole fortsetzen“ und „Shell im Ordner öffnen“ (Fenster vorn, Strg+C wirkt).
 
 ## 3. Zurückgestellt (Entscheidung des Nutzers)
 - **OpenCode als zweites Backend** (`docs/wp/MACHBARKEIT-OPENCODE.md`), ganz hinten.
@@ -50,6 +52,10 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
 ## 4. Weitere Notizen (klein, nicht priorisiert)
+- Virenscanner (ADR-326): Die Bundles liegen nach dem Umbau unter der Schwelle der Heuristik, nicht weit darunter.
+  Nächste Kandidaten, falls ein Scan wieder anschlägt: Windows-Toasts ohne PowerShell (`-EncodedCommand`, `lib/toast.ts`),
+  Entpacken ohne `tar.exe` (`install/sdk.ts`, `update/zip.ts`); die Blockliste der Editor-Programme
+  (`EDITOR_BLOCKED_EXECUTABLES`) zählte in `install.js` mit.
 - SDK 0.3.341: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.346 sind nicht live geprüft (SDK-0.3.341 §2.9).
 - Nächstes SDK-Upgrade: Eine 0.3.x ab etwa 15.12.2026 ersetzt den Peer `@modelcontextprotocol/sdk` (MCP SDK v1) durch
   `@modelcontextprotocol/server` `^2.3.0`; Parallax deklariert ihn nur (SDK-0.3.341 §2.7).

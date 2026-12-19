@@ -250,7 +250,12 @@ mit Default des Rechners, damit Tests beide Zweige auf jeder Plattform prüfen).
   ELF-Datei.
 - **Ausnahme:** sichtbare GUI-Programme nach einem Nutzerklick (Editor, Explorer/Dateimanager, Standardprogramm) nur
   über `spawnGui` aus `lib/process.ts` (absolut, Blockliste, `detached`; Windows zusätzlich PE-Subsystem GUI,
-  ADR-144). Nie `cmd /c start`, nie `sh -c`.
+  ADR-144). Nie `cmd /c start`, nie `sh -c`. Ein sichtbares **Konsolenfenster** nach einem Klick (Windows) nur über
+  `lib/consoleWindow.ts` (`CreateProcessW` mit neuer Konsole, ADR-326).
+- **Keine Downloader-Muster (ADR-326):** keine versteckten Skript-Hosts für Systemaufgaben (PowerShell, `WScript`), kein
+  `-EncodedCommand` für neue Aufgaben, kein Code aus Strings (`eval`, Worker aus Text bei nativen Aufrufen), keine zur
+  Laufzeit erzeugten Batch- oder Shell-Skripte; Erkennung nie durch Verschleiern umgehen. Vor jedem Release die Bundles
+  mit einem lokalen Virenscanner prüfen (nur melden).
 - **Prozessbäume** nur mit `killProcessTree` beenden: Windows `taskkill /PID <pid> /T /F`; Linux Baum aus `/proc`
   mit Gruppen und Sitzungen, `SIGTERM`, nach 2 s `SIGKILL`. Prozess-Identität unter Linux ist PID + Startzeit
   (`lib/procfs.ts`), nie der Name (node benennt seinen Haupt-Thread um).

@@ -11,7 +11,7 @@
  *     under `<home>\fake-files`) + fake Claude integration over the persistent profile store (no
  *     `claude` process at all) + fake console (a "console turn" of the FakeBackend, ADR-104); `sdk` =
  *     SdkBackend (the SDK module is only imported here) + real Claude integration (profiles.json,
- *     resolveClaude) + visible console (PowerShell `Start-Process`). System integration (autostart,
+ *     resolveClaude) + visible console (`CreateProcessW`, new console). System integration (autostart,
  *     `parallax:` handler; ADR-109/110) only for the productive server (`systemIntegrationAvailable`).
  *  4. File service (Phase 3, WP-53: roots from registry + profile, index `files.json`; programs
  *     start only with `sdk` – the fake records `file.open (fake): …` in the log) → SessionManager

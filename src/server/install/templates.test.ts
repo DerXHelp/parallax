@@ -4,17 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runFile } from '../lib/process';
 import { CURRENT_FILE, START_SCRIPT, START_SH } from './layout';
-import {
-  INSTALLER_FLAGS,
-  commandScript,
-  commandScriptRoot,
-  installCmd,
-  installSh,
-  shellQuote,
-  startCmd,
-  startScript,
-  startShell,
-} from './templates';
+import { commandScript, commandScriptRoot, shellQuote } from './command';
+import { INSTALLER_FLAGS, installCmd, installSh, startCmd, startScript, startShell } from './templates';
 
 const temps: string[] = [];
 afterEach(async () => {

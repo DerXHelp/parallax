@@ -16,9 +16,15 @@
  * Linux (WP-108): `parallax` in the root and `install.sh` at the package root are POSIX shell
  * scripts (LF) with the same rules – node only from absolute PATH entries; the command
  * `~/.local/bin/parallax` runs `<root>/parallax` (install/command.ts).
+ *
+ * ADR-326: build time only – scripts/release-pack.ts writes these files into the package (`root/`,
+ * `install.cmd`, `install.sh`; listed in release.json and signed), and test packages use them. The
+ * shipped bundles never import this module: the installer and the update only copy the signed
+ * files (install/install.ts `writeRootFiles`). A script that carries batch and shell files as text
+ * and writes them to disk is what virus scanners take for a dropper.
  */
 import { PACKAGE_NODE_FLAGS } from '../launcher/release';
-import { CURRENT_FILE, START_SCRIPT, VERSIONS_DIR } from './layout';
+import { CURRENT_FILE, PACKAGE_ROOT_DIR, START_CMD, START_SCRIPT, START_SH, VERSIONS_DIR } from './layout';
 
 /** Arguments that start.mjs hands to the installer of the current version instead of the launcher. */
 export const INSTALLER_FLAGS: readonly string[] = ['--install', '--uninstall', '--use'];
@@ -242,35 +248,15 @@ export function installSh(minNode: string): string {
   ]);
 }
 
-/** The marker line of the `parallax` command: which installation root it belongs to. */
-export const COMMAND_ROOT_MARKER = '# parallax-install-root: ';
-
-/** `text` as one single-quoted shell word (`'` → `'\''`). */
-export function shellQuote(text: string): string {
-  return `'${text.replaceAll("'", "'\\''")}'`;
-}
-
 /**
- * Content of `~/.local/bin/parallax` (Linux, install/command.ts): runs `<root>/parallax`. Written by
- * the installer for exactly this root (the marker line names it) and stable across updates – the
- * version-specific part is `<root>/parallax`. `root` passed the POSIX path rules (no control
- * character, so no line break).
+ * `root/start.mjs`, `root/parallax.cmd` and (WP-108) `root/parallax` of a package (`/`-separated
+ * path → content): scripts/release-pack.ts writes them, so they are listed in release.json and
+ * signed (WP-87). One package serves Windows and Linux; each takes its own start script.
  */
-export function commandScript(root: string, startFile: string): string {
-  return sh([
-    '#!/bin/sh',
-    '# Parallax (WP-108): the command of the installation below, written by its installer and removed by',
-    '# "parallax --uninstall". Do not edit.',
-    `${COMMAND_ROOT_MARKER}${root}`,
-    `exec ${shellQuote(startFile)} "$@"`,
-  ]);
-}
-
-/** The root a `parallax` command names in its marker line, or null (not a command of an installer). */
-export function commandScriptRoot(text: string): string | null {
-  if (!text.startsWith('#!/bin/sh\n')) return null;
-  for (const line of text.split('\n')) {
-    if (line.startsWith(COMMAND_ROOT_MARKER)) return line.slice(COMMAND_ROOT_MARKER.length);
-  }
-  return null;
+export function packageRootFiles(minNode: string): Record<string, string> {
+  return {
+    [`${PACKAGE_ROOT_DIR}/${START_SCRIPT}`]: startScript(),
+    [`${PACKAGE_ROOT_DIR}/${START_CMD}`]: startCmd(minNode),
+    [`${PACKAGE_ROOT_DIR}/${START_SH}`]: startShell(minNode),
+  };
 }

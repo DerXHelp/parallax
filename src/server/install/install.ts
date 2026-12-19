@@ -48,9 +48,7 @@ import {
   DOWNLOADS_DIR,
   InstallError,
   PACKAGE_ROOT_DIR,
-  START_CMD,
   START_SCRIPT,
-  START_SH,
   STAGING_PREFIX,
   TRASH_PREFIX,
   VERSIONS_DIR,
@@ -64,7 +62,6 @@ import {
   type InstallErrorReason,
 } from './layout';
 import { SdkError } from './sdk';
-import { startCmd, startScript, startShell } from './templates';
 import {
   cleanupVersions,
   folderStamp,
@@ -375,46 +372,35 @@ async function readIfThere(file: string): Promise<Buffer | null> {
 }
 
 /**
- * `root/start.mjs`, `root/parallax.cmd` and (WP-108) `root/parallax` of a package (`/`-separated
- * path → content): scripts/release-pack.ts writes them, so they are listed in release.json and
- * signed (WP-87). One package serves Windows and Linux; each takes its own start script.
- */
-export function packageRootFiles(minNode: string): Record<string, string> {
-  return {
-    [`${PACKAGE_ROOT_DIR}/${START_SCRIPT}`]: startScript(),
-    [`${PACKAGE_ROOT_DIR}/${START_CMD}`]: startCmd(minNode),
-    [`${PACKAGE_ROOT_DIR}/${START_SH}`]: startShell(minNode),
-  };
-}
-
-/** The start script template of this code for `platform` (parallax.cmd or parallax). */
-function startCommandTemplate(platform: NodeJS.Platform, minNode: string): string {
-  return platform === 'win32' ? startCmd(minNode) : startShell(minNode);
-}
-
-/**
  * start.mjs and the start script of the platform (`parallax.cmd`, Linux `parallax` with mode 755)
- * from `versions\<v>\root\` (each, when the package has it – else the templates of this code) and
- * the icon of the platform (`parallax.ico`, Linux `parallax.svg`; from the version folder, when it
- * has one).
+ * copied from `versions\<v>\root\` – the signed files of the package (scripts/release-pack.ts
+ * writes them from install/templates.ts, release.json lists them; every package since 2.0.0 has
+ * them) – and the icon of the platform (`parallax.ico`, Linux `parallax.svg`; from the version
+ * folder, when it has one). ADR-326: no script text is generated here – a script that writes batch
+ * and shell files from embedded text is what virus scanners take for a dropper. A version without
+ * its root files is refused before anything is written.
  */
 export async function writeRootFiles(
   root: string,
   version: string,
-  minNode: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
   const own = path.join(versionDir(root, version), PACKAGE_ROOT_DIR);
-  await writeIfChanged(
-    path.join(root, START_SCRIPT),
-    (await readIfThere(path.join(own, START_SCRIPT))) ?? startScript(),
-  );
   const command = startCommandFile(platform);
+  const packaged = async (name: string): Promise<Buffer> => {
+    const bytes = await readIfThere(path.join(own, name));
+    if (bytes === null) {
+      throw new InstallError(
+        `${PACKAGE_ROOT_DIR}/${name} is missing in version ${version} - install Parallax again from its package.`,
+      );
+    }
+    return bytes;
+  };
+  const startScript = await packaged(START_SCRIPT);
+  const startCommand = await packaged(command);
+  await writeIfChanged(path.join(root, START_SCRIPT), startScript);
   const commandFile = path.join(root, command);
-  await writeIfChanged(
-    commandFile,
-    (await readIfThere(path.join(own, command))) ?? startCommandTemplate(platform, minNode),
-  );
+  await writeIfChanged(commandFile, startCommand);
   if (platform !== 'win32') await chmod(commandFile, SCRIPT_MODE);
   const icon = iconFile(platform);
   let bytes: Buffer | null = null;
@@ -462,8 +448,8 @@ async function readInstalledRelease(root: string, version: string): Promise<Rele
 
 /** Root files and current.json for `version`. */
 async function pointTo(root: string, version: string, previous: string | null): Promise<void> {
-  const release = await readInstalledRelease(root, version);
-  await writeRootFiles(root, version, release.minNode);
+  await readInstalledRelease(root, version);
+  await writeRootFiles(root, version);
   await writeCurrent(root, { schemaVersion: 1, version, previous });
 }
 
@@ -626,8 +612,8 @@ export async function restoreCurrent(root: string, before: CurrentFile | null): 
     return;
   }
   await writeCurrent(root, before);
-  const release = await readInstalledRelease(root, before.version);
-  await writeRootFiles(root, before.version, release.minNode);
+  await readInstalledRelease(root, before.version);
+  await writeRootFiles(root, before.version);
 }
 
 /**

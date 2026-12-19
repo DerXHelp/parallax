@@ -17,7 +17,40 @@ import { toError } from '../lib/async';
 import { writeFileAtomic } from '../lib/fs';
 import { fsErrorCode } from '../lib/paths';
 import { COMMAND_NAME, START_SH, assertNotRealUserFolder, installPathRules } from './layout';
-import { commandScript, commandScriptRoot } from './templates';
+
+/** The marker line of the `parallax` command: which installation root it belongs to. */
+export const COMMAND_ROOT_MARKER = '# parallax-install-root: ';
+
+/** `text` as one single-quoted shell word (`'` → `'\''`). */
+export function shellQuote(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * Content of `~/.local/bin/parallax` (Linux, install/command.ts): runs `<root>/parallax`. Written by
+ * the installer for exactly this root (the marker line names it) and stable across updates – the
+ * version-specific part is `<root>/parallax`. `root` passed the POSIX path rules (no control
+ * character, so no line break).
+ */
+export function commandScript(root: string, startFile: string): string {
+  return [
+    '#!/bin/sh',
+    '# Parallax (WP-108): the command of the installation below, written by its installer and removed by',
+    '# "parallax --uninstall". Do not edit.',
+    `${COMMAND_ROOT_MARKER}${root}`,
+    `exec ${shellQuote(startFile)} "$@"`,
+    '',
+  ].join('\n');
+}
+
+/** The root a `parallax` command names in its marker line, or null (not a command of an installer). */
+export function commandScriptRoot(text: string): string | null {
+  if (!text.startsWith('#!/bin/sh\n')) return null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith(COMMAND_ROOT_MARKER)) return line.slice(COMMAND_ROOT_MARKER.length);
+  }
+  return null;
+}
 
 /** `rwxr-xr-x`: the command and the start script of the root. */
 export const SCRIPT_MODE = 0o755;

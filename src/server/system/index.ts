@@ -46,12 +46,14 @@ import {
   installedLauncherCommand,
   launcherCommand,
   removeAutostartShortcut,
+  shortcutFs,
   startMenuLinkPath,
+  type ShortcutFs,
   type StartCommand,
 } from './autostart';
 import { ensureStartMenuEntry } from './installation';
 import { entryMarkers, installIconPath, type EntryMarkers } from './markers';
-import { fileState, fingerprint, systemMemo, type SystemMemo, type SystemMemoData } from './memo';
+import { fingerprint, systemMemo, type SystemMemo, type SystemMemoData } from './memo';
 import type { SystemIntegration } from './ports';
 import {
   protocolCommand,
@@ -105,11 +107,14 @@ export interface IntegrationOpsDeps {
   markers: EntryMarkers;
   /** Linux: file access of the `.desktop` entries (default the real file system). */
   fs?: DesktopFs;
+  /** Windows: file access of the `.lnk` shortcuts (default the real one, refused in a test run). */
+  shortcutFs?: ShortcutFs;
 }
 
-/** Windows (WP-33, WP-86): `.lnk` shortcuts per PowerShell, the handler per reg.exe. */
+/** Windows (WP-33, WP-86): `.lnk` shortcuts written directly (ADR-326), the handler per reg.exe. */
 export function windowsIntegrationOps(deps: IntegrationOpsDeps): IntegrationOps {
   const { run, env, markers } = deps;
+  const shortcut = { markers, ...(deps.shortcutFs === undefined ? {} : { fs: deps.shortcutFs }) };
   const registry: ProtocolRegistryDeps = {
     read: regKeyReader(run),
     add: regAddValue(run),
@@ -120,15 +125,23 @@ export function windowsIntegrationOps(deps: IntegrationOpsDeps): IntegrationOps 
   return {
     noLocation: 'APPDATA is not set',
     autostartPath: () => autostartLinkPath(env),
-    autostartExists: autostartLinkExists,
-    createAutostart: (link, command) => createAutostartShortcut(link, command, { run, env, markers }),
-    removeAutostart: (link) => removeAutostartShortcut(link, { run, env, markers }),
+    autostartExists: (link) => autostartLinkExists(link, deps.shortcutFs),
+    createAutostart: (link, command) => createAutostartShortcut(link, command, shortcut),
+    removeAutostart: (link) => removeAutostartShortcut(link, shortcut),
     registerProtocol: (command) => registerProtocolHandler(protocolCommand(command), registry),
     unregisterProtocol: () => unregisterProtocolHandler(registry),
     programEntryPath: () => startMenuLinkPath(env),
     ensureProgramEntry: (installRoot, command) =>
-      ensureStartMenuEntry({ installRoot, run, env, command, markers, platform: 'win32' }),
-    fileState,
+      ensureStartMenuEntry({
+        installRoot,
+        run,
+        env,
+        command,
+        markers,
+        platform: 'win32',
+        ...(deps.shortcutFs === undefined ? {} : { shortcutFs: deps.shortcutFs }),
+      }),
+    fileState: (file) => shortcutFs(deps.shortcutFs).state(file),
   };
 }
 
@@ -197,6 +210,8 @@ export interface SystemIntegrationOptions {
   memo?: SystemMemo;
   /** Linux: file access of the `.desktop` entries (default the real file system; tests: memory). */
   desktopFs?: DesktopFs;
+  /** Windows: file access of the `.lnk` shortcuts (default the real one; tests: memory). */
+  shortcutFs?: ShortcutFs;
 }
 
 type WarningId = typeof AUTOSTART_WARNING_ID | typeof PROTOCOL_WARNING_ID;
@@ -224,6 +239,7 @@ export function createSystemIntegration(opts: SystemIntegrationOptions): SystemI
     env,
     markers,
     ...(opts.desktopFs === undefined ? {} : { fs: opts.desktopFs }),
+    ...(opts.shortcutFs === undefined ? {} : { shortcutFs: opts.shortcutFs }),
   });
 
   const warnings = new Map<WarningId, HostWarning>();

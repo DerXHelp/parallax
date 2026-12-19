@@ -6,7 +6,6 @@ import { AGENT_SDK_PACKAGE } from '../launcher/release';
 import {
   installErrorReason,
   installPackage,
-  packageRootFiles,
   restoreCurrent,
   stageVersion,
   switchVersion,
@@ -30,7 +29,7 @@ import {
   startCommandFile,
 } from './layout';
 import { SdkError } from './sdk';
-import { startCmd, startScript, startShell } from './templates';
+import { packageRootFiles, startCmd, startScript, startShell } from './templates';
 import {
   fakeProvideSdk,
   makeTestKey,
@@ -130,7 +129,7 @@ describe('installPackage (WP-86, WP-83 §8.3)', () => {
     expect(await readFile(path.join(w.root, startCommandFile()), 'utf8')).toContain('start.mjs');
     expect(await readFile(path.join(w.root, iconFile()), 'utf8')).toBe('icon 1.0.0');
     expect(w.shortcuts).toEqual([w.root]);
-    expect(w.lines.join('\n')).toMatch(/Package checked: signature and 7 files/);
+    expect(w.lines.join('\n')).toMatch(/Package checked: signature and 10 files/);
   });
 
   it('keeps the previous version, deletes older ones - but never the running one', async () => {
@@ -287,13 +286,13 @@ describe('stageVersion (WP-87 §1.9)', () => {
     expect(await exists(path.join(w.root, START_SCRIPT))).toBe(false);
     expect(w.shortcuts).toEqual([]);
 
-    // 7 listed files + release.json + signature.
+    // 10 listed files (the 3 root files included) + release.json + signature.
     const steps = events.map(([step]) => step);
     expect([...new Set(steps)]).toEqual(['check', 'copy', 'sdk']);
-    expect(events.filter(([step]) => step === 'check').at(-1)).toEqual(['check', 9, 9]);
+    expect(events.filter(([step]) => step === 'check').at(-1)).toEqual(['check', 12, 12]);
     const copy = events.filter(([step]) => step === 'copy');
-    expect(copy[0]).toEqual(['copy', 0, 18]);
-    expect(copy.at(-1)).toEqual(['copy', 18, 18]);
+    expect(copy[0]).toEqual(['copy', 0, 24]);
+    expect(copy.at(-1)).toEqual(['copy', 24, 24]);
     expect(copy.every(([, done], index) => index === 0 || done >= (copy[index - 1]?.[1] ?? 0))).toBe(true);
     expect(events.slice(-2)).toEqual([
       ['sdk', 0, 1],
@@ -517,6 +516,15 @@ describe('root files from the package (WP-87 §1.9)', () => {
     const own = process.platform === 'win32' ? '@rem 1.0.0\r\n' : '#!/bin/sh\n# 1.0.0\n';
     expect(await readFile(path.join(w.root, startCommandFile()), 'utf8')).toBe(own);
     expect(w.lines.join('\n')).toMatch(/Package checked: signature and 10 files/);
+  });
+
+  it('ADR-326: a package without its root files is refused before a root file or current.json is written', async () => {
+    const w = await world();
+    const error = await rejection(install(w, await w.pkgWith('1.0.0', { rootFiles: false })));
+    expect(error).toBeInstanceOf(InstallError);
+    expect(String(error)).toMatch(/root\/start\.mjs is missing in version 1\.0\.0/);
+    await expect(readFile(path.join(w.root, START_SCRIPT))).rejects.toThrow();
+    await expect(readFile(path.join(w.root, CURRENT_FILE))).rejects.toThrow();
   });
 
   it.runIf(process.platform !== 'win32')('Linux: the start script is executable (mode 755)', async () => {

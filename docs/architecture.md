@@ -237,7 +237,7 @@ regAddValue(run?)(key, name | null, data, view?) / regDeleteKey(run?)(key, view?
 
 // src/server/lib/cmdline.ts (WP-33) – EINE Befehlszeile, die CommandLineToArgvW exakt in args zurückteilt
 windowsCommandLine(args): string; quoteWindowsArg(arg): string
-  // Start-Process -ArgumentList (Konsole), WshShortcut.Arguments (Autostart), shell\open\command – nie für cmd.exe
+  // CreateProcessW (Konsole, programCommandLine), Argumente der .lnk (Autostart), shell\open\command – nie für cmd.exe
 quotedArgBody(arg): string                 // Inneres eines gequoteten Arguments; Basis auch des Konsolen-Kopierbefehls (R4-14)
 
 // src/server/lib/powershell.ts (WP-33) – konstante Skripte, Daten nur per Env
@@ -305,7 +305,7 @@ Store-Aufrufer.
 
 | Bereich | Module und Verhalten |
 |---|---|
-| Windows-Integration (WP-33) | `system/index.ts` `createSystemIntegration({available, repoRoot, home, …})` → Port `SystemIntegration` (`system/ports.ts`): Autostart-Verknüpfung (`system/autostart.ts`, ADR-110) und Protokoll-Handler `parallax:` (`system/protocol.ts`, HKCU, fremder Handler nie überschrieben, ADR-109) nach den Settings abgeglichen – nacheinander, nie werfend; Fehler als Host-Warnungen `AUTOSTART_FAILED`/`PROTOCOL_HANDLER_FAILED`; `toastLaunchUri(entryId)` nur bei registriertem Handler. Externe Konsole `system/console.ts` `createConsoleLauncher()` (versteckte PowerShell, `Start-Process`, ADR-104) bzw. `system/fakeConsole.ts` `createFakeConsoleLauncher()` (Fake-Backend/E2E) → Port `ConsoleLauncher`. Nur der produktive Server ändert HKCU/Autostart (`systemIntegrationAvailable(config)`); `system/run.ts` verweigert in Testläufen jeden Aufruf ohne injiziertes `run`. |
+| Windows-Integration (WP-33) | `system/index.ts` `createSystemIntegration({available, repoRoot, home, …})` → Port `SystemIntegration` (`system/ports.ts`): Autostart-Verknüpfung (`system/autostart.ts`, ADR-110) und Protokoll-Handler `parallax:` (`system/protocol.ts`, HKCU, fremder Handler nie überschrieben, ADR-109) nach den Settings abgeglichen – nacheinander, nie werfend; Fehler als Host-Warnungen `AUTOSTART_FAILED`/`PROTOCOL_HANDLER_FAILED`; `toastLaunchUri(entryId)` nur bei registriertem Handler. Externe Konsole `system/console.ts` `createConsoleLauncher()` (`CreateProcessW` mit neuer Konsole über `node:ffi`, ADR-104, ADR-326) bzw. `system/fakeConsole.ts` `createFakeConsoleLauncher()` (Fake-Backend/E2E) → Port `ConsoleLauncher`. Nur der produktive Server ändert HKCU/Autostart (`systemIntegrationAvailable(config)`); `system/run.ts` verweigert in Testläufen jeden Aufruf ohne injiziertes `run` (Verknüpfungen: ohne injiziertes `ShortcutFs`; Konsole: ohne injizierten Fenster-Öffner). Verknüpfungen schreibt der Prozess selbst als Shell-Link-Datei (`lib/shellLink.ts`, ADR-326). |
 | Upload (WP-33) | `POST /api/attachments` in `http/app.ts` (ADR-103): nur `ATTACHMENT_MEDIA_TYPES`, ≤ `LIMITS.imageBytes`, Query `attachmentUploadQuerySchema` (400), Magic Bytes per `sniffImageType` entscheiden (der erkannte Bildtyp wird gespeichert, ohne erkannten Bildtyp 415, ADR-134); `store/blobs.ts` `put(data, mediaType, name?, size?)` speichert `width`/`height`, eine bessere Meta (bestätigter Bildtyp, späterer Upload) ersetzt die alte (ADR-134). |
 | Ordner-Browser (WP-33) | `host/fsCommands.ts` `createFsCommands()` → `HostCommandHandler` für `fs.listDirectory` (ADR-119): Wurzeln = Benutzerordner + Laufwerke (`stat` mit 1,5 s Timeout, höchstens eines je Laufwerk und zwei insgesamt gleichzeitig, eine wartende Probe behält die letzte Antwort, ADR-135), sonst `windowsPathIssue` → `assertNoUnsafeLink` → `readdir`; nur Ordner und sichere Links auf Ordner, `truncated` ab `LIMITS.fsListMax`. WP-94: `fs.createDirectory` legt genau einen Ordner an (ADR-235). |
 | Config/Launcher (WP-33) | Port Flag > `PARALLAX_PORT` > `settings.port` > 4711 (`readSettingsFile`, nur lesend, ADR-111), `ServerConfig.{systemIntegration, notes}`, `resolveSystemIntegrationMode`; Launcher `--open <uri>` (letztes Argument), `--autostart`, reicht `--system-integration` durch (`launcher/{args,cli}.ts`). |
@@ -595,7 +595,7 @@ eine laufende Waisen-Prüfung warten – spätere Ergebnisse ignoriert –, Stor
 und beendet, falls er nach `SHUTDOWN_SWEEP_GRACE_MS` (8 s, nach dem C.8-Fenster der Engine) noch
 läuft, zusätzlich die direkten Kindprozessbäume des Servers (`killChildProcessTrees`). Danach,
 jeder Schritt mit Timeout (5 s, Stores 10 s): `app.close()` (WS-Close 4503, Hub entsorgt) → auf ein
-laufendes `system.apply` warten (keine PowerShell überlebt den Server, Phase 2) → auf eine laufende
+laufendes `system.apply` warten (kein `reg.exe` überlebt den Server, Phase 2) → auf eine laufende
 Profilprüfung warten (R4-13) → Session-Dateiindex flushen (`files.flush()`, `entries/<id>/files.json`,
 Phase 3, ADR-145) → alle Stores
 schließen (inkl. Profile und Kataloge, umgekehrte Reihenfolge) → Lockfile freigeben (nur das eigene) → Home-Lock freigeben → Logzeile
@@ -1963,7 +1963,7 @@ defekte Zeilen überspringen und zählen.
   (`createWebSocketTransport`/`createMemoryTransport`); Blobs, Profile, Settings gelten pro Host.
 - **Profile:** seit Phase 2 `profiles.json` mit allen Profilen inkl. „Standard“ (ADR-102,
   `profileSchema`), Profil-Editor in den Einstellungen (WP-36), Prüfung je Profil (`profile.test`).
-- **Terminal/externe Konsole:** Phase 2 übergibt an eine externe PowerShell-Konsole (ADR-104,
+- **Terminal/externe Konsole:** Phase 2 übergibt an ein eigenes Konsolenfenster (ADR-104, ADR-326,
   ADR-123, Gates §5 „Phase 2“ inkl. Prüfung im Lifecycle-Lock); `runState 'external'`, Befehle außer
   `EXTERNAL_ALLOWED` antworten `SESSION_EXTERNAL`. Ein eingebettetes Terminal bleibt Erweiterung (Phase 4).
 - **Observer (Phase 5):** eigene Einträge, `user_message.origin = 'other'`.
