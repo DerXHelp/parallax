@@ -5,6 +5,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+## [2.6.0] – 2026-12-19
+
 ### Neu
 - Präsentationsmodus für geteilte Bildschirme: Projekte lassen sich per Rechtsklick auf den Projektkopf „Beim
   Präsentieren ausblenden“. Ist der Modus an (Zahnrad-Menü, Alt+Umschalt+P oder Einstellungen → Allgemein), verschwinden
