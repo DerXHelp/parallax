@@ -47,6 +47,16 @@ export const en = {
   },
   permission: {
     title: '{tool} needs your permission',
+    /** WP-165: Claude wants to start another Parallax session. */
+    startSession: {
+      title: 'Start a new Parallax session?',
+      folder: 'Folder',
+      folderCreate: 'Folder (created if missing)',
+      name: 'Title',
+      prompt: 'First message',
+      noPrompt: 'None – the session waits for you.',
+      modeHint: 'It starts with the permission mode and model of the profile, not of this session.',
+    },
     allowOnce: 'Allow once',
     allowAlways: 'Always allow · {destination}',
     destinationMenu: 'Where should the rule be remembered?',

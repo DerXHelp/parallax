@@ -43,7 +43,7 @@ import { openDecisionCount, type StatusFacts } from '@shared/status';
 import type { SessionViewState } from '@shared/sync';
 import { openTextQuestionCount, textQuestionPreview, type TextQuestion } from '@shared/text-questions';
 import { buildTaskRows, isTaskSourceItem, summarizeRunningTasks, taskSourceItems } from '@shared/tasks';
-import type { AgentBackend } from '../backend/types';
+import type { AgentBackend, HostTools } from '../backend/types';
 import type { ClaudeIntegration, LaunchSpec } from '../claude/ports';
 import type { newId } from '../lib/ids';
 import { guiEnvironment, type ProcessFilter, type ProcessQueryResult } from '../lib/process';
@@ -388,6 +388,8 @@ export interface EngineCore {
   setRemoteControlDefault(profileId: ProfileId, value: boolean): void;
   /** WP-64: the last value read for this profile (this server run); null = unknown. */
   remoteControlDefault(profileId: ProfileId): boolean | null;
+  /** WP-165: the tools of the MCP server `parallax` for this entry; null = it never gets them. */
+  hostTools(state: EntryState): HostTools | null;
 }
 
 export type EntryPhase = 'dormant' | 'starting' | 'running' | 'closing';
@@ -457,6 +459,8 @@ export class EntryState {
    * running (R2-02): a start then shows `starting` while it waits.
    */
   orphanPending = false;
+  /** WP-165: called after every change of `remote` (a tool call waits for the bridge). */
+  readonly remoteListeners = new Set<() => void>();
   private viewed = false;
   private subscriberCount = 0;
   lastSdkMaxTokens: number | null = null;
@@ -1209,6 +1213,7 @@ export class EntryState {
     const wasActive = isRemoteControlActive(this.remote.state);
     this.remote = next;
     this.touch();
+    for (const listener of [...this.remoteListeners]) listener();
     if (wasActive !== isRemoteControlActive(next.state)) this.core.considerSleep(this);
   }
 

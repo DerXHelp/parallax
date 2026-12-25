@@ -25,6 +25,7 @@ import type {
   CanUseTool,
   EffortLevel,
   OnElicitation,
+  McpServerConfig,
   Options,
   PermissionMode,
   Query,
@@ -62,6 +63,13 @@ import {
   type StartFlagSettings,
 } from './sdkOptions';
 import { titleOf, usageLimitsOf } from './overview';
+import {
+  createParallaxServer,
+  isUnaskedParallaxTool,
+  PARALLAX_MCP_SERVER,
+  parallaxServerError,
+  type SdkMcpFactory,
+} from './parallaxTools';
 import { remoteControlErrorOf, toRemoteControlInfo } from './remoteControl';
 import { SESSION_INFO_METHODS, sessionInfoFailure, sessionInfoOf } from './sessionInfo';
 import { controlRetryOf, sideAnswerOf, sideQuestionFailure, withdrawnOf } from './sideQuestion';
@@ -212,6 +220,8 @@ export interface SdkQueryHandle extends AsyncIterable<unknown>, LoginQueryMethod
   initializationResult?(): Promise<unknown>;
   /** WP-70: public in 0.3.322 (`localSettings` only with `outputStyle`). */
   updateSettings?(source: 'localSettings' | 'userSettings', settings: Record<string, unknown>): Promise<void>;
+  /** WP-165: public; optional so a missing method is a clean failure. */
+  setMcpServers?(servers: Record<string, McpServerConfig>): Promise<unknown>;
   close(): void;
 }
 
@@ -224,6 +234,8 @@ export type SdkQueryFn = (params: {
 export interface SdkBackendDeps {
   /** Default: the SDK `query` (tests: a fake). */
   query?: SdkQueryFn;
+  /** WP-165: the SDK's MCP factories; default: the loaded SDK. null = no Parallax tools. */
+  mcp?: SdkMcpFactory | null;
   /** Default: `spawnHidden` (lib/process.ts). */
   spawn?: typeof spawnHidden;
   /** Default: `killProcessTree` (lib/process.ts, taskkill /T /F). */
@@ -340,6 +352,7 @@ type KillTree = (pid: number, options?: { graceMs?: number }) => Promise<void>;
 
 interface SessionContext {
   readonly query: SdkQueryFn;
+  readonly mcp: SdkMcpFactory | null;
   readonly spawn: typeof spawnHidden;
   readonly killProcessTree: KillTree;
   readonly now: () => Date;
@@ -409,6 +422,8 @@ class SdkSession implements AgentSession {
   private readonly openSideQuestions = new Set<SideQuestionOptions>();
   /** WP-66: open title requests (they share the CLI's progress messages with side questions). */
   private openTitles = 0;
+  /** WP-165: the MCP server `parallax` is offered to this process (or being added). */
+  private hostToolsOn = false;
 
   constructor(
     private readonly req: StartSessionRequest,
@@ -458,7 +473,9 @@ class SdkSession implements AgentSession {
         this.onStderr(text);
       },
     };
-    const options = this.optionsFor(hooks);
+    const servers = mode.kind === 'session' && req.hostToolsAtStart === true ? this.hostToolServers() : null;
+    this.hostToolsOn = servers !== null;
+    const options = this.optionsFor(servers === null ? hooks : { ...hooks, mcpServers: servers });
 
     let q: SdkQueryHandle;
     try {
@@ -832,6 +849,32 @@ class SdkSession implements AgentSession {
     }
   }
 
+  /** WP-165: a new `parallax` server for this process; null = no tools for this session. */
+  private hostToolServers(): Record<string, McpServerConfig> | null {
+    const { hostTools } = this.req;
+    if (hostTools === undefined || this.ctx.mcp === null) return null;
+    return { [PARALLAX_MCP_SERVER]: createParallaxServer(this.ctx.mcp, hostTools) };
+  }
+
+  async enableHostTools(): Promise<void> {
+    if (this.hostToolsOn) return;
+    const servers = this.hostToolServers();
+    if (servers === null) return;
+    this.hostToolsOn = true;
+    try {
+      // Replaces only in-process servers and those set this way before – Parallax has no others.
+      const raw = await this.control('setMcpServers', this.ctx.timeouts.controlMs, (q) => {
+        if (q.setMcpServers === undefined) throw new Error('setMcpServers missing');
+        return q.setMcpServers(servers);
+      });
+      const failed = parallaxServerError(raw);
+      if (failed !== null) throw new Error(failed);
+    } catch (error) {
+      this.hostToolsOn = false;
+      this.log.warn({ err: error }, 'the Parallax tools could not be added to the running session');
+    }
+  }
+
   /** WP-73: Claude's own settings (one getSettings request, claudeSettings.ts); null when unknown. */
   async readClaudeSettings(): Promise<ClaudeSettings | null> {
     try {
@@ -1068,6 +1111,7 @@ class SdkSession implements AgentSession {
   private readonly canUseTool: CanUseTool = async (toolName, input, options) => {
     try {
       const request = toPermissionRequest(toolName, input, options);
+      if (isUnaskedParallaxTool(request)) return { behavior: 'allow', updatedInput: input };
       return await this.req.canUseTool(request, options.signal);
     } catch (error) {
       this.log.error({ toolName, err: error }, 'permission handler failed; denying the request');
@@ -1126,6 +1170,8 @@ function auxStartRequest(entryId: string, req: { launch: LaunchSpec; cwd: string
 const INFO_METHODS = SESSION_INFO_METHODS satisfies Record<SessionInfoSectionName, keyof SdkQueryHandle>;
 
 let loadedSdkQuery: SdkQueryFn | null = null;
+/** WP-165: loaded with `query`. */
+let loadedMcp: SdkMcpFactory | null = null;
 
 /**
  * Loads the Agent SDK (dynamic import, idempotent) and returns its `query`. The composition calls
@@ -1135,6 +1181,7 @@ let loadedSdkQuery: SdkQueryFn | null = null;
 export async function loadAgentSdk(): Promise<SdkQueryFn> {
   if (loadedSdkQuery === null) {
     const sdk = await import('@anthropic-ai/claude-agent-sdk');
+    loadedMcp = { createSdkMcpServer: sdk.createSdkMcpServer, tool: sdk.tool };
     loadedSdkQuery = sdk.query;
   }
   return loadedSdkQuery;
@@ -1156,6 +1203,7 @@ export function createSdkBackend(deps: SdkBackendDeps = {}): AgentBackend & { re
   const backendLog = deps.logger === undefined ? log : deps.logger.child({ module: 'backend/sdk' });
   const ctx: SessionContext = {
     query,
+    mcp: deps.mcp === undefined ? loadedMcp : deps.mcp,
     spawn: deps.spawn ?? spawnHidden,
     killProcessTree: deps.killProcessTree ?? killTree,
     now: deps.now ?? (() => new Date()),

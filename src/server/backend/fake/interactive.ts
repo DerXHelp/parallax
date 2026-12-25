@@ -28,7 +28,8 @@
  * `fake:claude-model <model|none>` and `fake:model-picker [replace|off]` (Claude's own settings); WP-95 (cliNotices.ts):
  * `fake:cli-notices` (permission check, repository change, model fallback, missing files, held peer
  * message); WP-159 (textQuestions.ts): `fake:rueckfragen` ("questions in text" in interim text,
- * paragraph, list and the section „Offen für dich“, plus a repeat, a quoted question and code). A prompt with images, PDFs, attached files or inline pastes
+ * paragraph, list and the section „Offen für dich“, plus a repeat, a quoted question and code); WP-165
+ * (hostTools.ts): `fake:start-session <folder> [| message]` (starts a real session of the engine). A prompt with images, PDFs, attached files or inline pastes
  * gets "Fake: received …" (ADR-103, ADR-146); the first prompt of a start without resume that is
  * the engine's fresh-context prompt gets "Fake: implementing plan (N lines)"; anything else gets a
  * thought plus a streamed "Echo: …". Decisions really wait for the engine; interrupt() and
@@ -64,6 +65,7 @@ import {
   type DslContext,
 } from './dsl';
 import { images, limitWarning, steps } from './feedback';
+import { FAKE_START_SESSION_KEYWORD, startSession } from './hostTools';
 import { FAKE_SHOT_HEIGHT, FAKE_SHOT_NAME, FAKE_SHOT_PNG_BASE64, FAKE_SHOT_WIDTH } from './image';
 import {
   background,
@@ -520,6 +522,9 @@ async function handle(
   switch (keyword) {
     case 'fake:background':
       await background(ctx, c, turn, sessionId);
+      break;
+    case FAKE_START_SESSION_KEYWORD:
+      await startSession(ctx, c, turn, text);
       break;
     case 'fake:todo':
       await todo(ctx, c, turn);

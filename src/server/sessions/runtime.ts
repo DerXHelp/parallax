@@ -777,6 +777,7 @@ export async function startRuntime(
       storeBlob: (data, mediaType, name) => core.stores.blobs.put(data, mediaType, name),
       now: core.now,
     });
+    const hostTools = core.hostTools(s);
     let agent: AgentSession;
     try {
       agent = core.backend.start({
@@ -794,6 +795,8 @@ export async function startRuntime(
         canUseTool: s.broker.handler,
         // WP-112 (ADR-256): MCP elicitations become `elicitation` decisions.
         onElicitation: s.broker.elicitationHandler,
+        // WP-165 (ADR-327): Claude may start sessions only from a session with Remote Control.
+        ...(hostTools === null ? {} : { hostTools, hostToolsAtStart: entry.remoteControlWanted }),
       });
     } catch (error) {
       const payload = makeError('CLAUDE_SPAWN_FAILED', { reason: errorMessage(error).slice(0, 200) });

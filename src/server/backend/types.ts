@@ -104,6 +104,50 @@ export interface OutgoingPrompt {
   inlinePastes?: string[];
 }
 
+/** WP-165: the project folders Parallax knows, for the tool `list_projects`. */
+export interface HostProjects {
+  /** Newest first. */
+  folders: string[];
+  /** The folders they are in, most projects first. */
+  parents: { folder: string; projects: number }[];
+  truncated: boolean;
+}
+
+/** WP-165: input of the tool `start_session`. */
+export interface HostStartInput {
+  folder: string;
+  createFolder: boolean;
+  title: string | null;
+  prompt: string | null;
+}
+
+export type HostStartResult =
+  | {
+      ok: true;
+      title: string;
+      folder: string;
+      folderCreated: boolean;
+      /** The entry exists, but its process did not start. */
+      startError: ErrorPayload | null;
+      /** `pending` = not connected within the waiting time. */
+      remote: 'connected' | 'pending' | 'failed';
+      remoteError: ErrorPayload | null;
+      sessionUrl: string | null;
+    }
+  | {
+      ok: false;
+      refusal:
+        | { reason: 'remote_control_off' | 'folder_missing' }
+        | { reason: 'limit'; max: number; minutes: number }
+        | { reason: 'error'; error: ErrorPayload };
+    };
+
+/** WP-165 (ADR-327): what the MCP server `parallax` offers Claude; the engine implements it. Never rejects. */
+export interface HostTools {
+  listProjects(): HostProjects;
+  startSession(input: HostStartInput): Promise<HostStartResult>;
+}
+
 export interface StartSessionRequest {
   entryId: string;
   /** Exactly as stored (B). */
@@ -122,6 +166,10 @@ export interface StartSessionRequest {
   canUseTool: PermissionHandler;
   /** WP-110 (ADR-256): MCP elicitations; absent = no handler (the SDK declines every request). */
   onElicitation?: ElicitationHandler;
+  /** WP-165: the tools of the MCP server `parallax`; absent = this session never gets them. */
+  hostTools?: HostTools;
+  /** WP-165: offer `hostTools` from the start; else only after `AgentSession.enableHostTools()`. */
+  hostToolsAtStart?: boolean;
 }
 
 export type BackendEvent =
@@ -242,6 +290,11 @@ export interface AgentSession {
    * the bridge for a reattach). The live state arrives as system/bridge_state messages.
    */
   setRemoteControl(enabled: boolean, req: RemoteControlRequest): Promise<RemoteControlResult>;
+  /**
+   * WP-165: offers `StartSessionRequest.hostTools` from now on (Remote Control was switched on while the
+   * process runs). No-op without them or when they are offered already. Never rejects (a failure is logged).
+   */
+  enableHostTools(): Promise<void>;
   /**
    * WP-73 (replaces WP-64 `readRemoteControlDefault`): what Claude's own settings say, from ONE
    * `getSettings()` request (internal SDK method, checked at runtime). Resolves null when unknown

@@ -100,6 +100,7 @@ Ergebnis, Abbildung der `todos` und Verdrahtung für WP-60: `docs/wp/WP-51.md` �
 | Datei | Exporte | Inhalt |
 | --- | --- | --- |
 | `remoteControl.ts` | `RemoteState`, `REMOTE_OFF`, `nextRemoteState`, `onBridgeState`, `bridgeOf`, `enableRemote`, `remoteControlAfterReady`, `setRemoteControl`, `endRemoteBeforeClose`, `remoteProcessEnded` | Wunsch `Entry.remoteControlWanted` (persistiert) und Live-Zustand `EntryState.remote` (nur mit Prozess: `bridge_state` ready → `connecting`, connected → `connected`, failed nicht-terminal → `reconnecting`, terminal → `failed` `REMOTE_CONTROL_FAILED`, policy_disabled → `failed` `REMOTE_CONTROL_POLICY_DISABLED`); Einschalten sofort bei laufendem, bereitem Prozess, sonst nach der nächsten Bereitschaft mit `reattachSessionId` der aktuellen Unterhaltung (gleicher Link); ein gescheitertes Reattach einmal ohne; Generationen verwerfen veraltete Antworten; Fehler beim Einschalten → `failed` mit Fehler (der Befehl gelingt) |
+| `hostTools.ts` | `createHostToolsFactory`, `knownProjects`, `hostFolder`, `START_LIMIT`, `START_WINDOW_MS`, `REMOTE_WAIT_MS` | WP-165 (ADR-327): Claude startet aus einer Session mit Remote Control eine neue (Ordner prüfen/anlegen, `createSessionCore`, auf die Bridge warten); höchstens 5 Starts je 10 Minuten, nie in Läufen eines Plans |
 
 - **Neue Einträge:** `settings.remoteControl.newSessions` – `on`/`off` sofort, `follow_claude` startet mit
   dem zuletzt gelesenen `remoteControlAtStartup` des Profils und übernimmt nach der ersten Bereitschaft

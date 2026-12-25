@@ -92,6 +92,8 @@ export async function enableRemote(
   rt: SessionRuntime,
 ): Promise<ErrorPayload | null> {
   const generation = s.nextRemoteGeneration();
+  // WP-165: switched on while the process runs – the Parallax tools come now (beside the bridge).
+  void rt.agent.enableHostTools();
   s.setRemote({
     ...s.remote,
     state: isRemoteControlActive(s.remote.state) ? s.remote.state : 'connecting',

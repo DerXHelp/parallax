@@ -1373,6 +1373,7 @@ describe('start and stop edges', () => {
         supportedModels: closed,
         supportedCommands: closed,
         stopTask: closed,
+        enableHostTools: () => Promise.resolve(),
         setRemoteControl: () =>
           Promise.resolve({
             ok: false as const,

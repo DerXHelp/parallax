@@ -300,7 +300,13 @@ async function createSession(
  * WP-160: what `session.create` and the run of a plan have in common – the command's fields plus
  * `scheduledRun` (`Entry.scheduledRun`; absent = an ordinary session).
  */
-export type NewSessionInput = Omit<CommandOf<'session.create'>, 'name'> & { scheduledRun?: ScheduledRun };
+export type NewSessionInput = Omit<CommandOf<'session.create'>, 'name'> & {
+  scheduledRun?: ScheduledRun;
+  /** WP-165: Remote Control on, whatever `settings.remoteControl.newSessions` says. */
+  remoteControl?: true;
+  /** WP-165: start the process also without a prompt (else the Claude app does not show the session). */
+  startNow?: true;
+};
 
 /**
  * WP-160 (ADR-315): the shared core of `session.create` – checks, worktree, entry, start prompt. `clientId`
@@ -370,6 +376,7 @@ export async function createSessionCore(
   // profile and takes Claude's own setting after the first readiness.
   const newSessions = core.stores.settings.get().remoteControl.newSessions;
   const remoteControlWanted =
+    cmd.remoteControl === true ||
     newSessions === 'on' ||
     (newSessions === 'follow_claude' && core.remoteControlDefault(profileId) === true);
   const given = cmd.title?.trim() ?? '';
@@ -424,7 +431,7 @@ export async function createSessionCore(
       core.log.warn({ err: error, entryId }, 'registry not flushed after a scheduled run was created');
     });
   }
-  s.followClaudeDefault = newSessions === 'follow_claude';
+  s.followClaudeDefault = cmd.remoteControl !== true && newSessions === 'follow_claude';
   if (plan?.create === true) {
     // WP-111 (ADR-251): the worktree is finished (and set up) now; the first prompt waits for it.
     s.setWorktreeSetup({ state: 'creating', exitCode: null, terminalId: null, interrupted: false });
@@ -437,9 +444,13 @@ export async function createSessionCore(
     void finishSessionWorktree(core, s, plan, arrival);
     return { entryId: entry.id, messageUuid: null };
   }
-  if (prompt === undefined) return { entryId: entry.id, messageUuid: null };
+  if (prompt === undefined && cmd.startNow !== true) return { entryId: entry.id, messageUuid: null };
   const { since } = arrival;
   try {
+    if (prompt === undefined) {
+      await s.lifecycle.run(() => startRuntime(s, core, { byClientId: clientId, since }));
+      return { entryId: entry.id, messageUuid: null };
+    }
     const messageUuid = await s.lifecycle.run(async () => {
       const attachments = await materializeForNewEntry(core, s, checked);
       await startRuntime(s, core, { byClientId: clientId, since });
@@ -448,7 +459,7 @@ export async function createSessionCore(
     return { entryId: entry.id, messageUuid };
   } catch (error) {
     if (error instanceof CommandError && error.error.code === 'SERVER_SHUTTING_DOWN') throw error;
-    if (core.stopEpoch() !== since) reportUndelivered(core, s, prompt.text);
+    if (core.stopEpoch() !== since && prompt !== undefined) reportUndelivered(core, s, prompt.text);
     // The entry exists; the start failure shows as status `error` in its summary.
     core.log.warn({ err: error, entryId: entry.id }, 'session.create: start failed');
     return { entryId: entry.id, messageUuid: null };

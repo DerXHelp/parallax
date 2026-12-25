@@ -100,6 +100,7 @@ import {
 } from '../sync/ports';
 import type { ConsoleLauncher, SystemIntegration } from '../system/ports';
 import { createMemoryCatalogStore } from './catalogStore';
+import { createHostToolsFactory } from './hostTools';
 import { createMemoryCommandCatalogStore } from './commandCatalog';
 import {
   checkScheduleTarget,
@@ -1084,6 +1085,7 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       core.scheduleHostState();
     },
     accountLimit: (profileId) => accountLimits.get(profileId) ?? null,
+    hostTools: (s) => hostToolsFor(s),
     laterPromptNotice: (s, notice, preview) => {
       const deliver = (): void => {
         // Held: the session may be gone meanwhile.
@@ -1300,6 +1302,8 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
       }
     },
   };
+  /** WP-165: one start limit for all sessions of this server. */
+  const hostToolsFor = createHostToolsFactory(engine);
 
   /**
    * ADR-102: the caches of a changed (or deleted) profile – model catalog incl. alias resolution in

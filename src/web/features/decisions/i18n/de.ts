@@ -37,6 +37,15 @@ export const de: typeof en = {
   },
   permission: {
     title: '{tool} braucht deine Freigabe',
+    startSession: {
+      title: 'Neue Parallax-Session starten?',
+      folder: 'Ordner',
+      folderCreate: 'Ordner (wird bei Bedarf angelegt)',
+      name: 'Titel',
+      prompt: 'Erste Nachricht',
+      noPrompt: 'Keine – die Session wartet auf dich.',
+      modeHint: 'Sie startet mit Berechtigungsmodus und Modell des Profils, nicht dieser Session.',
+    },
     allowOnce: 'Einmal erlauben',
     allowAlways: 'Immer erlauben · {destination}',
     destinationMenu: 'Wo soll die Regel gespeichert werden?',

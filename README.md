@@ -129,6 +129,9 @@ Limit-Reset.
   Anmeldung oder die vollste. Ist ein Limit erreicht, setzt „Fortsetzen um …“ die Session nach dem Zurücksetzen von selbst
   fort.
 - **Remote Control:** eine Session zusätzlich in der Claude-App (Handy oder claude.ai) verfolgen und beantworten.
+  Von dort startet Claude auf Wunsch auch eine neue, eigenständige Session: „Leg ein neues Projekt für den Garten an und
+  starte dort eine Session.“ Claude sucht den passenden Ordner unter deinen bisherigen Projekten, du bestätigst Ordner und
+  erste Nachricht, und die neue Session steht in der Claude-App und in Parallax. Geht auch mit vorhandenen Ordnern.
 - Die Seitenleiste lässt sich breiter ziehen und mit Alt+B zu einer schmalen Leiste einklappen; jede Session kann in
   einem eigenen Fenster laufen.
 

@@ -25,6 +25,7 @@ import type {
   ClaudeSettings,
   ElicitationAnswer,
   ElicitationRequestInfo,
+  HostTools,
   OutgoingPrompt,
   OutputStyles,
   PermissionRequest,
@@ -220,6 +221,7 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
   private busyTasks = 0;
   /** WP-64: the fake bridge (set by setRemoteControl(true), cleared by disable or a terminal failure). */
   private bridge: RemoteControlInfo | null = null;
+  private hostToolsOn: boolean;
   /** WP-65: foreground tool uses of the running turn that backgroundTasks() can move. */
   private readonly foreground = new Map<string, () => void>();
   /** WP-66: request ids of the fake side questions (control_request_progress). */
@@ -238,6 +240,7 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
     this.scenario = deps.scenario.name;
     this.info = new FakeSessionInfo(deps.sessionInfo);
     this.modelValue = deps.req.model;
+    this.hostToolsOn = deps.req.hostToolsAtStart === true;
     this.currentSessionId =
       deps.scenario.kind === 'script' ? (deps.req.resumeSessionId ?? deps.ids.uuid()) : null;
     const scenario = deps.scenario;
@@ -409,6 +412,19 @@ export class FakeSession implements AgentSession, FakeSessionHandle {
     this.bridgeState('ready');
     void this.connectLater(info);
     return { ok: true, info };
+  }
+
+  /** WP-165: the tools of the MCP server `parallax`, while this process has them. */
+  get hostTools(): HostTools | null {
+    return this.hostToolsOn ? (this.deps.req.hostTools ?? null) : null;
+  }
+
+  enableHostTools(): Promise<void> {
+    if (!this.exited && !this.hostToolsOn && this.deps.req.hostTools !== undefined) {
+      this.calls.push({ fn: 'enableHostTools', args: [] });
+      this.hostToolsOn = true;
+    }
+    return Promise.resolve();
   }
 
   /** WP-73: Claude's own settings of the backend (+ WP-64 remoteControlAtStartup); null once ended. */
@@ -1295,6 +1311,10 @@ class ScriptContext implements FakeScriptContext {
 
   get remoteControl(): RemoteControlInfo | null {
     return this.session.remoteControl;
+  }
+
+  get hostTools(): HostTools | null {
+    return this.session.hostTools;
   }
 
   bridgeState(state: string, fields?: Record<string, unknown>): void {
