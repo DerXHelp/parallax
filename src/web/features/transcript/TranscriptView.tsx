@@ -15,6 +15,7 @@ import type { SessionViewState } from '@shared/sync';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { hostOfSession } from '@web/lib/host-urls';
+import { retryUntil } from '@web/lib/retry-until';
 import { focusTextQuestion } from '@web/shell/text-question-focus';
 import { useTranscriptFollowHandler } from '@web/shell/transcript-follow';
 import { loadEarlier } from '@web/state/actions';
@@ -51,6 +52,7 @@ import { buildRows, itemCodesById, type ItemCode, type TranscriptRowModel } from
 import { preloadMarkdown } from './markdown/Markdown';
 import { useOpenGroups } from './state/groups';
 import { useReveal } from './state/reveal';
+import { showQuestionMark } from './state/show-question';
 import { useTextQuestionsEnabled } from './state/text-questions';
 
 /**
@@ -69,7 +71,7 @@ import { useTextQuestionsEnabled } from './state/text-questions';
  *   `lastSeenAt` held at opening), closable, with a jump to the first new item;
  * - WP-69: hook runs per the setting `hookDisplay` (resolved by `buildRows`);
  * - WP-115: the jump to a search hit (request `revealItem`, state/reveal.ts) scrolls to its row and
- *   marks it briefly (`data-revealed`); a hit outside the list shows as an excerpt card on top.
+ *   marks it briefly (`data-revealed`) – with `textQuestionId` (WP-166) only that question's mark; a hit outside the list shows as an excerpt card on top.
  * - WP-159 (ADR-312): "questions in text" – a click on the number of a mark focuses its answer field
  *   in the composer's card (one delegated handler, `focusTextQuestion`), a selection in Claude's text
  *   of the current window offers "Answer (C)" (`PassageToolbar`); the walk-through's request
@@ -348,8 +350,18 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
     sessionKey,
     hasView: meta.hasView,
     conversationId: meta.conversationId,
-    scrollTo: (itemId) => {
+    scrollTo: (itemId, textQuestionId) => {
+      const root = rootRef.current;
+      if (textQuestionId === null || root === null) {
+        jumpToItem(itemId, 'center');
+        return;
+      }
+      if (showQuestionMark(root, textQuestionId)) return;
+      // Its row is not rendered yet: to the row first, then to the question in it.
       jumpToItem(itemId, 'center');
+      retryUntil(`transcript-question:${sessionKey}`, () => showQuestionMark(root, textQuestionId), {
+        timeoutMs: 1000,
+      });
     },
   });
 

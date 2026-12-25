@@ -335,7 +335,6 @@ export const en = {
       one: '{count} passage',
       other: '{count} passages',
     },
-    subline: 'Found by Parallax in Claude’s answer · Claude is not waiting for it',
     info: {
       label: 'About “Questions in text”',
       what: 'Parallax reads Claude’s answer since your last message and lists every sentence that ends in “?” and every item under a heading such as “Open questions” or “To decide”. Passages you mark in the transcript come along too.',
@@ -347,9 +346,8 @@ export const en = {
     passages: 'Other passages',
     section: 'under “{section}”',
     reveal: 'Show question {number} in the transcript',
-    context: 'Context',
     answerLabel: 'Answer to question {number}: {question}',
-    answerPlaceholder: 'Your answer… (Enter: next question)',
+    answerPlaceholder: 'Your answer…',
     answered: 'answered',
     queued: 'sent (queued)',
     /** Quick answers: the button text is put into the field (still editable). */
@@ -361,13 +359,16 @@ export const en = {
     dismiss: 'No question – hide question {number}',
     deletePassage: 'Delete passage {number}',
     hidden: 'Hidden ({count})',
+    hiddenClose: 'Close hidden',
     showAgain: 'Show again',
     hideAll: 'Hide all',
     preview: 'Preview',
-    send: 'Send as message',
+    /** At the open entry: the last one / another one is open. */
+    send: 'Send',
+    next: 'Next',
+    more: 'More for the questions in text',
     limitReached: 'Only the first {max} questions were detected – further ones were not.',
     tooLong: 'Too long for one message – at most {max} characters ({length} now).',
-    nothingToSend: 'Answer a question first.',
     undo: {
       hidden: 'Question {number} hidden.',
       hiddenAll: {
@@ -383,8 +384,19 @@ export const en = {
       copy: 'Copy text',
       close: 'Close',
     },
-    /** Placeholder of the message field while the card is shown. */
-    placeholder: 'Message Claude… (free text goes along as “Also”)',
+    /** Placeholder of the message field while questions are open (↑ in the empty field goes to the card). */
+    placeholder: 'Message Claude… (↑ to answer the questions)',
+    /** … and once answers are written: they go along with the next message. */
+    placeholderAnswers: 'Anything else? (Enter sends your answers)',
+    /** Send button while written answers go along. */
+    sendWith: {
+      one: 'Send with {count} answer',
+      other: 'Send with {count} answers',
+    },
+    queueWith: {
+      one: 'Queue with {count} answer',
+      other: 'Queue with {count} answers',
+    },
     /** Polite announcement when the card appears (screen readers). */
     announce: {
       one: 'Parallax found {count} question in Claude’s answer.',
@@ -399,21 +411,14 @@ export const en = {
     },
     /** The send guard (popover at the send button, §3.5). */
     guard: {
-      titleAnswered: '{answered} of {total} questions in text answered',
-      titleOpen: {
-        one: '{count} question in text open',
-        other: '{count} questions in text open',
-      },
-      titleUnsent: {
+      title: {
         one: '{count} answer to questions in text not sent yet',
         other: '{count} answers to questions in text not sent yet',
       },
-      answered: 'The unanswered ones go along under “Not answered yet”.',
-      unanswered: 'Claude is not waiting for them – you can also send without answers.',
+      tooLong: 'Together with your answers the message is too long. “Send anyway” sends it without them.',
       command:
         'A command never goes into the answers: “Send answers first” sends them, then queues the command.',
       exit: 'Archiving the session drops them.',
-      sendWithAnswers: 'Send with answers',
       review: 'Review answers',
       sendAnyway: 'Send anyway',
       answersFirst: 'Send answers first',

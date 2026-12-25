@@ -104,7 +104,9 @@ test('live: questions in Claude’s text → card and marks; the answers go out 
 
   // Answers (typed and quick), then "Send as message".
   await entries.nth(0).locator('[data-slot="text-question-answer"]').fill('Ja, kurz.');
+  await entries.nth(1).locator('[data-action="text-question-open"]').click();
   await entries.nth(1).locator('[data-slot="text-question-answer"]').fill('Blau.');
+  await entries.nth(2).locator('[data-action="text-question-open"]').click();
   await entries.nth(2).locator('[data-action="text-question-quick"]').nth(2).click();
   await expect(card.locator('[data-slot="text-questions-progress"]')).toHaveText('3 of 3 answered');
 

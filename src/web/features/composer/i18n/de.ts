@@ -282,7 +282,6 @@ export const de: typeof en = {
       one: '{count} Stelle',
       other: '{count} Stellen',
     },
-    subline: 'Von Parallax in Claudes Antwort gefunden · Claude wartet nicht darauf',
     info: {
       label: 'Über „Fragen im Text“',
       what: 'Parallax liest Claudes Antwort seit deiner letzten Nachricht und listet jeden Satz, der mit „?“ endet, und jeden Punkt unter einer Überschrift wie „Offene Fragen“ oder „Zu entscheiden“. Stellen, die du im Transkript markierst, kommen dazu.',
@@ -294,9 +293,8 @@ export const de: typeof en = {
     passages: 'Zu weiteren Stellen',
     section: 'unter „{section}“',
     reveal: 'Frage {number} im Transkript zeigen',
-    context: 'Kontext',
     answerLabel: 'Antwort auf Frage {number}: {question}',
-    answerPlaceholder: 'Deine Antwort… (Enter: nächste Frage)',
+    answerPlaceholder: 'Deine Antwort…',
     answered: 'beantwortet',
     queued: 'gesendet (eingereiht)',
     quick: {
@@ -307,13 +305,16 @@ export const de: typeof en = {
     dismiss: 'Keine Frage – Frage {number} ausblenden',
     deletePassage: 'Stelle {number} löschen',
     hidden: 'Ausgeblendet ({count})',
+    hiddenClose: 'Ausgeblendete schließen',
     showAgain: 'Wieder zeigen',
     hideAll: 'Alle ausblenden',
     preview: 'Vorschau',
-    send: 'Als Nachricht senden',
+    /** At the open entry: the last one / another one is open. */
+    send: 'Senden',
+    next: 'Weiter',
+    more: 'Mehr zu den Fragen im Text',
     limitReached: 'Nur die ersten {max} Fragen wurden erkannt – weitere nicht.',
     tooLong: 'Zu lang für eine Nachricht – höchstens {max} Zeichen (jetzt {length}).',
-    nothingToSend: 'Beantworte zuerst eine Frage.',
     undo: {
       hidden: 'Frage {number} ausgeblendet.',
       hiddenAll: {
@@ -329,7 +330,16 @@ export const de: typeof en = {
       copy: 'Text kopieren',
       close: 'Schließen',
     },
-    placeholder: 'Nachricht an Claude… (freier Text kommt als „Außerdem“ mit)',
+    placeholder: 'Nachricht an Claude… (↑ beantwortet die Fragen)',
+    placeholderAnswers: 'Noch etwas? (Enter sendet deine Antworten)',
+    sendWith: {
+      one: 'Mit {count} Antwort senden',
+      other: 'Mit {count} Antworten senden',
+    },
+    queueWith: {
+      one: 'Mit {count} Antwort einreihen',
+      other: 'Mit {count} Antworten einreihen',
+    },
     announce: {
       one: 'Parallax hat {count} Frage in Claudes Antwort gefunden.',
       other: 'Parallax hat {count} Fragen in Claudes Antwort gefunden.',
@@ -341,21 +351,15 @@ export const de: typeof en = {
       also: 'Außerdem:',
     },
     guard: {
-      titleAnswered: '{answered} von {total} Fragen im Text beantwortet',
-      titleOpen: {
-        one: '{count} Frage im Text offen',
-        other: '{count} Fragen im Text offen',
-      },
-      titleUnsent: {
+      title: {
         one: '{count} Antwort auf Fragen im Text noch nicht gesendet',
         other: '{count} Antworten auf Fragen im Text noch nicht gesendet',
       },
-      answered: 'Die unbeantworteten gehen unter „Noch ohne Antwort“ mit.',
-      unanswered: 'Claude wartet nicht darauf – du kannst auch ohne Antworten senden.',
+      tooLong:
+        'Zusammen mit deinen Antworten ist die Nachricht zu lang. „Trotzdem senden“ schickt sie ohne die Antworten.',
       command:
         'Ein Befehl kommt nie in die Antworten: „Antworten zuerst senden“ schickt sie, danach wird der Befehl eingereiht.',
       exit: 'Beim Archivieren gehen sie verloren.',
-      sendWithAnswers: 'Mit Antworten senden',
       review: 'Antworten ansehen',
       sendAnyway: 'Trotzdem senden',
       answersFirst: 'Antworten zuerst senden',

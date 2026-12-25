@@ -634,7 +634,7 @@ export const demos: PlaygroundDemo[] = [
     id: 'text-questions',
     title: 'Composer – questions in text (WP-159): card, answers, send guard',
     description:
-      'A Parallax add-on at the message field (badge, dashed border): answer, quick answers, ✕, "Hide all" with undo, preview, "Send as message"; Enter in the message field asks first while questions are open. The buttons switch the states.',
+      'A Parallax add-on at the message field (badge, dashed border): one line per question, the current one open; Enter goes on and sends after the last one, quick answers, ✕ with undo, preview and "Hide all" in the menu. A message goes out without a question, written answers go along. The buttons switch the states.',
     render: () => (
       <ComposerDemo
         hostState={textQuestionsHostState()}
@@ -678,7 +678,7 @@ export const demos: PlaygroundDemo[] = [
     id: 'text-questions-vs-claude',
     title: "Composer – questions in text next to Claude's own question (WP-159 §3.0)",
     description:
-      'Claude\'s question waits in the decision bar (Claude stops); the Parallax card at the message field is collapsed until it is answered – open it to compare: other place, badge, border, color, button "Send as message".',
+      "Claude's question waits in the decision bar (Claude stops); the Parallax card at the message field is collapsed until it is answered – open it to compare: other place, badge, border, color.",
     render: () => (
       <ComposerDemo
         entry="question"

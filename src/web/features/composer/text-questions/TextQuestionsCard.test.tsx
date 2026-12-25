@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@shared/common';
@@ -114,8 +114,23 @@ function textbox(): HTMLTextAreaElement {
   return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message to Claude' });
 }
 
-function sendButton(region: HTMLElement): HTMLButtonElement {
-  return within(region).getByRole<HTMLButtonElement>('button', { name: /^Send as message/ });
+/** The closed line of an entry (opens it). */
+function line(number: number): HTMLElement {
+  const element = document.querySelector<HTMLElement>(
+    `[data-slot="text-question"] [data-action="text-question-reveal"][aria-label$=" ${String(number)} in the transcript"]`,
+  );
+  const button = element?.parentElement?.querySelector<HTMLElement>('[data-action="text-question-open"]');
+  if (button === null || button === undefined) throw new Error(`no line ${String(number)}`);
+  return button;
+}
+
+function fields(): number {
+  return document.querySelectorAll('[data-slot="text-question-answer"]').length;
+}
+
+async function openMenu(user: ReturnType<typeof userEvent.setup>, region: HTMLElement): Promise<HTMLElement> {
+  await user.click(within(region).getByRole('button', { name: 'More for the questions in text' }));
+  return screen.findByRole('menu');
 }
 
 function ownActions(): OwnAction[] {
@@ -125,7 +140,7 @@ function ownActions(): OwnAction[] {
 }
 
 describe('card "Questions in text" (WP-159 §3.3)', () => {
-  it('sits in the composer, not in the decision bar: badge, progress, subline, dashed border', async () => {
+  it('sits in the composer, not in the decision bar: badge, progress, dashed border, one open entry', async () => {
     await start('idle', [question(1), question(2, { answer: 'Yes' })]);
     const region = await card();
     expect(region.closest('[data-slot="composer"]')).not.toBeNull();
@@ -135,14 +150,15 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     expect(region.className).toContain('border-dashed');
     expect(region.className).toContain('max-h-[40vh]');
     expect(within(region).getByText('1 of 2 answered')).toBeTruthy();
-    expect(
-      within(region).getByText('Found by Parallax in Claude’s answer · Claude is not waiting for it'),
-    ).toBeTruthy();
+    // One line per entry; only the first unanswered one has a field.
+    expect(fields()).toBe(1);
+    expect(field(1)).toBeTruthy();
+    expect(line(2).textContent).toContain('Yes');
     expect(within(region).queryByText(/Claude asks/)).toBeNull();
     expect(document.querySelector('[data-slot="text-questions-announce"]')?.textContent).toBe(
       'Parallax found 2 questions in Claude’s answer.',
     );
-    expect(textbox().placeholder).toBe('Message Claude… (free text goes along as “Also”)');
+    expect(textbox().placeholder).toBe('Anything else? (Enter sends your answers)');
   });
 
   it('ⓘ explains what it is', async () => {
@@ -181,7 +197,7 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
       hostState: { ...host, settings: { ...host.settings, textQuestionDetection: false } },
     });
     expect(screen.queryByRole('region', { name: /^Questions in text/ })).toBeNull();
-    expect(textbox().placeholder).not.toContain('Also');
+    expect(textbox().placeholder).not.toContain('questions');
   });
 
   it('quick answers fill the field (still editable) and save at once; typing saves debounced', async () => {
@@ -191,8 +207,7 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     const region = await card();
     expect(within(region).getByText('under “Open questions”')).toBeTruthy();
     const user = userEvent.setup();
-    await user.click(within(region).getByRole('button', { name: 'Context' }));
-    expect(within(region).getByText('Some context. Question 1?')).toBeTruthy();
+    expect(within(region).getByTitle('Some context. Question 1?')).toBeTruthy();
     await user.click(within(region).getByRole('button', { name: 'Your call' }));
     expect(field(1).value).toBe('Your call');
     expect(document.activeElement).toBe(field(1));
@@ -208,18 +223,74 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     expect(within(region).getByText('1 of 1 answered')).toBeTruthy();
   });
 
-  it('Enter goes to the next unanswered question, after the last to "Send as message" – it does not send', async () => {
+  it('Enter goes through the open questions and sends after the last one', async () => {
     const h = await start('idle', [question(1), question(2, { answer: 'done' }), question(3)]);
     const region = await card();
     const user = userEvent.setup();
     await user.click(field(1));
     await user.keyboard('a{Shift>}{Enter}{/Shift}b');
     expect(field(1).value).toBe('a\nb');
+    expect(within(region).getByRole('button', { name: 'Next' })).toBeTruthy();
     await user.keyboard('{Enter}');
     expect(document.activeElement).toBe(field(3));
-    await user.keyboard('{Enter}');
-    expect(document.activeElement).toBe(sendButton(region));
+    expect(fields()).toBe(1);
+    // Leaving saved the answer, although the field is gone.
+    expect(h.commands('textQuestions.update').map((cmd) => cmd.answer)).toEqual(['a\nb']);
+    await user.keyboard('c');
+    expect(within(region).getByRole('button', { name: 'Send' })).toBeTruthy();
+    fireEvent.keyDown(field(3), { key: 'Enter', repeat: true });
     expect(h.commands('session.sendPrompt')).toEqual([]);
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(h.commands('session.sendPrompt').map((cmd) => cmd.textQuestionIds)).toEqual([
+        [question(1).id, question(2).id, question(3).id],
+      ]);
+    });
+    expect(document.activeElement).toBe(textbox());
+  });
+
+  it('started in the middle, Enter comes back to the earlier ones; empty = skipped', async () => {
+    const h = await start('idle', [question(1), question(2), question(3)]);
+    await card();
+    const user = userEvent.setup();
+    await user.click(line(3));
+    expect(document.activeElement).toBe(field(3));
+    await user.keyboard('c{Enter}');
+    expect(document.activeElement).toBe(field(1));
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(field(2));
+    expect(h.commands('session.sendPrompt')).toEqual([]);
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(h.commands('session.sendPrompt').map((cmd) => cmd.textQuestionIds)).toEqual([[question(3).id]]);
+    });
+  });
+
+  it('everything skipped sends nothing and leads to the message field; so does Escape', async () => {
+    const h = await start('idle', [question(1), question(2)]);
+    await card();
+    const user = userEvent.setup();
+    await user.click(field(1));
+    await user.keyboard('{Enter}{Enter}');
+    expect(document.activeElement).toBe(textbox());
+    await user.click(line(1));
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(textbox());
+    expect(h.commands('session.sendPrompt')).toEqual([]);
+  });
+
+  it('a quick answer goes on to the next open question', async () => {
+    const h = await start('idle', [question(1), question(2)]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole('button', { name: 'Yes' }));
+    expect(document.activeElement).toBe(field(2));
+    await user.click(within(region).getByRole('button', { name: 'No' }));
+    expect(field(2).value).toBe('No');
+    await user.click(within(region).getByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      expect(h.commands('session.sendPrompt')).toHaveLength(1);
+    });
   });
 
   it('Ctrl+Enter sends the block with the ids; an own action', async () => {
@@ -268,10 +339,11 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
 
   it('a command in the field stays there; the answers go alone', async () => {
     const h = await start('idle', [question(1, { answer: 'Yes' })]);
-    const region = await card();
+    await card();
     const user = userEvent.setup();
     await user.type(textbox(), '/compact');
-    await user.click(sendButton(region));
+    await user.click(line(1));
+    await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(h.commands('session.sendPrompt').map((cmd) => cmd.prompt.text)).toEqual([
         'Answers to your questions:\n\n1. > Question 1?\n   Yes',
@@ -280,14 +352,17 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     expect(textbox().value).toBe('/compact');
   });
 
-  it('"Send as message" needs an answer', async () => {
+  it('without an answer there is nothing to preview', async () => {
     await start('idle', [question(1)]);
     const region = await card();
-    expect(sendButton(region).disabled).toBe(true);
-    expect(within(region).getByRole<HTMLButtonElement>('button', { name: 'Preview' }).disabled).toBe(true);
+    expect(within(region).queryByRole('button', { name: 'Send' })).toBeNull();
+    const menu = await openMenu(userEvent.setup(), region);
+    expect(within(menu).getByRole('menuitem', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
   });
 
-  it('✕ hides a question, undo shows it again; "Hidden (n)" lists it', async () => {
+  it('✕ hides a question, undo shows it again; "Hidden (n)" in the menu lists it', async () => {
     const h = await start('idle', [question(1), question(2)]);
     const region = await card();
     const user = userEvent.setup();
@@ -303,7 +378,8 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     ]);
     expect(await screen.findByRole('textbox', { name: /^Answer to question 1/ })).toBeTruthy();
     await user.click(within(region).getByRole('button', { name: 'No question – hide question 2' }));
-    await user.click(await within(region).findByRole('button', { name: /^Hidden \(1\)/ }));
+    await within(region).findByText('Question 2 hidden.');
+    await user.click(within(await openMenu(user, region)).getByRole('menuitem', { name: 'Hidden (1)' }));
     await user.click(within(region).getByRole('button', { name: 'Show again' }));
     await waitFor(() => {
       expect(h.commands('textQuestions.update').at(-1)).toEqual(
@@ -316,7 +392,7 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     const h = await start('idle', [question(1), question(2), passage(3)]);
     const region = await card();
     const user = userEvent.setup();
-    await user.click(within(region).getByRole('button', { name: 'Hide all' }));
+    await user.click(within(await openMenu(user, region)).getByRole('menuitem', { name: 'Hide all' }));
     expect(await within(region).findByText('2 questions hidden.')).toBeTruthy();
     expect(h.commands('textQuestions.dismissMany')).toEqual([
       expect.objectContaining({ textQuestionIds: [question(1).id, question(2).id], dismissed: true }),
@@ -342,7 +418,7 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     const region = await card();
     const user = userEvent.setup();
     await user.type(textbox(), 'thanks');
-    await user.click(within(region).getByRole('button', { name: 'Preview' }));
+    await user.click(within(await openMenu(user, region)).getByRole('menuitem', { name: 'Preview' }));
     const dialog = await screen.findByRole('dialog', { name: /Message with your answers/ });
     expect(dialog.querySelector('[data-slot="text-questions-preview-text"]')?.textContent).toBe(
       'Answers to your questions:\n\n1. > Question 1?\n   Yes\n\nAlso:\nthanks',
@@ -356,9 +432,11 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     const questions = Array.from({ length: LIMITS.textQuestionsMax }, (_, index) =>
       question(index + 1, { answer: index < 21 ? long : '' }),
     );
-    await start('idle', questions);
+    const h = await start('idle', questions);
     const region = await card();
-    expect(sendButton(region).disabled).toBe(true);
+    await userEvent.setup().click(field(22));
+    await userEvent.setup().keyboard('{Control>}{Enter}{/Control}');
+    expect(h.commands('session.sendPrompt')).toEqual([]);
     expect(within(region).getByRole('alert').textContent).toMatch(
       /^Too long for one message – at most 200,?000 characters/,
     );
@@ -380,12 +458,10 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     expect(screen.queryByRole('textbox', { name: /^Answer to question 1/ })).toBeNull();
     expect(within(region).getByText('1 of 2 answered')).toBeTruthy();
     // Nothing else answered: the queued answer is not sent again.
-    expect(sendButton(region).disabled).toBe(true);
     const user = userEvent.setup();
-    // The queued entry has no field: Enter skips it; "Send as message" is off, the focus stays.
     await user.click(field(2));
     await user.keyboard('{Enter}');
-    expect(document.activeElement).toBe(field(2));
+    expect(document.activeElement).toBe(textbox());
     expect(h.commands('session.sendPrompt')).toEqual([]);
   });
 
@@ -422,7 +498,7 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     await user.click(field(1));
     expect(revealed).toEqual([ITEM]);
     expect(document.activeElement).toBe(field(1));
-    await user.click(field(2));
+    await user.click(line(2));
     expect(revealed).toEqual([ITEM]);
     expect(document.activeElement).toBe(field(2));
     // The number loads earlier items: always asked.

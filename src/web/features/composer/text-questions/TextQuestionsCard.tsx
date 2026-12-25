@@ -2,13 +2,17 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CornerDownLeftIcon,
   EyeIcon,
+  EyeOffIcon,
   InfoIcon,
-  SendHorizontalIcon,
+  ListIcon,
+  MoreHorizontalIcon,
   XIcon,
 } from 'lucide-react';
 import {
   memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -26,7 +30,6 @@ import { isUnansweredTextQuestion, type TextQuestion } from '@shared/text-questi
 import { useT } from '@web/i18n';
 import { clipText } from '@web/lib/plain-text';
 import { requestShell } from '@web/shell/requests';
-import { shortcutKeyLabels } from '@web/shell/shortcuts';
 import { useTextQuestionFocusHandler } from '@web/shell/text-question-focus';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand, useSessionSelector } from '@web/state/hooks';
@@ -42,13 +45,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@web/ui/dialog';
-import { Disclosure } from '@web/ui/disclosure';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@web/ui/dropdown-menu';
 import { IconButton } from '@web/ui/icon-button';
-import { KbdGroup } from '@web/ui/kbd';
 import { ParallaxBadge } from '@web/ui/parallax-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@web/ui/popover';
 import { Textarea } from '@web/ui/textarea';
-import { answerCounts } from '../lib/text-question-answers';
+import { sendableAnswerCount } from '../lib/text-question-answers';
 import {
   blurTextQuestionAnswer,
   editTextQuestionAnswer,
@@ -59,24 +66,23 @@ import {
 } from './state';
 
 /**
- * WP-159 (ADR-312, docs/wp/WP-159.md §3.0/§3.3): the card "Questions in text" at the message field –
- * a Parallax add-on, never one of Claude's cards: Parallax badge (app icon + name), dashed border and
- * a calm surface of its own (`text-questions*` tokens), never `card-shell`, never in the decision bar.
+ * WP-159 (ADR-312) / WP-166 (ADR-328): the card "Questions in text" at the message field – a Parallax
+ * add-on, never one of Claude's cards: Parallax badge (app icon + name), dashed border and a calm surface
+ * of its own (`text-questions*` tokens), never `card-shell`, never in the decision bar.
  *
- * - Header: badge, name, progress ("1 of 4 answered"), ⓘ with the explanation, collapse. Collapsed it
- *   is that one line; it starts collapsed while Claude works or one of Claude's decisions waits
- *   (`autoCollapse`) – a click opens it until that reason changes.
- * - Per entry: number (a click shows the question in the transcript, loading earlier items), text,
- *   heading, context (opens), answer field (grows, saved by `state.ts`), "Yes" / "No" / "Your call"
- *   (put into the field, still editable), ✕ "No question" (a marked passage is deleted instead).
- *   Entries on their way in a queued prompt show "sent (queued)" and no field.
- * - Keys in a field: Enter → the next unanswered entry, after the last one "Send as message" (it does
- *   not send); Shift+Enter a new line; Ctrl+Enter sends.
+ * - Header: badge, name, progress ("1 of 4 answered"), ⓘ with the explanation, ⋯ (preview, hide all,
+ *   hidden ones), collapse. Collapsed it is that one line; it starts collapsed while Claude works or one
+ *   of Claude's decisions waits (`autoCollapse`) – a click opens it until that reason changes.
+ * - One line per entry; only the current one is open with its answer field (saved by `state.ts`), "Yes" /
+ *   "No" / "Your call" while it is empty and "Next" / "Send" once it is answered. It starts with the
+ *   first unanswered entry; a click on a line, a mark in the transcript or Enter changes it.
+ * - Keys in the field: Enter → the next open entry (an empty field = skipped); when every entry is
+ *   answered or skipped it sends, with nothing answered it goes to the message field. Shift+Enter a new
+ *   line, Ctrl+Enter sends at once, Escape goes to the message field.
+ * - There is no send button of its own: the answers go with the next message (the composer builds it).
  * - Focusing a field scrolls the transcript to its question (shell request `revealItem`) – only when
  *   the item is loaded; the focus stays in the field.
- * - Footer: "Hidden (n)" (show one again), "Hide all" (the visible detected ones), "Preview" (the exact
- *   text, read only, copy) and "Send as message" (the composer builds and sends the block). The last
- *   ✕ / "Hide all" can be undone.
+ * - ✕ "No question" (a marked passage is deleted) and "Hide all" can be undone for a while.
  * - At most 40 % of the window height; the body scrolls. The focus handler of
  *   `shell/text-question-focus.ts` (marks, send guard, walk-through) opens the card and focuses a field.
  */
@@ -88,10 +94,12 @@ export interface TextQuestionsCardProps {
   /** The merged entries (server list + this window's answers and marks). */
   entries: readonly TextQuestion[];
   autoCollapse: AutoCollapse;
-  /** "Send as message": disabled (offline, too long, nothing answered …) and a hint below it. */
+  /** Sending the answers: disabled (offline, too long, nothing answered …) and a hint in the card. */
   send: { disabled: boolean; hint: string | null };
   onSend: () => void;
-  /** The exact text "Send as message" sends now (null = nothing answered). */
+  /** Leaves the card for the message field. */
+  onLeave: () => void;
+  /** The exact text that would be sent now (null = nothing answered). */
   previewText: () => string | null;
 }
 
@@ -102,6 +110,8 @@ type Undo =
 
 /** Longest question named in the label of its answer field. */
 const LABEL_QUESTION_CHARS = 80;
+/** How long the last ✕ / "Hide all" can be undone. */
+const UNDO_MS = 10_000;
 const NO_ITEMS: ReadonlySet<string> = new Set();
 const loadedCache = new WeakMap<readonly TranscriptItem[], ReadonlySet<string>>();
 
@@ -128,44 +138,164 @@ function needsAnswer(entry: TextQuestion): boolean {
   return editable(entry) && entry.answer.trim() === '';
 }
 
+/** The entry Enter goes to: the next open one, then the earlier ones (skipped ones left out). */
+function nextOpen(
+  list: readonly TextQuestion[],
+  currentId: string,
+  skipped: ReadonlySet<string>,
+): TextQuestion | undefined {
+  const at = list.findIndex((entry) => entry.id === currentId);
+  return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find(
+    (entry) => needsAnswer(entry) && !skipped.has(entry.id),
+  );
+}
+
 interface RowHandlers {
   register: (id: string, kind: 'field' | 'number', element: HTMLElement | null) => void;
+  open: (entry: TextQuestion) => void;
   focusField: (entry: TextQuestion, shown: string) => void;
   blurField: (id: string) => void;
   change: (entry: TextQuestion, value: string) => void;
   quick: (entry: TextQuestion, value: string) => void;
+  advance: (entry: TextQuestion) => void;
   keyDown: (entry: TextQuestion, event: KeyboardEvent<HTMLTextAreaElement>) => void;
   reveal: (entry: TextQuestion) => void;
   dismiss: (entry: TextQuestion) => void;
+}
+
+/** The open entry: answer field, quick answers while it is empty, then "Next" or "Send". */
+function AnswerField({
+  entry,
+  handlers,
+  fieldId,
+  last,
+  sendDisabled,
+}: {
+  entry: TextQuestion;
+  handlers: RowHandlers;
+  fieldId: string;
+  /** Nothing else is open: Enter sends. */
+  last: boolean;
+  sendDisabled: boolean;
+}) {
+  const t = useT();
+  const { id } = entry;
+  const answered = entry.answer.trim() !== '';
+  // A field that goes while it has the focus fires no reliable blur: the waiting answer is saved here.
+  useEffect(
+    () => () => {
+      handlers.blurField(id);
+    },
+    [handlers, id],
+  );
+  return (
+    <div className="mt-1 flex flex-wrap items-start gap-1 pl-6">
+      <Textarea
+        id={fieldId}
+        ref={(element) => {
+          handlers.register(id, 'field', element);
+        }}
+        data-slot="text-question-answer"
+        value={entry.answer}
+        rows={1}
+        maxLength={LIMITS.answerChars}
+        aria-label={t('composer.textQuestions.answerLabel', {
+          number: entry.number,
+          question: clipText(entry.text, LABEL_QUESTION_CHARS),
+        })}
+        placeholder={t('composer.textQuestions.answerPlaceholder')}
+        className="bg-background max-h-40 min-h-7 w-auto min-w-0 flex-1 basis-40 resize-none py-1 text-xs"
+        onChange={(event) => {
+          handlers.change(entry, event.target.value);
+        }}
+        onFocus={(event) => {
+          handlers.focusField(entry, event.currentTarget.value);
+        }}
+        onBlur={() => {
+          handlers.blurField(id);
+        }}
+        onKeyDown={(event) => {
+          handlers.keyDown(entry, event);
+        }}
+      />
+      {answered ? (
+        <Button
+          size="sm"
+          variant="outline"
+          data-action={last ? 'text-questions-send' : 'text-question-next'}
+          className="bg-background h-7"
+          disabled={last && sendDisabled}
+          onClick={() => {
+            handlers.advance(entry);
+          }}
+        >
+          {last ? t('composer.textQuestions.send') : t('composer.textQuestions.next')}
+          <CornerDownLeftIcon aria-hidden />
+        </Button>
+      ) : (
+        [
+          t('composer.textQuestions.quick.yes'),
+          t('composer.textQuestions.quick.no'),
+          t('composer.textQuestions.quick.decide'),
+        ].map((label) => (
+          <Button
+            key={label}
+            size="sm"
+            variant="outline"
+            data-action="text-question-quick"
+            className="bg-background h-7 px-2"
+            onClick={() => {
+              handlers.quick(entry, label);
+            }}
+          >
+            {label}
+          </Button>
+        ))
+      )}
+    </div>
+  );
 }
 
 const QuestionRow = memo(function QuestionRow({
   entry,
   handlers,
   fieldId,
+  active,
+  last,
+  sendDisabled,
 }: {
   entry: TextQuestion;
   handlers: RowHandlers;
   fieldId: string;
+  active: boolean;
+  last: boolean;
+  sendDisabled: boolean;
 }) {
   const t = useT();
   const passage = entry.source === 'passage';
   const pending = !editable(entry);
-  const answered = entry.answer.trim() !== '';
-  const quick = [
-    t('composer.textQuestions.quick.yes'),
-    t('composer.textQuestions.quick.no'),
-    t('composer.textQuestions.quick.decide'),
-  ];
+  const answer = entry.answer.trim();
+  const answered = answer !== '';
   const showContext = entry.context.trim() !== '' && entry.context.trim() !== entry.text.trim();
+  const shownAnswer = answered ? (
+    <span
+      data-slot="text-question-answered"
+      className="text-text-questions flex max-w-[45%] min-w-0 shrink-0 items-center gap-1"
+    >
+      <CheckIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="sr-only">{t('composer.textQuestions.answered')}</span>
+      <span className="truncate">{answer}</span>
+    </span>
+  ) : null;
   return (
     <li
       data-slot="text-question"
       data-id={entry.id}
       data-source={entry.source}
+      data-active={active ? 'true' : undefined}
       data-answered={answered ? 'true' : undefined}
       data-pending={pending ? 'true' : undefined}
-      className="grid min-w-0 gap-1"
+      className={active ? 'min-w-0 py-1' : 'min-w-0'}
     >
       <div className="flex min-w-0 items-start gap-1.5">
         <button
@@ -176,34 +306,50 @@ const QuestionRow = memo(function QuestionRow({
           data-action="text-question-reveal"
           aria-label={t('composer.textQuestions.reveal', { number: entry.number })}
           title={t('composer.textQuestions.reveal', { number: entry.number })}
-          className="border-text-questions-border text-text-questions focus-visible:ring-ring mt-px inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full border px-1 text-2xs font-medium tabular-nums outline-none hover:bg-text-questions-mark focus-visible:ring-2"
+          className="border-text-questions-border text-text-questions focus-visible:ring-ring mt-0.5 inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full border px-1 text-2xs font-medium tabular-nums outline-none hover:bg-text-questions-mark focus-visible:ring-2"
           onClick={() => {
             handlers.reveal(entry);
           }}
         >
           {entry.number}
         </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs break-words">{entry.text}</p>
-          {entry.section === null ? null : (
-            <p className="text-muted-foreground text-2xs">
-              {t('composer.textQuestions.section', { section: entry.section })}
-            </p>
-          )}
-        </div>
-        {pending ? (
-          <span
-            data-slot="text-question-queued"
-            className="text-muted-foreground border-border shrink-0 rounded-sm border px-1 text-2xs whitespace-nowrap"
+        {active ? (
+          <p
+            className="min-w-0 flex-1 py-0.5 text-xs font-medium break-words"
+            title={showContext ? entry.context : undefined}
           >
-            {t('composer.textQuestions.queued')}
+            {entry.text}
+            {entry.section === null ? null : (
+              <span className="text-muted-foreground ms-1.5 text-2xs font-normal">
+                {t('composer.textQuestions.section', { section: entry.section })}
+              </span>
+            )}
+          </p>
+        ) : pending ? (
+          <span className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-xs">
+            <span className="text-muted-foreground min-w-0 flex-1 truncate">{entry.text}</span>
+            {shownAnswer}
+            <span
+              data-slot="text-question-queued"
+              className="text-muted-foreground border-border shrink-0 rounded-sm border px-1 text-2xs whitespace-nowrap"
+            >
+              {t('composer.textQuestions.queued')}
+            </span>
           </span>
-        ) : answered ? (
-          <span data-slot="text-question-answered" className="text-text-questions mt-0.5 shrink-0">
-            <CheckIcon aria-hidden className="size-3.5" />
-            <span className="sr-only">{t('composer.textQuestions.answered')}</span>
-          </span>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            data-action="text-question-open"
+            title={entry.text}
+            className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 rounded-sm py-0.5 text-left text-xs outline-none hover:bg-text-questions-mark focus-visible:ring-2"
+            onClick={() => {
+              handlers.open(entry);
+            }}
+          >
+            <span className="min-w-0 flex-1 truncate">{entry.text}</span>
+            {shownAnswer}
+          </button>
+        )}
         {pending ? null : (
           <IconButton
             size="icon-xs"
@@ -213,7 +359,7 @@ const QuestionRow = memo(function QuestionRow({
                 ? t('composer.textQuestions.deletePassage', { number: entry.number })
                 : t('composer.textQuestions.dismiss', { number: entry.number })
             }
-            className="text-muted-foreground -my-0.5 shrink-0"
+            className="text-muted-foreground shrink-0"
             onClick={() => {
               handlers.dismiss(entry);
             }}
@@ -222,72 +368,15 @@ const QuestionRow = memo(function QuestionRow({
           </IconButton>
         )}
       </div>
-      {showContext ? (
-        <Disclosure
-          header={<span className="text-2xs">{t('composer.textQuestions.context')}</span>}
-          className="pl-6"
-          triggerClassName="text-muted-foreground"
-        >
-          <p
-            data-slot="text-question-context"
-            className="text-muted-foreground pl-4 text-2xs break-words whitespace-pre-wrap"
-          >
-            {entry.context}
-          </p>
-        </Disclosure>
+      {active ? (
+        <AnswerField
+          entry={entry}
+          handlers={handlers}
+          fieldId={fieldId}
+          last={last}
+          sendDisabled={sendDisabled}
+        />
       ) : null}
-      {pending ? (
-        answered ? (
-          <p className="text-muted-foreground pl-6 text-xs break-words whitespace-pre-wrap">{entry.answer}</p>
-        ) : null
-      ) : (
-        <div className="grid gap-1 pl-6">
-          <Textarea
-            id={fieldId}
-            ref={(element) => {
-              handlers.register(entry.id, 'field', element);
-            }}
-            data-slot="text-question-answer"
-            value={entry.answer}
-            rows={1}
-            maxLength={LIMITS.answerChars}
-            aria-label={t('composer.textQuestions.answerLabel', {
-              number: entry.number,
-              question: clipText(entry.text, LABEL_QUESTION_CHARS),
-            })}
-            placeholder={t('composer.textQuestions.answerPlaceholder')}
-            className="bg-background max-h-40 min-h-7 resize-none py-1 text-xs"
-            onChange={(event) => {
-              handlers.change(entry, event.target.value);
-            }}
-            onFocus={(event) => {
-              handlers.focusField(entry, event.currentTarget.value);
-            }}
-            onBlur={() => {
-              handlers.blurField(entry.id);
-            }}
-            onKeyDown={(event) => {
-              handlers.keyDown(entry, event);
-            }}
-          />
-          <div className="flex flex-wrap gap-1">
-            {quick.map((label) => (
-              <Button
-                key={label}
-                size="sm"
-                variant="outline"
-                data-action="text-question-quick"
-                className="bg-background h-5 px-1.5 text-2xs"
-                onClick={() => {
-                  handlers.quick(entry, label);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
     </li>
   );
 });
@@ -384,6 +473,7 @@ export function TextQuestionsCard({
   autoCollapse,
   send,
   onSend,
+  onLeave,
   previewText,
 }: TextQuestionsCardProps) {
   const t = useT();
@@ -393,7 +483,6 @@ export function TextQuestionsCard({
   const bodyId = `${baseId}-body`;
   const fields = useRef(new Map<string, HTMLElement>());
   const numbers = useRef(new Map<string, HTMLElement>());
-  const sendRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   const loaded = useSessionSelector(sessionKey, loadedTexts, NO_ITEMS);
 
@@ -404,7 +493,10 @@ export function TextQuestionsCard({
   const expanded =
     manual !== null && manual.sessionKey === sessionKey && manual.reason === reason
       ? manual.expanded
-      : autoCollapse === null;
+      : autoCollapse === null && entries.some((entry) => !entry.dismissed && editable(entry));
+  const [current, setCurrent] = useState<string | null>(null);
+  /** Skipped entries count as done for "Send" – state, since the button shows it. */
+  const [skippedIds, setSkippedIds] = useState<ReadonlySet<string>>(NO_ITEMS);
   const [undoState, setUndoState] = useState<{ sessionKey: string; undo: Undo } | null>(null);
   const undo = undoState?.sessionKey === sessionKey ? undoState.undo : null;
   const [hiddenOpen, setHiddenOpen] = useState(false);
@@ -426,7 +518,9 @@ export function TextQuestionsCard({
   );
   /** Display order: the detected questions, then the marked passages. */
   const ordered = useMemo(() => [...detected, ...passages], [detected, passages]);
-  const sendable = answerCounts(entries).sendable;
+  const sendable = sendableAnswerCount(entries);
+  const activeId =
+    ordered.find((entry) => entry.id === current && editable(entry))?.id ?? ordered.find(needsAnswer)?.id;
   /** Progress of the card: sent (queued) ones count as answered. */
   const answeredCount = detected.filter(
     (entry) => entry.pendingPrompt !== null || entry.answer.trim() !== '',
@@ -434,7 +528,7 @@ export function TextQuestionsCard({
   const limitReached =
     entries.filter((entry) => entry.source === 'detected').length >= LIMITS.textQuestionsMax;
 
-  const latestRef = useLatest({ ordered, loaded, onSend, send, reason });
+  const latestRef = useLatest({ ordered, loaded, onSend, onLeave, send, sendable, skippedIds, reason });
 
   // A field loses the focus when the card goes (session switch): the waiting answers go now.
   useEffect(
@@ -455,6 +549,25 @@ export function TextQuestionsCard({
     if (undo !== null) undoRef.current?.focus();
   }, [undo]);
 
+  useEffect(() => {
+    if (undoState === null) return;
+    const timer = setTimeout(() => {
+      if (undoRef.current !== null && undoRef.current === document.activeElement) {
+        latestRef.current.onLeave();
+      }
+      setUndoState(null);
+    }, UNDO_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [undoState, latestRef]);
+
+  /** Opens the entry and puts the focus into its field. */
+  const goTo = useCallback((id: string) => {
+    setCurrent(id);
+    setFocusRequest((request) => ({ id, n: (request?.n ?? 0) + 1 }));
+  }, []);
+
   useTextQuestionFocusHandler(sessionKey, (id) => {
     const list = latestRef.current.ordered;
     const target =
@@ -463,7 +576,7 @@ export function TextQuestionsCard({
         : list.find((entry) => entry.id === id);
     if (target === undefined) return false;
     setManual({ sessionKey, reason: latestRef.current.reason, expanded: true });
-    setFocusRequest((current) => ({ id: target.id, n: (current?.n ?? 0) + 1 }));
+    goTo(target.id);
     return true;
   });
 
@@ -483,19 +596,48 @@ export function TextQuestionsCard({
     [sessionKey],
   );
 
-  const handlers = useMemo<RowHandlers>(
-    () => ({
+  const handlers = useMemo<RowHandlers>(() => {
+    const sendNow = () => {
+      if (!latestRef.current.send.disabled) latestRef.current.onSend();
+    };
+    const advance = (entry: TextQuestion) => {
+      const { ordered: list, sendable: answers, skippedIds: before } = latestRef.current;
+      let skips = before;
+      if (entry.answer.trim() === '') {
+        skips = new Set(before).add(entry.id);
+        setSkippedIds(skips);
+      }
+      const next = nextOpen(list, entry.id, skips);
+      if (next !== undefined) goTo(next.id);
+      else if (answers > 0) sendNow();
+      else {
+        // Everything skipped, nothing to send: the message field – the next round starts afresh.
+        setSkippedIds(NO_ITEMS);
+        latestRef.current.onLeave();
+      }
+    };
+    return {
       register(id, kind, element) {
         const map = kind === 'field' ? fields.current : numbers.current;
         if (element === null) map.delete(id);
         else map.set(id, element);
       },
+      open(entry) {
+        goTo(entry.id);
+      },
       focusField(entry, shown) {
+        setCurrent(entry.id);
         focusTextQuestionAnswer(sessionKey, entry, shown);
         // The transcript follows to the question – only a loaded item (earlier ones load on a click
         // on the number); the focus stays here.
         if (latestRef.current.loaded.has(entry.itemId)) {
-          requestShell({ kind: 'revealItem', sessionKey, conversationId: null, itemId: entry.itemId });
+          requestShell({
+            kind: 'revealItem',
+            sessionKey,
+            conversationId: null,
+            itemId: entry.itemId,
+            textQuestionId: entry.id,
+          });
         }
       },
       blurField(id) {
@@ -506,30 +648,34 @@ export function TextQuestionsCard({
       },
       quick(entry, value) {
         setTextQuestionAnswerNow(sessionKey, entry, value);
-        const field = fields.current.get(entry.id);
-        if (field instanceof HTMLTextAreaElement) {
-          field.focus();
-          field.setSelectionRange(value.length, value.length);
-        }
+        // On to the next open one; the last one stays, "Send" (Enter) is right there.
+        const { ordered: list, skippedIds: skips } = latestRef.current;
+        goTo(nextOpen(list, entry.id, skips)?.id ?? entry.id);
       },
+      advance,
       keyDown(entry, event) {
-        if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.altKey) return;
-        if (event.ctrlKey || event.metaKey) {
+        if (event.nativeEvent.isComposing || event.altKey) return;
+        if (event.key === 'Escape') {
           event.preventDefault();
-          event.stopPropagation();
-          if (!latestRef.current.send.disabled) latestRef.current.onSend();
+          latestRef.current.onLeave();
           return;
         }
-        if (event.shiftKey) return;
+        if (event.key !== 'Enter' || event.shiftKey) return;
         event.preventDefault();
-        const list = latestRef.current.ordered;
-        const at = list.findIndex((candidate) => candidate.id === entry.id);
-        const next = list.slice(at + 1).find(needsAnswer);
-        const target = next === undefined ? sendRef.current : fields.current.get(next.id);
-        target?.focus();
+        event.stopPropagation();
+        // A held key never runs through the questions into sending.
+        if (event.repeat) return;
+        if (event.ctrlKey || event.metaKey) sendNow();
+        else advance(entry);
       },
       reveal(entry) {
-        requestShell({ kind: 'revealItem', sessionKey, conversationId: null, itemId: entry.itemId });
+        requestShell({
+          kind: 'revealItem',
+          sessionKey,
+          conversationId: null,
+          itemId: entry.itemId,
+          textQuestionId: entry.id,
+        });
       },
       dismiss(entry) {
         if (entryId === null) return;
@@ -549,9 +695,8 @@ export function TextQuestionsCard({
           });
         });
       },
-    }),
-    [sessionKey, entryId, run, latestRef],
-  );
+    };
+  }, [sessionKey, entryId, run, latestRef, goTo]);
 
   if (visible.length === 0 && undo === null) return null;
 
@@ -607,13 +752,16 @@ export function TextQuestionsCard({
       : t('composer.textQuestions.passagesOnly', { count: passages.length });
 
   const renderList = (list: readonly TextQuestion[]) => (
-    <ol className="grid gap-2.5">
+    <ol className="grid gap-0.5">
       {list.map((entry) => (
         <QuestionRow
           key={entry.id}
           entry={entry}
           handlers={handlers}
           fieldId={`${baseId}-answer-${entry.id}`}
+          active={entry.id === activeId}
+          last={entry.id === activeId && nextOpen(ordered, entry.id, skippedIds) === undefined}
+          sendDisabled={send.disabled}
         />
       ))}
     </ol>
@@ -641,6 +789,54 @@ export function TextQuestionsCard({
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           <InfoButton />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                data-action="text-questions-menu"
+                aria-label={t('composer.textQuestions.more')}
+                title={t('composer.textQuestions.more')}
+                className="text-muted-foreground"
+              >
+                <MoreHorizontalIcon aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                data-action="text-questions-preview"
+                disabled={sendable === 0}
+                onSelect={() => {
+                  setPreview(previewText());
+                }}
+              >
+                <EyeIcon aria-hidden />
+                {t('composer.textQuestions.preview')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-action="text-questions-hide-all"
+                disabled={detected.length === 0}
+                onSelect={hideAll}
+              >
+                <EyeOffIcon aria-hidden />
+                {t('composer.textQuestions.hideAll')}
+              </DropdownMenuItem>
+              {hidden.length === 0 ? null : (
+                <DropdownMenuItem
+                  data-action="text-questions-hidden"
+                  onSelect={() => {
+                    setHiddenOpen(!hiddenOpen);
+                    setManual({ sessionKey, reason, expanded: true });
+                  }}
+                >
+                  <ListIcon aria-hidden />
+                  {t(hiddenOpen ? 'composer.textQuestions.hiddenClose' : 'composer.textQuestions.hidden', {
+                    count: hidden.length,
+                  })}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <IconButton
             size="icon-xs"
             data-action="text-questions-toggle"
@@ -657,135 +853,70 @@ export function TextQuestionsCard({
         </span>
       </div>
       {expanded ? (
-        <>
-          <div id={bodyId} className="min-h-0 flex-1 overflow-y-auto px-2 pb-1.5">
-            <p data-slot="text-questions-subline" className="text-muted-foreground mb-1.5 text-2xs">
-              {t('composer.textQuestions.subline')}
+        <div id={bodyId} className="min-h-0 flex-1 overflow-y-auto px-2 pb-1.5">
+          {detected.length === 0 ? null : renderList(detected)}
+          {passages.length === 0 ? null : (
+            <div data-slot="text-questions-passages" className="mt-2.5 grid gap-1.5">
+              <h4 className="text-muted-foreground text-2xs font-medium">
+                {t('composer.textQuestions.passages')}
+              </h4>
+              {renderList(passages)}
+            </div>
+          )}
+          {limitReached ? (
+            <p className="text-muted-foreground mt-2 text-2xs">
+              {t('composer.textQuestions.limitReached', { max: LIMITS.textQuestionsMax })}
             </p>
-            {detected.length === 0 ? null : renderList(detected)}
-            {passages.length === 0 ? null : (
-              <div data-slot="text-questions-passages" className="mt-2.5 grid gap-1.5">
-                <h4 className="text-muted-foreground text-2xs font-medium">
-                  {t('composer.textQuestions.passages')}
-                </h4>
-                {renderList(passages)}
-              </div>
-            )}
-            {limitReached ? (
-              <p className="text-muted-foreground mt-2 text-2xs">
-                {t('composer.textQuestions.limitReached', { max: LIMITS.textQuestionsMax })}
-              </p>
-            ) : null}
-            {hiddenOpen && hidden.length > 0 ? (
-              <ul data-slot="text-questions-hidden" className="mt-2 grid gap-1 border-t border-dashed pt-1.5">
-                {hidden.map((entry) => (
-                  <li key={entry.id} className="flex min-w-0 items-center gap-1.5 text-2xs">
-                    <span className="text-muted-foreground shrink-0 tabular-nums">{entry.number}</span>
-                    <span className="text-muted-foreground min-w-0 flex-1 truncate">{entry.text}</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      data-action="text-question-show"
-                      className="h-5 px-1.5 text-2xs"
-                      onClick={() => {
-                        showAgain(entry);
-                      }}
-                    >
-                      {t('composer.textQuestions.showAgain')}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-          <div className="border-text-questions-border flex flex-wrap items-center gap-1 border-t border-dashed px-2 py-1">
-            {hidden.length === 0 ? null : (
-              <Button
-                size="sm"
-                variant="ghost"
-                data-action="text-questions-hidden"
-                aria-expanded={hiddenOpen}
-                className="text-muted-foreground"
-                onClick={() => {
-                  setHiddenOpen(!hiddenOpen);
-                }}
-              >
-                {t('composer.textQuestions.hidden', { count: hidden.length })}
-                {hiddenOpen ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
-              </Button>
-            )}
-            {undo === null ? null : (
-              <span
-                data-slot="text-questions-undo"
-                role="status"
-                className="flex items-center gap-1 text-2xs"
-              >
-                <span className="text-muted-foreground">{undoText}</span>
-                <Button
-                  ref={undoRef}
-                  size="sm"
-                  variant="ghost"
-                  data-action="text-questions-undo"
-                  className="h-5 px-1.5 text-2xs"
-                  onClick={() => {
-                    runUndo(undo);
-                  }}
-                >
-                  {t('composer.textQuestions.undo.action')}
-                </Button>
-              </span>
-            )}
-            <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                data-action="text-questions-hide-all"
-                disabled={detected.length === 0}
-                onClick={hideAll}
-              >
-                {t('composer.textQuestions.hideAll')}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-action="text-questions-preview"
-                className="bg-background"
-                disabled={sendable === 0}
-                onClick={() => {
-                  setPreview(previewText());
-                }}
-              >
-                <EyeIcon aria-hidden />
-                {t('composer.textQuestions.preview')}
-              </Button>
-              <Button
-                ref={sendRef}
-                size="sm"
-                data-action="text-questions-send"
-                disabled={send.disabled}
-                title={sendable === 0 ? t('composer.textQuestions.nothingToSend') : undefined}
-                onClick={onSend}
-              >
-                <SendHorizontalIcon aria-hidden />
-                {t('composer.textQuestions.send')}
-                <KbdGroup
-                  keys={shortcutKeyLabels('Ctrl+Enter', t)}
-                  className="[&>kbd]:bg-primary-foreground/15 [&>kbd]:text-primary-foreground [&>kbd]:border-transparent"
-                />
-              </Button>
-            </span>
-            {send.hint === null ? null : (
-              <p
-                role="alert"
-                data-slot="text-questions-hint"
-                className="text-destructive w-full text-right text-2xs"
-              >
-                {send.hint}
-              </p>
-            )}
-          </div>
-        </>
+          ) : null}
+          {hiddenOpen && hidden.length > 0 ? (
+            <ul data-slot="text-questions-hidden" className="mt-2 grid gap-1 border-t border-dashed pt-1.5">
+              {hidden.map((entry) => (
+                <li key={entry.id} className="flex min-w-0 items-center gap-1.5 text-2xs">
+                  <span className="text-muted-foreground shrink-0 tabular-nums">{entry.number}</span>
+                  <span className="text-muted-foreground min-w-0 flex-1 truncate">{entry.text}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-action="text-question-show"
+                    className="h-5 px-1.5 text-2xs"
+                    onClick={() => {
+                      showAgain(entry);
+                    }}
+                  >
+                    {t('composer.textQuestions.showAgain')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
+      {undo === null ? null : (
+        <p
+          data-slot="text-questions-undo"
+          role="status"
+          className="flex items-center gap-1 px-2 pb-1 text-2xs"
+        >
+          <span className="text-muted-foreground">{undoText}</span>
+          <Button
+            ref={undoRef}
+            size="sm"
+            variant="ghost"
+            data-action="text-questions-undo"
+            className="h-5 px-1.5 text-2xs"
+            onClick={() => {
+              runUndo(undo);
+            }}
+          >
+            {t('composer.textQuestions.undo.action')}
+          </Button>
+        </p>
+      )}
+      {send.hint === null ? null : (
+        <p role="alert" data-slot="text-questions-hint" className="text-destructive px-2 pb-1 text-2xs">
+          {send.hint}
+        </p>
+      )}
       <PreviewDialog
         text={preview}
         onClose={() => {

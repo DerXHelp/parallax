@@ -16,7 +16,8 @@ import { itemIndex } from './item-index';
  * `REVEAL_LOAD_ROUNDS` times –, scrolls its row into view and marks it for `REVEAL_MARK_MS`. A hit in
  * another conversation (or still not loaded) comes as an excerpt instead: the items around it from
  * `transcript.loadAround`, shown above the list. `itemId: null` (title, plan, turn summary) = only the
- * session, nothing to scroll.
+ * session, nothing to scroll. With `textQuestionId` (WP-166) the list shows and marks that question itself
+ * (`state/show-question.ts`), the row stays unmarked.
  */
 
 export const REVEAL_MARK_MS = 2000;
@@ -28,6 +29,7 @@ interface Pending {
   n: number;
   conversationId: string | null;
   itemId: string;
+  textQuestionId: string | null;
   /** `loadEarlier` calls so far. */
   rounds: number;
 }
@@ -88,8 +90,8 @@ export function useReveal({
   hasView: boolean;
   /** The view's current conversation. */
   conversationId: string | null;
-  /** Scrolls the row holding this top-level item into view. */
-  scrollTo: (itemId: string) => void;
+  /** Scrolls the row holding this top-level item (or the question in it) into view. */
+  scrollTo: (itemId: string, textQuestionId: string | null) => void;
 }): RevealHandle {
   const [pending, setPending] = useState<Pending | null>(null);
   const [excerpt, setExcerpt] = useState<RevealExcerpt | null>(null);
@@ -107,7 +109,13 @@ export function useReveal({
     setPending(
       request.itemId === null
         ? null
-        : { n, conversationId: request.conversationId, itemId: request.itemId, rounds: 0 },
+        : {
+            n,
+            conversationId: request.conversationId,
+            itemId: request.itemId,
+            textQuestionId: request.textQuestionId ?? null,
+            rounds: 0,
+          },
     );
     return true;
   });
@@ -121,8 +129,8 @@ export function useReveal({
   );
   const location = useSessionSelector(sessionKey, select, IDLE);
 
-  const scroll = useEffectEvent((itemId: string) => {
-    scrollTo(itemId);
+  const scroll = useEffectEvent((itemId: string, textQuestionId: string | null) => {
+    scrollTo(itemId, textQuestionId);
   });
 
   /** Ends request `n` (unless a newer one replaced it). */
@@ -162,7 +170,7 @@ export function useReveal({
     if (location.status === 'found') {
       if (scrolled.current !== n) {
         scrolled.current = n;
-        scroll(location.anchor);
+        scroll(location.anchor, pending.textQuestionId);
       }
       const timer = setTimeout(() => {
         finish(n);
@@ -206,7 +214,10 @@ export function useReveal({
   }, []);
 
   return {
-    marked: pending !== null && location.status === 'found' ? location.anchor : null,
+    marked:
+      pending !== null && pending.textQuestionId === null && location.status === 'found'
+        ? location.anchor
+        : null,
     excerpt,
     closeExcerpt,
   };
