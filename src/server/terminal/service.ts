@@ -78,6 +78,7 @@ import type {
   TerminalScriptResult,
   TerminalSink,
 } from './ports';
+import { replayOf } from './replay';
 import { createByteRing, type ByteRing } from './ring';
 import {
   createGitFinder,
@@ -155,6 +156,8 @@ interface Terminal {
   readonly origin: TerminalOrigin;
   readonly pty: PtyProcess;
   readonly ring: ByteRing;
+  /** Bytes at the end of the output no socket has received yet (their queries are still unanswered). */
+  unseen: number;
   /** Sockets receiving its output → their channel for it. */
   readonly attached: Map<Conn, number>;
   /** Exit code seen while the remaining output drains; null while running normally. */
@@ -451,6 +454,7 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
 
   const deliver = (t: Terminal, data: Uint8Array): void => {
     t.ring.push(data);
+    t.unseen = t.attached.size > 0 ? 0 : Math.min(t.unseen + data.length, t.ring.capacity);
     for (const [conn, channel] of t.attached) sendFrames(conn, channel, data);
   };
 
@@ -721,6 +725,7 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
         origin: plan.origin,
         pty,
         ring: createByteRing(),
+        unseen: 0,
         attached: new Map(),
         ending: null,
         drained: false,
@@ -801,7 +806,9 @@ export function createTerminalService(options: TerminalServiceOptions): Terminal
       t.attached.set(conn, channel);
     }
     send(conn, { type: 'attached', terminalId: message.terminalId, channel });
-    const replay = t.ring.snapshot();
+    // Queries answered before must not be answered again by the replay (`replay.ts`).
+    const replay = replayOf(t.ring.snapshot(), t.unseen);
+    t.unseen = 0;
     if (replay.length > 0) sendFrames(conn, channel, replay);
     if (t.info.state !== 'running') return;
     const { cols, rows } = message;

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@shared/common';
 import { makeTempHome } from '../http/testServer';
 import { HOST_PATH_RULES } from '../lib/paths';
@@ -26,6 +26,7 @@ import {
   listWorktrees,
   mergeBase,
   plainFolderChain,
+  planCommit,
   push,
   readStatus,
   removeWorktree,
@@ -34,8 +35,9 @@ import {
   WORKTREES_DIR,
   worktreeRoot,
 } from './repo';
-import { createTestRepo } from './testRepo';
+import { createTestRepo, type TestRepo } from './testRepo';
 import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
+import type { GitFileChange } from '@shared/model';
 
 async function errorOf(promise: Promise<unknown>): Promise<CommandError> {
   try {
@@ -529,7 +531,130 @@ describe('code and security review WP-117 (real repositories)', () => {
   });
 });
 
+/** Name status of HEAD against its parent (`D\tx`, `A\ty`), renames not merged. */
+async function committed(repo: TestRepo): Promise<string[]> {
+  const out = await repo.git(['show', '--no-renames', '--name-status', '--format=', 'HEAD']);
+  return out
+    .split('\n')
+    .filter((line) => line !== '')
+    .sort();
+}
+
+describe('commit of chosen files (WP-167, real repositories)', () => {
+  it('a file deleted with `git rm` can be part of the choice', async () => {
+    const repo = await createTestRepo();
+    await repo.write('gone.txt', 'x\n');
+    await repo.commitAll('add');
+    await repo.git(['rm', '-q', 'gone.txt']);
+    await repo.write('a.txt', 'a\n');
+    await repo.write('other.txt', 'o\n');
+    await commit(repo.ctx, repo.root, 'two', ['gone.txt', 'a.txt']);
+    expect(await committed(repo)).toEqual(['A\ta.txt', 'D\tgone.txt']);
+    expect((await readStatus(repo.ctx, repo.root)).files.map((f) => f.path)).toEqual(['other.txt']);
+  });
+
+  it('a rename takes the old path along, also with later changes', async () => {
+    const repo = await createTestRepo();
+    await repo.write('old.txt', 'a\nb\nc\nd\ne\n');
+    await repo.commitAll('add');
+    await repo.git(['mv', 'old.txt', 'new.txt']);
+    await repo.write('new.txt', 'a\nb\nc\nd\ne\nf\n');
+    await commit(repo.ctx, repo.root, 'rename', ['new.txt']);
+    expect(await committed(repo)).toEqual(['A\tnew.txt', 'D\told.txt']);
+    expect((await readStatus(repo.ctx, repo.root)).files).toEqual([]);
+  });
+
+  it('hundreds of long paths (more than a Windows command line holds)', async () => {
+    const repo = await createTestRepo();
+    const folder = 'deep-folder-name/'.repeat(5);
+    const names = Array.from({ length: 450 }, (_, n) => `${folder}file-${String(n)}.txt`);
+    expect(names.join(' ').length).toBeGreaterThan(32_767);
+    await repo.write(names[0] ?? '', 'x');
+    await Promise.all(names.map((name) => writeFile(path.join(repo.root, ...name.split('/')), 'x')));
+    await repo.write('left.txt', 'l\n');
+    await commit(repo.ctx, repo.root, 'many', names);
+    expect(await committed(repo)).toHaveLength(names.length);
+    expect((await readStatus(repo.ctx, repo.root)).files.map((f) => f.path)).toEqual(['left.txt']);
+  }, 30_000);
+
+  it('a merge: all changed files finish it, a part is refused by git', async () => {
+    const repo = await createTestRepo();
+    await repo.git(['switch', '-q', '-c', 'side']);
+    await repo.write('side.txt', 's\n');
+    await repo.write('README.md', 'side\n');
+    await repo.commitAll('side');
+    await repo.git(['switch', '-q', 'main']);
+    await repo.write('README.md', 'main\n');
+    await repo.commitAll('main');
+    await errorOf(repo.git(['merge', '-q', 'side']));
+    await repo.write('README.md', 'both\n');
+    expect((await errorOf(commit(repo.ctx, repo.root, 'part', ['README.md']))).error.code).toBe('GIT_FAILED');
+    await commit(repo.ctx, repo.root, 'merged', ['README.md', 'side.txt']);
+    expect((await repo.git(['rev-list', '--parents', '-1', 'HEAD'])).trim().split(' ')).toHaveLength(3);
+  });
+
+  it('planCommit: staged files are not added again, a new file at the old path stays out', () => {
+    const file = (p: Partial<GitFileChange>): GitFileChange => ({
+      path: 'x',
+      origPath: null,
+      kind: 'modified',
+      staged: false,
+      unstaged: true,
+      ...p,
+    });
+    const renamed = file({ path: 'new', origPath: 'old', kind: 'renamed', staged: true, unstaged: false });
+    expect(planCommit([renamed], ['new'])).toEqual({ add: [], commit: ['new', 'old'], everything: true });
+    expect(planCommit([renamed, file({ path: 'old', kind: 'untracked' })], ['new'])).toEqual({
+      add: [],
+      commit: ['new'],
+      everything: false,
+    });
+    const intent = file({ path: 'new', origPath: 'old', kind: 'renamed' });
+    expect(planCommit([intent], ['new'])).toEqual({
+      add: ['new', 'old'],
+      commit: ['new', 'old'],
+      everything: true,
+    });
+  });
+});
+
+describe('a working folder behind a link (WP-167)', () => {
+  it('a junction or symbolic link to a repository is a repository', async () => {
+    const repo = await createTestRepo();
+    await repo.write('README.md', 'changed\n');
+    const link = path.join(await makeTempHome('link-'), 'linked');
+    await symlink(repo.root, link, 'junction');
+    const status = await readStatus(repo.ctx, link);
+    expect(status.isRepo).toBe(true);
+    expect(status.files.map((f) => f.path)).toEqual(['README.md']);
+  });
+
+  it('removeWorktree never deletes through a link at the place of the worktree', async () => {
+    const repo = await createTestRepo();
+    const outside = await makeTempHome('outside-');
+    await writeFile(path.join(outside, 'keep.txt'), 'k');
+    const link = path.join(await makeTempHome('link-'), 'wt');
+    await symlink(outside, link, 'junction');
+    const { runner, calls } = recording(repo.runner);
+    await removeWorktree({ ...repo.ctx, runner }, repo.root, link, true);
+    expect(calls).toEqual([['worktree', 'prune']]);
+    expect(await readdir(outside)).toEqual(['keep.txt']);
+  });
+});
+
 describe('pure helpers of repo.ts', () => {
+  it('WP-167 addedFilePatch: measures every line once (a large file blocked the server)', () => {
+    const measure = vi.spyOn(Buffer, 'byteLength');
+    try {
+      const text = 'line\n'.repeat(5_000);
+      expect(addedFilePatch(text).truncated).toBe(false);
+      const measured = measure.mock.calls.reduce((sum, [part]) => sum + (part as string).length, 0);
+      expect(measured).toBeLessThan(text.length * 3);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
   it('absoluteIn keeps paths inside the root (both flavors)', () => {
     expect(absoluteIn('C:\\work\\r', 'src/a.ts', WIN32_PATHS)).toBe('C:\\work\\r\\src\\a.ts');
     expect(absoluteIn('C:\\work\\r', '../x', WIN32_PATHS)).toBeNull();

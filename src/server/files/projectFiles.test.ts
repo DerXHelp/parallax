@@ -1,6 +1,6 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@shared/common';
 import { POSIX_PATHS, WIN32_PATHS } from '@shared/paths';
 import { SAMPLE_IDS } from '@shared/samples';
@@ -59,7 +59,13 @@ describe('parseLsFiles', () => {
 describe('createProjectFiles (ADR-151)', () => {
   it('git ls-files with the absolute git.exe, exact arguments, 5 s, 8 MB', async () => {
     const run = fakeRun({ stdout: 'README.md\0src/main.ts\0' });
-    const files = createProjectFiles({ fs: nodeFileFs, resolveGit: () => Promise.resolve(GIT), run });
+    const files = createProjectFiles({
+      fs: nodeFileFs,
+      resolveGit: () => Promise.resolve(GIT),
+      run,
+      // GIT_DIR would list another repository than the one of the project.
+      env: { PATH: 'C:\\bin', GIT_DIR: 'D:\\other\\.git' },
+    });
     expect(await files.list(ENTRY, 'D:\\work\\sample')).toEqual({
       root: 'D:\\work\\sample',
       files: ['README.md', 'src/main.ts'],
@@ -69,26 +75,17 @@ describe('createProjectFiles (ADR-151)', () => {
     expect(run.calls).toEqual([
       {
         file: GIT,
-        args: GIT_LS_FILES_ARGS,
+        args: ['--no-pager', '-c', 'core.fsmonitor=false', ...GIT_LS_FILES_ARGS],
+        // Through the git runner (WP-167): one byte more than the cap tells that the output was cut.
         options: {
           cwd: 'D:\\work\\sample',
-          env: undefined,
+          env: { PATH: 'C:\\bin', GIT_TERMINAL_PROMPT: '0', LANGUAGE: 'en', GIT_OPTIONAL_LOCKS: '0' },
           timeoutMs: GIT_LS_FILES_TIMEOUT_MS,
-          maxOutputBytes: GIT_LS_FILES_MAX_OUTPUT_BYTES,
+          maxOutputBytes: GIT_LS_FILES_MAX_OUTPUT_BYTES + 1,
         },
       },
     ]);
-    expect(GIT_LS_FILES_ARGS).toEqual([
-      '-c',
-      'core.fsmonitor=false',
-      '-c',
-      'core.quotepath=off',
-      'ls-files',
-      '-z',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-    ]);
+    expect(GIT_LS_FILES_ARGS).toEqual(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
   });
 
   it(`at most ${String(LIMITS.projectFilesMax)} paths (truncated); an output at the size limit is truncated`, async () => {
@@ -102,8 +99,8 @@ describe('createProjectFiles (ADR-151)', () => {
     expect(list.files).toHaveLength(LIMITS.projectFilesMax);
     expect(list.truncated).toBe(true);
 
-    // runFile stops collecting at the limit: an output of exactly that size was cut.
-    const full = 'x'.repeat(GIT_LS_FILES_MAX_OUTPUT_BYTES - 'a.ts\0'.length);
+    // runFile collects one byte more than the limit: such an output was cut.
+    const full = 'x'.repeat(GIT_LS_FILES_MAX_OUTPUT_BYTES + 1 - 'a.ts\0'.length);
     const cut = createProjectFiles({
       fs: nodeFileFs,
       resolveGit: () => Promise.resolve(GIT),
@@ -222,5 +219,29 @@ describe('createProjectFiles (ADR-151)', () => {
     expect(run.calls).toHaveLength(3);
     await files.list(ENTRY, 'D:\\work\\other');
     expect(run.calls).toHaveLength(4);
+  });
+
+  it('WP-167: a write during a running listing: its answer is not cached', async () => {
+    const answers: ((stdout: string) => void)[] = [];
+    const run: RunFileFn = () =>
+      new Promise((resolve) => {
+        answers.push((stdout) => {
+          resolve({ exitCode: 0, signal: null, stdout, stderr: '', timedOut: false });
+        });
+      });
+    const files = createProjectFiles({ fs: nodeFileFs, resolveGit: () => Promise.resolve(GIT), run });
+    const first = files.list(ENTRY, 'D:\\work\\sample');
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(1);
+    });
+    files.invalidate(ENTRY);
+    answers[0]?.('old.ts\0');
+    expect((await first).files).toEqual(['old.ts']);
+    const second = files.list(ENTRY, 'D:\\work\\sample');
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    answers[1]?.('old.ts\0new.ts\0');
+    expect((await second).files).toEqual(['old.ts', 'new.ts']);
   });
 });

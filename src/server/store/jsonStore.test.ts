@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { makeTempHome } from '../http/testServer';
 import {
@@ -324,5 +324,65 @@ describe('JsonStore', () => {
     const file = path.join(dir, 'nested', 'blob.bin');
     await writeFileAtomic(file, new Uint8Array([1, 2, 3]));
     expect([...(await readFile(file))]).toEqual([1, 2, 3]);
+  });
+});
+
+describe('JsonStore: maxWaitMs, compact, setTrusted (WP-167)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('changes that never pause are written after maxWaitMs, not every debounceMs', async () => {
+    // Memory only: every file operation ends within the step of the virtual clock.
+    let ms = 0;
+    const written: { ms: number; data: string }[] = [];
+    const fs: StoreFs = {
+      readFile: () => Promise.reject(errnoError('ENOENT')),
+      writeFile: (_file, data) => {
+        written.push({ ms, data: String(data) });
+        return Promise.resolve();
+      },
+      rename: () => Promise.resolve(),
+      copyFile: () => Promise.resolve(),
+      unlink: () => Promise.resolve(),
+      mkdir: () => Promise.resolve(),
+    };
+    const { store } = await storeIn({ fs, debounceMs: 200, maxWaitMs: 1_000 });
+    await store.load();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    for (; ms < 2_500; ms += 100) {
+      store.set({ schemaVersion: 1, items: [String(ms)] });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(written.map((w) => w.ms)).toEqual([900, 1_900]);
+    // The changes stop: the last one follows after debounceMs.
+    await vi.advanceTimersByTimeAsync(200);
+    expect(written).toHaveLength(3);
+    expect(JSON.parse(written[2]?.data ?? '')).toEqual({ schemaVersion: 1, items: ['2400'] });
+    await store.close();
+  });
+
+  it('compact writes one line; a file with indentation is still read', async () => {
+    const { file, store } = await storeIn({ compact: true });
+    await writeFile(file, JSON.stringify({ schemaVersion: 1, items: ['old'] }, null, 2), 'utf8');
+    expect(await store.load()).toEqual({ schemaVersion: 1, items: ['old'] });
+    store.set({ schemaVersion: 1, items: ['a'] });
+    await store.close();
+    expect(await readFile(file, 'utf8')).toBe('{"schemaVersion":1,"items":["a"]}\n');
+  });
+
+  it('setTrusted skips the schema check, keeps the closed check', async () => {
+    let parses = 0;
+    const schema = v1Schema.refine(() => {
+      parses += 1;
+      return true;
+    });
+    const { file, store } = await storeIn({ schema });
+    await store.load();
+    store.setTrusted({ schemaVersion: 1, items: ['a'] });
+    expect(parses).toBe(0);
+    await store.close();
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ schemaVersion: 1, items: ['a'] });
+    expect(() => store.setTrusted({ schemaVersion: 1, items: [] })).toThrow(/closed/);
   });
 });

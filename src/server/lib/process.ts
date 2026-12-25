@@ -48,6 +48,11 @@ export interface RunFileOptions {
    * already aborted → nothing is started.
    */
   signal?: AbortSignal;
+  /**
+   * Text for the child's stdin (UTF-8, then EOF), e.g. a list too long for the command line (WP-167).
+   * Without it stdin is closed (`ignore`).
+   */
+  input?: string;
 }
 
 export interface RunFileResult {
@@ -233,7 +238,7 @@ export function runFile(
           env: options.env,
           shell: false,
           windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         }),
       );
     } catch (error) {
@@ -276,6 +281,13 @@ export function runFile(
     const timer = setTimeout(stop, options.timeoutMs);
     abortSignal?.addEventListener('abort', stop, { once: true });
 
+    if (options.input !== undefined && child.stdin !== null) {
+      // A child that ends without reading its input breaks the pipe (EPIPE): its exit code tells.
+      child.stdin.on('error', (error) => {
+        logger.debug({ pid: child.pid, code: errnoCode(error) }, 'runFile: stdin closed early');
+      });
+      child.stdin.end(options.input, 'utf8');
+    }
     child.stdout?.on('data', (chunk: Buffer) => {
       stdout.push(chunk);
     });
@@ -777,13 +789,35 @@ export interface GuiChild {
   unref(): void;
 }
 
+/** A program the user works in; `startedAt` null = unknown (then only the PID counts). */
+export interface UserProgram {
+  pid: number;
+  startedAt: Date | null;
+}
+
+/** Two readings of one creation time differ at most by this (Linux: whole seconds, lib/procfs.ts). */
+const START_TIME_TOLERANCE_MS = 1_000;
+/** More entries than this are not kept (ended console windows leave no exit event). */
+const USER_PROGRAMS_MAX = 200;
+
 /**
  * Security review WP-109: direct children of the server the user sees and works in – GUI programs of
- * `spawnGui`, the terminal emulator of the Linux console and shell window. The shutdown sweep
- * (`launcher/shutdown.ts`) never ends them: on Linux they stay children of the server (Windows starts
- * its console through `powershell.exe`, which the sweep skips by name).
+ * `spawnGui`, the terminal emulator of the Linux console and shell window and (WP-167) the console
+ * windows of Windows, direct children since ADR-326. Neither the shutdown sweep
+ * (`launcher/shutdown.ts`) nor the orchestrator of an update (`applyUpdate.ts`) ends them.
  */
-const keptUserPrograms = new Set<number>();
+const keptUserPrograms = new Map<number, Date | null>();
+
+/**
+ * Registers a program without an exit event (a console window of lib/consoleWindow.ts). It stays
+ * registered after its end; its start time tells it from a later process with the same PID.
+ */
+export function keepUserWindow(program: UserProgram): void {
+  keptUserPrograms.delete(program.pid);
+  keptUserPrograms.set(program.pid, program.startedAt);
+  const oldest = keptUserPrograms.keys().next().value;
+  if (keptUserPrograms.size > USER_PROGRAMS_MAX && oldest !== undefined) keptUserPrograms.delete(oldest);
+}
 
 /** Registers a started user program until its exit (no pid: nothing to keep). */
 export function keepUserProgram(child: {
@@ -792,15 +826,45 @@ export function keepUserProgram(child: {
 }): void {
   const pid = child.pid;
   if (pid === undefined) return;
-  keptUserPrograms.add(pid);
+  keptUserPrograms.set(pid, null);
   child.once('exit', () => {
     keptUserPrograms.delete(pid);
   });
 }
 
-/** PIDs of the user programs still running (see `keepUserProgram`). */
-export function userProgramPids(): number[] {
-  return [...keptUserPrograms];
+/** The registered user programs (see `keepUserProgram`, `keepUserWindow`). */
+export function userPrograms(): UserProgram[] {
+  return [...keptUserPrograms].map(([pid, startedAt]) => ({ pid, startedAt }));
+}
+
+/** Is `running` one of `programs` – the same PID and, when known, the same start time? */
+export function isUserProgram(
+  running: Pick<ProcessInfo, 'pid' | 'startedAt'>,
+  programs: readonly UserProgram[],
+): boolean {
+  return programs.some(
+    ({ pid, startedAt }) =>
+      pid === running.pid &&
+      (startedAt === null ||
+        Math.abs(startedAt.getTime() - running.startedAt.getTime()) <= START_TIME_TOLERANCE_MS),
+  );
+}
+
+/**
+ * The registered user programs that run now, all with their start time – for another process (the
+ * orchestrator of an update). Without a process list only those whose start time is known already.
+ */
+export async function runningUserPrograms(
+  options: ProcessQueryOptions = {},
+): Promise<{ pid: number; startedAt: Date }[]> {
+  const kept = userPrograms();
+  const listed = await queryProcesses({ pids: kept.map(({ pid }) => pid) }, options);
+  if (listed.kind === 'ok') {
+    return listed.processes
+      .filter((found) => isUserProgram(found, kept))
+      .map(({ pid, startedAt }) => ({ pid, startedAt }));
+  }
+  return kept.flatMap(({ pid, startedAt }) => (startedAt === null ? [] : [{ pid, startedAt }]));
 }
 
 /** Spawn seam of the GUI start (default: `child_process.spawn`). */

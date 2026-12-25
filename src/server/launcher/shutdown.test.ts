@@ -2,11 +2,12 @@ import { EventEmitter } from 'node:events';
 import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ProcessModule from '../lib/process';
+import { createConsoleLauncher } from '../system/console';
 import {
   childProcesses,
   keepUserProgram,
   killProcessTree,
-  userProgramPids,
+  userPrograms,
   type ProcessInfo,
 } from '../lib/process';
 import {
@@ -305,7 +306,7 @@ describe('killChildProcessTrees (taskkill /T /F of the remaining children)', () 
     await killChildProcessTrees({
       parentPid: 100,
       since,
-      userPrograms: [206],
+      userPrograms: [{ pid: 206, startedAt: null }],
       list: listed,
       kill,
       logger: silent,
@@ -314,11 +315,36 @@ describe('killChildProcessTrees (taskkill /T /F of the remaining children)', () 
     // The default comes from keepUserProgram: a started program counts until its exit.
     const exit: (() => void)[] = [];
     keepUserProgram({ pid: 206, once: (_event, listener) => exit.push(listener) });
-    expect(userProgramPids()).toContain(206);
+    expect(userPrograms().map(({ pid }) => pid)).toContain(206);
     await killChildProcessTrees({ parentPid: 100, since, list: listed, kill, logger: silent });
     expect(killed).toEqual([201, 201]);
     for (const listener of exit) listener();
-    expect(userProgramPids()).not.toContain(206);
+    expect(userPrograms().map(({ pid }) => pid)).not.toContain(206);
+  });
+
+  it('WP-167: spares a console window by PID and start time, not a later process with its PID', async () => {
+    const openedAt = new Date('2026-10-15T09:00:00.000Z');
+    const opened = await createConsoleLauncher({
+      platform: 'win32',
+      openWindow: () => Promise.resolve({ pid: 207, startedAt: openedAt }),
+    }).open({ executablePath: 'C:\\demo\\claude.exe', args: [], cwd: 'C:\\demo', env: {}, explicitEnv: {} });
+    expect(opened.kind).toBe('opened');
+    const killed: number[] = [];
+    const sweep = (startedAt: string) =>
+      killChildProcessTrees({
+        parentPid: 100,
+        since: new Date('2026-10-15T08:00:00.000Z'),
+        list: () => Promise.resolve({ kind: 'ok', processes: [child(207, 'claude.exe', startedAt)] }),
+        kill: (pid) => {
+          killed.push(pid);
+          return Promise.resolve();
+        },
+        logger: silent,
+      });
+    await sweep('2026-10-15T09:00:00.000Z');
+    expect(killed).toEqual([]);
+    await sweep('2026-10-15T09:30:00.000Z');
+    expect(killed).toEqual([207]);
   });
 
   it('ends nothing when the children cannot be listed (R2-02: unknown is not "none")', async () => {

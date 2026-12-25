@@ -24,6 +24,9 @@
  *   writes the list and the registry at once),
  *   `session.laterPrompt` `sendNow` (also a held one; its error is the command's), `discard`, `take`.
  * - Archiving and removing discard them, the emergency stop holds them (`stop`).
+ * - **Unreadable file (WP-167):** `EntryState.laterPromptsUnread` – unknown is not empty: the cache in the
+ *   registry stays, nothing is written, the file is read again after `LATER_PROMPT_RETRY_MS` and before
+ *   every command (which fails while it cannot be read).
  */
 import { LIMITS, type ClientId, type LaterPromptId } from '@shared/common';
 import { makeError, type ErrorPayload } from '@shared/errors';
@@ -35,7 +38,7 @@ import {
   type TranscriptItem,
 } from '@shared/model';
 import type { CommandOf, CommandResult } from '@shared/protocol';
-import { LIMIT_DEFER_MARGIN_MS, reachedLimit } from '../schedules/limits';
+import { LIMIT_DEFER_MARGIN_MS, reachedLimit } from './lib/limits';
 import { CommandError } from '../sync/ports';
 import { checkAttachments, checkPastes, materializeAttachments, type PromptAttachments } from './attachments';
 import { CONTINUE_CHUNK_MS } from './continuePlan';
@@ -142,8 +145,11 @@ export function armLaterPrompt(core: EngineCore, s: EntryState, minDelayMs = 0):
   s.laterTimer = null;
   if (core.shuttingDown() || s.removed) return;
   const next = s.laterPrompts.find((p) => p.held === null);
-  if (next === undefined) return;
-  const wait = Math.max(minDelayMs, Date.parse(next.sendAt) - core.now().getTime(), 0);
+  if (next === undefined && s.laterPromptsUnread === null) return;
+  const wait =
+    next === undefined
+      ? LATER_PROMPT_RETRY_MS
+      : Math.max(minDelayMs, Date.parse(next.sendAt) - core.now().getTime(), 0);
   s.laterTimer = core.timers.setTimeout(
     () => {
       s.laterTimer = null;
@@ -174,6 +180,10 @@ function holdLate(core: EngineCore, s: EntryState, late: readonly LaterPrompt[])
 
 async function fireLaterPrompts(core: EngineCore, s: EntryState): Promise<void> {
   if (core.shuttingDown() || s.removed) return;
+  if (s.laterPromptsUnread !== null) {
+    await restoreLaterPrompts(core, s);
+    return;
+  }
   const now = core.now();
   const due = s.laterPrompts.filter((p) => p.held === null && Date.parse(p.sendAt) <= now.getTime());
   if (due.length === 0) {
@@ -352,33 +362,52 @@ export async function sendLaterPrompt(
 
 // ---- server start, archive, emergency stop ----
 
+/** A function: re-read after every await. */
+function unreadOf(s: EntryState): { stopped: boolean } | null {
+  return s.laterPromptsUnread;
+}
+
 /**
  * Server start (after the entry's recovery): loads the list of an entry whose cache says it has one, holds
  * what is more than the grace late (with a notice), drops it for an archived entry, fixes a stale cache
- * and arms the timer. Never rejects.
+ * and arms the timer. An unreadable file: see the file comment (this function is the later try, too).
+ * Never rejects.
  */
 export async function restoreLaterPrompts(core: EngineCore, s: EntryState): Promise<void> {
   const entry = s.entry;
   if (entry.laterPromptAt === null && entry.laterPromptsHeld === 0) return;
-  let list: LaterPrompt[] = [];
+  const retry = s.laterPromptsUnread !== null;
+  s.laterPromptsUnread ??= { stopped: false };
+  let list: LaterPrompt[];
   try {
     list = (await core.stores.laterPrompts?.load(s.id))?.prompts ?? [];
   } catch (error) {
     core.log.warn({ err: error, entryId: s.id }, 'messages scheduled for later could not be loaded');
+    if (unreadOf(s) !== null) armLaterPrompt(core, s);
+    return;
   }
-  if (s.removed) return;
+  // Read or discarded by another call meanwhile.
+  const unread = unreadOf(s);
+  if (s.removed || unread === null) return;
+  const { stopped } = unread;
+  s.laterPromptsUnread = null;
   if (s.entry.archived) {
     s.laterPrompts = [];
     if (list.length > 0) save(core, s);
     syncCache(s);
     return;
   }
+  if (stopped) list = list.map((p) => (p.held === null ? { ...p, held: 'stop' as const } : p));
   const now = core.now().getTime();
   const late = list.filter((p) => p.held === null && now - Date.parse(p.sendAt) > LIMITS.laterPromptGraceMs);
   const ids = new Set(late.map((p) => p.id));
   s.laterPrompts = byDue(list.map((p) => (ids.has(p.id) ? { ...p, held: 'late' as const } : p)));
-  if (late.length > 0) save(core, s);
+  if (late.length > 0 || stopped) save(core, s);
   syncCache(s);
+  // The view was built without them.
+  if (retry) {
+    s.emit([{ op: 'detail.patch', patch: { laterPrompts: s.laterPrompts.map(laterPromptViewOf) } }]);
+  }
   for (const prompt of late) {
     core.log.info(
       { entryId: s.id, laterId: prompt.id, sendAt: prompt.sendAt },
@@ -389,15 +418,26 @@ export async function restoreLaterPrompts(core: EngineCore, s: EntryState): Prom
   armLaterPrompt(core, s);
 }
 
+/** Before a command changes the list: it is known (WP-167). Throws while the file is unreadable. */
+async function assertLaterPromptsKnown(core: EngineCore, s: EntryState): Promise<void> {
+  if (s.laterPromptsUnread === null) return;
+  await restoreLaterPrompts(core, s);
+  if (unreadOf(s) !== null) {
+    throw commandError('INTERNAL_ERROR', { reason: 'later_prompts_unreadable' });
+  }
+}
+
 /** Archiving (inside its lock): the messages scheduled for later are discarded. */
 export function discardLaterPrompts(core: EngineCore, s: EntryState): void {
   if (s.laterPrompts.length === 0 && s.entry.laterPromptAt === null && s.entry.laterPromptsHeld === 0) return;
+  s.laterPromptsUnread = null;
   core.log.info({ entryId: s.id, count: s.laterPrompts.length }, 'messages scheduled for later discarded');
   setLaterPrompts(core, s, []);
 }
 
 /** The emergency stop: every message still waiting is held (`stop`) – only "Send now" or "Discard" then. */
 export function holdLaterPrompts(core: EngineCore, s: EntryState): void {
+  if (s.laterPromptsUnread !== null) s.laterPromptsUnread.stopped = true;
   if (!s.laterPrompts.some((p) => p.held === null)) return;
   setLaterPrompts(
     core,
@@ -418,6 +458,7 @@ export async function schedulePrompt(
   s: EntryState,
   cmd: CommandOf<'session.schedulePrompt'>,
 ): Promise<CommandResult<'session.schedulePrompt'>> {
+  await assertLaterPromptsKnown(core, s);
   const assertRoom = (): void => {
     if (s.laterPrompts.length + sendingCount(s) >= LIMITS.laterPromptsMax) {
       throw commandError('VALIDATION_FAILED', { field: 'laterPrompts', reason: 'max' });
@@ -483,6 +524,7 @@ export async function laterPromptAction(
   since: StopEpoch,
   clientId: ClientId,
 ): Promise<CommandResult<'session.laterPrompt'>> {
+  await assertLaterPromptsKnown(core, s);
   const prompt = s.laterPrompts.find((p) => p.id === cmd.laterId);
   if (prompt === undefined) throw unknownLater();
   switch (cmd.action) {

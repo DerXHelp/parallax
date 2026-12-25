@@ -496,6 +496,32 @@ describe('createTerminalService – attach and output (WP-99)', () => {
     second.conn.handle({ type: 'attach', terminalId: info.terminalId, cols: 80, rows: 24 });
     expect(second.sink.text(0)).toBe(`${PROMPT}while away`);
   });
+
+  it('a query is answered once: the first attach gets it, a later replay does not (WP-167)', async () => {
+    const { connect, open, timers, lastPty } = setup();
+    const attach = (client: ReturnType<typeof connect>, terminalId: string) => {
+      client.conn.handle({ type: 'attach', terminalId, cols: 80, rows: 24 });
+    };
+    const first = connect();
+    const info = await open(first);
+    // Before any window is attached: the shell still waits for the answer.
+    lastPty().emit('a\u001b[6n');
+    timers.advance(POLL_ACTIVE_MS);
+    attach(first, info.terminalId);
+    expect(first.sink.text(0)).toBe(`${PROMPT}a\u001b[6n`);
+    // Seen live by the first window, then once more while nobody looks.
+    lastPty().emit('b\u001b[c');
+    timers.advance(POLL_ACTIVE_MS);
+    first.conn.disconnect();
+    lastPty().emit('d\u001b[5n');
+    timers.advance(POLL_IDLE_MS);
+    const second = connect();
+    attach(second, info.terminalId);
+    expect(second.sink.text(0)).toBe(`${PROMPT}abd\u001b[5n`);
+    const third = connect();
+    attach(third, info.terminalId);
+    expect(third.sink.text(0)).toBe(`${PROMPT}abd`);
+  });
 });
 
 describe('createTerminalService – backpressure (WP-99)', () => {

@@ -546,7 +546,8 @@ Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmeld
   `%LOCALAPPDATA%\Parallax\backups\<alt>-zu-<neu>-<zeit>\`; die drei jüngsten Sicherungen bleiben.
 - **Zurück:** Die vorige Version bleibt installiert: Einstellungen → „Updates“ → „Zurück zu <version>“. Speichert die
   ältere Version Daten anders, spielt Parallax nach Rückfrage die Sicherung vom Wechsel ein. Ohne die App:
-  `parallax.cmd --use <version>`.
+  `parallax.cmd --use <version>`; speichert sie Daten anders, verlangt das zusätzlich `--allow-downgrade`.
+- **Beschädigte Installation:** Den Installer einfach noch einmal ausführen, er repariert sie.
 
 ## Einstellungen
 Zahnrad → „Einstellungen…“ öffnet die Einstellungen in diesen Bereichen:

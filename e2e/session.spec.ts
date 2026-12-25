@@ -61,14 +61,18 @@ test('stop: the Stop button interrupts a running turn', async ({ app, server }) 
   await expect(session.composerRoot.locator('[data-action="stop"]')).toHaveCount(0);
   await expect(session.header).not.toHaveAttribute('data-status', 'working');
   await expect(session.transcript.locator('[data-item-kind="turn_result"]')).toContainText('Interrupted');
-  // The text does not grow any more.
-  const before =
-    (await session.transcript.locator('[data-item-kind="assistant_text"]').last().textContent()) ?? '';
-  await app.page.waitForTimeout(1000);
-  const after =
-    (await session.transcript.locator('[data-item-kind="assistant_text"]').last().textContent()) ?? '';
-  expect(after).toBe(before);
-  expect(after).not.toContain('Line 100');
+  // The text does not grow any more: a second slow answer streams at the same pace (200 ms a line), so
+  // a first turn that still ran would have added lines while the second one wrote five.
+  const stopped = answer.first();
+  const before = (await stopped.textContent()) ?? '';
+  expect(before).not.toContain('Line 100');
+  await session.send(SLOW);
+  await expect(session.transcript.locator('[data-item-kind="assistant_text"]').nth(1)).toContainText(
+    'Line 5 of a slow answer',
+  );
+  expect(await stopped.textContent()).toBe(before);
+  await session.composerRoot.locator('[data-action="stop"]').click();
+  await expect(session.composerRoot.locator('[data-action="stop"]')).toHaveCount(0);
 });
 
 test('Esc in the empty composer stops; a draft survives a reload (R2W-07 e)', async ({ app, server }) => {

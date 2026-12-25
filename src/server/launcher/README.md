@@ -65,9 +65,20 @@ Auftrag, Bedienung und Entscheidungen: `docs/wp/WP-21.md`; Chrome statt Edge: `d
 | `release.ts` (WP-85) | `releaseInfoSchema`, `readReleaseInfo`, `ReleaseInfoError`, `verifyReleaseSignature`, `RELEASE_PUBLIC_KEYS`, `RELEASE_FILE`, `RELEASE_SIGNATURE_FILE`, `AGENT_SDK_PACKAGE` | `release.json` eines Release-Pakets (unsigniert von `scripts/release-pack.ts`, signiert in der CI); Ed25519 über die genauen Bytes, öffentlicher Schlüssel als JWK `x` |
 | `packageFiles.ts` (WP-85) | `walkPackage`, `hashFiles`, `sha256File`, `comparePackageFiles` | nur normale Dateien (keine Links, Junctions, Hardlinks, Datenströme, Namen nur in Groß-/Kleinschreibung verschieden), SHA-256 je Datei; Vergleich mit der Liste in `release.json` (auch für den Installer, WP-86) |
 | `applyUpdate.ts` (WP-87b) | `runApplyUpdate(request, deps)`, `ApplyUpdateDeps`, `ApplyUpdateRequest`, `createNodeApplyUpdateDeps`, `openUpdateLog`, `failureNotification`, `restartFailedReason`, `PRE_HANDSHAKE_BUDGET_MS`, `UPDATE_LOGS_KEPT` | Orchestrator eines Versionswechsels (`--apply-update`, läuft als Code der alten Version): Sperren `launch`/`install`, Prüfen vor dem Handschlag, `PARALLAX-APPLY-READY`/`-FAILED <reason>` als einzige stdout-Zeile, Warten auf das Ende des alten Servers (Kill nur bei passender Startzeit), volle Prüfung, Sicherung (Restore-Modus), Marker `pending`, Umschalten, Start per `launchLocked`, automatischer Rückweg, Benachrichtigung; Protokoll `<home>\logs\update-<zeit>.log` (fünf bleiben) |
+| `restoreJournal.ts` (WP-167) | `resolveRestoreJournal`, `restoreData`, `saveTranscriptTails` | Journal des Wiederherstellens, siehe unten |
 | `backupStep.ts` (WP-86/87b) | `backupBeforeStart(home, buildId, {now?, installedVersion?})`, `versionOfBuildId` | Sicherung bei neuer Build-ID; im Paket-Modus schreibt eine gespeicherte Sicherung den Marker `installed` (`update-result.json`) |
 
-**Update in der App (WP-87b, `docs/wp/WP-87b.md`):** `--apply-update=<v> --wait-pid=<pid> [--restore]` (nur mit
+**Wiederherstellen mit Journal (WP-167, `restoreJournal.ts`):** Vor dem Zurückspielen einer Sicherung schreibt der
+Orchestrator `<home>\restore-journal.json` (zod-geprüft, nur Namen von Sicherungen) und sichert die Enden der Transkripte
+(`<sicherung>\tails\`). Reihenfolge des Rückwegs: Journal → `current.json` → Daten → `last-version.json` → Journal
+löschen. Findet der nächste Start ein Journal, vollendet er den Vorgang oder nimmt ihn zurück, bevor er selbst sichert;
+geht das nicht, startet kein Server (`blocked` → `server_start_failed`).
+
+**Geöffnete Konsolenfenster (WP-167):** Vom Nutzer geöffnete Fenster sind seit ADR-326 direkte Kinder des Servers.
+`lib/process.ts` merkt sie als PID + Startzeit; „Server beenden“ und `killOldServer` verschonen sie. An den Orchestrator
+gehen sie als `--spare=<pid>:<startzeit>,…`; ohne passende Startzeit schützt der Eintrag nichts.
+
+**Update in der App (WP-87b, `docs/wp/WP-87b.md`):** `--apply-update=<v> --wait-pid=<pid> [--restore] [--spare=…]` (nur mit
 `--install-root`, nicht mit `--open`/`--autostart`/`--print-url`) verzweigt in `cli.ts` vor dem Start in den
 Orchestrator. `launchLocked` ist der Start ohne eigene Start-Sperre (die hält der Orchestrator), `tryDirectoryLock`
 ein einzelner Sperrversuch. `createServerShutdown({sparePids})` und `killChildProcessTrees({except})` verschonen den

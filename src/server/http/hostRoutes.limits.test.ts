@@ -102,6 +102,33 @@ describe('forwarder routes: limits against a slow or hostile computer (WP-82 rev
     expect((await first).statusCode).toBe(502);
   });
 
+  it('WP-167: an error answer or a body that never comes is given up after readMs', async () => {
+    for (const status of [200, 500]) {
+      const body = new PassThrough();
+      const fake = await routes(
+        () => Promise.resolve({ status, headers: { 'content-type': 'text/plain' }, body }),
+        { forward: { readMs: 100 } },
+      );
+      // Always something, never enough: only a limit for the whole read ends it.
+      const trickle = setInterval(() => {
+        if (status === 500) body.write('{');
+      }, 20);
+      try {
+        const response = await fake.app.inject({
+          method: 'GET',
+          url: `/api/hosts/${fake.host.hostId}/blob/${BLOB}`,
+        });
+        expect(response.json()).toEqual({
+          code: 'HOST_UNREACHABLE',
+          params: { reason: status === 200 ? 'timeout' : 'status_500' },
+        });
+        expect(body.destroyed).toBe(true);
+      } finally {
+        clearInterval(trickle);
+      }
+    }
+  });
+
   it('a body that trickles below the minimum rate is cut', async () => {
     const body = new PassThrough();
     const fake = await routes(

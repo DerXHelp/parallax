@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { POSIX_PATHS, WIN32_PATHS, type PathRules } from '@shared/paths';
@@ -208,5 +208,25 @@ describe('git.branches {cwd} (WP-161, plan form without a session)', () => {
     await expect(
       handler.handle({ name: 'git.branches', entryId: sampleId('en', 2) }, CTX),
     ).rejects.toMatchObject({ error: { code: 'ENTRY_NOT_FOUND' } });
+  });
+});
+
+describe('git.diff {onlySessionFiles} behind a link (WP-167)', () => {
+  it("files the session names through the link count as the session's files", async () => {
+    const repo = await createTestRepo();
+    await repo.write('mine.txt', 'm\n');
+    await repo.write('other.txt', 'o\n');
+    const link = path.join(await makeTempHome('link-'), 'linked');
+    await symlink(repo.root, link, 'junction');
+    const { deps } = depsWith(repo.runner, {
+      env: repo.env,
+      entry: { cwd: link, worktree: null, baseSha: null },
+    });
+    deps.sessionFiles = () => Promise.resolve([path.join(link, 'mine.txt')]);
+    const result = (await createGitCommands(deps).handle(
+      { name: 'git.diff', entryId: SAMPLE_IDS.entry, scope: 'uncommitted', onlySessionFiles: true },
+      CTX,
+    )) as { files: { path: string }[] };
+    expect(result.files.map((file) => file.path)).toEqual(['mine.txt']);
   });
 });

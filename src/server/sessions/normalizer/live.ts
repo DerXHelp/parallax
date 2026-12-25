@@ -158,11 +158,6 @@ const LIFECYCLE_CAPABILITY = 'msg_lifecycle_v1';
 /** WP-64: own prompt uuids kept for the replay filter (far more than a session sends per process). */
 const OWN_PROMPTS_LIMIT = 5_000;
 
-interface ItemEntry {
-  item: TranscriptItem;
-  conversationId: ConversationId;
-}
-
 interface StreamInfo {
   messageId: string;
   model: string | null;
@@ -211,7 +206,15 @@ function turnOutcome(r: SdkResultMessage): TurnResultItem['outcome'] {
 class LiveNormalizerImpl implements LiveNormalizer {
   private conversationId: ConversationId;
   private nextOrder: number;
-  private readonly items = new Map<string, ItemEntry>();
+  /** The items of the current conversation. */
+  private readonly items = new Map<string, TranscriptItem>();
+  /**
+   * WP-167: ids of the items of conversations ended by a reset (`/clear`) – only the ids, so the memory
+   * of a long process does not grow with its finished conversations. Late updates of them are dropped.
+   */
+  private readonly retiredItems = new Set<string>();
+  /** WP-167: toolUseId → parentToolUseId of their tool calls. */
+  private readonly retiredCalls = new Map<string, string | null>();
   /** toolUseId → item id of the tool_call. */
   private readonly toolCalls = new Map<string, string>();
   /** message.id → number of content blocks seen in final assistant messages (blockIndex). */
@@ -355,7 +358,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
     const out = this.begin();
     const call = this.toolCall(toolUseId);
     if (call === null) {
-      this.pendingDecisions.set(toolUseId, ref);
+      if (this.retiredCalls.has(toolUseId)) bump(this.ignored, 'staleConversation');
+      else this.pendingDecisions.set(toolUseId, ref);
       return this.end(out);
     }
     this.put({ ...call, decision: ref, status: statusAfterDecision(call, ref) }, out);
@@ -366,9 +370,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
     const out = this.begin();
     this.closeStreaming(out);
     if (reason === 'process_exit') {
-      for (const entry of this.items.values()) {
-        const item = entry.item;
-        if (entry.conversationId !== this.conversationId || item.kind !== 'tool_call') continue;
+      for (const item of [...this.items.values()]) {
+        if (item.kind !== 'tool_call') continue;
         if (['pending', 'awaiting_decision', 'running', 'background'].includes(item.status)) {
           this.put({ ...item, status: 'interrupted' }, out);
         }
@@ -390,6 +393,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
   }
 
   startConversation(conversationId: ConversationId, nextOrder: number): void {
+    this.retireItems();
     this.conversationId = conversationId;
     this.nextOrder = nextOrder;
     this.lastCostTotal = null;
@@ -409,13 +413,29 @@ class LiveNormalizerImpl implements LiveNormalizer {
         event: 'conversation_reset',
         trigger: reset.trigger,
       };
-      this.items.set(item.id, { item, conversationId });
+      this.retiredItems.delete(item.id);
+      this.items.set(item.id, item);
       this.queued.push({ op: 'item.upsert', item });
     }
   }
 
   claimOrder(): number {
     return this.nextOrder++;
+  }
+
+  /** The conversation is over: its items stay known by id only. */
+  private retireItems(): void {
+    for (const [id, item] of this.items) {
+      this.retiredItems.add(id);
+      if (item.kind === 'tool_call') this.retiredCalls.set(item.toolUseId, item.parentToolUseId);
+    }
+    this.items.clear();
+    this.toolCalls.clear();
+  }
+
+  /** An item with this id was seen – in this conversation or an ended one. */
+  private seen(id: string): boolean {
+    return this.items.has(id) || this.retiredItems.has(id);
   }
 
   // ---- Output plumbing ----
@@ -442,8 +462,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
 
   /** Item base; keeps the `order` of an existing item of the current conversation. */
   private base(id: string, at: string, parentToolUseId: string | null): ItemBase {
-    const existing = this.items.get(id);
-    const order = existing?.conversationId === this.conversationId ? existing.item.order : this.nextOrder++;
+    const order = this.items.get(id)?.order ?? this.nextOrder++;
     return { id, order, at, parentToolUseId };
   }
 
@@ -462,18 +481,27 @@ class LiveNormalizerImpl implements LiveNormalizer {
 
   /** Store an item and emit `item.upsert` – unless it belongs to an older conversation (R0-05f). */
   private put(item: TranscriptItem, out: Out): void {
-    const existing = this.items.get(item.id);
-    const conversationId = existing?.conversationId ?? this.conversationId;
-    this.items.set(item.id, { item, conversationId });
+    if (this.retiredItems.has(item.id)) {
+      if (item.kind === 'tool_call') this.retiredCalls.set(item.toolUseId, item.parentToolUseId);
+      bump(this.ignored, 'staleConversation');
+      return;
+    }
+    this.items.set(item.id, item);
     if (item.kind === 'tool_call') this.toolCalls.set(item.toolUseId, item.id);
-    if (conversationId === this.conversationId) out.ops.push({ op: 'item.upsert', item });
-    else bump(this.ignored, 'staleConversation');
+    out.ops.push({ op: 'item.upsert', item });
+  }
+
+  /** An update of an item of an ended conversation (retry series, hook, held message): dropped, counted. */
+  private staleUpdate(id: string | null | undefined): boolean {
+    if (id === null || id === undefined || !this.retiredItems.has(id)) return false;
+    bump(this.ignored, 'staleConversation');
+    return true;
   }
 
   private toolCall(toolUseId: string): ToolCallItem | null {
     const id = this.toolCalls.get(toolUseId);
-    const entry = id === undefined ? undefined : this.items.get(id);
-    return entry?.item.kind === 'tool_call' ? entry.item : null;
+    const item = id === undefined ? undefined : this.items.get(id);
+    return item?.kind === 'tool_call' ? item : null;
   }
 
   /**
@@ -560,7 +588,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
           return;
         }
         const id = blockItemId(messageId, start.data.index);
-        if (this.items.has(id)) return;
+        if (this.seen(id)) return;
         const block = start.data.content_block;
         if (!isStreamableBlock(block)) {
           // Not streamed as an item: the final assistant message creates it.
@@ -633,15 +661,13 @@ class LiveNormalizerImpl implements LiveNormalizer {
     },
     out: Out,
   ): void {
-    const entry = this.items.get(id);
-    if (entry === undefined || !this.streaming.has(id) || entry.conversationId !== this.conversationId)
-      return;
-    const item = entry.item;
+    const item = this.items.get(id);
+    if (item === undefined || !this.streaming.has(id)) return;
     switch (delta.type) {
       case 'text_delta': {
         const append = delta.text ?? '';
         if (append === '' || item.kind !== 'assistant_text') return;
-        this.items.set(id, { ...entry, item: { ...item, text: item.text + append } });
+        this.items.set(id, { ...item, text: item.text + append });
         out.ops.push({ op: 'item.delta', itemId: id, field: 'text', append });
         return;
       }
@@ -649,10 +675,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
         if (item.kind !== 'thinking') return;
         const append = this.clip(item.text.text.length, delta.thinking ?? '');
         if (append === '') return;
-        this.items.set(id, {
-          ...entry,
-          item: { ...item, text: { ...item.text, text: item.text.text + append } },
-        });
+        this.items.set(id, { ...item, text: { ...item.text, text: item.text.text + append } });
         out.ops.push({ op: 'item.delta', itemId: id, field: 'thinking', append });
         return;
       }
@@ -661,7 +684,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
         const partial = item.inputPartial ?? '';
         const append = this.clip(partial.length, delta.partial_json ?? '');
         if (append === '') return;
-        this.items.set(id, { ...entry, item: { ...item, inputPartial: partial + append } });
+        this.items.set(id, { ...item, inputPartial: partial + append });
         out.ops.push({ op: 'item.delta', itemId: id, field: 'inputPartial', append });
         return;
       }
@@ -682,9 +705,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
   private closeStreaming(out: Out): void {
     for (const id of [...this.streaming]) {
       this.streaming.delete(id);
-      const entry = this.items.get(id);
-      if (entry?.conversationId !== this.conversationId) continue;
-      const item = entry.item;
+      const item = this.items.get(id);
+      if (item === undefined) continue;
       if (item.kind === 'assistant_text') this.put({ ...item, streaming: false, aborted: true }, out);
       else if (item.kind === 'thinking')
         this.put({ ...item, streaming: false, text: capText(item.text.text, this.ctx) }, out);
@@ -750,7 +772,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
               : { command: a.local_command_run.command, args: a.local_command_run.args ?? '' },
         },
         this.ctx,
-        existing?.item,
+        existing,
       );
       if (final.kind === 'unknown') {
         this.countUnknown(`assistant/block:${final.blockType}`);
@@ -843,12 +865,13 @@ class LiveNormalizerImpl implements LiveNormalizer {
       const ids = this.frames.get(uuid) ?? [uuid];
       this.frames.delete(uuid);
       for (const id of ids) {
-        const entry = this.items.get(id);
-        if (entry === undefined) continue;
+        this.retiredItems.delete(id);
+        const item = this.items.get(id);
+        if (item === undefined) continue;
         this.items.delete(id);
         this.streaming.delete(id);
-        if (entry.item.kind === 'tool_call') this.toolCalls.delete(entry.item.toolUseId);
-        if (entry.conversationId === this.conversationId) out.ops.push({ op: 'item.remove', itemId: id });
+        if (item.kind === 'tool_call') this.toolCalls.delete(item.toolUseId);
+        out.ops.push({ op: 'item.remove', itemId: id });
       }
     }
   }
@@ -925,7 +948,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
           this.createPrompt(uuid, out);
           return;
         }
-        if (uuid !== undefined && this.items.has(uuid)) return;
+        if (uuid !== undefined && this.seen(uuid)) return;
         this.put(
           userMessageItem(this.uuidBase(uuid, at), capText(kind.text, this.ctx), {
             attachments: content.images,
@@ -947,10 +970,12 @@ class LiveNormalizerImpl implements LiveNormalizer {
    */
   private remotePrompt(u: SdkUserMessage, receivedAt: Date, out: Out): boolean {
     const uuid = u.uuid;
-    if (u.origin?.kind !== 'human' || uuid === undefined || (u.parent_tool_use_id ?? null) !== null) return false;
-    if (this.ownPrompts.has(uuid) || this.pendingPrompts.has(uuid) || this.items.has(uuid)) return false;
+    if (u.origin?.kind !== 'human' || uuid === undefined || (u.parent_tool_use_id ?? null) !== null)
+      return false;
+    if (this.ownPrompts.has(uuid) || this.pendingPrompts.has(uuid) || this.seen(uuid)) return false;
     const content = userContent(u.message.content, this.ctx);
-    if (content.toolResults.length > 0 || (content.text.trim() === '' && content.images.length === 0)) return false;
+    if (content.toolResults.length > 0 || (content.text.trim() === '' && content.images.length === 0))
+      return false;
     const kind = classifyUserText(content.text, { originKind: 'human', parentToolUseId: null });
     if (kind.kind !== 'prompt') return false;
     this.put(
@@ -968,7 +993,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
   private applyToolResult(pending: PendingResult, out: Out): void {
     const call = this.toolCall(pending.block.tool_use_id);
     if (call === null) {
-      this.pendingResults.set(pending.block.tool_use_id, pending);
+      if (this.retiredCalls.has(pending.block.tool_use_id)) bump(this.ignored, 'staleConversation');
+      else this.pendingResults.set(pending.block.tool_use_id, pending);
       return;
     }
     this.streaming.delete(call.id);
@@ -979,7 +1005,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
     const prompt = this.pendingPrompts.get(uuid);
     if (prompt === undefined) return;
     this.pendingPrompts.delete(uuid);
-    if (this.items.has(uuid)) return;
+    if (this.seen(uuid)) return;
     this.put(
       userMessageItem(this.base(uuid, prompt.at.toISOString(), null), capText(prompt.text, this.ctx), {
         attachments: prompt.attachments,
@@ -1190,15 +1216,16 @@ class LiveNormalizerImpl implements LiveNormalizer {
           invalid();
           return;
         }
+        if (this.staleUpdate(this.retryItemId)) return;
         const existing = this.retryItemId === null ? undefined : this.items.get(this.retryItemId);
         if (this.retryItemId === null) out.signals.push({ type: 'retry', active: true });
         const base =
           existing === undefined
             ? this.uuidBase(msg.uuid, at)
             : {
-                id: existing.item.id,
-                order: existing.item.order,
-                at: existing.item.at,
+                id: existing.id,
+                order: existing.order,
+                at: existing.at,
                 parentToolUseId: null,
               };
         this.retryItemId = base.id;
@@ -1227,7 +1254,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
           return;
         }
         const known = this.hooks.get(h.data.hook_id);
-        const existing = known === undefined ? undefined : this.items.get(known)?.item;
+        if (this.staleUpdate(known)) return;
+        const existing = known === undefined ? undefined : this.items.get(known);
         const prev = existing?.kind === 'system' && existing.event === 'hook' ? existing : null;
         const base =
           prev === null
@@ -1309,7 +1337,7 @@ class LiveNormalizerImpl implements LiveNormalizer {
         const reason = (p.data.decision_reason ?? '').trim();
         this.put(
           {
-            ...this.uuidBase(msg.uuid, at, call?.parentToolUseId ?? null),
+            ...this.uuidBase(msg.uuid, at, call?.parentToolUseId ?? this.retiredCalls.get(toolUseId) ?? null),
             kind: 'system',
             event: 'permission_denied',
             toolName: p.data.tool_name ?? '',
@@ -1602,9 +1630,18 @@ class LiveNormalizerImpl implements LiveNormalizer {
           return;
         }
         const sent = f.data.sent_count;
-        const sentCount = sent === undefined || !Number.isFinite(sent) ? missingCount : Math.max(missingCount, Math.trunc(sent));
+        const sentCount =
+          sent === undefined || !Number.isFinite(sent)
+            ? missingCount
+            : Math.max(missingCount, Math.trunc(sent));
         this.put(
-          { ...this.uuidBase(msg.uuid, at), kind: 'system', event: 'attachments_missing', sentCount, missingCount },
+          {
+            ...this.uuidBase(msg.uuid, at),
+            kind: 'system',
+            event: 'attachments_missing',
+            sentCount,
+            missingCount,
+          },
           out,
         );
         return;
@@ -1672,7 +1709,11 @@ class LiveNormalizerImpl implements LiveNormalizer {
   private putModelFallback(
     uuid: string | undefined,
     at: string,
-    data: { original_model?: string | undefined; fallback_model?: string | undefined; content?: string | undefined },
+    data: {
+      original_model?: string | undefined;
+      fallback_model?: string | undefined;
+      content?: string | undefined;
+    },
     out: Out,
   ): void {
     this.put(
@@ -1692,7 +1733,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
   private onPeerHold(data: SdkPeerMessageHold, uuid: string | undefined, at: string, out: Out): void {
     const key = data.message_uuid ?? '';
     const knownId = key === '' ? undefined : this.peerHolds.get(key);
-    const known = knownId === undefined ? undefined : this.items.get(knownId)?.item;
+    if (this.staleUpdate(knownId)) return;
+    const known = knownId === undefined ? undefined : this.items.get(knownId);
     const prev = known?.kind === 'system' && known.event === 'peer_message_hold' ? known : null;
     const base = prev === null ? this.uuidBase(uuid, at) : this.base(prev.id, at, null);
     if (key !== '') this.peerHolds.set(key, base.id);
@@ -1832,7 +1874,12 @@ class LiveNormalizerImpl implements LiveNormalizer {
     }
     const task = patch(base);
     this.tasks.set(taskId, { toolUseId: tuid, task });
-    if (call === null) return { matched: false, task };
+    if (call === null) {
+      // The call of an ended conversation: its late notification belongs to no item of this one.
+      const stale = tuid !== null && this.retiredCalls.has(tuid);
+      if (stale) bump(this.ignored, 'staleConversation');
+      return { matched: stale, task };
+    }
     this.put({ ...call, task, status: statusWithTask(call, task) }, out);
     return { matched: true, task };
   }
@@ -1882,9 +1929,8 @@ class LiveNormalizerImpl implements LiveNormalizer {
     const id = this.retryItemId;
     if (id === null) return;
     this.retryItemId = null;
-    const entry = this.items.get(id);
-    if (entry?.item.kind === 'system' && entry.item.event === 'api_retry')
-      this.put({ ...entry.item, active: false }, out);
+    const item = this.items.get(id);
+    if (item?.kind === 'system' && item.event === 'api_retry') this.put({ ...item, active: false }, out);
     out.signals.push({ type: 'retry', active: false });
   }
 

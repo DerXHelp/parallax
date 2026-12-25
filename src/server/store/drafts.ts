@@ -15,7 +15,7 @@ import { logger as rootLogger } from '../lib/logger';
 import { fsErrorCode } from '../lib/paths';
 import type { DraftStore } from '../sync/ports';
 import { entryDir } from './decisions';
-import { fileTimestamp, type StoreWarningSink } from './jsonStore';
+import { READ_RETRY_MS, fileTimestamp, type StoreWarningSink } from './jsonStore';
 
 /**
  * WP-77 (ADR-210): the synchronized composer draft per entry, `entries/<entryId>/draft.json`
@@ -25,7 +25,8 @@ import { fileTimestamp, type StoreWarningSink } from './jsonStore';
  * (`draft.json.corrupt-<time>-<rand>`, host warning STORE_CORRUPT_QUARANTINED) and counts as "no
  * draft". A file of a newer schema version is left untouched (R1-06): no draft, nothing written or
  * deleted for that entry, host warning STORE_VERSION_TOO_NEW – the server still starts (a draft is
- * no reason to stop it). Nothing is written before the file was read.
+ * no reason to stop it). Nothing is written before the file was read; `load()` rejects while it is
+ * unreadable (WP-167).
  */
 export const DRAFT_FILE = 'draft.json';
 /** Max delay between `save()` and the write. */
@@ -40,6 +41,8 @@ export interface DraftStoreOptions {
   home: string;
   warnings?: StoreWarningSink;
   debounceMs?: number;
+  /** WP-167: a value waits this long for an unreadable file before the next try (default READ_RETRY_MS). */
+  readRetryMs?: number;
   fs?: FsOps;
   retryDelaysMs?: readonly number[];
   now?: () => Date;
@@ -84,6 +87,7 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
   const now = options.now ?? (() => new Date());
   const log = (options.logger ?? rootLogger).child({ module: 'drafts' });
   const slots = new Map<EntryId, Slot>();
+  const readRetryMs = options.readRetryMs ?? READ_RETRY_MS;
   let closed = false;
 
   const slotFor = (entryId: EntryId): Slot => {
@@ -122,16 +126,22 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
     }
   };
 
-  /** Reads and checks the file; every problem ends as "no draft" (never rejects). */
+  /**
+   * Reads and checks the file; a missing, corrupt or newer one ends as "no draft". WP-167: any other read
+   * error rejects (the content is unknown, not empty) and the next access reads again.
+   */
   const readFile = async (entryId: EntryId, slot: Slot): Promise<Draft | null> => {
     const file = draftPath(options.home, entryId);
     let text: string;
     try {
       text = await withFsRetry(() => fs.readFile(file), retryDelays);
     } catch (error) {
-      slot.read = true;
-      if (fsErrorCode(error) !== 'ENOENT') log.warn({ err: error, entryId }, 'draft file unreadable');
-      return null;
+      if (fsErrorCode(error) === 'ENOENT') {
+        slot.read = true;
+        return null;
+      }
+      log.warn({ err: error, entryId }, 'draft file unreadable');
+      throw error;
     }
     slot.read = true;
     let raw: unknown;
@@ -193,10 +203,29 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
     await writeFileAtomic(file, `${JSON.stringify(data, null, 2)}\n`, { fs, retryDelaysMs: retryDelays });
   };
 
+  /** One host warning per failure series. */
+  const reportFailure = (slot: Slot, error: unknown): void => {
+    if (!slot.failed) {
+      options.warnings?.add(
+        makeError('STORE_WRITE_FAILED', { file: DRAFT_FILE, reason: fsErrorCode(error) ?? 'unknown' }),
+      );
+    }
+    slot.failed = true;
+  };
+
   /** One writer per entry: writes the newest pending value until nothing is left (never rejects). */
   const drain = async (entryId: EntryId, slot: Slot): Promise<void> => {
     // Never write before the file was read: it may be newer (R1-06).
-    if (!slot.read) await readOnce(entryId, slot);
+    if (!slot.read) {
+      try {
+        await readOnce(entryId, slot);
+      } catch (error) {
+        // WP-167: unreadable is not empty – the value stays pending until the file could be read.
+        reportFailure(slot, error);
+        if (!closed) schedule(entryId, slot, readRetryMs);
+        return;
+      }
+    }
     while (slot.pending !== undefined && !slot.blocked) {
       const next = slot.pending;
       slot.pending = undefined;
@@ -207,12 +236,7 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
         // Kept for the next save/flush; no retry loop.
         slot.pending ??= next;
         log.error({ err: error, entryId }, 'draft write failed');
-        if (!slot.failed) {
-          options.warnings?.add(
-            makeError('STORE_WRITE_FAILED', { file: DRAFT_FILE, reason: fsErrorCode(error) ?? 'unknown' }),
-          );
-        }
-        slot.failed = true;
+        reportFailure(slot, error);
         return;
       }
     }
@@ -235,13 +259,13 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
     slot.timer = null;
   };
 
-  const schedule = (entryId: EntryId, slot: Slot): void => {
+  const schedule = (entryId: EntryId, slot: Slot, delayMs = debounceMs): void => {
     if (slot.timer !== null) return;
     slot.timer = setTimeout(() => {
       slot.timer = null;
       // A write in progress picks the pending value up when it is done.
       void startWrite(entryId, slot);
-    }, debounceMs);
+    }, delayMs);
     slot.timer.unref();
   };
 
@@ -282,7 +306,8 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
       slot.known = null;
       // A write in progress could bring the file back after the delete.
       if (slot.writing !== null) await slot.writing;
-      if (!slot.read) await readOnce(entryId, slot);
+      // An unreadable file is deleted, too: its session is gone.
+      if (!slot.read) await readOnce(entryId, slot).catch(() => undefined);
       if (slot.blocked) return;
       await persist(entryId, null);
     },
@@ -292,6 +317,7 @@ export function createDraftStore(options: DraftStoreOptions): FileDraftStore {
     async close() {
       await flush();
       closed = true;
+      for (const slot of slots.values()) clearTimer(slot);
     },
   };
 }

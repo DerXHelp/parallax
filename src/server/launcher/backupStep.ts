@@ -12,6 +12,9 @@
  * `installed` (`update-result.json`), so the next server shows "Updated to <v>" after an
  * install.cmd as well. `from.version` is the part of the old build id before `+` (null when that is
  * no release version). The orchestrator of an in-app update writes its own marker and skips this.
+ *
+ * WP-167: before anything else an interrupted restore is ended (restoreJournal.ts) – the build id and
+ * the backup then belong to complete data.
  */
 import { rm } from 'node:fs/promises';
 import { appVersionSchema } from '@shared/model';
@@ -19,6 +22,7 @@ import { toError } from '../lib/async';
 import { createBackup, pruneBackups, readLastBuildId, writeLastBuildId } from '../store/backup';
 import { writeUpdateResult, UPDATE_RESULT_SCHEMA_VERSION } from '../update/marker';
 import type { BackupStep } from './launcher';
+import { resolveRestoreJournal } from './restoreJournal';
 
 export interface BackupStepOptions {
   /** Default `new Date()`. */
@@ -46,8 +50,20 @@ export async function backupBeforeStart(
   buildId: string | null,
   options: BackupStepOptions = {},
 ): Promise<BackupStep> {
+  // An unknown build (a checkout without git) is not the target of the switch either.
+  const resolved = await resolveRestoreJournal(home, buildId ?? '');
+  if (resolved.kind === 'blocked') return resolved;
+  const step: BackupStep =
+    buildId === null ? { kind: 'unchanged' } : await saveBeforeStart(home, buildId, options);
+  return 'note' in resolved ? { ...step, note: resolved.note } : step;
+}
+
+async function saveBeforeStart(
+  home: string,
+  buildId: string,
+  options: BackupStepOptions,
+): Promise<BackupStep> {
   const now = options.now ?? (() => new Date());
-  if (buildId === null) return { kind: 'unchanged' };
   let step: BackupStep;
   try {
     const last = await readLastBuildId(home);

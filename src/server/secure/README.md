@@ -17,7 +17,7 @@ Rechner). Nur Node `crypto`/`tls`, keine eigene Kryptografie.
 | `strictJsonFile.ts` | Lesen/Schreiben von Dateien, deren Schreiben sicher feststehen muss (ohne `.bak`) | WP-78a |
 | `pairingCrypto.ts` | `lp`, Transkript, `k`, `macA`/`macB`, `kAuth`, Base64url | WP-78a |
 | `connectionProof.ts` | Verbindungsbeweis (§B.9) für beide Seiten, `readExactly` | WP-78a |
-| `pinnedAgent.ts` | `PinnedAgent` (ein Agent je Kopplung), `remoteVersionHeaders`, `REMOTE_WS_CLIENT_OPTIONS` | WP-78a |
+| `pinnedAgent.ts` | `PinnedAgent` (ein Agent je Kopplung; `requestSlot` begrenzt gleichzeitige Verbindungen mit einer Warteschlange, WP-167 – `maxSockets` zählt Verbindungen im Aufbau nicht), `remoteVersionHeaders`, `REMOTE_WS_CLIENT_OPTIONS` | WP-78a |
 | `pairingClient.ts` | `pairWithHost` – Kopplung von der steuernden Seite (§B.7 Schritte 1–2, 5, 8) | WP-78a |
 | `selfTest.ts` | Selbsttest der Prüfung `tls` (§B.11) | WP-78a |
 | `testKit.ts` | Test-Helfer (fremde Zertifikate, TLS-Server auf `127.0.0.1:0`) – nur für Tests | WP-78a |

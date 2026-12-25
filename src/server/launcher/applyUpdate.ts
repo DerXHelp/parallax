@@ -16,13 +16,16 @@
  *     never ended). Still locked: marker `failed (lock)`, notification, nothing switched.
  *  5. Full check of `versions\<v>` (signature, every hash, SDK).
  *  6. Backup of the stores (restore mode: then the backup of the target version is restored, the
- *     data since then stays in the new backup), `last-version.json`, old backups pruned.
+ *     data since then stays in the new backup), `last-version.json`, old backups pruned. WP-167: a
+ *     restore – here and on the way back – runs under a journal (restoreJournal.ts): after a power
+ *     loss the next start completes it or takes it back.
  *  7. Marker `pending`, then current.json and the root files switch to `<v>`.
  *  8. The new version starts without a window – `launchLocked`, the launcher's own start logic
  *     (E2: a new launcher would wait for the launch lock held here).
  *  9. Success: old version folders are cleaned up.
- * 10. Otherwise back: the new server tree ended, data, last-version.json and current.json restored,
- *     marker `failed`, the own version started again.
+ * 10. Otherwise back: the new server tree ended, current.json, data and last-version.json restored
+ *     (current.json first: the own version knows the journal, an older target may not), marker
+ *     `failed`, the own version started again.
  * 11. If that fails too: a Windows notification with the log path.
  *
  * Every step goes to `<home>\logs\update-<time>.log` (the five newest stay). stdout carries only
@@ -49,14 +52,21 @@ import {
 import { cleanupVersions, folderStamp, type CleanupResult } from '../install/versions';
 import { sleep, toError } from '../lib/async';
 import type { DirectoryLockKind } from '../lib/homeLock';
-import { childProcesses, errnoCode, isProcessAlive, killProcessTree, processStartTime } from '../lib/process';
+import {
+  childProcesses,
+  errnoCode,
+  isProcessAlive,
+  isUserProgram,
+  killProcessTree,
+  processStartTime,
+  type UserProgram,
+} from '../lib/process';
 import { showToast, type ToastRequest, type ToastResult } from '../lib/toast';
 import {
   createBackup,
   findBackup,
   pruneBackups,
   readLastBuildId,
-  restoreBackup,
   writeLastBuildId,
   type BackupInfo,
 } from '../store/backup';
@@ -77,6 +87,14 @@ import {
 } from './launcher';
 import { readServerLock, type LockReadResult } from './lockFile';
 import { AGENT_SDK_PACKAGE, type ReleaseInfo } from './release';
+import {
+  clearRestoreJournal,
+  currentFileStamp,
+  restoreData,
+  saveTranscriptTails,
+  writeRestoreJournal,
+  type RestoreJournal,
+} from './restoreJournal';
 import { logsDir } from './serverProcess';
 
 /** What cli.ts hands over: the flags of the hand-over plus the resolved server configuration. */
@@ -135,9 +153,10 @@ export interface ApplyUpdateDeps {
   /**
    * Ends the old server: its child process trees (never this process – the orchestrator is a child
    * of that server, `taskkill /T` on it would end the orchestrator too), then the process itself.
-   * Children older than `startedAt` are skipped (reused parent PIDs).
+   * Children older than `startedAt` are skipped (reused parent PIDs), and so are `spare`: the
+   * console windows and programs the user opened (WP-167).
    */
-  killOldServer(pid: number, startedAt: Date): Promise<void>;
+  killOldServer(pid: number, startedAt: Date, spare: readonly UserProgram[]): Promise<void>;
   /** `taskkill /PID <pid> /T /F`, POSIX the process group (the tree of a server this orchestrator started). */
   killTree(pid: number): Promise<void>;
   /** Signature, every hash and the SDK of `versions\<v>` (throws otherwise). */
@@ -146,6 +165,15 @@ export interface ApplyUpdateDeps {
   /** Saves the stores; resolves with the backup folder. */
   createBackup(home: string, change: { from: string | null; to: string }): Promise<string>;
   restoreBackup(home: string, dir: string): Promise<void>;
+  /** The journal around a restore (restoreJournal.ts). */
+  journal: {
+    /** Modification time of current.json (null = missing). */
+    currentStamp(root: string): Promise<number | null>;
+    /** Saves the transcript ends that restoring `restoreDir` cuts, into the backup `undoDir`. */
+    saveTails(home: string, undoDir: string, restoreDir: string): Promise<void>;
+    write(home: string, journal: RestoreJournal): Promise<void>;
+    clear(home: string): Promise<void>;
+  };
   writeLastBuildId(home: string, buildId: string): Promise<void>;
   pruneBackups(home: string): Promise<void>;
   /** current.json; null when it is missing or damaged. */
@@ -450,7 +478,7 @@ async function waitForOldServer(ctx: Context): Promise<boolean> {
     if (started !== null && started.getTime() < lockStart) {
       deps.log(`The old server (PID ${String(pid)}) did not end in time - ending its process tree.`);
       try {
-        await deps.killOldServer(pid, started);
+        await deps.killOldServer(pid, started, request.spare ?? []);
         killed = true;
       } catch (error) {
         deps.log(`Ending PID ${String(pid)} failed: ${describe(error)}`);
@@ -505,6 +533,30 @@ function writeFailed(
     outcome: 'failed',
     backupDir,
     error: makeError('UPDATE_RESTART_FAILED', { version: ctx.target.version, reason }),
+  });
+}
+
+/** The journal of this switch; `restoreDir` null = the way back. */
+async function journalOf(ctx: Context, undoDir: string, restoreDir: string | null): Promise<RestoreJournal> {
+  const { deps, own, target, request } = ctx;
+  // The folders are direct children of `<home>/backups`; the test paths may be of the other platform.
+  const name = (dir: string): string => /[^\\/]+$/u.exec(dir)?.[0] ?? '';
+  return {
+    schemaVersion: 1,
+    at: new Date(deps.now()).toISOString(),
+    stage: 'restoring',
+    from: { version: own.version, buildId: own.buildId },
+    to: { version: target.version, buildId: target.buildId },
+    undo: name(undoDir),
+    restore: restoreDir === null ? null : name(restoreDir),
+    installRoot: request.installRoot,
+    currentMtimeMs: await deps.journal.currentStamp(request.installRoot),
+  };
+}
+
+async function clearJournal(ctx: Context): Promise<void> {
+  await ctx.deps.journal.clear(ctx.request.home).catch((error: unknown) => {
+    ctx.deps.log(`The restore journal could not be removed: ${describe(error)}`);
   });
 }
 
@@ -603,8 +655,13 @@ async function switchOver(ctx: Context): Promise<number> {
     undo.backupDir = await deps.createBackup(home, { from: last ?? own.buildId, to: target.buildId });
     deps.log(`Backup of the data: ${undo.backupDir}`);
     if (ctx.restoreFrom !== null) {
-      await deps.restoreBackup(home, ctx.restoreFrom.dir);
-      deps.log(`Restored the backup ${ctx.restoreFrom.dir} (the data since then is in ${undo.backupDir}).`);
+      const from = ctx.restoreFrom.dir;
+      await deps.journal.saveTails(home, undo.backupDir, from);
+      const journal = await journalOf(ctx, undo.backupDir, from);
+      await deps.journal.write(home, journal);
+      await deps.restoreBackup(home, from);
+      await deps.journal.write(home, { ...journal, stage: 'restored' });
+      deps.log(`Restored the backup ${from} (the data since then is in ${undo.backupDir}).`);
     }
     await deps.writeLastBuildId(home, target.buildId);
   } catch (error) {
@@ -621,6 +678,7 @@ async function switchOver(ctx: Context): Promise<number> {
     undo.switched = true;
     await deps.switchVersion(root, target.version, own.version);
     deps.log(`current.json now names ${target.version} (previous ${own.version}).`);
+    if (ctx.restoreFrom !== null) await clearJournal(ctx);
   } catch (error) {
     deps.log(`Switching current.json failed: ${describe(error)}`);
     return rollBack(ctx, undo, 'package');
@@ -659,10 +717,14 @@ async function rollBack(ctx: Context, undo: Undo, reason: UpdateRestartFailedRea
   }
   try {
     if (undo.backupDir !== null) {
-      await deps.restoreBackup(home, undo.backupDir);
-      deps.log(`Restored the data from ${undo.backupDir}.`);
+      const undoDir = undo.backupDir;
+      // Without the journal (disk full …) the way back is still the best there is.
+      await journalOf(ctx, undoDir, null)
+        .then((journal) => deps.journal.write(home, journal))
+        .catch((error: unknown) => {
+          deps.log(`The restore journal could not be written: ${describe(error)}`);
+        });
     }
-    await deps.writeLastBuildId(home, own.buildId);
     if (undo.switched) {
       // A missing/damaged current.json before: the own version is what ran – name it.
       await deps.restoreCurrent(
@@ -671,6 +733,12 @@ async function rollBack(ctx: Context, undo: Undo, reason: UpdateRestartFailedRea
       );
       deps.log(`current.json names ${own.version} again.`);
     }
+    if (undo.backupDir !== null) {
+      await deps.restoreBackup(home, undo.backupDir);
+      deps.log(`Restored the data from ${undo.backupDir}.`);
+    }
+    await deps.writeLastBuildId(home, own.buildId);
+    if (undo.backupDir !== null) await clearJournal(ctx);
   } catch (error) {
     deps.log(`Going back failed: ${describe(error)}`);
     return failBack(ctx);
@@ -753,6 +821,65 @@ export interface NodeApplyUpdateDepsOptions {
   log?: UpdateLog;
 }
 
+/** What `endOldServer` needs of lib/process.ts (tests: fakes, never a real kill). */
+export interface EndServerProcesses {
+  children: typeof childProcesses;
+  killTree: (pid: number) => Promise<void>;
+  startTime: (pid: number) => Promise<Date | null>;
+  /** Ends this one process. */
+  kill: (pid: number) => void;
+}
+
+const REAL_PROCESSES: EndServerProcesses = {
+  children: childProcesses,
+  killTree: (pid) => killProcessTree(pid),
+  startTime: (pid) => processStartTime(pid),
+  kill: (pid) => {
+    process.kill(pid, 'SIGKILL');
+  },
+};
+
+/** `ApplyUpdateDeps.killOldServer`. */
+export async function endOldServer(
+  pid: number,
+  startedAt: Date,
+  spare: readonly UserProgram[],
+  log: (line: string) => void,
+  processes: EndServerProcesses = REAL_PROCESSES,
+): Promise<void> {
+  const children = await processes.children(pid);
+  if (children.kind === 'ok') {
+    for (const child of children.processes) {
+      if (child.pid === process.pid || child.startedAt.getTime() < startedAt.getTime()) continue;
+      if (isUserProgram(child, spare)) {
+        log(`${child.name} (PID ${String(child.pid)}) is a window of the user - left alone.`);
+        continue;
+      }
+      try {
+        await processes.killTree(child.pid);
+        log(`Ended the process tree of ${child.name} (PID ${String(child.pid)}).`);
+      } catch (error) {
+        log(`Ending ${child.name} (PID ${String(child.pid)}) failed: ${describe(error)}`);
+      }
+    }
+  } else {
+    log(`The children of PID ${String(pid)} are unknown (${children.reason}) - only the server is ended.`);
+  }
+  // The child query can take a while (security review WP-89): if the server ended meanwhile,
+  // its PID may belong to another process now – check the start time again right before.
+  const again = await processes.startTime(pid);
+  if (again?.getTime() !== startedAt.getTime()) {
+    log(`PID ${String(pid)} is no longer the old server - it is not ended.`);
+    return;
+  }
+  try {
+    // The process alone (TerminateProcess, POSIX SIGKILL), see ApplyUpdateDeps.killOldServer.
+    processes.kill(pid);
+  } catch (error) {
+    if (errnoCode(error) !== 'ESRCH') throw error;
+  }
+}
+
 /** The real dependencies (file system, named pipes, processes, toasts, `launchLocked`). */
 export function createNodeApplyUpdateDeps(options: NodeApplyUpdateDepsOptions): ApplyUpdateDeps {
   const env = options.env ?? process.env;
@@ -784,48 +911,24 @@ export function createNodeApplyUpdateDeps(options: NodeApplyUpdateDepsOptions): 
     findBackup: (home, change) => findBackup(home, change),
     isAlive: (pid) => isProcessAlive(pid),
     processStartTime: (pid) => processStartTime(pid),
-    killOldServer: async (pid, startedAt) => {
-      const children = await childProcesses(pid);
-      if (children.kind === 'ok') {
-        for (const child of children.processes) {
-          if (child.pid === process.pid || child.startedAt.getTime() < startedAt.getTime()) continue;
-          try {
-            await killProcessTree(child.pid);
-            log.write(`Ended the process tree of ${child.name} (PID ${String(child.pid)}).`);
-          } catch (error) {
-            log.write(`Ending ${child.name} (PID ${String(child.pid)}) failed: ${describe(error)}`);
-          }
-        }
-      } else {
-        log.write(
-          `The children of PID ${String(pid)} are unknown (${children.reason}) - only the server is ended.`,
-        );
-      }
-      // The child query can take a while (security review WP-89): if the server ended meanwhile,
-      // its PID may belong to another process now – check the start time again right before.
-      const again = await processStartTime(pid);
-      if (again?.getTime() !== startedAt.getTime()) {
-        log.write(`PID ${String(pid)} is no longer the old server - it is not ended.`);
-        return;
-      }
-      try {
-        // The process alone (TerminateProcess, POSIX SIGKILL), see ApplyUpdateDeps.killOldServer.
-        process.kill(pid, 'SIGKILL');
-      } catch (error) {
-        if (errnoCode(error) !== 'ESRCH') throw error;
-      }
-    },
+    killOldServer: (pid, startedAt, spare) => endOldServer(pid, startedAt, spare, log.write),
     killTree: (pid) => killProcessTree(pid),
     verifyVersion: (root, version) => verifyVersion(root, version, keys()),
     readLastBuildId: (home) => readLastBuildId(home),
     createBackup: async (home, change) => (await createBackup(home, change)).dir,
     restoreBackup: async (home, dir) => {
-      const restored = await restoreBackup(home, dir);
+      const restored = await restoreData(home, dir);
       for (const warning of restored.warnings) {
         log.write(
           `Restore: transcript ${warning.file} is ${warning.reason} (saved ${String(warning.savedBytes)} bytes).`,
         );
       }
+    },
+    journal: {
+      currentStamp: currentFileStamp,
+      saveTails: saveTranscriptTails,
+      write: writeRestoreJournal,
+      clear: clearRestoreJournal,
     },
     writeLastBuildId: (home, buildId) => writeLastBuildId(home, buildId),
     pruneBackups: async (home) => {

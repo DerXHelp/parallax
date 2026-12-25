@@ -9,16 +9,10 @@
  */
 import type { UpdatePrevious } from '@shared/model';
 import { readCurrent, versionDir } from '../install/layout';
-import { readReleaseInfo, type ReleaseInfo } from '../launcher/release';
+import { readReleaseInfo, schemasDiffer, type ReleaseInfo } from '../launcher/release';
 import { findBackup } from '../store/backup';
 
-/** True when the store schema hashes of two releases differ (other keys or other values). */
-export function schemasDiffer(a: ReleaseInfo['schemas'], b: ReleaseInfo['schemas']): boolean {
-  const keysA = Object.keys(a).sort();
-  const keysB = Object.keys(b).sort();
-  if (keysA.length !== keysB.length) return true;
-  return keysA.some((key, index) => key !== keysB[index] || a[key] !== b[key]);
-}
+export { schemasDiffer };
 
 /** createdAt of the newest backup for the change `from` → `to` (build ids), or null. */
 export async function backupAtFor(home: string, from: string, to: string): Promise<string | null> {

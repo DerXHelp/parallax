@@ -7,6 +7,7 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LIMITS } from '@shared/common';
 import type { TranscriptItem } from '@shared/model';
 import { SAMPLE_IDS, sampleId, sampleItems } from '@shared/samples';
 import { makeTempHome } from '../http/testServer';
@@ -198,5 +199,19 @@ describe('readTail from the end of the log (CR2-10)', () => {
       items: [],
       hasEarlier: false,
     });
+  });
+});
+
+describe('readAround within one message (WP-167)', () => {
+  it('cuts the window to LIMITS.snapshotMaxChars bytes around the item and says what is left out', async () => {
+    const home = await makeTempHome('transcripts-');
+    const store = createTranscriptStore({ home });
+    // 300 KiB of two-byte characters each: 600 KiB on the wire.
+    for (let order = 1; order <= 9; order += 1) store.append(ENTRY, CV, up(order, 'ü'.repeat(300 * 1024)));
+    const window = await store.readAround(ENTRY, CV, 'm5:0', 50);
+    expect(window?.items.map((i) => i.order)).toEqual([4, 5, 6]);
+    expect(window).toMatchObject({ hasEarlier: true, hasLater: true });
+    expect(Buffer.byteLength(JSON.stringify(window?.items))).toBeLessThan(LIMITS.snapshotMaxChars + 10);
+    await store.close();
   });
 });

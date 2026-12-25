@@ -23,10 +23,14 @@ export const REGISTRY_MIGRATIONS: Migrations = {
   1: (raw) => ({ ...raw, schemaVersion: 2 }),
 };
 
+/** WP-167: sessions that work change the file all the time – written at the latest this often. */
+export const REGISTRY_MAX_WAIT_MS = 1_000;
+
 export interface RegistryStoreOptions {
   home: string;
   warnings?: StoreWarningSink;
   debounceMs?: number;
+  maxWaitMs?: number;
   fs?: StoreFs;
   retryDelaysMs?: readonly number[];
   logger?: Logger;
@@ -45,6 +49,8 @@ export async function openRegistryStore(options: RegistryStoreOptions): Promise<
     defaults: () => ({ schemaVersion: REGISTRY_SCHEMA_VERSION, entries: [] }),
     migrations: REGISTRY_MIGRATIONS,
     debounceMs: options.debounceMs,
+    maxWaitMs: options.maxWaitMs ?? REGISTRY_MAX_WAIT_MS,
+    compact: true,
     warnings: options.warnings,
     fs: options.fs,
     retryDelaysMs: options.retryDelaysMs,
@@ -54,7 +60,8 @@ export async function openRegistryStore(options: RegistryStoreOptions): Promise<
   const entries = new Map<EntryId, Entry>(file.entries.map((entry) => [entry.id, entry]));
 
   const persist = () => {
-    store.set({ schemaVersion: REGISTRY_SCHEMA_VERSION, entries: [...entries.values()] });
+    // Every entry was checked on its way in (`load`, `upsert`): only the changed one is parsed, not the file.
+    store.setTrusted({ schemaVersion: REGISTRY_SCHEMA_VERSION, entries: [...entries.values()] });
   };
 
   return {

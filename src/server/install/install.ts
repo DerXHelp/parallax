@@ -9,7 +9,8 @@
  *    SHA-256 – a foreign file aborts.
  * 3. Copy exactly the listed files into `versions\.staging-<v>-…` (content only: no data streams,
  *    no mark of the web) and check the copy again; the Agent SDK joins it (install/sdk.ts, checked
- *    against the signed `integrity`); then rename to `versions\<v>`. An intact `versions\<v>` (same
+ *    against the signed `integrity`); everything is flushed to the disk (WP-167: before current.json
+ *    can name it); then rename to `versions\<v>`. An intact `versions\<v>` (same
  *    release.json, every file, the SDK) is kept as is.
  * 4. Root files (`start.mjs`, `parallax.cmd` from the version's `root\` or the own templates,
  *    `parallax.ico`; only when changed), `current.json` (`previous` = the version before), the
@@ -24,7 +25,7 @@
  * A running Parallax does not stop the installation: its version folder stays untouched (the
  * cleanup protects it) and the caller tells the user to restart.
  */
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { compareVersions } from '@shared/version';
@@ -38,6 +39,7 @@ import {
   RELEASE_PUBLIC_KEYS,
   RELEASE_SIGNATURE_FILE,
   releaseInfoSchema,
+  schemasDiffer,
   verifyReleaseSignature,
   type ReleaseInfo,
 } from '../launcher/release';
@@ -96,6 +98,8 @@ export interface InstallDeps {
   /** One line for the user. */
   log: (line: string) => void;
   now?: () => Date;
+  /** Test seam (default `syncTree`). */
+  syncTree?: (dir: string) => Promise<void>;
 }
 
 export interface InstallOptions {
@@ -106,6 +110,8 @@ export interface InstallOptions {
   sdkTarball?: string;
   /** `--registry`: the registry for the SDK download. */
   registry?: string;
+  /** `--allow-downgrade` (see `assertDowngradeAllowed`). */
+  allowDowngrade?: boolean;
   /** Test seam: release keys (default `RELEASE_PUBLIC_KEYS`). */
   keys?: readonly string[];
   /** Test seam (default `process.versions.node`). */
@@ -256,9 +262,31 @@ function copiedFiles(release: ReleaseInfo): string[] {
 }
 
 /**
- * Copies exactly the listed files (content only), a few at a time. The first failure stops every
- * worker; it is thrown once all of them have stopped (so the caller can remove the folder).
+ * `work` for every item, at most `limit` at a time. The first failure stops every worker; it is
+ * thrown once all of them have stopped (so the caller can remove the folder).
  */
+async function forEachLimited<T>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<void>,
+): Promise<void> {
+  const queue = items.values();
+  const state: { failure: Error | null } = { failure: null };
+  const worker = async (): Promise<void> => {
+    for (const item of queue) {
+      try {
+        await work(item);
+      } catch (error) {
+        state.failure ??= toError(error);
+      }
+      if (state.failure !== null) return;
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  if (state.failure !== null) throw state.failure;
+}
+
+/** Copies exactly the listed files (content only), a few at a time. */
 async function copyListed(
   from: string,
   to: string,
@@ -266,26 +294,16 @@ async function copyListed(
   progress: FileProgress,
 ): Promise<void> {
   const rels = copiedFiles(release);
-  let next = 0;
   let done = 0;
-  const state: { failure: Error | null } = { failure: null };
-  const worker = async (): Promise<void> => {
-    for (let index = next++; index < rels.length && state.failure === null; index = next++) {
-      try {
-        progress.signal?.throwIfAborted();
-        const parts = (rels[index] ?? '').split('/');
-        const target = path.join(to, ...parts);
-        await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, await readFile(path.join(from, ...parts)));
-        progress.onFile?.(++done, rels.length);
-      } catch (error) {
-        state.failure ??= toError(error);
-      }
-    }
-  };
   progress.onFile?.(0, rels.length);
-  await Promise.all(Array.from({ length: COPY_CONCURRENCY }, worker));
-  if (state.failure !== null) throw state.failure;
+  await forEachLimited(rels, COPY_CONCURRENCY, async (rel) => {
+    progress.signal?.throwIfAborted();
+    const parts = rel.split('/');
+    const target = path.join(to, ...parts);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, await readFile(path.join(from, ...parts)));
+    progress.onFile?.(++done, rels.length);
+  });
 }
 
 /** Throws (`sdk`) unless the Agent SDK in `dir` has the name and version of release.json. */
@@ -327,15 +345,50 @@ async function isIntact(
   }
 }
 
-/** `staging` becomes `target`; an existing (damaged) `target` goes to the trash first. */
-async function moveIntoPlace(staging: string, target: string, now: Date): Promise<void> {
+/**
+ * Flushes every file below `dir` (and, on POSIX, the folders) to the disk: a power loss after the
+ * switch must not leave a version folder with empty files that current.json names.
+ */
+export async function syncTree(dir: string): Promise<void> {
+  const flush = async (target: string, flags: string): Promise<void> => {
+    const handle = await withFsRetry(() => open(target, flags));
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  };
+  const folders = [dir];
+  const files: string[] = [];
+  for (let folder = folders[0], at = 0; folder !== undefined; folder = folders[++at]) {
+    for (const item of await readdir(folder, { withFileTypes: true })) {
+      const full = path.join(folder, item.name);
+      if (item.isDirectory()) folders.push(full);
+      else if (item.isFile()) files.push(full);
+    }
+  }
+  await forEachLimited(files, COPY_CONCURRENCY, (file) => flush(file, 'r+'));
+  // Windows cannot flush a folder; NTFS journals its entries itself.
+  if (process.platform !== 'win32') for (const folder of folders.reverse()) await flush(folder, 'r');
+}
+
+/**
+ * `staging` becomes `target`; an existing (damaged) `target` goes to the trash first – and comes
+ * back when the second rename fails: the version current.json may name is never just gone.
+ */
+export async function moveIntoPlace(
+  staging: string,
+  target: string,
+  now: Date,
+  move: (from: string, to: string) => Promise<void> = (from, to) => withFsRetry(() => rename(from, to)),
+): Promise<void> {
   const trash = path.join(
     path.dirname(target),
     `${TRASH_PREFIX}${folderStamp(now)}-${path.basename(target)}`,
   );
   let trashed = false;
   try {
-    await withFsRetry(() => rename(target, trash));
+    await move(target, trash);
     trashed = true;
   } catch (error) {
     if (fsErrorCode(error) !== 'ENOENT') {
@@ -345,7 +398,22 @@ async function moveIntoPlace(staging: string, target: string, now: Date): Promis
       );
     }
   }
-  await withFsRetry(() => rename(staging, target));
+  try {
+    await move(staging, target);
+  } catch (error) {
+    let kept = '';
+    if (trashed) {
+      try {
+        await move(trash, target);
+      } catch {
+        kept = ` (the version folder before is ${trash})`;
+      }
+    }
+    throw new InstallError(
+      `${target} could not be put in place: ${toError(error).message}${kept} - install again`,
+      { cause: error },
+    );
+  }
   if (trashed) await rm(trash, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
 }
 
@@ -492,7 +560,7 @@ export interface StageResult {
   reused: boolean;
 }
 
-export type StageDeps = Pick<InstallDeps, 'provideSdk' | 'log' | 'now'>;
+export type StageDeps = Pick<InstallDeps, 'provideSdk' | 'log' | 'now' | 'syncTree'>;
 
 /**
  * Steps 1–3 without switching (docs/wp/WP-87.md §1.9): signature, Node version, the package's
@@ -553,6 +621,7 @@ export async function stageVersion(options: StageOptions, deps: StageDeps): Prom
     });
     deps.log(`Agent SDK ${release.sdk.version}: checked against release.json (${source}).`);
     report('sdk', 1, 1);
+    await (deps.syncTree ?? syncTree)(staging);
     signal?.throwIfAborted();
     await moveIntoPlace(staging, dir, now());
   } finally {
@@ -638,9 +707,56 @@ export async function verifyVersion(
   return release;
 }
 
+/**
+ * Why the installed `version` cannot install a package or start (WP-167), or null: every listed file
+ * with its hash and `<root>\start.mjs` as that version ships it. The Agent SDK does not count (an
+ * installer runs without it) and neither does the signature: this only decides WHO installs – a
+ * package always is checked against the release keys.
+ */
+export async function installedProblem(root: string, version: string): Promise<string | null> {
+  try {
+    const dir = versionDir(root, version);
+    await checkFiles(dir, await readInstalledRelease(root, version), dir, true);
+    const packaged = await readIfThere(path.join(dir, PACKAGE_ROOT_DIR, START_SCRIPT));
+    const used = await readIfThere(path.join(root, START_SCRIPT));
+    if (used === null || (packaged !== null && !used.equals(packaged))) {
+      return `${path.join(root, START_SCRIPT)} is missing or changed`;
+    }
+    return null;
+  } catch (error) {
+    return toError(error).message;
+  }
+}
+
+/**
+ * Throws when `target` is older than the current version and stores its data in another format (or
+ * the current version is too damaged to tell): it could drop fields or set files aside (WP-83 §9.4).
+ * The way back with the data of before is "Back to …" in the app; `allowed` = `--allow-downgrade`.
+ */
+async function assertDowngradeAllowed(
+  root: string,
+  target: Pick<ReleaseInfo, 'version' | 'schemas'>,
+  allowed: boolean,
+): Promise<void> {
+  if (allowed) return;
+  const current = await readCurrent(root).catch(() => null);
+  if (current === null || (compareVersions(target.version, current.version) ?? 0) >= 0) return;
+  const release = await readInstalledRelease(root, current.version).catch(() => null);
+  if (release !== null && !schemasDiffer(target.schemas, release.schemas)) return;
+  throw new InstallError(
+    `Parallax ${target.version} is older than the installed ${current.version} and stores its data in another ` +
+      'format: settings and sessions written since then could be lost. To go back with a backup of your data, ' +
+      `use "Updates" in the settings of Parallax. To switch anyway: "${path.join(root, startCommandFile())}" ` +
+      '--use <version> or --install <unpacked package> with --allow-downgrade.',
+  );
+}
+
 export async function installPackage(options: InstallOptions, deps: InstallDeps): Promise<InstallResult> {
   const now = deps.now ?? (() => new Date());
   const root = options.root;
+  assertNotRealUserFolder(root);
+  const { release: target } = await readSignedRelease(options.packageDir, options.keys);
+  await assertDowngradeAllowed(root, target, options.allowDowngrade === true);
   const { release, reused } = await stageVersion(options, deps);
   const { previous } = await switchVersion(root, release.version, { log: deps.log });
   const startMenuProblem = await deps.startMenu(root);
@@ -671,7 +787,12 @@ export interface UseResult {
  * `--use <version>`: switches current.json to an installed version (its release.json and SDK must
  * be there; the files were checked when it was installed).
  */
-export async function useVersion(root: string, version: string, deps: InstallDeps): Promise<UseResult> {
+export async function useVersion(
+  root: string,
+  version: string,
+  deps: InstallDeps,
+  options: { allowDowngrade?: boolean } = {},
+): Promise<UseResult> {
   assertNotRealUserFolder(root);
   const installed = await listInstalledVersions(root);
   const entry = installed.find((item) => item.version === version && item.buildId !== null);
@@ -699,6 +820,11 @@ export async function useVersion(root: string, version: string, deps: InstallDep
   if (old?.version === version) {
     return { version, previous: old.previous, unchanged: true, runningOther: state.runningOther };
   }
+  await assertDowngradeAllowed(
+    root,
+    await readInstalledRelease(root, version),
+    options.allowDowngrade === true,
+  );
   const previous = old?.version ?? null;
   await pointTo(root, version, previous);
   await deps.startMenu(root);

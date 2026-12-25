@@ -115,13 +115,16 @@ export interface HostRoutesOptions {
  * Limits of a forwarded content request (security review WP-82): a slow, stalled or hostile other
  * computer must never hold the browser's few connections to this server – local routes would stall
  * too. Headers within `headersMs` (uploads: `uploadHeadersMs`, the body goes first), then at least
- * `minBytesPerWindow` per `windowMs` until the body is complete; at most `perHost` at a time.
+ * `minBytesPerWindow` per `windowMs` until the body is complete; at most `perHost` at a time. What
+ * this server reads itself before it answers (error and upload answers, the first bytes of a body)
+ * must be there within `readMs` as a whole.
  */
 export interface ForwardLimits {
   headersMs: number;
   uploadHeadersMs: number;
   minBytesPerWindow: number;
   windowMs: number;
+  readMs: number;
   perHost: number;
 }
 
@@ -130,6 +133,7 @@ export const FORWARD_LIMITS: ForwardLimits = {
   uploadHeadersMs: 120_000,
   minBytesPerWindow: 16 * 1024,
   windowMs: 10_000,
+  readMs: 10_000,
   perHost: 16,
 };
 
@@ -186,10 +190,30 @@ function shortParams(params: ErrorPayload['params']): ErrorPayload['params'] {
   return out;
 }
 
-/** Reads at most `max` bytes (more → null). Never rejects. */
-async function readSmall(body: Readable, max = SMALL_ANSWER_BYTES): Promise<Buffer | null> {
+/** Ends `body` (its pending reads reject) unless the returned stop function is called within `ms`. */
+function readDeadline(body: Readable, ms: number): { stop: () => void; expired: () => boolean } {
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    body.destroy(new ForwardedBodyError('slow'));
+  }, ms);
+  return {
+    stop: () => {
+      clearTimeout(timer);
+    },
+    expired: () => expired,
+  };
+}
+
+/** Reads at most `max` bytes (more → null) within `timeoutMs` (later → null). Never rejects. */
+async function readSmall(
+  body: Readable,
+  timeoutMs: number,
+  max = SMALL_ANSWER_BYTES,
+): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let size = 0;
+  const deadline = readDeadline(body, timeoutMs);
   try {
     for await (const chunk of body) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
@@ -202,6 +226,8 @@ async function readSmall(body: Readable, max = SMALL_ANSWER_BYTES): Promise<Buff
     }
   } catch {
     return null;
+  } finally {
+    deadline.stop();
   }
   return Buffer.concat(chunks);
 }
@@ -219,8 +245,9 @@ function parseJson(body: Buffer | null): unknown {
 async function upstreamError(
   response: UpstreamResponse,
   route: keyof typeof PASSED_ERRORS,
+  readMs: number,
 ): Promise<ErrorPayload> {
-  const body = await readSmall(response.body);
+  const body = await readSmall(response.body, readMs);
   const parsed = errorPayloadSchema.safeParse(parseJson(body));
   if (parsed.success && PASSED_ERRORS[route].has(parsed.data.code)) {
     return makeError(parsed.data.code, shortParams(parsed.data.params));
@@ -420,11 +447,15 @@ export async function registerHostRoutes(
     let rest: AsyncIterator<unknown> | null = null;
     if (request.method !== 'HEAD') {
       rest = response.body[Symbol.asyncIterator]();
+      const deadline = readDeadline(response.body, forwardLimits.readMs);
       try {
         head = await readHead(rest, PDF_MAGIC_BYTES);
       } catch {
         response.body.destroy();
-        return sendError(reply, makeError('HOST_UNREACHABLE', { reason: 'closed' }));
+        const reason = deadline.expired() ? 'timeout' : 'closed';
+        return sendError(reply, makeError('HOST_UNREACHABLE', { reason }));
+      } finally {
+        deadline.stop();
       }
     }
     const pdf = mediaTypeEssence(mediaType) === 'application/pdf' && isPdf(Buffer.concat(head));
@@ -605,7 +636,8 @@ export async function registerHostRoutes(
           reply,
         );
         if (isError(response)) return response;
-        if (response.status !== 200) return sendError(reply, await upstreamError(response, 'blob'));
+        if (response.status !== 200)
+          return sendError(reply, await upstreamError(response, 'blob', forwardLimits.readMs));
         return sendContent(request, reply, response, {
           headers: { 'cache-control': 'private, max-age=31536000, immutable' },
           sha256: blobId.data,
@@ -638,7 +670,8 @@ export async function registerHostRoutes(
           reply,
         );
         if (isError(response)) return response;
-        if (response.status !== 200) return sendError(reply, await upstreamError(response, 'file'));
+        if (response.status !== 200)
+          return sendError(reply, await upstreamError(response, 'file', forwardLimits.readMs));
         return sendContent(request, reply, response, {
           headers: {
             // WP-103: the path is the other computer's – its own shape tells whose rules name it.
@@ -698,8 +731,11 @@ export async function registerHostRoutes(
             reply,
           );
           if (isError(response)) return response;
-          if (response.status !== 200) return sendError(reply, await upstreamError(response, 'attachments'));
-          const answer = attachmentUploadResponseSchema.safeParse(parseJson(await readSmall(response.body)));
+          if (response.status !== 200)
+            return sendError(reply, await upstreamError(response, 'attachments', forwardLimits.readMs));
+          const answer = attachmentUploadResponseSchema.safeParse(
+            parseJson(await readSmall(response.body, forwardLimits.readMs)),
+          );
           if (!answer.success) return sendError(reply, makeError('HOST_UNREACHABLE', { reason: 'answer' }));
           return answer.data;
         },

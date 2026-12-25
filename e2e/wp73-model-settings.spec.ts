@@ -72,5 +72,5 @@ test('Claude settings: "Default" follows opusplan, the modelPicker rows form "Yo
   await session.send('Reply with exactly: OK');
   await session.expectStatus('idle');
   await expect(rowModel).toContainText(/sonnet/i);
-  await expect(picker).toHaveAccessibleName('Model: Opus Plan · claude-sonnet-5-5');
+  await expect(picker).toHaveAccessibleName('Model: Opus Plan · Sonnet 5.5');
 });

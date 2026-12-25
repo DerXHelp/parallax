@@ -13,7 +13,7 @@
  * - Limits: LIMITS.gitFilesMax files per list (`truncated`), LIMITS.gitPatchBytes per patch.
  */
 import { constants } from 'node:fs';
-import { appendFile, copyFile, lstat, mkdir, readFile, realpath } from 'node:fs/promises';
+import { appendFile, copyFile, lstat, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { LIMITS } from '@shared/common';
 import { makeError } from '@shared/errors';
 import {
@@ -29,7 +29,7 @@ import {
 import type { PathRules } from '@shared/paths';
 import { readFileHead } from '../lib/fileRead';
 import { logger } from '../lib/logger';
-import { fsErrorCode, pathModuleOf } from '../lib/paths';
+import { assertNoUnsafeLink, fsErrorCode, HOST_PATH_RULES, pathModuleOf } from '../lib/paths';
 import { CommandError } from '../sync/ports';
 import {
   classifyPushFailure,
@@ -43,6 +43,7 @@ import {
   rootInCwdSpelling,
   splitNul,
   type DiffEntry,
+  type ParsedStatus,
 } from './parse';
 import {
   GIT_LONG_TIMEOUT_MS,
@@ -81,7 +82,7 @@ function call(
   op: GitCall['op'],
   mode: GitCall['mode'],
   args: readonly string[],
-  extra: Partial<Pick<GitCall, 'timeoutMs' | 'maxOutputBytes' | 'readsWorktree'>> = {},
+  extra: Partial<Pick<GitCall, 'timeoutMs' | 'maxOutputBytes' | 'readsWorktree' | 'input'>> = {},
 ): GitCall {
   return { cwd, env: ctx.env, op, mode, args, ...extra };
 }
@@ -90,8 +91,21 @@ function firstLine(text: string): string {
   return (text.split(/\r?\n/)[0] ?? '').trim();
 }
 
-/** `folder` exists and is a folder (git would fail with a confusing spawn error otherwise). */
-export async function isFolder(folder: string): Promise<boolean> {
+/**
+ * `folder` is a folder git can run in, also through a junction or symbolic link (WP-167; never through
+ * one that leads to a path the rules reject, e.g. a share).
+ */
+export async function isFolder(folder: string, rules: PathRules = HOST_PATH_RULES): Promise<boolean> {
+  try {
+    await assertNoUnsafeLink(folder, undefined, rules);
+    return (await stat(folder)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** A folder itself, not a link to one – the check before a worktree is removed. */
+async function isRealFolder(folder: string): Promise<boolean> {
   try {
     return (await lstat(folder)).isDirectory();
   } catch {
@@ -104,7 +118,7 @@ export async function isFolder(folder: string): Promise<boolean> {
  * null when `cwd` is in no repository (or is missing). Throws GIT_NOT_FOUND / GIT_FAILED (timeout).
  */
 export async function worktreeRoot(ctx: GitContext, cwd: string): Promise<string | null> {
-  if (ctx.rules.issue(cwd) !== null || !(await isFolder(cwd))) return null;
+  if (ctx.rules.issue(cwd) !== null || !(await isFolder(cwd, ctx.rules))) return null;
   const result = await ctx.runner.run(call(ctx, cwd, 'status', 'read', ['rev-parse', '--show-toplevel']));
   if (result.exitCode !== 0) return null;
   const line = firstLine(result.stdout);
@@ -291,18 +305,21 @@ export function addedFilePatch(
   if (n === 0) return { patch: '', truncated: false };
   const lines = text.split('\n');
   if (text.endsWith('\n')) lines.pop();
-  let patch = `@@ -0,0 +1${n === 1 ? '' : `,${n}`} @@\n`;
+  // Bytes are counted along (WP-167): measuring the whole patch per line blocked the server for seconds.
+  const parts = [`@@ -0,0 +1${n === 1 ? '' : `,${n}`} @@\n`];
+  let size = Buffer.byteLength(parts[0] ?? '', 'utf8');
   let truncated = false;
   for (const line of lines) {
     const next = `+${line}\n`;
-    if (Buffer.byteLength(patch, 'utf8') + Buffer.byteLength(next, 'utf8') > max) {
+    size += Buffer.byteLength(next, 'utf8');
+    if (size > max) {
       truncated = true;
       break;
     }
-    patch += next;
+    parts.push(next);
   }
-  if (!truncated && !text.endsWith('\n')) patch += '\\ No newline at end of file\n';
-  return { patch, truncated };
+  if (!truncated && !text.endsWith('\n')) parts.push('\\ No newline at end of file\n');
+  return { patch: parts.join(''), truncated };
 }
 
 export interface DiffListResult {
@@ -527,7 +544,60 @@ export async function fileDiffAt(
 
 // ---- writing ----
 
-/** Commit everything (`paths` null) or exactly the given files (repository-relative, `/`). */
+const PATHS_FROM_STDIN = ['--pathspec-from-file=-', '--pathspec-file-nul'] as const;
+
+/** What `git add` and `git commit` get for the chosen files. */
+export interface CommitPlan {
+  /**
+   * Files with changes outside the index. The others are staged completely – `git add` would fail on one
+   * that `git rm` or `git mv` took out of the index (exit 128).
+   */
+  add: string[];
+  /** The chosen files plus the old path of every rename (else the old file would stay in the commit). */
+  commit: string[];
+  /** Nothing else is changed: a merge can be finished without paths (git refuses a partial commit then). */
+  everything: boolean;
+}
+
+/** WP-167: `paths` against the current status. Files without an entry there are left to git. */
+export function planCommit(files: ParsedStatus['files'], paths: readonly string[]): CommitPlan {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const chosen = new Set(paths);
+  const partners = new Set<string>();
+  for (const path of chosen) {
+    const file = byPath.get(path);
+    if (file?.kind !== 'renamed' || file.origPath === null) continue;
+    // A new file at the old path is an entry of its own: only the user's choice takes it along.
+    if (!byPath.has(file.origPath)) partners.add(file.origPath);
+  }
+  const add: string[] = [];
+  for (const path of chosen) {
+    const file = byPath.get(path);
+    if (file === undefined || file.unstaged) add.push(path);
+    // A rename only in the working tree (`git add -N`): the old path is still in the index.
+    if (file?.kind === 'renamed' && !file.staged && file.origPath !== null && partners.has(file.origPath)) {
+      add.push(file.origPath);
+    }
+  }
+  return {
+    add,
+    commit: [...chosen, ...partners],
+    everything: files.every((file) => chosen.has(file.path)),
+  };
+}
+
+/** A merge or cherry-pick is waiting for its commit. */
+async function commitInProgress(ctx: GitContext, root: string): Promise<boolean> {
+  return (
+    (await resolveCommit(ctx, root, 'MERGE_HEAD')) !== null ||
+    (await resolveCommit(ctx, root, 'CHERRY_PICK_HEAD')) !== null
+  );
+}
+
+/**
+ * Commit everything (`paths` null) or exactly the given files (repository-relative, `/`); the paths go
+ * through stdin (WP-167: hundreds of them do not fit on a Windows command line; needs git ≥ 2.26).
+ */
 export async function commit(
   ctx: GitContext,
   cwd: string,
@@ -543,24 +613,35 @@ export async function commit(
     }
   }
   // CR3: file names are literal (`[id].ts`, `*.md` are names, never globs).
-  const scope = paths === null ? [] : ['--', ...paths];
-  await ctx.runner.ok(
-    call(ctx, root, 'commit', 'write', ['--literal-pathspecs', 'add', '-A', ...scope], {
-      timeoutMs: GIT_LONG_TIMEOUT_MS,
-    }),
-  );
-  await ctx.runner.ok(
-    call(
-      ctx,
-      root,
-      'commit',
-      'write',
-      ['--literal-pathspecs', 'commit', '--no-edit', '-m', message, ...scope],
-      {
-        timeoutMs: GIT_LONG_TIMEOUT_MS,
-      },
-    ),
-  );
+  const write = (args: readonly string[], scope: readonly string[] | null) =>
+    ctx.runner.ok(
+      call(
+        ctx,
+        root,
+        'commit',
+        'write',
+        ['--literal-pathspecs', ...args, ...(scope === null ? [] : PATHS_FROM_STDIN)],
+        {
+          timeoutMs: GIT_LONG_TIMEOUT_MS,
+          ...(scope === null ? {} : { input: scope.map((path) => `${path}\0`).join('') }),
+        },
+      ),
+    );
+  const commitArgs = ['commit', '--no-edit', '-m', message];
+  if (paths === null) {
+    await write(['add', '-A'], null);
+    await write(commitArgs, null);
+  } else {
+    const status = await ctx.runner.ok(
+      call(ctx, root, 'commit', 'read', ['status', '--porcelain=v2', '-z', '--untracked-files=all'], {
+        readsWorktree: true,
+      }),
+    );
+    const plan = planCommit(parseStatusV2(status.stdout).files, paths);
+    if (plan.add.length > 0) await write(['add', '-A'], plan.add);
+    const whole = plan.everything && !status.truncated && (await commitInProgress(ctx, root));
+    await write(commitArgs, whole ? null : plan.commit);
+  }
   const sha = await headCommit(ctx, root);
   if (sha === null)
     throw new CommandError(makeError('GIT_FAILED', { op: 'commit', detail: 'no HEAD after commit' }));
@@ -745,7 +826,7 @@ export async function removeWorktree(
   path: string,
   force: boolean,
 ): Promise<void> {
-  if (!(await isFolder(path))) {
+  if (!(await isRealFolder(path))) {
     await ctx.runner.ok(call(ctx, repoRoot, 'worktree_remove', 'write', ['worktree', 'prune']));
     return;
   }
@@ -801,7 +882,7 @@ export async function inspectWorktreeLoss(
   base: { ref: string; sha: string },
 ): Promise<WorktreeLoss> {
   let dirtyFiles = 0;
-  if (await isFolder(worktreePath)) {
+  if (await isFolder(worktreePath, ctx.rules)) {
     const result = await ctx.runner.run(
       call(ctx, worktreePath, 'status', 'read', ['status', '--porcelain=v2', '-z', '--untracked-files=all'], {
         readsWorktree: true,

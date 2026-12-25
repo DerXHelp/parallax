@@ -48,8 +48,9 @@ jobs:
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           pnpm exec tsx --tsconfig tsconfig.tools.json scripts/release-notes.ts --check-tag "$env:GITHUB_REF_NAME"
           "version=$version" >> $env:GITHUB_OUTPUT
-      - name: Known vulnerabilities (runtime, high or critical)
-        run: pnpm audit --prod --audit-level high
+      # Development packages too: they build, sign and test what is released (WP-167).
+      - name: Known vulnerabilities (all dependencies, high or critical)
+        run: pnpm audit --audit-level high
       - run: pnpm check
       - run: pnpm build
       - run: pnpm e2e

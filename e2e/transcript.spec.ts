@@ -5,7 +5,8 @@
  * (c) Enter/Space/typing on a focused answer button never answers; Mod+Enter only with the focus
  *     in the card.
  */
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { z } from 'zod';
 import { connectNodeClient, nodeCommand, type E2eServer } from './support/server';
 import { expect, test } from './support/fixtures';
 
@@ -72,6 +73,51 @@ async function sendEchoes(server: E2eServer, entryId: string, count: number): Pr
   }
 }
 
+/** Lines of the newest `fake:slow` answer the server has streamed so far (a fresh snapshot). */
+async function slowLines(server: E2eServer, entryId: string): Promise<number> {
+  const client = await connectNodeClient(server);
+  try {
+    client.send({ type: 'subscribe', entryId });
+    const snapshot = await client.next('session.snapshot', (m) => m.entryId === entryId, 15_000);
+    const last = snapshot.items.findLast((item) => item.kind === 'assistant_text');
+    return last?.kind === 'assistant_text' ? last.text.split('\n').length : 0;
+  } finally {
+    client.socket.terminate();
+  }
+}
+
+/** Waits until the answer has grown by `lines` lines since now. */
+async function streamedMore(server: E2eServer, entryId: string, lines: number): Promise<void> {
+  const from = await slowLines(server, entryId);
+  await expect
+    .poll(() => slowLines(server, entryId), { timeout: 15_000 })
+    .toBeGreaterThanOrEqual(from + lines);
+}
+
+const sentCommandSchema = z.object({
+  type: z.literal('cmd'),
+  cmd: z.object({ name: z.enum(['decision.respond', 'session.sendPrompt']) }),
+});
+
+/** Answers and prompts the page sends, in order (reload the page after it: it needs the socket's start). */
+function recordCommands(page: Page): string[] {
+  const names: string[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framesent', (frame) => {
+      const payload = typeof frame.payload === 'string' ? frame.payload : frame.payload.toString('utf8');
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(payload);
+      } catch {
+        return;
+      }
+      const sent = sentCommandSchema.safeParse(parsed);
+      if (sent.success) names.push(sent.data.cmd.name);
+    });
+  });
+  return names;
+}
+
 test('(a) streaming sticks to the end; scrolling up unsticks; "Jump to latest" sticks again', async ({
   app,
   server,
@@ -94,7 +140,7 @@ test('(a) streaming sticks to the end; scrolling up unsticks; "Jump to latest" s
   const jump = session.transcript.getByRole('button', { name: 'Jump to latest' });
   await expect(jump).toBeVisible();
   const top = await list.evaluate((el) => el.scrollTop);
-  await app.page.waitForTimeout(1200);
+  await streamedMore(server, session.entryId, 5);
   expect(Math.abs((await list.evaluate((el) => el.scrollTop)) - top)).toBeLessThanOrEqual(2);
   expect(await distanceFromEnd(list)).toBeGreaterThan(STICK_PX);
 
@@ -102,8 +148,12 @@ test('(a) streaming sticks to the end; scrolling up unsticks; "Jump to latest" s
   await jump.click();
   await expect(jump).toHaveCount(0);
   await expect.poll(() => distanceFromEnd(list)).toBeLessThanOrEqual(STICK_PX);
-  await app.page.waitForTimeout(1200);
-  expect(await distanceFromEnd(list)).toBeLessThanOrEqual(STICK_PX);
+  // Several lines more are higher than STICK_PX: a list that did not follow would be too far away.
+  const height = await list.evaluate((el) => el.scrollHeight);
+  await expect
+    .poll(() => list.evaluate((el) => el.scrollHeight), { timeout: 15_000 })
+    .toBeGreaterThan(height + 2 * STICK_PX);
+  await expect.poll(() => distanceFromEnd(list)).toBeLessThanOrEqual(STICK_PX);
   await session.composerRoot.locator('[data-action="stop"]').click();
 });
 
@@ -162,6 +212,9 @@ test('(c) Enter, Space and typing on a focused answer button never answer; Mod+E
   app,
   server,
 }) => {
+  const sent = recordCommands(app.page);
+  await app.page.reload();
+  await app.waitConnected();
   const session = await app.newSession(await server.makeProject('keys'));
   await session.send('fake:permission keys');
   const card = await session.armedCard('permission');
@@ -172,14 +225,12 @@ test('(c) Enter, Space and typing on a focused answer button never answer; Mod+E
   await app.page.keyboard.press('Enter');
   await app.page.keyboard.press(' ');
   await app.page.keyboard.type('yes y');
-  await app.page.waitForTimeout(800);
   await expect(card).toHaveAttribute('data-decision-state', 'open');
   await expect(session.card).toHaveCount(1);
 
   // Mod+Enter in the composer (outside the card) does not answer either.
   await session.composer.focus();
   await app.page.keyboard.press('Control+Enter');
-  await app.page.waitForTimeout(800);
   await expect(session.card).toHaveCount(1);
   await expect(session.userMessages()).toHaveCount(1);
 
@@ -189,4 +240,7 @@ test('(c) Enter, Space and typing on a focused answer button never answer; Mod+E
   await expect(session.card).toHaveCount(0);
   await expect(session.toolCall('Bash')).toContainText('Allowed');
   await expect(session.assistantText('Done: the folder fake-dir exists now.')).toBeVisible();
+  // The whole test sent the first prompt and this one answer: no key before it answered or sent anything,
+  // not even late (frames are recorded in order, so nothing has to be waited for).
+  expect(sent).toEqual(['session.sendPrompt', 'decision.respond']);
 });

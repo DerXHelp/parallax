@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,9 +6,11 @@ import { AGENT_SDK_PACKAGE } from '../launcher/release';
 import {
   installErrorReason,
   installPackage,
+  moveIntoPlace,
   restoreCurrent,
   stageVersion,
   switchVersion,
+  syncTree,
   useVersion,
   verifyVersion,
   type InstallDeps,
@@ -210,6 +212,84 @@ describe('installPackage (WP-86, WP-83 §8.3)', () => {
     await expect(
       installPackage({ packageDir: await w.pkg('1.0.0'), root: real, keys: [w.key.x] }, w.deps),
     ).rejects.toThrow(/tests must not use the real folder/);
+  });
+});
+
+describe('moving a version into place (WP-167)', () => {
+  it('a failed second rename brings the version folder before back', async () => {
+    const base = await temp();
+    const target = path.join(base, '1.0.0');
+    const staging = path.join(base, '.staging-1.0.0');
+    for (const [dir, text] of [
+      [target, 'old'],
+      [staging, 'new'],
+    ] as const) {
+      await mkdir(dir);
+      await writeFile(path.join(dir, 'a.txt'), text);
+    }
+    const blocked = async (from: string, to: string): Promise<void> => {
+      if (from === staging) throw Object.assign(new Error('EPERM: locked'), { code: 'EPERM' });
+      await rename(from, to);
+    };
+    const error = await rejection(moveIntoPlace(staging, target, new Date(), blocked));
+    expect(installErrorReason(error)).toBe('io');
+    expect(String(error)).toMatch(/could not be put in place: EPERM/);
+    expect(await readFile(path.join(target, 'a.txt'), 'utf8')).toBe('old');
+    expect((await readdir(base)).sort()).toEqual(['.staging-1.0.0', '1.0.0']);
+    await moveIntoPlace(staging, target, new Date());
+    expect(await readFile(path.join(target, 'a.txt'), 'utf8')).toBe('new');
+    expect(await readdir(base)).toEqual(['1.0.0']);
+  });
+
+  it('every file (with the SDK) is flushed before the folder gets its name', async () => {
+    const w = await world();
+    const flushed: string[] = [];
+    w.deps.syncTree = async (dir) => {
+      flushed.push(path.basename(dir));
+      await access(path.join(dir, 'node_modules', ...AGENT_SDK_PACKAGE.split('/'), 'package.json'));
+      await expect(access(path.join(w.root, VERSIONS_DIR, '1.0.0'))).rejects.toThrow();
+      await syncTree(dir);
+    };
+    await install(w, await w.pkg('1.0.0'));
+    expect(flushed).toEqual([expect.stringMatching(/^\.staging-1\.0\.0-/)]);
+  });
+});
+
+describe('downgrade with other store schemas (WP-167)', () => {
+  const other = { 'settings.json': 'c'.repeat(64) };
+
+  it('is refused for an older package and --use without the flag; nothing is staged or switched', async () => {
+    const w = await world();
+    await install(w, await w.pkg('1.0.0'));
+    await install(w, await w.pkgWith('1.1.0', { schemas: other }));
+    await expect(useVersion(w.root, '1.0.0', w.deps)).rejects.toThrow(/older .* --allow-downgrade/s);
+    await expect(install(w, await w.pkg('0.9.0'))).rejects.toThrow(/older .* --allow-downgrade/s);
+    expect((await readCurrent(w.root))?.version).toBe('1.1.0');
+    expect(await versions(w.root)).toEqual(['1.0.0', '1.1.0']);
+
+    await useVersion(w.root, '1.0.0', w.deps, { allowDowngrade: true });
+    expect((await readCurrent(w.root))?.version).toBe('1.0.0');
+    // Upwards again: never asked.
+    await useVersion(w.root, '1.1.0', w.deps);
+    const result = await installPackage(
+      {
+        packageDir: await w.pkg('0.9.0'),
+        root: w.root,
+        keys: [w.key.x],
+        nodeVersion: '26.12.0',
+        allowDowngrade: true,
+      },
+      w.deps,
+    );
+    expect(result.version).toBe('0.9.0');
+  });
+
+  it('a current version too damaged to compare needs the flag, too', async () => {
+    const w = await world();
+    await install(w, await w.pkg('1.1.0'));
+    await rm(path.join(w.root, VERSIONS_DIR, '1.1.0'), { recursive: true });
+    await expect(install(w, await w.pkg('1.0.0'))).rejects.toThrow(/--allow-downgrade/);
+    expect((await install(w, await w.pkg('1.1.0'))).version).toBe('1.1.0');
   });
 });
 

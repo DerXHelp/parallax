@@ -245,7 +245,7 @@ export interface AttachmentFileStore {
  * `<home>/entries/<entryId>/draft.json` (`draftFileSchema`). Implemented in `store/drafts.ts` (WP-77).
  */
 export interface DraftStore {
-  /** null = no draft (also for a missing or quarantined file). */
+  /** null = no draft (also for a missing or quarantined file). WP-167: rejects while the file cannot be read (locked). */
   load(entryId: EntryId): Promise<Draft | null>;
   /** Debounced atomic write; null deletes the file. */
   save(entryId: EntryId, draft: Draft | null): void;
@@ -260,7 +260,7 @@ export interface DraftStore {
  * change as `review.upsert`/`review.remove` and save the whole list.
  */
 export interface ReviewStore {
-  /** [] = none (also for a missing or quarantined file). */
+  /** [] = none (also for a missing or quarantined file). WP-167: rejects while the file cannot be read (locked). */
   load(entryId: EntryId): Promise<ReviewComment[]>;
   /** Debounced atomic write of the whole list (≤ LIMITS.reviewCommentsMax); [] deletes the file. */
   save(entryId: EntryId, comments: readonly ReviewComment[]): void;

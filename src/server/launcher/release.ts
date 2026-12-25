@@ -56,6 +56,14 @@ export const releaseInfoSchema = z.object({
 });
 export type ReleaseInfo = z.infer<typeof releaseInfoSchema>;
 
+/** True when the store schema hashes of two releases differ (other keys or other values). */
+export function schemasDiffer(a: ReleaseInfo['schemas'], b: ReleaseInfo['schemas']): boolean {
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  if (keysA.length !== keysB.length) return true;
+  return keysA.some((key, index) => key !== keysB[index] || a[key] !== b[key]);
+}
+
 /**
  * Public release keys (Ed25519; JWK `x` = base64url of the raw 32 bytes). Created once by the user
  * with `scripts/release-key.ts`; the private key is a CI secret and never enters a Claude session

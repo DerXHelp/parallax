@@ -40,6 +40,8 @@ describe('RegistryStore (sessions.json)', () => {
       schemaVersion: number;
     };
     expect(file.schemaVersion).toBe(REGISTRY_SCHEMA_VERSION);
+    // WP-167: compact (the file holds every session and changes often).
+    expect((await readFile(path.join(home, REGISTRY_FILE), 'utf8')).trimEnd()).not.toContain('\n');
     const reopened = await openRegistryStore({ home });
     expect(reopened.list().map((e) => e.id)).toEqual([ENTRY]);
     await reopened.close();

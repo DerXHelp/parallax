@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { sampleRateLimitInfo, sampleTime } from '@shared/samples';
-import type { ProfileLimitFacts } from '../sessions/manager';
 import {
   knownLimit,
   LIMIT_DEFER_MARGIN_MS,
@@ -8,6 +7,7 @@ import {
   reachedLimit,
   thresholdReached,
   usesApiKey,
+  type ProfileLimitFacts,
 } from './limits';
 
 const NOW = new Date(sampleTime());

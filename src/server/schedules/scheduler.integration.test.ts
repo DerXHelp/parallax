@@ -620,7 +620,7 @@ describe('the start queue', () => {
     ).toEqual([sampleTime(60), sampleTime(90), sampleTime(120)]);
   });
 
-  it('pausing, editing or deleting a plan drops its queued start (and its record)', async () => {
+  it('pausing, a new time or deleting a plan drops its queued start (and its record)', async () => {
     const plans = [1, 2, 3, 4].map((n) => plan(n, { nextDueAt: sampleTime(60) }));
     const s = await setup({ schedules: { schedules: plans } });
     await s.advance(MINUTE);
@@ -639,7 +639,11 @@ describe('the start queue', () => {
     } = c;
     const edited = await s.h.cmd({
       name: 'schedule.save',
-      schedule: { ...fields, id: c.id, name: 'Renamed' },
+      schedule: {
+        ...fields,
+        id: c.id,
+        recurrence: { kind: 'weekly', days: [1, 2, 3, 4, 5, 6], times: ['09:00'] },
+      },
     });
     expect(edited.nextDueAt).toBe(sampleTime(3600));
     await s.h.cmd({ name: 'schedule.delete', scheduleId: d.id });
@@ -649,6 +653,24 @@ describe('the start queue', () => {
     expect(runs(s, c.id)).toEqual([]);
     expect(scheduleOf(s, d.id)).toBeUndefined();
     expect(s.store.get().runs[d.id]).toBeUndefined();
+  });
+
+  it('WP-167: a renamed plan keeps its queued start; it runs with the new prompt', async () => {
+    const plans = [1, 2].map((n) => plan(n, { nextDueAt: sampleTime(60) }));
+    const s = await setup({ schedules: { schedules: plans } });
+    await s.advance(MINUTE);
+    const [, b] = plans as [Schedule, Schedule];
+    expect(runs(s, b.id)).toMatchObject([{ outcome: 'queued' }]);
+    const { recurrence, cwd, profileId } = b;
+    await s.h.cmd({
+      name: 'schedule.save',
+      schedule: input({ id: b.id, name: 'Renamed', prompt: 'New prompt', recurrence, cwd, profileId }),
+    });
+    await s.advance(SCHEDULE_START_GAP_MS);
+    expect(runs(s, b.id)).toMatchObject([{ outcome: 'started' }]);
+    expect(s.h.manager.listSummaries()).toHaveLength(2);
+    const entryId = runs(s, b.id)[0]?.entryId ?? '';
+    expect(JSON.stringify(s.h.session(entryId).sent)).toContain('New prompt');
   });
 
   it('a tick during a slow start never starts the plan twice; "Run now" meanwhile runs beside it', async () => {
@@ -830,7 +852,8 @@ describe('emergency stop', () => {
   it('editing a plan paused by the stop keeps `stop`', async () => {
     const stopped = plan(1, { paused: true, pausedBy: 'stop', nextDueAt: null });
     const s = await setup({ schedules: { schedules: [stopped] } });
-    await s.h.cmd({ name: 'schedule.save', schedule: input({ id: stopped.id, paused: true }) });
+    // WP-167: also from a form that was opened before the stop (it still says "not paused").
+    await s.h.cmd({ name: 'schedule.save', schedule: input({ id: stopped.id, paused: false }) });
     expect(scheduleOf(s, stopped.id)).toMatchObject({
       paused: true,
       pausedBy: 'stop',
@@ -867,12 +890,14 @@ describe('commands', () => {
     s.jump(MINUTE);
     const edited = await s.h.cmd({
       name: 'schedule.save',
-      schedule: input({ id: saved.scheduleId, paused: true }),
+      schedule: input({ id: saved.scheduleId, name: 'Renamed', paused: true }),
     });
-    expect(edited).toEqual({ scheduleId: saved.scheduleId, nextDueAt: null });
+    // WP-167: only `schedule.setPaused` pauses or resumes an existing plan.
+    expect(edited).toEqual({ scheduleId: saved.scheduleId, nextDueAt: sampleTime(3600) });
     expect(scheduleOf(s, saved.scheduleId)).toMatchObject({
-      paused: true,
-      pausedBy: 'user',
+      name: 'Renamed',
+      paused: false,
+      pausedBy: null,
       createdAt: sampleTime(),
       updatedAt: sampleTime(60),
     });

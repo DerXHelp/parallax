@@ -339,6 +339,32 @@ describe('commands of a dormant entry', () => {
     expect(error.code).toBe('CONVERSATION_NOT_FOUND');
   });
 
+  it('WP-167: transcript.loadEarlier answers the newest items that fit into one message', async () => {
+    const entry = sampleEntry({
+      id: sampleId('en', 7),
+      conversations: [sampleConversation({ id: sampleId('cv', 7) })],
+    });
+    // 600 KiB each on the wire (two bytes per character).
+    const items = [1, 2, 3, 4].map((order) =>
+      sampleItems.assistantText({ id: `m${String(order)}:0`, order, text: 'ü'.repeat(300 * 1024) }),
+    );
+    const h = await setup({
+      seed: {
+        entries: [entry],
+        transcripts: [{ entryId: entry.id, conversationId: sampleId('cv', 7), items }],
+      },
+    });
+    const page = await h.cmd({
+      name: 'transcript.loadEarlier',
+      entryId: entry.id,
+      conversationId: sampleId('cv', 7),
+      beforeOrder: 5,
+      limit: 50,
+    });
+    expect(page.items.map((i) => i.order)).toEqual([2, 3, 4]);
+    expect(page.hasEarlier).toBe(true);
+  });
+
   it('Phase 2 flags of a dormant entry: setFastMode stored, setPinned, setArchived(false) only flags', async () => {
     const h = await setup();
     const entryId = await h.create(null);

@@ -42,7 +42,7 @@ und gibt die Quelle zurück (`cache` | `tarball` | `npm` | `download`).
 | `main.ts` | Einstieg, gebündelt nach `dist/install.js` (`scripts/build-server.ts`) |
 | `cli.ts` | Ablauf: Argumente, Node-Version, Neustart mit `PACKAGE_NODE_FLAGS`, Übergabe an eine vorhandene Installation, Sperre je Stammordner, Meldungen |
 | `nodeDeps.ts` | echte Abhängigkeiten (SDK, Startmenü und Einträge aus `system/installation.ts`, laufender Server, Sperre, `node.exe` mit dieser Konsole) |
-| `args.ts` | Kommandozeile: `--dir`, `--registry`, `--sdk-tarball`, `--use`, `--uninstall`, `--install` und `--install-root` (von `start.mjs`) |
+| `args.ts` | Kommandozeile: `--dir`, `--registry`, `--sdk-tarball`, `--use`, `--allow-downgrade`, `--uninstall`, `--install` und `--install-root` (von `start.mjs`) |
 | `install.ts` | `installPackage` (Signatur, Dateien, Staging, SDK, Umbenennen, Stammdateien, `current.json`, Startmenü, Aufräumen), `useVersion`; seit WP-87 aus den Teilen unten zusammengesetzt |
 | `uninstall.ts` | Einträge entfernen, dann genau die Namen aus `rootEntries()` der Plattform; fremde Dateien bleiben, Daten bleiben |
 | `versions.ts` | installierte Versionen, Version eines laufenden Servers (Build-ID), Aufräumen über `.trash-*` |
@@ -54,8 +54,15 @@ und gibt die Quelle zurück (`cache` | `tarball` | `npm` | `download`).
 
 - **Vertrauen:** Geprüft wird mit dem Code und den Schlüsseln, die gerade laufen. Startet `install.cmd` eines neuen
   Pakets und gibt es schon eine Installation, übergibt es an deren `start.mjs --install <paket>`; nur die erste
-  Installation vertraut dem geladenen Installer (WP-83 §7). Andere Schlüssel gibt es nur über die Test-Naht `keys`,
+  Installation vertraut dem geladenen Installer (WP-83 §7). **Reparatur (WP-167):** Ist die installierte Version nicht
+  ladbar (`installedProblem`: `current.json`, `start.mjs`, `release.json` oder eine Datei fehlt bzw. weicht ab), installiert
+  das neue Paket selbst; seine eigenen Prüfungen (Signatur, Hashes) bleiben dieselben. Andere Schlüssel gibt es nur über die Test-Naht `keys`,
   nie über die Kommandozeile.
+- **Downgrade (WP-167):** Eine ältere Version mit anderen Daten-Schemas (oder unbekannten, weil die installierte Version
+  beschädigt ist) setzen Installer und `--use` nur mit `--allow-downgrade` ein. An eine ältere installierte Version, die
+  das Flag nicht kennt, wird es nicht weitergereicht.
+- **Einsetzen (WP-167):** `moveIntoPlace` benennt den alten Versionsordner zurück, wenn das zweite Umbenennen scheitert;
+  die Dateien werden auf den Datenträger geschrieben (`syncTree`), bevor `current.json` auf sie zeigt.
 - **Tests** nehmen nie die echten Ordner: `assertNotRealUserFolder` bricht in einem Testlauf ab, wenn der Stammordner
   oder das Startmenü in `%LOCALAPPDATA%\Programs\Parallax` bzw. im echten Startmenü läge. `templates.test.ts` startet
   `start.mjs` wirklich mit `node.exe`.

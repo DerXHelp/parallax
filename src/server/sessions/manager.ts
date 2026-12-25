@@ -127,6 +127,7 @@ import {
 } from './entryState';
 import { restoreExternal } from './external';
 import { readGitBranch } from './lib/gitBranch';
+import type { ProfileLimitFacts } from './lib/limits';
 import { createNoticeHold, NOTICE_HOLD_MS } from './lib/noticeHold';
 import { realTimers, settledWithin, type TimerHandle, type Timers } from './lib/timers';
 import { catalogOrFallback, type ModelCatalog } from './models';
@@ -369,16 +370,6 @@ export interface ScheduledRunStart {
   entryId: EntryId;
   /** The start failed (status `error`); null = it started or waits for its worktree setup. */
   error: ErrorPayload | null;
-}
-
-/** WP-160: what the planner knows of a profile's limit (§4.4 step 4). */
-export interface ProfileLimitFacts {
-  /** The profile's account limits (ADR-114); null = none known. */
-  limit: RateLimitInfo | null;
-  /** `apiKeySource` of the profile's most recent entry that reported one; null = none did. */
-  apiKeySource: string | null;
-  /** The profile's own env; null = the profile does not exist. */
-  env: Readonly<Record<string, string>> | null;
 }
 
 /** Debug/test view of one entry (inspect). */
@@ -1385,13 +1376,11 @@ export function createSessionManager(deps: SessionManagerDeps): SessionManager {
     } catch (error) {
       log.error({ err: error, entryId: entry.id }, 'decisions could not be loaded');
     }
-    // WP-77: the stored draft (summary.hasDraft, detail.draft); unreadable = none.
-    if (stores.drafts !== null) {
-      try {
-        s.restoreDraft(await stores.drafts.load(entry.id));
-      } catch (error) {
-        log.warn({ err: error, entryId: entry.id }, 'draft could not be loaded');
-      }
+    // WP-77: the stored draft (summary.hasDraft, detail.draft); unreadable = tried again later (WP-167).
+    try {
+      await s.loadDraft();
+    } catch (error) {
+      log.warn({ err: error, entryId: entry.id }, 'draft could not be loaded');
     }
     const { hadOpen } = s.broker.restore(records);
     // §4.12: previousVersionPlan of the next plan decision comes from plans/v<N>.md after a restart.

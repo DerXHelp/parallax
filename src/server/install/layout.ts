@@ -184,7 +184,9 @@ export async function readCurrent(root: string): Promise<CurrentFile | null> {
 }
 
 export async function writeCurrent(root: string, current: CurrentFile): Promise<void> {
-  await writeFileAtomic(path.join(root, CURRENT_FILE), `${JSON.stringify(current, null, 2)}\n`);
+  await writeFileAtomic(path.join(root, CURRENT_FILE), `${JSON.stringify(current, null, 2)}\n`, {
+    durable: true,
+  });
 }
 
 /**

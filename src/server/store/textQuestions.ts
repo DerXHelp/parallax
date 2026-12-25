@@ -12,7 +12,7 @@ import { DEFAULT_RETRY_DELAYS_MS, nodeFsOps, withFsRetry, writeFileAtomic, type 
 import { logger as rootLogger } from '../lib/logger';
 import { fsErrorCode } from '../lib/paths';
 import { entryDir } from './decisions';
-import { fileTimestamp, type StoreWarningSink } from './jsonStore';
+import { READ_RETRY_MS, fileTimestamp, type StoreWarningSink } from './jsonStore';
 
 /**
  * WP-159 (ADR-311): the "questions in text" of an entry's current window,
@@ -23,7 +23,7 @@ import { fileTimestamp, type StoreWarningSink } from './jsonStore';
  * quarantine (`text-questions.json.corrupt-<time>-<rand>`, host warning STORE_CORRUPT_QUARANTINED) and
  * counts as "no list". A file of a newer schema version is left untouched (R1-06): no list, nothing
  * written or deleted for that entry, host warning STORE_VERSION_TOO_NEW. Nothing is written before the
- * file was read. Whether the list still belongs to the entry's conversation decides the tracker
+ * file was read; `load()` rejects while it is unreadable (WP-167). Whether the list still belongs to the entry's conversation decides the tracker
  * (`sessions/textQuestions/tracker.ts`: another `conversationId` → empty).
  *
  * Composition (WP-159i): `createTextQuestionStore({home, warnings})`, opened with the other stores,
@@ -54,6 +54,8 @@ export interface TextQuestionStoreOptions {
   home: string;
   warnings?: StoreWarningSink;
   debounceMs?: number;
+  /** WP-167: a value waits this long for an unreadable file before the next try (default READ_RETRY_MS). */
+  readRetryMs?: number;
   fs?: FsOps;
   retryDelaysMs?: readonly number[];
   now?: () => Date;
@@ -100,6 +102,7 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
   const now = options.now ?? (() => new Date());
   const log = (options.logger ?? rootLogger).child({ module: 'text-questions' });
   const slots = new Map<EntryId, Slot>();
+  const readRetryMs = options.readRetryMs ?? READ_RETRY_MS;
   let closed = false;
 
   const slotFor = (entryId: EntryId): Slot => {
@@ -138,17 +141,22 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
     }
   };
 
-  /** Reads and checks the file; every problem ends as "no list" (never rejects). */
+  /**
+   * Reads and checks the file; a missing, corrupt or newer one ends as "no list". WP-167: any other read
+   * error rejects (the content is unknown, not empty) and the next access reads again.
+   */
   const readFile = async (entryId: EntryId, slot: Slot): Promise<Value> => {
     const file = textQuestionsPath(options.home, entryId);
     let text: string;
     try {
       text = await withFsRetry(() => fs.readFile(file), retryDelays);
     } catch (error) {
-      slot.read = true;
-      if (fsErrorCode(error) !== 'ENOENT')
-        log.warn({ err: error, entryId }, 'text questions file unreadable');
-      return null;
+      if (fsErrorCode(error) === 'ENOENT') {
+        slot.read = true;
+        return null;
+      }
+      log.warn({ err: error, entryId }, 'text questions file unreadable');
+      throw error;
     }
     slot.read = true;
     let raw: unknown;
@@ -209,10 +217,32 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
     await writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`, { fs, retryDelaysMs: retryDelays });
   };
 
+  /** One host warning per failure series. */
+  const reportFailure = (slot: Slot, error: unknown): void => {
+    if (!slot.failed) {
+      options.warnings?.add(
+        makeError('STORE_WRITE_FAILED', {
+          file: TEXT_QUESTIONS_FILE,
+          reason: fsErrorCode(error) ?? 'unknown',
+        }),
+      );
+    }
+    slot.failed = true;
+  };
+
   /** One writer per entry: writes the newest pending value until nothing is left (never rejects). */
   const drain = async (entryId: EntryId, slot: Slot): Promise<void> => {
     // Never write before the file was read: it may be newer (R1-06).
-    if (!slot.read) await readOnce(entryId, slot);
+    if (!slot.read) {
+      try {
+        await readOnce(entryId, slot);
+      } catch (error) {
+        // WP-167: unreadable is not empty – the value stays pending until the file could be read.
+        reportFailure(slot, error);
+        if (!closed) schedule(entryId, slot, readRetryMs);
+        return;
+      }
+    }
     while (slot.pending !== undefined && !slot.blocked) {
       const next = slot.pending;
       slot.pending = undefined;
@@ -223,15 +253,7 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
         // Kept for the next save/flush; no retry loop.
         slot.pending ??= next;
         log.error({ err: error, entryId }, 'text questions write failed');
-        if (!slot.failed) {
-          options.warnings?.add(
-            makeError('STORE_WRITE_FAILED', {
-              file: TEXT_QUESTIONS_FILE,
-              reason: fsErrorCode(error) ?? 'unknown',
-            }),
-          );
-        }
-        slot.failed = true;
+        reportFailure(slot, error);
         return;
       }
     }
@@ -254,13 +276,13 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
     slot.timer = null;
   };
 
-  const schedule = (entryId: EntryId, slot: Slot): void => {
+  const schedule = (entryId: EntryId, slot: Slot, delayMs = debounceMs): void => {
     if (slot.timer !== null) return;
     slot.timer = setTimeout(() => {
       slot.timer = null;
       // A write in progress picks the pending value up when it is done.
       void startWrite(entryId, slot);
-    }, debounceMs);
+    }, delayMs);
     slot.timer.unref();
   };
 
@@ -301,7 +323,8 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
       slot.known = null;
       // A write in progress could bring the file back after the delete.
       if (slot.writing !== null) await slot.writing;
-      if (!slot.read) await readOnce(entryId, slot);
+      // An unreadable file is deleted, too: its session is gone.
+      if (!slot.read) await readOnce(entryId, slot).catch(() => undefined);
       if (slot.blocked) return;
       await persist(entryId, null);
     },
@@ -311,6 +334,7 @@ export function createTextQuestionStore(options: TextQuestionStoreOptions): File
     async close() {
       await flush();
       closed = true;
+      for (const slot of slots.values()) clearTimer(slot);
     },
   };
 }

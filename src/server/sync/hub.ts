@@ -46,6 +46,7 @@ import type { HubAttachOptions } from '../http/app';
 import { replyError as replyHttpError, sendError as sendHttpError } from '../http/reply';
 import { logger as rootLogger, shouldLogRepeated } from '../lib/logger';
 import type { ConnectionOrigin, RemoteConnectionInfo, RemoteHubAttach } from '../remote/ports';
+import { exceedsBytes, jsonBytes, newestWithin } from './lib/payload';
 import { CommandError, type ClientPresence, type SessionPublisher, type SessionSource } from './ports';
 
 /**
@@ -81,7 +82,6 @@ import { CommandError, type ClientPresence, type SessionPublisher, type SessionS
 // Types and options
 // =====================================================================================
 
-/** The subset of a `ws` WebSocket the hub uses (real sockets and test fakes). */
 /**
  * WP-107: what a socket of the remote-access listener tells the hub about its coupling (absent on
  * local sockets and on older producers – a remote socket without it counts as `control`).
@@ -93,6 +93,7 @@ export interface RemoteSocketAccess {
   executed?(command: CommandName): void;
 }
 
+/** The subset of a `ws` WebSocket the hub uses (real sockets and test fakes). */
 export interface HubSocket {
   /** WP-107: set only on remote-access sockets. */
   readonly remote?: RemoteSocketAccess;
@@ -144,6 +145,14 @@ export const HUB_LIMITS = {
   maxBufferedBytes: 16 * 1024 * 1024,
   /** Ring buffer budget per entry in JSON chars (in addition to LIMITS.ringBufferOps). */
   ringBufferChars: 16 * 1024 * 1024,
+  /**
+   * WP-167: a replay above this (UTF-8 bytes) is answered with a snapshot, larger batches of live ops go
+   * out as several messages – far below `LIMITS.wsMaxPayloadBytes`, above which the controlling computer
+   * drops the connection (and would ask for the same replay again and again).
+   */
+  opsMessageBytes: 2 * 1024 * 1024,
+  /** WP-167: a whole snapshot (items, decisions, detail) stays below this; its items give way. */
+  snapshotMessageBytes: LIMITS.wsMaxPayloadBytes - 512 * 1024,
   /** Windows whose last focus is remembered across reconnects (ADR-129); the oldest go first. */
   focusMemory: 256,
 } as const;
@@ -376,17 +385,6 @@ function defaultValidation(): OutgoingValidation {
   return isTestRun() ? 'throw' : 'off';
 }
 
-const itemCharsCache = new WeakMap<object, number>();
-
-function jsonChars(value: object): number {
-  let chars = itemCharsCache.get(value);
-  if (chars === undefined) {
-    chars = JSON.stringify(value).length;
-    itemCharsCache.set(value, chars);
-  }
-  return chars;
-}
-
 // =====================================================================================
 // Hub
 // =====================================================================================
@@ -434,13 +432,41 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
     conn.socket.send(text);
   }
 
-  function send(conn: Conn, message: ServerMessage): void {
-    sendText(conn, JSON.stringify(message));
+  /**
+   * WP-167: a message above the payload limit would make the other computer drop the whole connection –
+   * it is not sent there, but logged. Local windows have no limit for what they receive.
+   */
+  function tooLargeFor(conn: Conn, text: string, what: string): boolean {
+    if (conn.origin !== 'remote' || !exceedsBytes(text, LIMITS.wsMaxPayloadBytes)) return false;
+    log.error(
+      { what, bytes: Buffer.byteLength(text, 'utf8'), max: LIMITS.wsMaxPayloadBytes },
+      'message too large for a remote connection – not sent',
+    );
+    return true;
+  }
+
+  /** False: too large for this remote connection (an ack becomes an error ack, so nobody waits for it). */
+  function send(conn: Conn, message: ServerMessage): boolean {
+    const text = JSON.stringify(message);
+    if (!tooLargeFor(conn, text, message.type)) {
+      sendText(conn, text);
+      return true;
+    }
+    if (message.type === 'ack') {
+      const error = makeError('PAYLOAD_TOO_LARGE', {
+        bytes: Buffer.byteLength(text, 'utf8'),
+        max: LIMITS.wsMaxPayloadBytes,
+      });
+      sendText(conn, JSON.stringify({ type: 'ack', cmdId: message.cmdId, ok: false, error }));
+    }
+    return false;
   }
 
   function broadcast(message: ServerMessage): void {
     const text = JSON.stringify(message);
-    for (const conn of conns) if (conn.state === 'open') sendText(conn, text);
+    for (const conn of conns) {
+      if (conn.state === 'open' && !tooLargeFor(conn, text, message.type)) sendText(conn, text);
+    }
   }
 
   function sendError(conn: Conn, error: ErrorPayload, inReplyTo: string | null): void {
@@ -562,21 +588,61 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
     const pending = [...entry.deltas.values()];
     entry.deltas.clear();
     for (const delta of pending) {
-      out.push(
-        assign(entry, {
-          op: 'item.delta',
-          itemId: delta.itemId,
-          field: delta.field,
-          append: delta.parts.join(''),
-        }),
-      );
+      const op: SessionOp = {
+        op: 'item.delta',
+        itemId: delta.itemId,
+        field: delta.field,
+        append: delta.parts.join(''),
+      };
+      // WP-167: checked once per merged delta, not per piece (`throw` reports at `publishOps`).
+      if (validation === 'throw' || checkOutgoing(sessionOpSchema, op, `op ${op.op} of ${entry.entryId}`)) {
+        out.push(assign(entry, op));
+      }
     }
   }
 
   function sendOps(entry: EntryState, ops: readonly RingOp[]): void {
     if (ops.length === 0 || entry.subscribers.size === 0) return;
-    const text = `{"type":"session.ops","entryId":${JSON.stringify(entry.entryId)},"ops":[${ops.map((o) => o.json).join(',')}]}`;
-    for (const conn of entry.subscribers) sendText(conn, text);
+    for (const part of opsParts(ops)) {
+      const text = opsMessage(entry.entryId, part);
+      for (const conn of [...entry.subscribers]) {
+        if (!tooLargeFor(conn, text, 'session.ops')) sendText(conn, text);
+      }
+    }
+  }
+
+  function opsMessage(entryId: EntryId, ops: readonly RingOp[]): string {
+    return `{"type":"session.ops","entryId":${JSON.stringify(entryId)},"ops":[${ops.map((o) => o.json).join(',')}]}`;
+  }
+
+  /** WP-167: a batch of ops in messages of at most `HUB_LIMITS.opsMessageBytes` (one op at least). */
+  function opsParts(ops: readonly RingOp[]): (readonly RingOp[])[] {
+    if (!opsExceed(ops)) return [ops];
+    const parts: RingOp[][] = [];
+    let part: RingOp[] = [];
+    let bytes = 0;
+    for (const op of ops) {
+      const size = Buffer.byteLength(op.json, 'utf8');
+      if (part.length > 0 && bytes + size > HUB_LIMITS.opsMessageBytes) {
+        parts.push(part);
+        part = [];
+        bytes = 0;
+      }
+      part.push(op);
+      bytes += size;
+    }
+    parts.push(part);
+    return parts;
+  }
+
+  /** The ops together are above `HUB_LIMITS.opsMessageBytes`. */
+  function opsExceed(ops: readonly RingOp[]): boolean {
+    let chars = 0;
+    for (const op of ops) chars += op.json.length;
+    if (chars * 3 <= HUB_LIMITS.opsMessageBytes) return false;
+    let bytes = 0;
+    for (const op of ops) bytes += Buffer.byteLength(op.json, 'utf8');
+    return bytes > HUB_LIMITS.opsMessageBytes;
   }
 
   function scheduleDeltaFlush(entry: EntryState): void {
@@ -592,7 +658,12 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
 
   function publishOps(entryId: EntryId, ops: SessionOp[]): void {
     // Validate first: a rejected op (throw mode) must not leave seqs assigned but unsent.
-    const valid = ops.filter((op) => checkOutgoing(sessionOpSchema, op, `op ${op.op} of ${entryId}`));
+    // Deltas are checked when they are merged (takeDeltas).
+    const valid = ops.filter(
+      (op) =>
+        (op.op === 'item.delta' && validation !== 'throw') ||
+        checkOutgoing(sessionOpSchema, op, `op ${op.op} of ${entryId}`),
+    );
     if (valid.length === 0) return;
     const entry = entryFor(entryId);
     const out: RingOp[] = [];
@@ -662,6 +733,11 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
       const loading = (async () => {
         const loaded = await source.loadView(entry.entryId);
         if (loaded === null) return null;
+        // WP-167: the loaded view already contains the deltas still collected – they get their seqs now
+        // (with `view` null they are not applied), else their text would stand in the view twice.
+        const out: RingOp[] = [];
+        takeDeltas(entry, out);
+        sendOps(entry, out);
         // R0-20: the hub owns the seq; the loaded view reflects every op published so far.
         entry.view ??= trimItems({ ...loaded, entryId: entry.entryId, seq: entry.seq }, LIMITS.snapshotItems);
         return entry.view;
@@ -676,21 +752,14 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
   }
 
   function buildSnapshot(entry: EntryState, view: SessionViewState): SessionSnapshot {
-    let items = view.items.slice(Math.max(0, view.items.length - LIMITS.snapshotItems));
-    let hasEarlier = view.hasEarlier || items.length < view.items.length;
     // R0-11: keep the snapshot's items under snapshotMaxChars, dropping the oldest (newest stays).
-    let total = 0;
-    for (const item of items) total += jsonChars(item);
-    let drop = 0;
-    while (total > LIMITS.snapshotMaxChars && drop < items.length - 1) {
-      const item = items[drop];
-      if (item !== undefined) total -= jsonChars(item);
-      drop += 1;
-    }
-    if (drop > 0) {
-      items = items.slice(drop);
-      hasEarlier = true;
-    }
+    // WP-167: counted in bytes, and less when decisions and detail need the room.
+    const rest = jsonBytes({ decisions: view.decisions, detail: view.detail });
+    const items = newestWithin(
+      view.items.slice(Math.max(0, view.items.length - LIMITS.snapshotItems)),
+      Math.min(LIMITS.snapshotMaxChars, HUB_LIMITS.snapshotMessageBytes - rest),
+    );
+    const hasEarlier = view.hasEarlier || items.length < view.items.length;
     return {
       type: 'session.snapshot',
       entryId: entry.entryId,
@@ -702,11 +771,14 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
     };
   }
 
-  function canReplay(entry: EntryState, sinceSeq: number): boolean {
-    if (sinceSeq > entry.seq) return false;
-    if (sinceSeq === entry.seq) return true;
+  /** The ops after `sinceSeq` (also none); null = a snapshot is needed (gap, or too much – WP-167). */
+  function replayOf(entry: EntryState, sinceSeq: number): RingOp[] | null {
+    if (sinceSeq > entry.seq) return null;
+    if (sinceSeq === entry.seq) return [];
     const first = entry.ring[0];
-    return first !== undefined && first.seq <= sinceSeq + 1;
+    if (first === undefined || first.seq > sinceSeq + 1) return null;
+    const ops = entry.ring.filter((o) => o.seq > sinceSeq);
+    return opsExceed(ops) ? null : ops;
   }
 
   async function handleSubscribe(conn: Conn, entryId: EntryId, sinceSeq: number | undefined): Promise<void> {
@@ -738,12 +810,9 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
       }
       return;
     }
-    if (sinceSeq !== undefined && canReplay(entry, sinceSeq)) {
-      const ops = entry.ring.filter((o) => o.seq > sinceSeq);
-      sendText(
-        conn,
-        `{"type":"session.ops","entryId":${JSON.stringify(entryId)},"ops":[${ops.map((o) => o.json).join(',')}]}`,
-      );
+    const replay = sinceSeq === undefined ? null : replayOf(entry, sinceSeq);
+    if (replay !== null) {
+      sendText(conn, opsMessage(entryId, replay));
     } else {
       // R1-02: ops published while `ensureView` settled replaced `entry.view` (and raised the seq);
       // the snapshot must come from that current view, not from the awaited (older) one.
@@ -753,7 +822,12 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
         send(conn, { type: 'session.unavailable', entryId, error: makeError('INTERNAL_ERROR') });
         return;
       }
-      send(conn, snapshot);
+      if (!send(conn, snapshot)) {
+        removeSubscriber(entry, conn);
+        send(conn, { type: 'session.unavailable', entryId, error: makeError('PAYLOAD_TOO_LARGE') });
+        if (entry.subscribers.size === 0) scheduleEviction(entry);
+        return;
+      }
     }
     addSubscriber(entry, conn);
   }
@@ -1175,13 +1249,20 @@ export function createSyncHub(options: SyncHubOptions): SyncHub {
       state.timer = null;
     }
     state.pending = null;
+    // WP-167: checked when it goes out, not for every state the throttle drops (`throw` reports at once).
+    if (
+      validation !== 'throw' &&
+      !checkOutgoing(sessionSummarySchema, summary, `summary ${summary.entryId}`)
+    ) {
+      return;
+    }
     state.last = summary;
     state.lastSentAt = now().getTime();
     broadcast({ type: 'summary.upsert', summary });
   }
 
   function publishSummary(summary: SessionSummary, urgent: boolean): void {
-    if (!checkOutgoing(sessionSummarySchema, summary, `summary ${summary.entryId}`)) return;
+    if (validation === 'throw') checkOutgoing(sessionSummarySchema, summary, `summary ${summary.entryId}`);
     let state = summaries.get(summary.entryId);
     if (state === undefined) {
       state = { last: null, lastSentAt: 0, pending: null, timer: null };

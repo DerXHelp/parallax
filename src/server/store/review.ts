@@ -15,7 +15,7 @@ import { logger as rootLogger } from '../lib/logger';
 import { fsErrorCode } from '../lib/paths';
 import type { ReviewStore } from '../sync/ports';
 import { entryDir } from './decisions';
-import { fileTimestamp, type StoreWarningSink } from './jsonStore';
+import { READ_RETRY_MS, fileTimestamp, type StoreWarningSink } from './jsonStore';
 
 /**
  * WP-111 (ADR-254): the review comments of an entry, `entries/<entryId>/review.json`
@@ -25,7 +25,8 @@ import { fileTimestamp, type StoreWarningSink } from './jsonStore';
  * (`review.json.corrupt-<time>-<rand>`, host warning STORE_CORRUPT_QUARANTINED) and counts as "no
  * comments". A file of a newer schema version is left untouched (R1-06): no comments, nothing written
  * or deleted for that entry, host warning STORE_VERSION_TOO_NEW – the server still starts. Nothing is
- * written before the file was read. Lists are copies (the caller never shares an array with the store).
+ * written before the file was read; `load()` rejects while it is unreadable (WP-167). Lists are copies
+ * (the caller never shares an array with the store).
  *
  * Composition (WP-117): `createReviewStore({home, warnings})`, opened with the other stores, passed
  * to the engine as `stores.review`; `close()` (flush, then ignore saves) with the store shutdown.
@@ -43,6 +44,8 @@ export interface ReviewStoreOptions {
   home: string;
   warnings?: StoreWarningSink;
   debounceMs?: number;
+  /** WP-167: a value waits this long for an unreadable file before the next try (default READ_RETRY_MS). */
+  readRetryMs?: number;
   fs?: FsOps;
   retryDelaysMs?: readonly number[];
   now?: () => Date;
@@ -85,6 +88,7 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
   const now = options.now ?? (() => new Date());
   const log = (options.logger ?? rootLogger).child({ module: 'review' });
   const slots = new Map<EntryId, Slot>();
+  const readRetryMs = options.readRetryMs ?? READ_RETRY_MS;
   let closed = false;
 
   const slotFor = (entryId: EntryId): Slot => {
@@ -123,16 +127,22 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
     }
   };
 
-  /** Reads and checks the file; every problem ends as "no comments" (never rejects). */
+  /**
+   * Reads and checks the file; a missing, corrupt or newer one ends as "no comments". WP-167: any other read
+   * error rejects (the content is unknown, not empty) and the next access reads again.
+   */
   const readFile = async (entryId: EntryId, slot: Slot): Promise<Comments> => {
     const file = reviewPath(options.home, entryId);
     let text: string;
     try {
       text = await withFsRetry(() => fs.readFile(file), retryDelays);
     } catch (error) {
-      slot.read = true;
-      if (fsErrorCode(error) !== 'ENOENT') log.warn({ err: error, entryId }, 'review file unreadable');
-      return NONE;
+      if (fsErrorCode(error) === 'ENOENT') {
+        slot.read = true;
+        return NONE;
+      }
+      log.warn({ err: error, entryId }, 'review file unreadable');
+      throw error;
     }
     slot.read = true;
     let raw: unknown;
@@ -194,10 +204,29 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
     await writeFileAtomic(file, `${JSON.stringify(data, null, 2)}\n`, { fs, retryDelaysMs: retryDelays });
   };
 
+  /** One host warning per failure series. */
+  const reportFailure = (slot: Slot, error: unknown): void => {
+    if (!slot.failed) {
+      options.warnings?.add(
+        makeError('STORE_WRITE_FAILED', { file: REVIEW_FILE, reason: fsErrorCode(error) ?? 'unknown' }),
+      );
+    }
+    slot.failed = true;
+  };
+
   /** One writer per entry: writes the newest pending list until nothing is left (never rejects). */
   const drain = async (entryId: EntryId, slot: Slot): Promise<void> => {
     // Never write before the file was read: it may be newer (R1-06).
-    if (!slot.read) await readOnce(entryId, slot);
+    if (!slot.read) {
+      try {
+        await readOnce(entryId, slot);
+      } catch (error) {
+        // WP-167: unreadable is not empty – the value stays pending until the file could be read.
+        reportFailure(slot, error);
+        if (!closed) schedule(entryId, slot, readRetryMs);
+        return;
+      }
+    }
     while (slot.pending !== undefined && !slot.blocked) {
       const next = slot.pending;
       slot.pending = undefined;
@@ -208,12 +237,7 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
         // Kept for the next save/flush; no retry loop.
         slot.pending ??= next;
         log.error({ err: error, entryId }, 'review write failed');
-        if (!slot.failed) {
-          options.warnings?.add(
-            makeError('STORE_WRITE_FAILED', { file: REVIEW_FILE, reason: fsErrorCode(error) ?? 'unknown' }),
-          );
-        }
-        slot.failed = true;
+        reportFailure(slot, error);
         return;
       }
     }
@@ -236,13 +260,13 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
     slot.timer = null;
   };
 
-  const schedule = (entryId: EntryId, slot: Slot): void => {
+  const schedule = (entryId: EntryId, slot: Slot, delayMs = debounceMs): void => {
     if (slot.timer !== null) return;
     slot.timer = setTimeout(() => {
       slot.timer = null;
       // A write in progress picks the pending list up when it is done.
       void startWrite(entryId, slot);
-    }, debounceMs);
+    }, delayMs);
     slot.timer.unref();
   };
 
@@ -287,7 +311,8 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
       slot.known = NONE;
       // A write in progress could bring the file back after the delete.
       if (slot.writing !== null) await slot.writing;
-      if (!slot.read) await readOnce(entryId, slot);
+      // An unreadable file is deleted, too: its session is gone.
+      if (!slot.read) await readOnce(entryId, slot).catch(() => undefined);
       if (slot.blocked) return;
       await persist(entryId, NONE);
     },
@@ -297,6 +322,7 @@ export function createReviewStore(options: ReviewStoreOptions): FileReviewStore 
     async close() {
       await flush();
       closed = true;
+      for (const slot of slots.values()) clearTimer(slot);
     },
   };
 }

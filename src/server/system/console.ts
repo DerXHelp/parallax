@@ -20,7 +20,7 @@
 import { windowsPathIssue } from '@shared/paths';
 import type { ConsoleLaunchSpec } from '../claude/ports';
 import { toError } from '../lib/async';
-import { assertSpawnableFile, isProcessAlive, processStartTime } from '../lib/process';
+import { assertSpawnableFile, isProcessAlive, keepUserWindow, processStartTime } from '../lib/process';
 import type { ConsoleLauncher, ConsoleOpenResult } from './ports';
 import { systemConsoleOpener, type ConsoleWindowFn } from './run';
 
@@ -122,6 +122,8 @@ export function createConsoleLauncher(opts: ConsoleLauncherOptions = {}): Consol
           cwd: spec.cwd,
           env: spec.env,
         });
+        // A direct child of this server: "Stop server" and an update must not end it (WP-167).
+        keepUserWindow({ pid: opened.pid, startedAt: opened.startedAt });
         return { kind: 'opened', process: { pid: opened.pid, startedAt: opened.startedAt } };
       } catch (error) {
         return consoleFailed(`console window could not be opened: ${toError(error).message}`);

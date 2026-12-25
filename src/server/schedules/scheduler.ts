@@ -12,16 +12,17 @@
  *   `nextOccurrence(now)`) is recomputed; resuming a paused plan counts from now. Nothing is written per
  *   tick – only on a change.
  * - **Checks in order:** paused → late → a previous run active (`activity.ts`, over the facts of every
- *   not archived run of the plan) → a known limit (`limits.ts`: deferred to the reset + 2 min before the
- *   next due time, else skipped) → start. Several due starts go one after another, `SCHEDULE_START_GAP_MS`
+ *   not archived run of the plan) → a known limit (`sessions/lib/limits.ts`: deferred
+ *   to the reset + 2 min before the next due time, else skipped) → start. Several due starts go one after another, `SCHEDULE_START_GAP_MS`
  *   apart; right before each start pause, emergency stop, previous run and limit are checked again.
  * - **Write-ahead:** a due start is stored as run `queued` (with the new `nextDueAt`) and written at once,
  *   then started (`runner.ts`), then `started`/`failed`. At the next server start a `queued` run with an
  *   entry (`Entry.scheduledRun.runId`) becomes `started`; without one it starts (all checks) while its due
  *   time is within the grace, else it is missed. A deferred start across a restart: still ahead → stays;
  *   at most the grace past → starts (all checks); older → missed.
- * - **Editing, deleting, pausing** drop the plan's queued starts (and their `queued` records); the
- *   emergency stop (`onStopWork`, before the new stop epoch) pauses every plan (`pausedBy 'stop'`), drops
+ * - **Editing** never pauses or resumes a plan (only `setPaused`, WP-167). With the same time its next due
+ *   time, its deferred and its queued start stay; a new time, deleting and pausing drop the queued starts
+ *   (and their `queued` records). The emergency stop (`onStopWork`, before the new stop epoch) pauses every plan (`pausedBy 'stop'`), drops
  *   every queued and deferred start and writes at once.
  * - **Zone:** the computer's IANA zone (`hostTimeZone`, else UTC) – `HostState.timeZone`.
  *
@@ -34,11 +35,12 @@
  *   {field:'once'}`) and sets `recurrence` to `fallbackRecurrence(once)`; an older web that sends no `once`
  *   keeps it (and a done plan stays done). A one-off plan past its time that nothing waits for (no start,
  *   no deferral) is resolved by the pass like a due time (safety net).
- * - **Limits:** reached windows (also with extra usage) and the plan's threshold (`limits.ts`); the history
+ * - **Limits:** reached windows (also with extra usage) and the plan's threshold (`sessions/lib/limits.ts`); the history
  *   and the notice name the kind.
  * - **Maximum run time:** every pass stops the runs past their deadline that still work and were never
  *   attended (`isOverdue`, `SessionManager.stopScheduledRun`): history `stopped`, notice `stopped`.
  */
+import { isDeepStrictEqual } from 'node:util';
 import type { Logger } from 'pino';
 import { LIMITS, type EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
@@ -64,13 +66,13 @@ import {
 } from '@shared/schedules';
 import { newId } from '../lib/ids';
 import { logger as rootLogger } from '../lib/logger';
+import { limitDecision } from '../sessions/lib/limits';
 import { createSerial } from '../sessions/lib/serial';
 import { realTimers, settledWithin, type TimerHandle, type Timers } from '../sessions/lib/timers';
 import type { SessionManager } from '../sessions/manager';
 import type { ScriptArrival } from '../sessions/worktrees';
 import { CommandError } from '../sync/ports';
 import { blockingRun, isOverdue } from './activity';
-import { limitDecision } from './limits';
 import { createScheduleNotices, NOTICE_HOLD_MS, type MissedNotice, type ScheduleNotices } from './notices';
 import { startRun, type RunStartResult } from './runner';
 import type { ScheduleStore } from './store';
@@ -826,7 +828,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     if (input.id === undefined && file().schedules.length >= LIMITS.schedulesMax) {
       throw new CommandError(makeError('SCHEDULE_LIMIT_REACHED', { max: LIMITS.schedulesMax }));
     }
-    // WP-161: a new or changed one-off time must be ahead (1 min … 365 days); an unchanged one is kept.
+    // WP-161: a new or changed one-off time must be ahead (1 min … 365 days); an unchanged one is kept
+    // (WP-167: also while its start waits for the end of a limit).
     const once = input.once;
     if (once === undefined || once === null || sameOnce(once, existing?.once)) return;
     const reason = validateOnce(once, now(), timeZone);
@@ -964,8 +967,18 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       // The same one-off time keeps the plan's state (a done plan stays done); a new one starts over.
       const completedAt =
         once !== null && sameOnce(once, existing?.once) ? (existing?.completedAt ?? null) : null;
+      // WP-167: only `setPaused` pauses or resumes an existing plan – a form opened before (or an
+      // emergency stop meanwhile) never switches it back.
+      const isPaused = existing?.paused ?? input.paused;
+      // WP-167: with the same time the plan keeps what waits for it: its next due time, a start deferred
+      // to the end of a limit, a start in the queue (it reads the changed plan when it begins).
+      const sameTime =
+        existing !== undefined &&
+        sameOnce(once, existing.once) &&
+        (once !== null || isDeepStrictEqual(fields.recurrence, existing.recurrence));
       const schedule: Schedule = {
         ...fields,
+        paused: isPaused,
         // WP-161: what an older web shows of a one-off plan; the server never reads it for such a plan.
         recurrence: once === null ? fields.recurrence : fallbackRecurrence(once),
         once,
@@ -975,18 +988,17 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
           startBelowPercent === undefined ? (existing?.startBelowPercent ?? null) : startBelowPercent,
         completedAt,
         id,
-        pausedBy: !input.paused
-          ? null
-          : existing?.paused === true && existing.pausedBy !== null
-            ? existing.pausedBy
-            : 'user',
+        pausedBy: isPaused ? (existing?.pausedBy ?? 'user') : null,
         createdAt: existing?.createdAt ?? atIso,
         updatedAt: atIso,
-        nextDueAt: input.paused ? null : nextAfter({ recurrence: fields.recurrence, once, completedAt }, at),
-        deferred: null,
+        nextDueAt: isPaused
+          ? null
+          : ((sameTime ? existing.nextDueAt : null) ??
+            nextAfter({ recurrence: fields.recurrence, once, completedAt }, at)),
+        deferred: sameTime ? existing.deferred : null,
         problemsSeenAt: existing?.problemsSeenAt ?? null,
       };
-      dropStarts((p) => p.scheduleId === id);
+      if (!sameTime) dropStarts((p) => p.scheduleId === id);
       store.update((f) => ({
         ...f,
         schedules:
@@ -995,8 +1007,6 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
             : f.schedules.map((s) => (s.id === id ? schedule : s)),
       }));
       log.info({ scheduleId: id, created: existing === undefined, once: once !== null }, 'plan saved');
-      const resumedLate = missedOnResume(existing, schedule, at);
-      if (resumedLate !== null) reportMissed([resumedLate]);
       publish();
       void pass();
       return { scheduleId: id, nextDueAt: schedule.nextDueAt };

@@ -9,7 +9,7 @@
 | `cli-check.ts`    | `pnpm cli-check [--accept] [--last] [--profile=<f>]` | 62 | fertig (WP-62, Kurz-Check nach `claude`-Updates; Module in `cli-check/`) |
 | `start-chunks.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/start-chunks.ts [--lazy]` | ADR-317 | fertig (Unfall-Schutz nach `pnpm build`: zeigt die Start-Chunks, schlägt fehl, wenn ein per `import('…')` geladenes Modul, ein schweres Paket oder ein nicht-englisches Wörterbuch im Start landet; liest `dist/web` mit Source-Maps und `src/web`; ersetzt `bundle-budget.ts`, ADR-314) |
 | `screenshots.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/screenshots.ts [--only=…] [--theme=…]` | 68 | fertig (README-Bilder `docs/screenshots/`, Playground + headless Chrome) |
-| `linux/Dockerfile` | `docker build -t parallax-linux:24.04 scripts/linux` (Aufruf: `linux/README.md`) | 101 | fertig (Linux-Testumgebung für den Ubuntu-Plan WP-100, nie im Release) |
+| `linux/Dockerfile` | `bash scripts/linux/image.sh -t parallax-linux:24.04` (Aufruf: `linux/README.md`) | 101 | fertig (Linux-Testumgebung für den Ubuntu-Plan WP-100, nie im Release) |
 
 | `public-check.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/public-check.ts [--refs <bereich>]` | 84 | fertig (private Daten im öffentlichen Repo; Test `public-check/repo.test.ts` in `pnpm test`) |
 | `release-notes.ts` | `pnpm exec tsx --tsconfig tsconfig.tools.json scripts/release-notes.ts --check \| --extract <v> \| --check-tag <tag>` | 85 | fertig (`CHANGELOG.md`; Test `release/changelog.test.ts` in `pnpm test`) |

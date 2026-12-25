@@ -25,11 +25,13 @@
  *   --no-ext-diff`, repo.ts).
  * - Limits: reading 10 s, `worktree add`/`push`/commit 120 s; output per stream capped (`maxOutputBytes`,
  *   `truncated` tells when the cap was hit).
- * - Errors: no `git` → GIT_NOT_FOUND; timeout → GIT_FAILED {op, detail: 'timeout'}; "not a git
+ * - Errors: no `git` → GIT_NOT_FOUND; the folder vanished → CWD_NOT_FOUND (WP-167: a spawn reports ENOENT
+ *   for both); timeout → GIT_FAILED {op, detail: 'timeout'}; "not a git
  *   repository" → NOT_A_GIT_REPO {path}; any other exit code ≠ 0 (where the caller asks for success)
  *   → GIT_FAILED {op, exitCode, detail} with the first line of git's message, scrubbed (credentials in
  *   URLs removed, control characters dropped, ≤ 300 chars). Output is never logged.
  */
+import { stat } from 'node:fs/promises';
 import { makeError, type GitOperation } from '@shared/errors';
 import { deleteEnvVar, setEnvVar } from '../claude/env';
 import { logger } from '../lib/logger';
@@ -87,6 +89,8 @@ export interface GitCall {
    * repository's own filters are switched off (see the file comment). Ignored for writes.
    */
   readsWorktree?: boolean;
+  /** Text for git's stdin (`--pathspec-from-file=-`, WP-167). */
+  input?: string;
 }
 
 export interface GitResult {
@@ -107,7 +111,7 @@ export interface GitRunnerDeps {
 }
 
 export interface GitRunner {
-  /** Runs git; resolves for every exit code. Throws GIT_NOT_FOUND, GIT_FAILED (timeout). */
+  /** Runs git; resolves for every exit code. Throws GIT_NOT_FOUND, CWD_NOT_FOUND, GIT_FAILED (timeout). */
   run(call: GitCall): Promise<GitResult>;
   /** Like `run`, but an exit code ≠ 0 throws (NOT_A_GIT_REPO or GIT_FAILED {op, exitCode, detail}). */
   ok(call: GitCall): Promise<GitResult>;
@@ -226,6 +230,16 @@ export function gitFailure(call: Pick<GitCall, 'op' | 'cwd'>, result: GitResult)
   );
 }
 
+/** `folder` is certainly gone (or no folder); an unreadable one counts as there. */
+async function isGone(folder: string): Promise<boolean> {
+  try {
+    return !(await stat(folder)).isDirectory();
+  } catch (error) {
+    const code = errnoCode(error);
+    return code === 'ENOENT' || code === 'ENOTDIR';
+  }
+}
+
 export function createGitRunner(deps: GitRunnerDeps = {}): GitRunner {
   const platform = deps.platform ?? process.platform;
   const resolve = deps.resolve ?? resolveExecutable;
@@ -298,12 +312,17 @@ export function createGitRunner(deps: GitRunnerDeps = {}): GitRunner {
         timeoutMs: call.timeoutMs ?? (call.mode === 'read' ? GIT_READ_TIMEOUT_MS : GIT_LONG_TIMEOUT_MS),
         // One byte more than the cap: reaching it means the output was cut.
         maxOutputBytes: max + 1,
+        ...(call.input === undefined ? {} : { input: call.input }),
       });
     } catch (error) {
-      // The executable vanished (ENOENT/EACCES) or the folder is gone: the cache entry is stale.
-      cache.clear();
       const code = errnoCode(error);
       logger.debug({ op: call.op, code }, 'git could not be started');
+      // The folder is gone, not git (Windows and Linux both report ENOENT for the spawn).
+      if ((code === 'ENOENT' || code === 'ENOTDIR') && (await isGone(call.cwd))) {
+        throw new CommandError(makeError('CWD_NOT_FOUND', { path: call.cwd }));
+      }
+      // The executable vanished (ENOENT/EACCES): the cache entry is stale.
+      cache.clear();
       if (code === 'ENOENT' || code === 'EACCES') throw new CommandError(makeError('GIT_NOT_FOUND'));
       throw new CommandError(makeError('GIT_FAILED', { op: call.op, detail: 'spawn' }));
     }

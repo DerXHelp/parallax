@@ -558,3 +558,50 @@ describe('send later: the worktree setup first', () => {
     expect(stored(h, entryId)).toEqual([]);
   });
 });
+
+describe('send later: an unreadable file is not an empty list (WP-167)', () => {
+  async function unreadable(): Promise<{ h: EngineHarness; entryId: EntryId; readable: () => void }> {
+    const first = await setup();
+    const entryId = await first.create(null);
+    await schedule(first, entryId, 'Keep me', sampleTime(600));
+    const load = vi.spyOn(first.stores.laterPrompts, 'load').mockRejectedValue(new Error('EACCES'));
+    const h = await restart(first);
+    return {
+      h,
+      entryId,
+      readable: () => {
+        load.mockRestore();
+      },
+    };
+  }
+
+  it('the cache stays, commands fail, nothing is written; readable again it goes out on time', async () => {
+    const { h, entryId, readable } = await unreadable();
+    expect(h.summary(entryId).laterPromptAt).toBe(sampleTime(600));
+    expect(
+      await h.cmdError({
+        name: 'session.schedulePrompt',
+        entryId,
+        prompt: { text: 'Another' },
+        when: { kind: 'at', sendAt: sampleTime(900) },
+      }),
+    ).toMatchObject({ code: 'INTERNAL_ERROR' });
+    expect(stored(h, entryId).map((p) => p.text)).toEqual(['Keep me']);
+    readable();
+    await advance(h, 2 * MINUTE);
+    expect((await h.manager.loadView(entryId))?.detail.laterPrompts).toMatchObject([{ preview: 'Keep me' }]);
+    await schedule(h, entryId, 'Another', sampleTime(900));
+    expect(stored(h, entryId).map((p) => p.text)).toEqual(['Keep me', 'Another']);
+    await advance(h, 10 * MINUTE);
+    expect(sent(h, entryId)).toContain('Keep me');
+  });
+
+  it('an emergency stop meanwhile holds it as soon as it is known', async () => {
+    const { h, entryId, readable } = await unreadable();
+    await h.manager.stopWork();
+    readable();
+    await advance(h, 12 * MINUTE);
+    expect(sent(h, entryId)).toEqual([]);
+    expect(stored(h, entryId)).toMatchObject([{ text: 'Keep me', held: 'stop' }]);
+  });
+});

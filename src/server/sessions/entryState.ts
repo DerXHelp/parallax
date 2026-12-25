@@ -508,6 +508,15 @@ export class EntryState {
    */
   review: ReviewComment[] | null = null;
   private reviewLoading: Promise<ReviewComment[]> | null = null;
+  /** WP-167: the last read of the comments failed – shown as none, nothing is written until it worked. */
+  private reviewUnread = false;
+  /** WP-167: the stored draft could not be read yet (`loadDraft`); nothing is written until it was. */
+  private draftUnread = false;
+  /**
+   * WP-167: the messages scheduled for later could not be read yet (`laterPrompts.ts` tries again); null =
+   * read. `stopped`: an emergency stop came meanwhile – they are held as soon as they are known.
+   */
+  laterPromptsUnread: { stopped: boolean } | null = null;
   /** WP-159 (ADR-311): the "questions in text" of the current window (`textQuestions/tracker.ts`). */
   readonly textQuestions: TextQuestionTracker;
   /**
@@ -1002,6 +1011,30 @@ export class EntryState {
 
   // ---- WP-77: the synchronized draft (ADR-210) ----
 
+  /**
+   * Reads the stored draft (server start; again before a view or a new draft when that failed, WP-167).
+   * Rejects while the file is unreadable: unknown is not "no draft" and is never written back.
+   */
+  async loadDraft(): Promise<void> {
+    const store = this.core.stores.drafts;
+    if (store === null) return;
+    const retry = this.draftUnread;
+    this.draftUnread = true;
+    const draft = await store.load(this.entry.id);
+    // Read by another call meanwhile (what came after it wins).
+    if (this.draftKnown || this.removed) return;
+    this.draftUnread = false;
+    this.restoreDraft(draft);
+    if (!retry || draft === null) return;
+    this.emit([{ op: 'detail.patch', patch: { draft } }]);
+    this.publishSummary(false);
+  }
+
+  /** Before a new draft: the stored one is known (else the command fails and nothing is overwritten). */
+  get draftKnown(): boolean {
+    return !this.draftUnread;
+  }
+
   /** Server start: the stored draft (no op, no write – the first summary and view carry it). */
   restoreDraft(draft: Draft | null): void {
     this.draft = draft;
@@ -1177,7 +1210,10 @@ export class EntryState {
 
   // ---- review comments (WP-111, ADR-254) ----
 
-  /** The stored comments (loaded once; [] when unreadable). */
+  /**
+   * The stored comments (loaded once). Rejects while the file is unreadable (WP-167): a change built on
+   * an empty list would overwrite the stored ones. The next call reads again.
+   */
   reviewList(): Promise<ReviewComment[]> {
     if (this.review !== null) return Promise.resolve(this.review);
     const store = this.core.stores.review;
@@ -1185,18 +1221,25 @@ export class EntryState {
       this.review = [];
       return Promise.resolve(this.review);
     }
-    this.reviewLoading ??= store
-      .load(this.entry.id)
-      .catch((error: unknown) => {
-        this.core.log.warn({ err: error, entryId: this.entry.id }, 'review comments unreadable');
-        return [];
-      })
-      .then((loaded) => {
+    this.reviewLoading ??= store.load(this.entry.id).then(
+      (loaded) => {
         this.reviewLoading = null;
         // A change during the load came first (it wins).
         this.review ??= loaded;
+        // WP-167: an open view was built without them.
+        if (this.reviewUnread && this.review.length > 0) {
+          this.emit([{ op: 'review.upsert', comments: [...this.review] }]);
+        }
+        this.reviewUnread = false;
         return this.review;
-      });
+      },
+      (error: unknown) => {
+        this.reviewLoading = null;
+        this.reviewUnread = true;
+        this.core.log.warn({ err: error, entryId: this.entry.id }, 'review comments unreadable');
+        throw commandError('INTERNAL_ERROR', { reason: 'review_unreadable' });
+      },
+    );
     return this.reviewLoading;
   }
 
@@ -1236,6 +1279,9 @@ export class EntryState {
    * the mirror, so the view holds every op published so far).
    */
   async loadView(): Promise<SessionViewState> {
+    // WP-167: what could not be read before is tried again (its op reaches the mirror, too).
+    if (this.draftUnread) await this.loadDraft().catch(() => undefined);
+    if (this.reviewUnread) await this.reviewList().catch(() => undefined);
     const view = this.mirror ?? (await this.ensureMirror());
     if (this.textQuestions.loaded) return view;
     await this.textQuestions.ensureLoaded();
@@ -1267,7 +1313,7 @@ export class EntryState {
             return null;
           }),
           // WP-111 (ADR-254): the review comments belong to the entry (every conversation).
-          this.reviewList(),
+          this.reviewList().catch((): ReviewComment[] => []),
         ]);
         if (read.imported.length > 0) this.importHistory(read.imported);
         const seedItems = await this.detailSeedItems(read);
