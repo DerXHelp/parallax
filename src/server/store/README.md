@@ -14,12 +14,14 @@ Store-Ports stehen in `src/server/sync/ports.ts`.
 | `schemas.ts` | `STORE_SCHEMAS` (die eine Liste der Stores: Id, Bereich, Art, zod-Schema, `backup`), `schemaHash`, `storeSchemaHashes` – Schema-Hashes für `release.json` (WP-85, WP-83 §9.4), Liste für die Sicherung (WP-86; `backup: false` nur für `processes.json` und `auth-secret.json`, nicht im Hash); ein Test verlangt jedes Schema eines `new JsonStore` und jede Datei je Session (`entryDir(…)`) darin (WP-167) | – |
 | `backup.ts` | `createBackup(home, { from, to, now?, fs? })` → `BackupResult`, `restoreBackup(home, dir, { fs? })` → `RestoreResult` (`restored`, `movedToNewer`, `truncated`, `warnings`), `pruneBackups(home, keep?, { now? })`, `readLastBuildId`/`writeLastBuildId`, `readBackupManifest`, `backupManifestSchema`, `listBackups(home)`/`findBackup(home, …)` (WP-87p: Sicherungen für „Zurück zu …“), `BackupError`, `BACKUPS_DIR`, `BACKUP_MANIFEST`, `BACKUPS_KEPT` (3), `LAST_VERSION_FILE`, `BACKUP_NEWER_DIR` – Sicherung beim Wechsel der Build-ID (WP-86, WP-83 §8.4) | `backups/<alt>-zu-<neu>-<zeit>/` (`backup.json`, Kopien, `newer/`), `last-version.json` |
 | `attachments.ts` | `createAttachmentFileStore(home, blobs, { fs?, sizeOf? })` → `AttachmentFileStore`, `attachmentsDir`, `sanitizeAttachmentName`, `ATTACHMENTS_DIR`, `ATTACHMENT_NAME_MAX` (120) | `entries/<entryId>/attachments/<blobId[0..16]>/<Name>` (Phase 3, ADR-146) |
+| `entryFile.ts` | `createEntryFileStore(spec, options)` → `EntryFileStore` (`load`, `save`, `remove`, `flush`, `close`), `EntryFileOptions`, `ENTRY_FILE_DEBOUNCE_MS` (500) – WP-167: gemeinsamer Teil der vier folgenden Stores je Session: Cache, Entprellen, atomar ohne `.bak`, Quarantäne, neuere Version unangetastet, Lesefehler ≠ leer | `entries/<entryId>/<name>` |
 | `drafts.ts` | `createDraftStore({ home, warnings?, debounceMs?, fs?, retryDelaysMs?, now?, logger? })` → `DraftStore` + `close()`, `draftPath`, `DRAFT_FILE`, `DRAFT_DEBOUNCE_MS` (500) – synchroner Entwurf je Eintrag (WP-77, ADR-210): atomar ohne `.bak`, entprellt, `null`/`remove` löscht, korrupt → Quarantäne, neuere Version bleibt unangetastet | `entries/<entryId>/draft.json` (`draftFileSchema`) |
 | `laterPrompts.ts` | `createLaterPromptStore({ home, warnings?, debounceMs?, fs?, retryDelaysMs?, now?, logger? })` → `LaterPromptStore` (`load`, `save`, `remove`, `flush`) + `close()`, `laterPromptsPath`, `LATER_PROMPTS_FILE`, `LATER_PROMPTS_DEBOUNCE_MS` – Nachrichten „später senden“ je Eintrag (WP-161, ADR-319): atomar ohne `.bak`, entprellt, `null`/`remove` löscht, korrupt → Quarantäne, neuere Version bleibt unangetastet | `entries/<entryId>/later-prompts.json` (`laterPromptsFileSchema`) |
 | `review.ts` | `createReviewStore({ … wie oben … })` → `ReviewStore` + `close()`, `reviewPath`, `REVIEW_FILE` – Review-Kommentare je Eintrag (WP-111); leere Liste löscht die Datei | `entries/<entryId>/review.json` (`reviewFileSchema`) |
 | `textQuestions.ts` | `createTextQuestionStore({ … wie oben … })` → `TextQuestionStore` + `close()`, `textQuestionsPath` – Fragen im Text je Eintrag (WP-159) | `entries/<entryId>/text-questions.json` (`textQuestionsFileSchema`) |
 
-**Lesefehler ist nicht „leer“ (WP-167):** `drafts`, `review`, `laterPrompts` und `textQuestions` verwerfen
+**Lesefehler ist nicht „leer“ (WP-167):** `drafts`, `review`, `laterPrompts` und `textQuestions`
+(alle über `entryFile.ts`) verwerfen
 `load()`, wenn die Datei nicht gelesen werden kann (alles außer `ENOENT`). Ein gespeicherter Wert wartet dann:
 geschrieben wird erst nach einem gelungenen Lesen (neuer Versuch alle `READ_RETRY_MS`, Option `readRetryMs`),
 gemeldet wird einmal `STORE_WRITE_FAILED`. Aufrufer dürfen den Fehler nie als leeren Stand übernehmen. `remove()`
@@ -89,12 +91,14 @@ die Build-ID mit `last-version.json` und ruft vor dem Serverstart `createBackup`
 der Liste `STORE_SCHEMAS` (`backup: true`): jede vorhandene Datei der JSON-Stores im Datenordner und je
 Eintrag (`entries/<id>/…`) samt `.bak`; von den Transkripten nur die Länge in Bytes (`backup.json`). Nicht
 gesichert: `processes.json`, `auth-secret.json`, `blobs/`, Anhänge, Pläne, `ui/`, `chrome/`, `logs/`,
-Quarantäne- und Temp-Dateien, frühere Sicherungen. Ordner `backups/<alt|unbekannt>-zu-<neu>-<YYYYMMDD-HHmmss>`
+Quarantäne- und Temp-Dateien, frühere Sicherungen. Neue Stores bekommen `backupAdded: true` und stehen im
+Manifest unter `addedFiles` statt `files`, damit ältere Versionen die Sicherung weiter lesen; `stores` nennt alle
+Stores, die die schreibende Version kennt (WP-167). Ordner `backups/<alt|unbekannt>-zu-<neu>-<YYYYMMDD-HHmmss>`
 (Zeit in UTC; Zeichen außer `A-Z a-z 0-9 . _ + -` werden `_`; gleiche Sekunde → `-2`), erst als
 `backups/.partial-…` geschrieben, dann umbenannt. `restoreBackup` (Rückweg, WP-87) prüft zuerst
 `backup.json` (zod, nur Pfade der Liste) und jede gesicherte Datei – sonst `BackupError`, nichts geändert –,
-schreibt dann die Dateien atomar zurück (ohne `.bak` der ersetzten Datei), verschiebt Store-Dateien und
-Transkripte, die nicht in der Sicherung sind, nach `<sicherung>/newer/` (vorhanden → Endung `.1`, `.2`, …)
+schreibt dann die Dateien atomar zurück (ohne `.bak` der ersetzten Datei), verschiebt Store-Dateien (nur der
+Stores aus `stores`) und Transkripte, die nicht in der Sicherung sind, nach `<sicherung>/newer/` (vorhanden → Endung `.1`, `.2`, …)
 und kürzt Transkripte auf die gesicherte Länge; kürzere oder fehlende Transkripte bleiben und stehen in
 `warnings`. `pruneBackups` behält die drei jüngsten (nach `createdAt`, unlesbare zählen als älteste) und
 löscht `.partial-*` älter als eine Stunde.

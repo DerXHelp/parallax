@@ -593,6 +593,16 @@ describe('commit of chosen files (WP-167, real repositories)', () => {
     expect((await repo.git(['rev-list', '--parents', '-1', 'HEAD'])).trim().split(' ')).toHaveLength(3);
   });
 
+  it('a rename that only changes upper and lower case', async () => {
+    const repo = await createTestRepo();
+    await repo.write('File.txt', 'a\nb\nc\n');
+    await repo.commitAll('add');
+    await repo.git(['mv', 'File.txt', 'file.txt']);
+    await commit(repo.ctx, repo.root, 'case', ['file.txt']);
+    expect(await committed(repo)).toEqual(['A\tfile.txt', 'D\tFile.txt'].sort());
+    expect((await readStatus(repo.ctx, repo.root)).files).toEqual([]);
+  });
+
   it('planCommit: staged files are not added again, a new file at the old path stays out', () => {
     const file = (p: Partial<GitFileChange>): GitFileChange => ({
       path: 'x',

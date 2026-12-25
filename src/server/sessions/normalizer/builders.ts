@@ -792,3 +792,8 @@ export function userContent(
   }
   return { text: texts.join('\n'), images, toolResults };
 }
+
+/** A count of the CLI as a non-negative integer. */
+export function nonNegativeInt(value: number | undefined, fallback = 0): number {
+  return value === undefined || !Number.isFinite(value) ? fallback : Math.max(0, Math.round(value));
+}

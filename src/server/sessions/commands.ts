@@ -990,7 +990,7 @@ async function sendPrompt(
     s.textQuestions.markPending(cmd.textQuestionIds ?? [], sent);
     return sent;
   });
-  if (draftAtSend !== null && s.draft === draftAtSend) s.setDraft(null);
+  s.draftSent(draftAtSend, text);
   return { messageUuid };
 }
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempHome } from '../http/testServer';
 import { writeCurrent } from '../install/layout';
-import { createBackup, readLastBuildId, writeLastBuildId } from '../store/backup';
+import { BACKUP_MANIFEST, createBackup, readLastBuildId, writeLastBuildId } from '../store/backup';
 import { backupBeforeStart } from './backupStep';
 import {
   RESTORE_JOURNAL_FILE,
@@ -125,6 +125,23 @@ describe('restore journal (WP-167)', () => {
     await crashWhileRestoring(w);
     expect((await resolveRestoreJournal(w.home, OLD.buildId)).kind).toBe('completed');
     expect(await state(w)).toEqual(AFTER);
+  });
+
+  it('a backup that cannot be read right now blocks the start and keeps the journal', async () => {
+    const w = await world();
+    await crashWhileRestoring(w);
+    const manifest = path.join(w.undoDir, BACKUP_MANIFEST);
+    const text = await readFile(manifest, 'utf8');
+    // A folder in its place: a read error that is not "missing".
+    await rm(manifest);
+    await mkdir(manifest);
+    expect((await resolveRestoreJournal(w.home, NEW.buildId)).kind).toBe('blocked');
+    expect((await state(w)).journal).toBe(true);
+    // Readable again: the next start ends the restore.
+    await rm(manifest, { recursive: true });
+    await writeFile(manifest, text);
+    expect((await resolveRestoreJournal(w.home, NEW.buildId)).kind).toBe('undone');
+    expect(await state(w)).toEqual(BEFORE);
   });
 
   it('restored, but current.json was never switched: taken back', async () => {

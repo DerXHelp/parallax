@@ -389,7 +389,9 @@ export async function restoreLaterPrompts(core: EngineCore, s: EntryState): Prom
   // Read or discarded by another call meanwhile.
   const unread = unreadOf(s);
   if (s.removed || unread === null) return;
-  const { stopped } = unread;
+  // A stop before a restart is known from the cache: nothing waits for its time any more.
+  const stopped =
+    (unread.stopped || s.entry.laterPromptAt === null) && list.some((p) => p.held === null);
   s.laterPromptsUnread = null;
   if (s.entry.archived) {
     s.laterPrompts = [];
@@ -437,7 +439,11 @@ export function discardLaterPrompts(core: EngineCore, s: EntryState): void {
 
 /** The emergency stop: every message still waiting is held (`stop`) – only "Send now" or "Discard" then. */
 export function holdLaterPrompts(core: EngineCore, s: EntryState): void {
-  if (s.laterPromptsUnread !== null) s.laterPromptsUnread.stopped = true;
+  if (s.laterPromptsUnread !== null) {
+    s.laterPromptsUnread.stopped = true;
+    // Also for the next server start, should the file stay unreadable until then.
+    s.patch((e) => ({ ...e, laterPromptAt: null, laterPromptsHeld: Math.max(1, e.laterPromptsHeld) }));
+  }
   if (!s.laterPrompts.some((p) => p.held === null)) return;
   setLaterPrompts(
     core,
@@ -502,7 +508,7 @@ export async function schedulePrompt(
     error: null,
   };
   setLaterPrompts(core, s, [...s.laterPrompts, prompt]);
-  if (draftAtSend !== null && s.draft === draftAtSend) s.setDraft(null);
+  s.draftSent(draftAtSend, cmd.prompt.text);
   core.log.info(
     { entryId: s.id, laterId: prompt.id, sendAt, afterReset: prompt.afterReset },
     'message scheduled for later',

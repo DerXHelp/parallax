@@ -512,6 +512,8 @@ export class EntryState {
   private reviewUnread = false;
   /** WP-167: the stored draft could not be read yet (`loadDraft`); nothing is written until it was. */
   private draftUnread = false;
+  /** Texts sent while the draft was unreadable: a stored draft with the same text is done (WP-167). */
+  private readonly sentWhileUnread = new Set<string>();
   /**
    * WP-167: the messages scheduled for later could not be read yet (`laterPrompts.ts` tries again); null =
    * read. `stopped`: an emergency stop came meanwhile – they are held as soon as they are known.
@@ -1025,9 +1027,21 @@ export class EntryState {
     if (this.draftKnown || this.removed) return;
     this.draftUnread = false;
     this.restoreDraft(draft);
+    const done = draft !== null && this.sentWhileUnread.has(draft.text.trim());
+    this.sentWhileUnread.clear();
+    if (done) {
+      this.setDraft(null);
+      return;
+    }
     if (!retry || draft === null) return;
     this.emit([{ op: 'detail.patch', patch: { draft } }]);
     this.publishSummary(false);
+  }
+
+  /** After a prompt went out (or was scheduled): the draft it came from is done; a newer one stays. */
+  draftSent(draftAtSend: Draft | null, text: string): void {
+    if (this.draftUnread) this.sentWhileUnread.add(text.trim());
+    else if (draftAtSend !== null && this.draft === draftAtSend) this.setDraft(null);
   }
 
   /** Before a new draft: the stored one is known (else the command fails and nothing is overwritten). */

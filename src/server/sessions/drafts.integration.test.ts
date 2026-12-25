@@ -303,4 +303,21 @@ describe('a stored draft that cannot be read (WP-167)', () => {
       rev: 5,
     });
   });
+
+  it('its text was sent meanwhile: it does not come back; another text does', async () => {
+    for (const [text, back] of [
+      ['written yesterday', false],
+      ['something else', true],
+    ] as const) {
+      const first = await setup();
+      const entryId = await first.create(null);
+      first.stores.drafts.save(entryId, sampleDraft({ text: 'written yesterday', rev: 4 }));
+      const load = vi.spyOn(first.stores.drafts, 'load').mockRejectedValue(new Error('EACCES'));
+      const h = await restart(first);
+      await h.cmd({ name: 'session.sendPrompt', entryId, prompt: { text } });
+      load.mockRestore();
+      expect(((await viewDraft(h, entryId)) ?? null) !== null, text).toBe(back);
+      expect(h.stores.drafts.draft(entryId) !== null, text).toBe(back);
+    }
+  });
 });

@@ -11,7 +11,8 @@
  * A backup is written to `backups\.partial-<name>` and renamed when complete: an aborted run never
  * leaves a half backup (a killed process leaves a `.partial-*`, removed by `pruneBackups` after an
  * hour). `restoreBackup` (rollback, WP-87) writes the files back, cuts transcripts to the saved
- * length and moves store files that are newer than the backup to `<backup>\newer\`. `listBackups`
+ * length and moves store files that are newer than the backup to `<backup>\newer\` – but only of stores
+ * the version that wrote the backup saved at all (`stores` of the manifest, WP-167). `listBackups`
  * and `findBackup` find the backup of a build change (WP-87: "back to <version>" with a backup).
  *
  * Paths follow the rules of the host (WP-108, `HOST_PATH_RULES`): case-insensitive on Windows,
@@ -66,14 +67,17 @@ function storePattern(store: StoreSchema): RegExp {
   return new RegExp(`^${body}${store.kind === 'json' ? '(?:\\.bak)?' : ''}$`, 'i');
 }
 
-const MATCHERS = STORE_SCHEMAS.filter((store) => store.backup).map((store) => ({
-  kind: store.kind,
-  pattern: storePattern(store),
-}));
+const BACKED_UP = STORE_SCHEMAS.filter((store) => store.backup);
+const MATCHERS = BACKED_UP.map((store) => ({ store, pattern: storePattern(store) }));
+
+/** The backed up store a `/`-separated path belongs to, or null (not part of a backup). */
+function storeOf(rel: string): StoreSchema | null {
+  return MATCHERS.find((matcher) => matcher.pattern.test(rel))?.store ?? null;
+}
 
 /** `json` (copied), `jsonl` (length only) or null (not part of a backup) for a `/`-separated path. */
 function classifyStoreFile(rel: string): StoreSchema['kind'] | null {
-  return MATCHERS.find((matcher) => matcher.pattern.test(rel))?.kind ?? null;
+  return storeOf(rel)?.kind ?? null;
 }
 
 function toAbsolute(base: string, rel: string): string {
@@ -107,14 +111,15 @@ interface StoreFile {
   /** Relative to the home, `/`-separated. */
   rel: string;
   kind: StoreSchema['kind'];
+  store: StoreSchema;
 }
 
 /** Store files of the backup list that exist in `home` (home scope and `entries/<id>/`), sorted. */
 async function listStoreFiles(home: string): Promise<StoreFile[]> {
   const found: StoreFile[] = [];
   const consider = (rel: string) => {
-    const kind = classifyStoreFile(rel);
-    if (kind !== null) found.push({ rel, kind });
+    const store = storeOf(rel);
+    if (store !== null) found.push({ rel, kind: store.kind, store });
   };
   for (const name of await listNames(home, 'file')) consider(name);
   const entries = path.join(home, ENTRIES_DIR);
@@ -189,10 +194,35 @@ export const backupManifestSchema = z.object({
     z.string().refine((rel) => classifyStoreFile(rel) === 'jsonl', 'not a transcript'),
     z.number().int().nonnegative(),
   ),
+  /**
+   * Copied files of stores with `backupAdded` (missing = none). Apart from `files`: versions up to 2.6.0
+   * reject an unknown store there, but ignore an unknown field. A store this version does not know
+   * is skipped (`savedFilesOf`), so later stores can join without breaking this version.
+   */
+  addedFiles: z.array(z.string()).optional(),
+  /** Ids of all stores the writing version saves; missing = written up to 2.6.0 (`savedStore`). */
+  stores: z.array(z.string()).optional(),
 });
 export type BackupManifest = z.infer<typeof backupManifestSchema>;
 
-/** A backup that cannot be used (missing or broken `backup.json`, missing file); nothing was changed. */
+/** The copied store files of a backup this version knows. */
+function savedFilesOf(manifest: BackupManifest): string[] {
+  const added = (manifest.addedFiles ?? []).filter((rel) => {
+    const store = storeOf(rel);
+    return store?.kind === 'json' && store.backupAdded;
+  });
+  return [...manifest.files, ...added];
+}
+
+/** Whether the version that wrote the backup saved `store`: only then a missing file means "not there yet". */
+function savedStore(manifest: BackupManifest, store: StoreSchema): boolean {
+  return manifest.stores === undefined ? !store.backupAdded : manifest.stores.includes(store.id);
+}
+
+/**
+ * A backup that can never be used (missing or broken `backup.json`, missing file); nothing was changed.
+ * A file that just cannot be read now (locked, no access) is the file system error itself.
+ */
 export class BackupError extends Error {
   constructor(message: string) {
     super(message);
@@ -200,16 +230,24 @@ export class BackupError extends Error {
   }
 }
 
-/** Reads and checks `<dir>\backup.json`; throws `BackupError` if it is missing or broken. */
+/**
+ * Reads and checks `<dir>\backup.json`; throws `BackupError` if it is missing or broken, any other
+ * file system error as it is (it may be gone at the next try).
+ */
 export async function readBackupManifest(dir: string): Promise<BackupManifest> {
   const file = path.join(dir, BACKUP_MANIFEST);
+  let text: string;
+  try {
+    text = await withFsRetry(() => readFile(file, 'utf8'));
+  } catch (error) {
+    if (fsErrorCode(error) !== 'ENOENT') throw error;
+    throw new BackupError(`${BACKUP_MANIFEST} is missing: ${file}`);
+  }
   let raw: unknown;
   try {
-    raw = JSON.parse(await withFsRetry(() => readFile(file, 'utf8')));
-  } catch (error) {
-    throw new BackupError(
-      `${BACKUP_MANIFEST} is missing or not JSON (${fsErrorCode(error) ?? 'json'}): ${file}`,
-    );
+    raw = JSON.parse(text);
+  } catch {
+    throw new BackupError(`${BACKUP_MANIFEST} is not JSON: ${file}`);
   }
   const parsed = backupManifestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -289,6 +327,8 @@ export async function createBackup(home: string, options: CreateBackupOptions): 
   await fs.mkdir(partial);
   try {
     const files: string[] = [];
+    const known: string[] = [];
+    const addedFiles: string[] = [];
     const transcripts: Record<string, number> = {};
     for (const file of await listStoreFiles(home)) {
       const source = toAbsolute(home, file.rel);
@@ -306,14 +346,17 @@ export async function createBackup(home: string, options: CreateBackupOptions): 
         throw error;
       }
       files.push(file.rel);
+      (file.store.backupAdded ? addedFiles : known).push(file.rel);
     }
     const manifest: BackupManifest = {
       schemaVersion: 1,
       from,
       to,
       createdAt: now.toISOString(),
-      files,
+      files: known,
       transcripts,
+      addedFiles,
+      stores: BACKED_UP.map((store) => store.id),
     };
     await writeFileAtomic(path.join(partial, BACKUP_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, {
       fs,
@@ -375,9 +418,11 @@ async function newerTarget(dir: string, rel: string): Promise<string> {
 /**
  * Brings the store state of the backup in `dir` back: every saved file (atomically), store files
  * that exist now but not in the backup go to `<dir>\newer\`, transcripts are cut to the saved
- * length (newer ones go to `newer\`, shorter ones stay and are reported). `processes.json` and
- * `auth-secret.json` are never touched. The manifest and every saved file are checked first: a
- * broken backup throws `BackupError` and nothing is changed.
+ * length (newer ones go to `newer\`, shorter ones stay and are reported). Files of a store the version
+ * of the backup did not save yet stay where they are (WP-167: it says nothing about them).
+ * `processes.json` and `auth-secret.json` are never touched. The manifest and every saved file are
+ * checked first: a broken backup throws `BackupError`, one that cannot be read now the file system
+ * error – nothing is changed then.
  */
 export async function restoreBackup(
   home: string,
@@ -387,23 +432,27 @@ export async function restoreBackup(
   const fs = options.fs ?? nodeFsOps;
   const log = (options.logger ?? rootLogger).child({ module: 'backup' });
   const manifest = await readBackupManifest(dir);
-  for (const rel of [...manifest.files, ...Object.keys(manifest.transcripts)]) {
+  const files = savedFilesOf(manifest);
+  for (const rel of [...files, ...Object.keys(manifest.transcripts)]) {
     const issue = HOST_PATH_RULES.issue(toAbsolute(home, rel));
     if (issue !== null) throw new BackupError(`${BACKUP_MANIFEST} lists an unsafe path (${issue}): ${rel}`);
   }
-  for (const rel of manifest.files) {
-    const info = await withFsRetry(() => lstat(toAbsolute(dir, rel))).catch(() => null);
+  for (const rel of files) {
+    const info = await withFsRetry(() => lstat(toAbsolute(dir, rel))).catch((error: unknown) => {
+      if (fsErrorCode(error) === 'ENOENT') return null;
+      throw error;
+    });
     if (info?.isFile() !== true) throw new BackupError(`backup file is missing: ${rel} in ${dir}`);
   }
 
   const current = await listStoreFiles(home);
-  const savedFiles = new Set(manifest.files.map(relKey));
+  const savedFiles = new Set(files.map(relKey));
   const savedTranscripts = new Map(
     Object.entries(manifest.transcripts).map(([rel, bytes]) => [relKey(rel), { rel, bytes }]),
   );
   const result: RestoreResult = { restored: [], movedToNewer: [], truncated: [], warnings: [] };
 
-  for (const rel of manifest.files) {
+  for (const rel of files) {
     const data = await withFsRetry(() => readFile(toAbsolute(dir, rel)), options.retryDelaysMs);
     await writeFileAtomic(toAbsolute(home, rel), data, { fs, retryDelaysMs: options.retryDelaysMs });
     result.restored.push(rel);
@@ -420,7 +469,7 @@ export async function restoreBackup(
   for (const file of current) {
     const key = relKey(file.rel);
     if (file.kind === 'json') {
-      if (!savedFiles.has(key)) await moveToNewer(file.rel);
+      if (!savedFiles.has(key) && savedStore(manifest, file.store)) await moveToNewer(file.rel);
       continue;
     }
     const saved = savedTranscripts.get(key);
@@ -522,8 +571,8 @@ export interface PruneBackupsOptions {
 
 /**
  * Deletes finished backups beyond the `keep` newest (by `createdAt` of `backup.json`; unreadable
- * ones count as oldest) and `.partial-*` folders older than an hour. Returns the deleted folders
- * (absolute). A folder that cannot be deleted is logged and skipped.
+ * ones count as oldest, but one that just cannot be read now stays) and `.partial-*` folders older than
+ * an hour. Returns the deleted folders (absolute). A folder that cannot be deleted is logged and skipped.
  */
 export async function pruneBackups(
   home: string,
@@ -551,7 +600,15 @@ export async function pruneBackups(
       if (info !== null && now - info.mtimeMs > PARTIAL_MAX_AGE_MS) await remove(dir);
       continue;
     }
-    const manifest = await readBackupManifest(dir).catch(() => null);
+    let manifest: BackupManifest | null = null;
+    try {
+      manifest = await readBackupManifest(dir);
+    } catch (error) {
+      if (!(error instanceof BackupError)) {
+        log.warn({ err: error, dir }, 'a store backup cannot be read now - kept');
+        continue;
+      }
+    }
     const createdAt = manifest === null ? Number.NEGATIVE_INFINITY : Date.parse(manifest.createdAt);
     finished.push({ dir, name, createdAt: Number.isNaN(createdAt) ? Number.NEGATIVE_INFINITY : createdAt });
   }

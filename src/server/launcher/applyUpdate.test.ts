@@ -639,6 +639,16 @@ describe('runApplyUpdate – the orchestrator of a version switch (WP-87 §2.2)'
     },
   );
 
+  it('WP-167: the journal cannot be removed after the way back → no server, notification', async () => {
+    const w = world({ starts: [{ fail: 'server_exited', server: 'exited' }] });
+    w.deps.journal.clear = () => Promise.reject(new Error('EBUSY'));
+    expect(await runApplyUpdate(request(), w.deps)).toBe(1);
+    // A server would write data that the next start (journal still there) restores over.
+    expect(w.calls).not.toContain('start 1.0.0');
+    expect(w.calls.slice(-3)).toEqual(['notify', ...RELEASE_CALLS]);
+    expect(w.state.data).toBe('original');
+  });
+
   it('another server of a foreign build answers instead of the new version → way back (port)', async () => {
     const w = world({ starts: [{ existing: '0.8.0+foreign' }] });
     expect(await runApplyUpdate(request(), w.deps)).toBe(1);

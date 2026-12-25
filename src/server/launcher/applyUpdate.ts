@@ -554,10 +554,15 @@ async function journalOf(ctx: Context, undoDir: string, restoreDir: string | nul
   };
 }
 
-async function clearJournal(ctx: Context): Promise<void> {
-  await ctx.deps.journal.clear(ctx.request.home).catch((error: unknown) => {
+/** False: the journal is still there. */
+async function clearJournal(ctx: Context): Promise<boolean> {
+  try {
+    await ctx.deps.journal.clear(ctx.request.home);
+    return true;
+  } catch (error) {
     ctx.deps.log(`The restore journal could not be removed: ${describe(error)}`);
-  });
+    return false;
+  }
 }
 
 async function notifyFailure(request: ApplyUpdateRequest, deps: ApplyUpdateDeps): Promise<void> {
@@ -678,6 +683,7 @@ async function switchOver(ctx: Context): Promise<number> {
     undo.switched = true;
     await deps.switchVersion(root, target.version, own.version);
     deps.log(`current.json now names ${target.version} (previous ${own.version}).`);
+    // Left behind it does no harm: `restored`, and current.json was written since (restoreJournal.ts).
     if (ctx.restoreFrom !== null) await clearJournal(ctx);
   } catch (error) {
     deps.log(`Switching current.json failed: ${describe(error)}`);
@@ -738,7 +744,11 @@ async function rollBack(ctx: Context, undo: Undo, reason: UpdateRestartFailedRea
       deps.log(`Restored the data from ${undo.backupDir}.`);
     }
     await deps.writeLastBuildId(home, own.buildId);
-    if (undo.backupDir !== null) await clearJournal(ctx);
+    if (undo.backupDir !== null && !(await clearJournal(ctx))) {
+      // The next start would restore the backup once more, over everything a server writes now.
+      deps.log('No server is started on this data; the next start ends the restore.');
+      return await failBack(ctx);
+    }
   } catch (error) {
     deps.log(`Going back failed: ${describe(error)}`);
     return failBack(ctx);

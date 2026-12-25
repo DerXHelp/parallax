@@ -604,4 +604,15 @@ describe('send later: an unreadable file is not an empty list (WP-167)', () => {
     expect(sent(h, entryId)).toEqual([]);
     expect(stored(h, entryId)).toMatchObject([{ text: 'Keep me', held: 'stop' }]);
   });
+
+  it('the emergency stop outlasts a server restart while the file is unreadable', async () => {
+    const { h, entryId, readable } = await unreadable();
+    await h.manager.stopWork();
+    readable();
+    const again = await restart(h);
+    await advance(again, 12 * MINUTE);
+    expect(sent(again, entryId)).toEqual([]);
+    expect(stored(again, entryId)).toMatchObject([{ text: 'Keep me', held: 'stop' }]);
+    expect(again.summary(entryId)).toMatchObject({ laterPromptAt: null, laterPromptsHeld: 1 });
+  });
 });
