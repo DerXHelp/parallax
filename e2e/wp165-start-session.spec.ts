@@ -31,7 +31,8 @@ test('a session with Remote Control starts another one in a new folder', async (
   await card.locator('[data-action="allow-once"]').click();
   await expect(session.assistantText('Remote Control is connected')).toBeVisible();
   expect(existsSync(folder)).toBe(true);
-  await expect(app.rowsTitled('garden-house').locator('[data-slot="row-remote"]')).toHaveAttribute(
+  // The caller's title carries the folder's name too (its first message).
+  await expect(app.rowsTitled(/^garden-house$/).locator('[data-slot="row-remote"]')).toHaveAttribute(
     'data-remote-state',
     'connected',
   );

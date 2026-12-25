@@ -6,7 +6,7 @@ import { useT } from '@web/i18n';
 import { joinPlanFeedback, planFeedbackSection } from '@web/lib/plan-feedback';
 import { showErrorNotice } from '@web/state/notices';
 import { clearDraft, getDraft, useDraft } from '../../composer/state/drafts';
-import { requestComposerFocus } from '../../composer/state/focus';
+import { requestComposerFocus } from '@web/shell/composer-focus';
 import {
   getPlanAnnotations,
   planAnnotationsSaving,

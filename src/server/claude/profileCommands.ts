@@ -59,6 +59,13 @@ export function createProfileCommands(deps: ProfileCommandDeps): HostCommandHand
           return result;
         }
         case 'profile.save': {
+          const expected = cmd.expectedUpdatedAt;
+          if (cmd.profile.id !== undefined && expected !== undefined) {
+            const current = requireProfile(cmd.profile.id);
+            if (Date.parse(current.updatedAt) !== Date.parse(expected)) {
+              throw new CommandError(makeError('PROFILE_CHANGED', { profileId: current.id }));
+            }
+          }
           const saved = store.save(cmd.profile, deps.now());
           const result: CommandResult<'profile.save'> = { profileId: saved.id };
           return result;

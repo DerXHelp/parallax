@@ -172,7 +172,7 @@ import {
 } from './state/attachments';
 import { useDraftSync } from './state/draft-sync';
 import { clearDraft, getDraftInput, getPastes, setDraft, useDraftInput, usePastes } from './state/drafts';
-import { useComposerFocusTarget } from './state/focus';
+import { useComposerFocusTarget } from '@web/shell/composer-focus';
 import type { AutoCollapse } from './text-questions/TextQuestionsCard';
 import {
   flushTextQuestionAnswers,

@@ -100,6 +100,8 @@ export const ERROR_CATALOG = {
   /** startup_failure_reason `session_held_by_background`: the conversation runs elsewhere (Plan B, R0-26). */
   SESSION_HELD_ELSEWHERE: { category: 'conflict', http: 409, severity: 'error', retryable: true },
   MODE_NOT_ALLOWED: { category: 'conflict', http: 409, severity: 'error', retryable: false },
+  /** WP-167: the profile was saved elsewhere since the editor opened it (`profileId`). */
+  PROFILE_CHANGED: { category: 'conflict', http: 409, severity: 'warning', retryable: false },
   PROFILE_IN_USE: { category: 'conflict', http: 409, severity: 'error', retryable: false },
   SERVER_SHUTTING_DOWN: { category: 'conflict', http: 503, severity: 'warning', retryable: false },
   // Phase 2 (WP-30 §4.3)

@@ -145,6 +145,23 @@ describe('createProfileCommands', () => {
     expect(answer.entryCount).toBe(3);
   });
 
+  it('profile.save with expectedUpdatedAt: another state answers PROFILE_CHANGED and writes nothing (WP-167)', async () => {
+    const { handle, store } = await setup();
+    const save = async (extra: object) =>
+      commandResultSchemas['profile.save'].parse(
+        await handle({ name: 'profile.save', profile: sampleProfileInput(), ...extra }),
+      ).profileId;
+    const id = await save({});
+    const saved = store.get(id);
+    const again = (expectedUpdatedAt: string, name: string) =>
+      handle({ name: 'profile.save', profile: { ...sampleProfileInput(), id, name }, expectedUpdatedAt });
+    const failure = await commandError(again('2020-01-01T00:00:00.000Z', 'Lost'));
+    expect(failure.error).toMatchObject({ code: 'PROFILE_CHANGED', params: { profileId: id } });
+    expect(store.get(id)).toEqual(saved);
+    await again(saved?.updatedAt ?? '', 'Kept');
+    expect(store.get(id)?.name).toBe('Kept');
+  });
+
   it('profile.save → {profileId}; error issues → PROFILE_INVALID', async () => {
     const { store, handle } = await setup();
     const answer = commandResultSchemas['profile.save'].parse(

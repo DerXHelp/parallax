@@ -46,6 +46,7 @@ export const errorsEn: Record<ErrorCode, string> = {
   SESSION_HELD_ELSEWHERE:
     'The conversation is running elsewhere (for example in the background of another Claude Code).',
   MODE_NOT_ALLOWED: 'This permission mode is not allowed for the profile.',
+  PROFILE_CHANGED: 'The profile was changed elsewhere in the meantime.',
   PROFILE_IN_USE: 'The profile is still used by sessions.',
   SERVER_SHUTTING_DOWN: 'The server is shutting down.',
   SESSION_ARCHIVED: 'This session is archived – restore it first.',
