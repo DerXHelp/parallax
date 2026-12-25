@@ -114,8 +114,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   Server-Neustart kann ein vom Hintergrund-Agenten ausgelöster Turn dieselben Fragen einmal erneut melden (WP-159a).
 - Fragen im Text: `duplicateKey` aus `@shared/text-questions` exportieren statt im Tracker nachbauen (Contract-Wunsch);
   ein allgemeiner JSON-Store je Eintrag für Entwurf, Review und Fragen (WP-159a).
-- Fragen im Text: Der Sprung von der Karte zur Frage hebt die ganze Transkriptzeile hervor, nicht die einzelne Marke
-  (WP-159c).
 
 ## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,

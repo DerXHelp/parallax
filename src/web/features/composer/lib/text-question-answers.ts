@@ -1,9 +1,4 @@
-import {
-  isOpenTextQuestion,
-  isSendableTextQuestion,
-  isUnansweredTextQuestion,
-  type TextQuestion,
-} from '@shared/text-questions';
+import { isSendableTextQuestion, isUnansweredTextQuestion, type TextQuestion } from '@shared/text-questions';
 import type { TranslationKey, TranslationParams } from '@web/i18n';
 import { clipText } from '@web/lib/plain-text';
 
@@ -109,28 +104,9 @@ export function buildAnswerBlock(
   return { text: parts.join('\n\n'), ids: sendable.map((entry) => entry.id) };
 }
 
-export interface AnswerCounts {
-  /** Detected questions that are open and not on their way in a queued prompt ("of 4"). */
-  total: number;
-  /** Of those, the ones with an answer ("2 of"). */
-  answered: number;
-  /** Of those, the ones without an answer (the guard asks for them). */
-  unanswered: number;
-  /** Entries whose answer would go into the block (detected questions and marked passages). */
-  sendable: number;
-}
-
-export function answerCounts(entries: readonly AnswerEntry[]): AnswerCounts {
-  let total = 0;
-  let unanswered = 0;
-  let sendable = 0;
-  for (const entry of entries) {
-    if (isSendableTextQuestion(entry)) sendable += 1;
-    if (!isOpenTextQuestion(entry) || entry.pendingPrompt !== null) continue;
-    total += 1;
-    if (isUnansweredTextQuestion(entry)) unanswered += 1;
-  }
-  return { total, answered: total - unanswered, unanswered, sendable };
+/** Entries whose answer would go into the block (detected questions and marked passages). */
+export function sendableAnswerCount(entries: readonly AnswerEntry[]): number {
+  return entries.filter(isSendableTextQuestion).length;
 }
 
 /**
@@ -140,35 +116,20 @@ export function answerCounts(entries: readonly AnswerEntry[]): AnswerCounts {
  */
 export type SendKind = 'message' | 'command' | 'exit';
 
-export type SendGuardVariant = 'answered' | 'unanswered' | 'command' | 'exit';
+/** `tooLong`: the answers and the message do not fit into one message (the composer finds out). */
+export type SendGuardVariant = 'tooLong' | 'command' | 'exit';
 
 export type SendGuard =
-  /** Nothing open, nothing answered: send as before. */
+  /** No written answers: send as before – open questions never hold anything back (ADR-328). */
   | { action: 'send' }
-  /** Only answered entries and a message: the answers plus the text as one message, no question. */
+  /** Written answers and a message: both as one message, no question. */
   | { action: 'combine' }
-  /** The popover at the send button asks first. */
+  /** Written answers would be lost: the popover at the send button asks first. */
   | { action: 'ask'; variant: SendGuardVariant };
 
-/** §3.5: whether (and how) the guard asks before `kind` goes out. */
-export function sendGuard(counts: AnswerCounts, kind: SendKind): SendGuard {
-  if (counts.unanswered === 0 && counts.sendable === 0) return { action: 'send' };
-  if (kind === 'exit') return { action: 'ask', variant: 'exit' };
-  if (kind === 'command') return { action: 'ask', variant: 'command' };
-  if (counts.unanswered === 0) return { action: 'combine' };
-  return { action: 'ask', variant: counts.sendable > 0 ? 'answered' : 'unanswered' };
-}
-
-/** Title of the guard: "2 of 4 … answered", "4 … open" or "2 answers … not sent yet". */
-export function sendGuardTitle(counts: AnswerCounts, t: Translate): string {
-  if (counts.unanswered > 0 && counts.answered > 0) {
-    return t('composer.textQuestions.guard.titleAnswered', {
-      answered: counts.answered,
-      total: counts.total,
-    });
-  }
-  if (counts.unanswered > 0) {
-    return t('composer.textQuestions.guard.titleOpen', { count: counts.unanswered });
-  }
-  return t('composer.textQuestions.guard.titleUnsent', { count: counts.sendable });
+/** Whether (and how) the guard asks before `kind` goes out; `sendable` = `sendableAnswerCount`. */
+export function sendGuard(sendable: number, kind: SendKind): SendGuard {
+  if (sendable === 0) return { action: 'send' };
+  if (kind === 'message') return { action: 'combine' };
+  return { action: 'ask', variant: kind };
 }

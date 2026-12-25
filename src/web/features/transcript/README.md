@@ -155,7 +155,7 @@ Scroll-Ereignisse für virtua, `startTranscriptScenario`) – nur in Tests.
 - `AgentCard` zeigt im Kopf rot „N blockiert“ (`useDeniedChildIds`). Ein Klick öffnet die Schritte und scrollt zur
   ersten Ablehnung.
 - `state/item-index.ts` enthält `itemIndex` je `view.items`: nach Id, Tool-Aufrufe nach `toolUseId`, Ablehnungen je
-  Parent. `state/reveal.ts` nutzt ihn mit.
+  Parent. `state/reveal.ts` nutzt ihn mit; mit `textQuestionId` zeigt `state/show-question.ts` nur die Marke der Frage (WP-166).
 - Texte stehen im Lazy-Namensraum (`system.denied.*`, `agent.blocked*`). Tests: `items/permission-denied.test.tsx`.
 
 ## Fragen im Text (WP-159c, ADR-312)

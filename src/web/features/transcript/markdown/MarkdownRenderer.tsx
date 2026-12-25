@@ -214,8 +214,10 @@ function Mark({ node, children }: Props<'mark'>) {
           : t('transcript.textQuestions.detected')
       }
       className={cn(
-        'text-inherit decoration-text-questions rounded-[2px] underline decoration-dotted underline-offset-[3px]',
+        'text-inherit decoration-text-questions scroll-my-16 rounded-[2px] underline decoration-dotted underline-offset-[3px]',
         mark.answered ? 'bg-transparent' : 'bg-text-questions-mark',
+        // WP-166: outlined for a moment when the card goes to it (state/show-question.ts).
+        'outline-2 outline-offset-1 outline-transparent transition-[outline-color] duration-300 data-shown:outline-text-questions',
       )}
     >
       {children}

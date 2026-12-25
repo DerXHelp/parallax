@@ -4,10 +4,9 @@ import { textQuestionIdOf, type TextQuestion } from '@shared/text-questions';
 import { translate, type TranslationKey, type TranslationParams } from '@web/i18n';
 import {
   ANSWER_QUOTE_CHARS,
-  answerCounts,
+  sendableAnswerCount,
   buildAnswerBlock,
   sendGuard,
-  sendGuardTitle,
 } from './text-question-answers';
 
 const t = (key: TranslationKey, params?: TranslationParams) => translate('en', key, params);
@@ -113,10 +112,10 @@ describe('buildAnswerBlock', () => {
   });
 });
 
-describe('answerCounts', () => {
+describe('sendableAnswerCount', () => {
   it('counts open detected questions without queued ones; passages only as sendable', () => {
     expect(
-      answerCounts([
+      sendableAnswerCount([
         question(1, { answer: 'yes' }),
         question(2),
         question(3, { dismissed: true }),
@@ -124,50 +123,23 @@ describe('answerCounts', () => {
         passage(5, { answer: 'ok' }),
         passage(6),
       ]),
-    ).toEqual({ total: 2, answered: 1, unanswered: 1, sendable: 2 });
+    ).toBe(2);
   });
 });
 
 describe('sendGuard', () => {
-  const counts = (unanswered: number, sendable: number) => ({
-    total: unanswered + sendable,
-    answered: sendable,
-    unanswered,
-    sendable,
-  });
-
-  it('sends as before when nothing is open or answered', () => {
+  it('sends as before without written answers – open questions hold nothing back', () => {
     for (const kind of ['message', 'command', 'exit'] as const) {
-      expect(sendGuard(counts(0, 0), kind)).toEqual({ action: 'send' });
+      expect(sendGuard(0, kind)).toEqual({ action: 'send' });
     }
   });
 
-  it('combines a message when every question is answered', () => {
-    expect(sendGuard(counts(0, 2), 'message')).toEqual({ action: 'combine' });
+  it('written answers go along with a message', () => {
+    expect(sendGuard(2, 'message')).toEqual({ action: 'combine' });
   });
 
-  it('asks before a command or the exit, even when everything is answered', () => {
-    expect(sendGuard(counts(0, 2), 'command')).toEqual({ action: 'ask', variant: 'command' });
-    expect(sendGuard(counts(1, 0), 'command')).toEqual({ action: 'ask', variant: 'command' });
-    expect(sendGuard(counts(0, 1), 'exit')).toEqual({ action: 'ask', variant: 'exit' });
-  });
-
-  it('asks before a message with open questions', () => {
-    expect(sendGuard(counts(2, 1), 'message')).toEqual({ action: 'ask', variant: 'answered' });
-    expect(sendGuard(counts(2, 0), 'message')).toEqual({ action: 'ask', variant: 'unanswered' });
-  });
-});
-
-describe('sendGuardTitle', () => {
-  it('names answered, open and unsent', () => {
-    expect(sendGuardTitle({ total: 4, answered: 2, unanswered: 2, sendable: 2 }, t)).toBe(
-      t('composer.textQuestions.guard.titleAnswered', { answered: 2, total: 4 }),
-    );
-    expect(sendGuardTitle({ total: 3, answered: 0, unanswered: 3, sendable: 0 }, t)).toBe(
-      t('composer.textQuestions.guard.titleOpen', { count: 3 }),
-    );
-    expect(sendGuardTitle({ total: 0, answered: 0, unanswered: 0, sendable: 1 }, t)).toBe(
-      t('composer.textQuestions.guard.titleUnsent', { count: 1 }),
-    );
+  it('asks before a command or the exit would lose written answers', () => {
+    expect(sendGuard(2, 'command')).toEqual({ action: 'ask', variant: 'command' });
+    expect(sendGuard(1, 'exit')).toEqual({ action: 'ask', variant: 'exit' });
   });
 });

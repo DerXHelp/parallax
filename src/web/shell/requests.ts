@@ -105,9 +105,16 @@ export type ShellRequest =
   /**
    * A search hit (WP-115): the transcript of the (already selected) session loads the window around
    * the item (`transcript.loadAround`), scrolls to it and marks it briefly. `itemId: null` = only the
-   * conversation (title, plan, summary hits).
+   * conversation (title, plan, summary hits). `textQuestionId` (WP-166): the mark of that question in
+   * text comes into view and is marked, not the whole item; already in view, nothing scrolls.
    */
-  | { kind: 'revealItem'; sessionKey: string; conversationId: string | null; itemId: string | null }
+  | {
+      kind: 'revealItem';
+      sessionKey: string;
+      conversationId: string | null;
+      itemId: string | null;
+      textQuestionId?: string;
+    }
   /**
    * WP-151: a plan hit of the search – the plan panel of the (already selected) session shows version
    * `version` (null = the current view). Handled by the decisions feature.

@@ -5,18 +5,16 @@ import { useI18n } from '@web/i18n';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { ParallaxBadge } from '@web/ui/parallax-badge';
-import { sendGuardTitle, type AnswerCounts, type SendGuardVariant } from '../lib/text-question-answers';
+import type { SendGuardVariant } from '../lib/text-question-answers';
 
 /**
- * WP-159 (ADR-312, docs/wp/WP-159.md §3.5): the content of the send guard – a popover at the send
- * button (non-modal, like the confirmation at "Implement"; the composer holds the popover and its
- * anchor). It names what is open and offers, per variant:
- * - `answered`: "Send with answers" (first; the unanswered ones go along under "Not answered yet") and
- *   "Review answers";
- * - `unanswered`: "Review answers" (first, focuses the first unanswered question) and "Send anyway";
+ * WP-159 / WP-166 (ADR-328): the content of the send guard – a popover at the send button (non-modal,
+ * like the confirmation at "Implement"; the composer holds the popover and its anchor). It appears only
+ * when written answers would be lost, never because questions are open:
  * - `command` (never mixed into the answers): "Send answers first" (the answers, then the command
  *   queued), "Review answers", "Send anyway";
- * - `exit`: "Archive" (first, Enter) and "Review answers".
+ * - `exit`: "Archive" (first, Enter) and "Review answers";
+ * - `tooLong` (message and answers do not fit into one): "Review answers" and "Send anyway".
  * The first choice gets the focus. A held Enter (key repeat) never chooses anything; Escape or a click
  * elsewhere closes without sending; failures show here (`role="alert"`).
  */
@@ -24,13 +22,13 @@ import { sendGuardTitle, type AnswerCounts, type SendGuardVariant } from '../lib
 export interface SendGuardContentProps {
   headingId: string;
   variant: SendGuardVariant;
-  counts: AnswerCounts;
+  /** Written answers that have not been sent. */
+  count: number;
   /** The answers would make the message too long: the hint, and the choices that send them are off. */
   tooLong: string | null;
   /** A choice is on its way (the buttons wait). */
   busy: boolean;
   error: ErrorPayload | null;
-  onSendWithAnswers: () => void;
   onAnswersFirst: () => void;
   onSendAnyway: () => void;
   onReview: () => void;
@@ -48,11 +46,10 @@ interface Choice {
 export function SendGuardContent({
   headingId,
   variant,
-  counts,
+  count,
   tooLong,
   busy,
   error,
-  onSendWithAnswers,
   onAnswersFirst,
   onSendAnyway,
   onReview,
@@ -80,40 +77,23 @@ export function SendGuardContent({
   let choices: Choice[];
   let description: string;
   switch (variant) {
-    case 'answered':
-      description = t('composer.textQuestions.guard.answered');
-      choices = [
-        {
-          action: 'guard-send-answers',
-          label: t('composer.textQuestions.guard.sendWithAnswers'),
-          run: onSendWithAnswers,
-          icon: SendHorizontalIcon,
-          disabled: tooLong !== null,
-        },
-        review,
-        ...(tooLong === null ? [] : [anyway]),
-      ];
-      break;
-    case 'unanswered':
-      description = t('composer.textQuestions.guard.unanswered');
+    case 'tooLong':
+      description = t('composer.textQuestions.guard.tooLong');
       choices = [review, anyway];
       break;
     case 'command':
       description = t('composer.textQuestions.guard.command');
-      choices =
-        counts.sendable > 0
-          ? [
-              {
-                action: 'guard-answers-first',
-                label: t('composer.textQuestions.guard.answersFirst'),
-                run: onAnswersFirst,
-                icon: SendHorizontalIcon,
-                disabled: tooLong !== null,
-              },
-              review,
-              anyway,
-            ]
-          : [review, anyway];
+      choices = [
+        {
+          action: 'guard-answers-first',
+          label: t('composer.textQuestions.guard.answersFirst'),
+          run: onAnswersFirst,
+          icon: SendHorizontalIcon,
+          disabled: tooLong !== null,
+        },
+        review,
+        anyway,
+      ];
       break;
     case 'exit':
       description = t('composer.textQuestions.guard.exit');
@@ -148,7 +128,7 @@ export function SendGuardContent({
       <div className="grid gap-1">
         <ParallaxBadge className="justify-self-start" />
         <p id={headingId} className="text-ui font-semibold">
-          {sendGuardTitle(counts, t)}
+          {t('composer.textQuestions.guard.title', { count })}
         </p>
         <p className="text-muted-foreground text-xs">{description}</p>
       </div>

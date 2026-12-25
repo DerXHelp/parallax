@@ -4357,3 +4357,20 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Launcher-Token; `claude remote-control` als Dienst startet Sessions an Parallax vorbei.
 - **Folgen:** `start_session` steht mit `alwaysLoad` im Prompt dieser Sessions (einige hundert Token). Ist keine
   Parallax-Session per Remote Control erreichbar, geht es von unterwegs nicht.
+
+## ADR-328 – Fragen im Text: ein Senden-Weg, keine Nachfrage bei offenen Fragen
+- **Datum/WP:** 25.12.2026, WP-166 (Nutzer: Karte klobig, Enter schickt nicht ab, eine andere Antwort muss bestätigt
+  werden). Ersetzt in ADR-312 „Vor jedem Senden und vor `/exit` fragt Parallax nach, wenn Fragen offen sind“ und den
+  eigenen Knopf „Als Nachricht senden“; die Trennung von Claudes Fragen-Werkzeug bleibt.
+- **Entscheidung:**
+  - Offene Fragen halten nie etwas auf. Geschriebene Antworten gehen mit der nächsten Nachricht mit, der Senden-Knopf sagt
+    es („Mit 2 Antworten senden“).
+  - Nachgefragt wird nur, wenn geschriebene Antworten verloren gingen: Slash-Befehl, `/plan <text>`, `/exit`, zusammen zu
+    lang.
+  - Enter führt durch die offenen Fragen und sendet, sobald jede beantwortet oder (leer) übersprungen ist. So geht nie eine
+    ungesehene Frage unter, auch wenn man in der Mitte anfängt.
+  - Die Karte zeigt eine Zeile je Frage, nur die aktuelle ist offen. Seltenes steht in einem Menü.
+- **Begründung:** Die Karte steht mit allen Fragen direkt über dem Eingabefeld, der Status „Fragen im Text“ zeigt sie
+  auch in der Seitenleiste. Wer trotzdem etwas anderes schreibt, hat sich entschieden. Eine Nachfrage bei jeder Nachricht
+  schützt vor nichts und wird weggeklickt.
+- **Folgen:** Eine Nachricht ohne Antworten schließt die Fragen wie bisher still ab.

@@ -331,6 +331,37 @@ describe('marks in the transcript', () => {
     expect(focused).toEqual([textQuestionIdOf(LAST, 2)]);
   });
 
+  it('the card shows a question: its mark comes into view and is outlined, not the row (WP-166)', async () => {
+    start();
+    render(<TranscriptView sessionKey={KEY} />);
+    await waitFor(() => {
+      expect(row(LAST).querySelectorAll('mark[data-text-question-id]')).toHaveLength(2);
+    }, LAZY);
+    const id = textQuestionIdOf(LAST, 2);
+    const mark = row(LAST).querySelector<HTMLElement>(`mark[data-text-question-id="${id}"]`);
+    if (mark === null) throw new Error('no mark');
+    const scrolled = vi.spyOn(mark, 'scrollIntoView').mockImplementation(() => undefined);
+    act(() => {
+      requestShell({
+        kind: 'revealItem',
+        sessionKey: KEY,
+        conversationId: null,
+        itemId: LAST,
+        textQuestionId: id,
+      });
+    });
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(document.querySelectorAll('mark[data-shown]')).toHaveLength(1);
+    expect(mark.dataset.shown).toBe('');
+    expect(document.querySelector('[data-row][data-revealed]')).toBeNull();
+    await waitFor(
+      () => {
+        expect(mark.dataset.shown).toBeUndefined();
+      },
+      { timeout: 3000 },
+    );
+  });
+
   it('a changed list redraws the marks; nothing for a host without the feature or with detection off', async () => {
     const scenario = start();
     const view = render(<TranscriptView sessionKey={KEY} />);

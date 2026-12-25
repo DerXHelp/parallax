@@ -10,6 +10,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   Session in einem neuen oder vorhandenen Ordner. Claude schlägt den Ordner anhand deiner bisherigen Projekte vor, du
   bestätigst Ordner und erste Nachricht, und die neue Session steht sofort in Parallax und in der Claude-App (WP-165).
 
+### Geändert
+- „Fragen im Text“ geht flüssiger: Die Karte zeigt eine Zeile je Frage, nur die aktuelle ist offen. Enter führt von Frage
+  zu Frage und schickt am Ende ab, ↑ im leeren Eingabefeld springt in die Karte. Wer lieber etwas anderes schreibt, muss
+  das nicht mehr bestätigen; schon geschriebene Antworten gehen mit der Nachricht mit (WP-166).
+
 ## [2.6.0] – 2026-12-19
 
 ### Neu

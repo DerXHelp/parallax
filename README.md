@@ -37,13 +37,14 @@ dem Feedback, das zu v2 geführt hat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/questions-dark.png">
-  <img src="docs/screenshots/questions-light.png" alt="Fragen im Text: Claudes Antwort mit sechs markierten und nummerierten Fragen, zwei davon schon beantwortet; über dem Eingabefeld die Karte mit Parallax-Kennung, Fortschritt „2 von 6 beantwortet“, einem Antwortfeld je Frage mit Schnellantworten und „Als Nachricht senden“; oben die Leiste „Durchgehen · 2 von 4“, in der Seitenleiste die türkise Zeile „6 Fragen im Text“">
+  <img src="docs/screenshots/questions-light.png" alt="Fragen im Text: Claudes Antwort mit sechs markierten und nummerierten Fragen, zwei davon schon beantwortet; über dem Eingabefeld die Karte mit Parallax-Kennung, Fortschritt „2 von 6 beantwortet“, einer Zeile je Frage und dem offenen Antwortfeld mit Schnellantworten; im Senden-Knopf „Mit 2 Antworten senden“; oben die Leiste „Durchgehen · 2 von 4“, in der Seitenleiste die türkise Zeile „6 Fragen im Text“">
 </picture>
 
 **Fragen im Text beantworten, alles Wartende durchgehen.** Claude hat seine Fragen mitten in die Antwort geschrieben –
 in einen Zwischentext, in eine Liste und unter „Offen für dich“. Parallax findet sie, nummeriert sie im Transkript und
-sammelt sie in einer Karte über dem Eingabefeld: je Frage ein Antwortfeld mit „Ja“, „Nein“ und „Entscheide du“, ✕ für
-alles, was keine Frage ist. „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine Nachricht. Die Karte
+sammelt sie in einer Karte über dem Eingabefeld: eine Zeile je Frage, die aktuelle mit Antwortfeld, „Ja“, „Nein“ und
+„Entscheide du“, ✕ für alles, was keine Frage ist. Enter führt von Frage zu Frage und schickt am Ende alle Antworten mit
+Zitaten als eine Nachricht. Wer lieber etwas anderes schreibt, schreibt es einfach und drückt Enter. Die Karte
 trägt die Kennung „Parallax“, denn Claude wartet nicht darauf – das unterscheidet sie von Claudes eigenen Fragen in
 der Leiste. Oben läuft „Durchgehen“: eine Runde durch alle Sessions, die auf dich warten, hier Station 2 von 4.
 
@@ -167,10 +168,12 @@ Limit-Reset.
   Mehrere Fragen sind Reiter, die die gewählte Antwort zeigen; „Weiter“ führt zur nächsten offenen Frage.
 - **Fragen im Text:** Stellt Claude Fragen einfach in seiner Antwort statt über sein Fragen-Werkzeug, findet Parallax
   sie: Die Session zeigt „Fragen im Text“, im Transkript sind die Fragen markiert und nummeriert, und über dem
-  Eingabefeld steht eine Karte mit einem Antwortfeld je Frage (Schnellantworten „Ja“, „Nein“, „Entscheide du“; ✕ für
-  alles, was keine Frage ist). „Als Nachricht senden“ schickt alle Antworten mit Zitaten als eine normale Nachricht.
-  Jede andere Stelle der Antwort lässt sich markieren und ebenso beantworten (Taste C). Wer mit offenen Fragen eine
-  Nachricht schickt, wird kurz gefragt. Die Karte trägt die Kennung „Parallax“: Claude wartet nicht darauf, es ist ein
+  Eingabefeld steht eine Karte mit einer Zeile je Frage; die aktuelle hat ein Antwortfeld (Schnellantworten „Ja“,
+  „Nein“, „Entscheide du“; ✕ für alles, was keine Frage ist). ↑ im leeren Eingabefeld springt in die Karte, Enter geht
+  zur nächsten offenen Frage (leer = überspringen) und schickt nach der letzten alle Antworten mit Zitaten als eine
+  normale Nachricht; Strg+Enter schickt sofort. Du kannst die Fragen auch übergehen und einfach etwas anderes schreiben;
+  schon geschriebene Antworten gehen dann mit. Nur wenn sie verloren gingen (Befehl, `/exit`), fragt Parallax nach.
+  Jede andere Stelle der Antwort lässt sich markieren und ebenso beantworten (Taste C). Die Karte trägt die Kennung „Parallax“: Claude wartet nicht darauf, es ist ein
   Aufsatz von Parallax. Abschalten unter Einstellungen → Sessions. Die Vorlage
   [docs/rueckfragen-vorlage.md](docs/rueckfragen-vorlage.md) für die eigene `CLAUDE.md` lässt Claude seine Fragen am
   Ende der Antwort bündeln.

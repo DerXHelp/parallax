@@ -149,8 +149,8 @@ import {
   type SlashCatalog,
 } from './lib/slash';
 import {
-  answerCounts,
   buildAnswerBlock,
+  sendableAnswerCount,
   sendGuard,
   type SendGuardVariant,
   type SendKind,
@@ -411,12 +411,14 @@ function hasFiles(event: DragEvent): boolean {
  *   a session menu, `shell/navigation/handoff.ts`) nothing is sent – the text stays (WP41-07).
  * - WP-159 (ADR-312, only with `HostState.features.textQuestions` and the setting
  *   `textQuestionDetection`): the card "Questions in text" above the field (`text-questions/`, a lazy
- *   chunk) – "Send as message" sends the answer block (`lib/text-question-answers.ts`) with
- *   `textQuestionIds`, the free text of the field as "Also" (a command, a side question or a decision
- *   answer stays in the field). The send guard asks in a popover at the send button before a
- *   message, a passed slash command, `/plan <text>` (before the mode switches) or `/exit` (also from
- *   the menu, `/quit`) goes out while questions are open or answers unsent; only answered ones and a
- *   message go together without a question. Every sent prompt is an own action (`own-actions.ts`).
+ *   chunk). Written answers go with the next message (WP-166, ADR-328): the answer block
+ *   (`lib/text-question-answers.ts`) with `textQuestionIds`, the text of the field as "Also"; with an
+ *   empty field Enter or Send sends just the answers, ↑ goes to the card. Sent from the card, a
+ *   command, a side question or a decision answer stays in the field. Open questions never hold
+ *   anything back; the send guard (a popover at the send button) asks only when written answers would
+ *   be lost: before a passed slash command, `/plan <text>` (before the mode switches) and `/exit` (also
+ *   from the menu, `/quit`), or when both are too long for one message. Every sent prompt is an own
+ *   action (`own-actions.ts`).
  * - WP-161 (ADR-319, only with `HostState.features.schedulesV2`; another computer at the level
  *   `manage`): the arrow next to Send (not for a side question or a slash command) offers "Send now"
  *   (while Claude works – instead of its own button) and "Send later…": a popover at the send button
@@ -792,7 +794,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       ? promptSuggestion.trim()
       : null;
 
-  // ---- WP-159: what "Send as message" of the card would send now ----
+  // ---- WP-159: what would be sent with the answers of the card now ----
   const answersKeepDraft = sideMode || answerTarget !== null || draftAction !== null;
   const answersFree = answersKeepDraft ? '' : value;
   const answersBlock = useMemo(
@@ -816,19 +818,20 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       ? t('composer.textQuestions.tooLong', { max: LIMITS.promptChars, length: answersLength })
       : null,
   };
+  // The answers go with a message; an empty field sends just them (not while it is about something else).
+  const answersGoAlong = answersBlock !== null && !answersKeepDraft;
+  if (answersGoAlong && value === '' && !answersSend.disabled) canSend = true;
+  const answersCount = useMemo(() => sendableAnswerCount(textEntries), [textEntries]);
   const autoCollapse: AutoCollapse = decisions.some((decision) => decision.state === 'open')
     ? 'decision'
     : working
       ? 'working'
       : null;
   let guardTooLong: string | null = null;
-  if (guard !== null && (guard.variant === 'answered' || guard.variant === 'command')) {
-    const block = buildAnswerBlock(
-      textEntries,
-      guard.request.kind === 'message' ? guard.request.message : '',
-      t,
-    );
-    const length = block === null ? 0 : expandPrompt(block.text, pastes).text.length;
+  if (guard?.variant === 'command') {
+    // "Send answers first" sends them alone.
+    const block = buildAnswerBlock(textEntries, '', t);
+    const length = block?.text.length ?? 0;
     if (length > LIMITS.promptChars) {
       guardTooLong = t('composer.textQuestions.tooLong', { max: LIMITS.promptChars, length });
     }
@@ -924,7 +927,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
    */
   const askGuard = (request: GuardRequest, kind: SendKind): boolean => {
     if (!textQuestionsOn) return false;
-    const decision = sendGuard(answerCounts(currentTextEntries()), kind);
+    const decision = sendGuard(sendableAnswerCount(currentTextEntries()), kind);
     if (decision.action !== 'ask') return false;
     openGuard(request, decision.variant);
     return true;
@@ -934,8 +937,8 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
    * Sends text (+ the finished attachments) as a prompt – paste tokens replaced, their texts in
    * `pastes` (ADR-146); a text that starts with `/` only because of a paste never goes as a command
    * (R5W-03, `expandPrompt`). Restores text, pastes and attachments when it fails. WP-159: the send
-   * guard comes first (unless `bypassGuard`) – only answered questions and a message go together as
-   * one message; otherwise it asks and nothing is sent yet. A sent prompt is an own action.
+   * guard comes first (unless `bypassGuard`) – written answers and a message go together as one
+   * message; when answers would be lost it asks and nothing is sent yet. A sent prompt is an own action.
    */
   const sendMessage = (
     message: string,
@@ -958,7 +961,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     if (options.bypassGuard !== true && textQuestionsOn) {
       const textEntriesNow = currentTextEntries();
       const command = options.command === true;
-      const decision = sendGuard(answerCounts(textEntriesNow), command ? 'command' : 'message');
+      const decision = sendGuard(sendableAnswerCount(textEntriesNow), command ? 'command' : 'message');
       const request: GuardRequest = command
         ? { kind: 'command', message, priority }
         : { kind: 'message', message, priority };
@@ -971,8 +974,8 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
             textQuestionIds: block.ids,
           });
         }
-        // Together too long: the guard says so and offers the other ways.
-        openGuard(request, 'answered');
+        // Together too long: the guard says so.
+        openGuard(request, 'tooLong');
         return Promise.resolve(false);
       }
       if (decision.action === 'ask') {
@@ -1216,6 +1219,11 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       return;
     }
     const priority: PromptPriority = via === 'now' ? 'now' : 'next';
+    if (message === '' && getAttachments(sessionKey).length === 0) {
+      // WP-166: nothing in the field – the written answers go alone (nothing without any).
+      if (answersGoAlong) sendAnswers(priority);
+      return;
+    }
     const action = message.startsWith('/') ? classifySlash(message, entries, terminal) : null;
     if (action?.kind === 'native') {
       // `/plan text` waits for the images like a message – no mode switch with the text left behind.
@@ -1242,7 +1250,7 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     void sendMessage(message, priority);
   };
 
-  // ---- WP-159: "Send as message" of the card and the guard's choices ----
+  // ---- WP-159: sending from the card and the guard's choices ----
 
   /**
    * The free text that goes along as "Also": the field – unless it holds a command, a side question
@@ -1257,16 +1265,19 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     return { text: draft, keepDraft: false };
   };
 
-  const sendAnswers = () => {
+  /** The answers (plus the field's text): Enter in the card, or Enter / Send with an empty field. */
+  const sendAnswers = (priority: PromptPriority = 'next') => {
     if (isHandoffPending(sessionKey) || setupRunning) return;
     const free = answersFreeText();
     const block = buildAnswerBlock(currentTextEntries(), free.text, t);
     if (block === null) return;
-    void sendMessage(block.text, 'next', {
+    void sendMessage(block.text, priority, {
       bypassGuard: true,
       textQuestionIds: block.ids,
       keepDraft: free.keepDraft,
     });
+    // The answer field goes: the next words belong into the message field.
+    textareaRef.current?.focus();
   };
 
   const closeGuard = () => {
@@ -1297,30 +1308,6 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
         runNative('exit', '', true);
         return;
     }
-  };
-
-  /** "Send with answers": the answers plus the message as one message. */
-  const guardSendWithAnswers = () => {
-    const request = guard?.request;
-    if (request?.kind !== 'message') return;
-    const block = buildAnswerBlock(currentTextEntries(), request.message, t);
-    if (block === null) {
-      closeGuard();
-      runGuardRequest(request, false);
-      return;
-    }
-    guardBusy(true);
-    let failed: ErrorPayload | null = null;
-    void sendMessage(block.text, request.priority, {
-      bypassGuard: true,
-      textQuestionIds: block.ids,
-      onError: (error) => {
-        failed = error;
-      },
-    }).then((ok) => {
-      if (ok) closeGuard();
-      else guardBusy(false, failed);
-    });
   };
 
   /** "Send answers first": the answers alone, then the command (never mixed into them). */
@@ -1676,8 +1663,15 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       changeText(suggestion, suggestion.length);
       return;
     }
+    if (event.key === 'ArrowUp' && !modified && event.currentTarget.value === '' && textQuestionsShown) {
+      // WP-166: the card sits right above the field.
+      if (focusTextQuestion(sessionKey, null)) event.preventDefault();
+      return;
+    }
     if (event.key !== 'Enter' || modified) return;
     event.preventDefault();
+    // A held Enter from the card never sends what is in the field.
+    if (event.repeat) return;
     submit('primary');
   };
 
@@ -1690,7 +1684,8 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   else if (answerTarget !== null) placeholder = t(`composer.placeholder.${targetKind(answerTarget)}`);
   else if (suggestion !== null) placeholder = suggestion;
   else if (working) placeholder = t('composer.placeholder.working');
-  // WP-159: free text goes along with the answers as "Also".
+  // WP-159: written answers go with the next message.
+  else if (answersCount > 0) placeholder = t('composer.textQuestions.placeholderAnswers');
   else if (openTextQuestions > 0) placeholder = t('composer.textQuestions.placeholder');
   else placeholder = t('composer.placeholder.idle');
 
@@ -1700,7 +1695,11 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
   if (sideMode) sendLabel = t('composer.side.send');
   else if (answerTarget !== null) sendLabel = answerLabel(answerTarget);
   else if (commandDraft) sendLabel = t('composer.run');
-  else sendLabel = working ? t('composer.queue') : t('composer.send');
+  else if (answersGoAlong) {
+    sendLabel = t(working ? 'composer.textQuestions.queueWith' : 'composer.textQuestions.sendWith', {
+      count: answersCount,
+    });
+  } else sendLabel = working ? t('composer.queue') : t('composer.send');
 
   let mode: string;
   if (sideMode) mode = 'side';
@@ -1904,6 +1903,9 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
               autoCollapse={autoCollapse}
               send={answersSend}
               onSend={sendAnswers}
+              onLeave={() => {
+                textareaRef.current?.focus();
+              }}
               previewText={() =>
                 answersBlock === null ? null : expandPrompt(answersBlock.text, getPastes(sessionKey)).text
               }
@@ -2373,11 +2375,10 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
                     <SendGuardContent
                       headingId={guardHeadingId}
                       variant={guard.variant}
-                      counts={answerCounts(textEntries)}
+                      count={answersCount}
                       tooLong={guardTooLong}
                       busy={guard.busy}
                       error={guard.error}
-                      onSendWithAnswers={guardSendWithAnswers}
                       onAnswersFirst={guardAnswersFirst}
                       onSendAnyway={guardSendAnyway}
                       onReview={guardReview}
