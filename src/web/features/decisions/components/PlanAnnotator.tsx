@@ -44,7 +44,7 @@ import type { PlanLabel } from '../lib/plan-labels';
 import { usePlanNavigation } from '../lib/plan-navigation';
 import type { FindingMark } from '../lib/plan-review';
 import { PLAN_KEYS, PlanShortcutScope } from '../lib/plan-shortcuts';
-import { PlanToolbarPlace } from '../lib/plan-toolbar';
+import { PlanToolbarPlace, TOOL_LABEL } from '../lib/plan-toolbar';
 import { useHighlightChanges } from '../state/bar-store';
 import { useDecisionDraft } from '../state/decision-drafts';
 import { BlockMenu, SelectionToolbar } from './annotation-menus';
@@ -698,10 +698,14 @@ export function PlanAnnotator({
     >
       {count > 0 ? (
         <>
-          <span className="shrink-0 text-xs font-medium" data-slot="plan-annotation-count">
+          <span
+            // In the plan tab the number stands on "Keep planning", too.
+            className={cn('shrink-0 text-xs font-medium', toolbarPlace !== undefined && TOOL_LABEL)}
+            data-slot="plan-annotation-count"
+          >
             {t('decisions.annotations.count', { count })}
           </span>
-          <span className="inline-flex">
+          <span className={cn('inline-flex', toolbarPlace !== undefined && '@max-md/planhead:hidden')}>
             <Button
               variant="ghost"
               size="icon"
@@ -770,7 +774,8 @@ export function PlanAnnotator({
           data-slot="plan-annotator-top"
           className={cn(
             'mb-3 grid gap-1.5 border-b pb-2',
-            stickyBar && 'bg-background/95 sticky top-0 z-10 -mx-4 -mt-3 px-4 pt-2 backdrop-blur',
+            // -top-3: the scroll container's padding counts for `sticky`.
+            stickyBar && 'bg-background/95 sticky -top-3 z-10 -mx-4 -mt-3 px-4 pt-2 backdrop-blur',
             // Wide tab: the outline is the column at the left.
             !inlineBar && sidebar && '@2xl/plan:hidden',
           )}

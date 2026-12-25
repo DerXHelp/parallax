@@ -837,7 +837,11 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               />
             ) : null}
             {stats === null || previous === null ? null : (
-              <PlanChangeStats stats={stats} version={previous.version} className="shrink-0" />
+              <PlanChangeStats
+                stats={stats}
+                version={previous.version}
+                className="shrink-0 @max-md/planhead:hidden"
+              />
             )}
             {lineCount === null ? null : (
               <span

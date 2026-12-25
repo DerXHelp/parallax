@@ -191,12 +191,25 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
     at: SinceOpened;
     turnSummary: TurnSummary | null;
   } | null>(null);
+  // A view kept from the last visit is shown first: "opened" is what the new subscription brought. The effect
+  // runs after those of the hooks above, so `meta.loading` already tells of this subscription.
+  const [subscribed, setSubscribed] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    queueMicrotask(() => {
+      if (mounted) setSubscribed(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  const settled = subscribed && !meta.loading;
   const openedNow = useSessionSelector(
     sessionKey,
-    since !== null && opening === null ? selectOpened : selectNoOpened,
+    since !== null && opening === null && settled ? selectOpened : selectNoOpened,
     null,
   );
-  if (since !== null && opening === null && openedNow !== null && meta.hasView) {
+  if (since !== null && opening === null && settled && openedNow !== null && meta.hasView) {
     setOpening({
       conversationId: meta.conversationId,
       at: openedNow,
@@ -447,7 +460,8 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
   // WP-159: the walk-through arrives at an unread session – the jump of "Since you were last here".
   useRevealSinceLastVisit({
     sessionKey,
-    ready: meta.hasView,
+    // The card needs `opening`, which comes a moment after a kept view.
+    ready: meta.hasView && (since === null || opening !== null),
     rootRef,
     reopen: () => {
       setSinceClosed(false);

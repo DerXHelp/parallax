@@ -244,6 +244,27 @@ describe('"Since you were last here" (WP-65 §1.2)', () => {
     expect(screen.queryByRole('region', { name: 'Since you were last here' })).toBeNull();
   });
 
+  it('opened again: what came meanwhile counts although the kept view did not have it (WP-167)', async () => {
+    start([prompt('u1', 1, 10, 'Old question.'), turn('r1', 2, 30)], SEEN);
+    const first = render(<TranscriptView sessionKey={KEY} />);
+    expect(await screen.findByText('Old question.')).toBeTruthy();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    first.unmount();
+    // The connection unsubscribes a little later and keeps the view.
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    vi.useRealTimers();
+    act(() => {
+      running?.host.pushOps(ENTRY, [
+        { op: 'item.upsert', item: prompt('u2', 3, 400, 'Sent elsewhere.') },
+        { op: 'item.upsert', item: turn('r2', 4, 410) },
+      ]);
+    });
+    render(<TranscriptView sessionKey={KEY} />);
+    expect(await screen.findByRole('region', { name: 'Since you were last here' })).toBeTruthy();
+  });
+
   it('a turn that ends while the transcript is open brings no card (WP-167)', async () => {
     start([prompt('u1', 1, 10, 'Old question.'), turn('r1', 2, 30)], SEEN);
     render(<TranscriptView sessionKey={KEY} />);

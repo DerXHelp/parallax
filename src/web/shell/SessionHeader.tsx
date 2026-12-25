@@ -203,6 +203,12 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
   // WP-65 §1.1: the sidebar's session line, after the badges while the bar is wide enough.
   const line = summary === null || status === null ? null : sessionLine(summary, status.kind);
   const lineText = useSessionLineText(line);
+  // "Has a question: …", "Waiting for approval: …" and "3 questions in text: …" already say the status.
+  const lineSaysStatus =
+    !compact &&
+    (line?.kind === 'decision' ||
+      line?.kind === 'text-questions' ||
+      (line?.kind === 'tool' && line.verb === 'awaiting'));
   if (summary === null) return null;
   const profileMode =
     hostState?.profiles.find((p) => p.id === summary.profileId)?.defaults.permissionMode ?? null;
@@ -235,7 +241,7 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
             {sessionTitle(summary)}
           </h1>
         )}
-        {status === null ? null : (
+        {status === null || lineSaysStatus ? null : (
           // The status icon already carries the text for screen readers (V1-12).
           <span
             aria-hidden

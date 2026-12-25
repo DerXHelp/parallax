@@ -198,7 +198,7 @@ function RowBranch({ summary }: { summary: SessionSummary }) {
     <span
       data-slot="row-branch"
       data-worktree={worktree || undefined}
-      className="flex min-w-10 shrink-[2] items-center gap-0.5"
+      className="flex min-w-10 shrink-[100000] items-center gap-0.5"
     >
       <Icon aria-hidden className="size-3 shrink-0" />
       <span className="sr-only">
@@ -327,7 +327,11 @@ export const SessionRow = memo(function SessionRow({
   const scheduled = useScheduledRunTexts(summary.scheduledRun, scheduleName, now);
   // WP-161: messages scheduled for later – "Message · 09:00", held ones as a problem.
   const later = useLaterPromptTexts(summary.laterPromptAt, summary.laterPromptsHeld, now);
-  const detailsAfterBadges = showPath || branch !== null || model !== null;
+  // WP-167: next to a badge with a time and the path there is no room for branch and model (tooltip, header).
+  const crowded = showPath && (scheduled !== null || later !== null);
+  const showModel = model !== null && !crowded;
+  const showBranch = branch !== null && !crowded;
+  const detailsAfterBadges = showPath || showBranch || showModel;
   const actions =
     contextOpen || menuOpen ? sessionActions(SESSION_ACTIONS, sessionKey, summary, 'sidebar') : [];
   const unavailable = hostAvailability !== 'available';
@@ -479,7 +483,8 @@ export const SessionRow = memo(function SessionRow({
                   {scheduled !== null && (later !== null || detailsAfterBadges) ? <Dot /> : null}
                   {later === null ? null : <LaterPromptBadge texts={later} />}
                   {later !== null && detailsAfterBadges ? <Dot /> : null}
-                  {/* Grouped: the group header names the folder. Path and branch shrink, the model stays;
+                  {/* Grouped: the group header names the folder. Path and branch shrink before the badges (a fraction
+                      of a pixel already cuts a badge, hence the weights), the model stays;
                       in the path the folder before the project folder gives way first (WP41-02).
                       WP-127: the effort is in the tooltip and the session header only – in the row it
                       showed for some sessions and not for others. */}
@@ -487,13 +492,13 @@ export const SessionRow = memo(function SessionRow({
                     <PathTail
                       path={sessionProjectPath(summary)}
                       data-slot="row-path"
-                      className="min-w-10 shrink"
+                      className="min-w-10 shrink-[100000000]"
                     />
                   ) : null}
-                  {showPath && branch !== null ? <Dot /> : null}
-                  <RowBranch summary={summary} />
-                  {model !== null && (branch !== null || showPath) ? <Dot /> : null}
-                  {model === null ? null : (
+                  {showPath && showBranch ? <Dot /> : null}
+                  {showBranch ? <RowBranch summary={summary} /> : null}
+                  {showModel && (showBranch || showPath) ? <Dot /> : null}
+                  {!showModel ? null : (
                     <span data-slot="row-model" className="max-w-20 shrink-0 truncate">
                       <span className="sr-only">{t('navigation.row.model')}</span>
                       {model}

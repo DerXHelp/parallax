@@ -52,6 +52,9 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   laut ADR-276 erst, wenn Parallax Workflows auch steuert (WP-129 §7.4, WP-130). Offen: Entscheidung des Nutzers.
 
 ## 4. Weitere Notizen (klein, nicht priorisiert)
+- **Reste aus dem Gesamt-Review (WP-167):** `SidebarMode` nur noch für Tests und Playground; `live.test.ts` liest private
+  Felder des Normalizers; `e2e/support/presence.ts` wartet eine feste Zeit; Teil-Commit einer Umbenennung nur in der
+  Schreibweise (git lehnt ihn ab); Linux-Lauf der geänderten Server-Teile nur über die CI.
 - Virenscanner (ADR-326): Die Bundles liegen nach dem Umbau unter der Schwelle der Heuristik, nicht weit darunter.
   Nächste Kandidaten, falls ein Scan wieder anschlägt: Windows-Toasts ohne PowerShell (`-EncodedCommand`, `lib/toast.ts`),
   Entpacken ohne `tar.exe` (`install/sdk.ts`, `update/zip.ts`); die Blockliste der Editor-Programme
