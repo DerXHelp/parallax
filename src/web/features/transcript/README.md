@@ -81,9 +81,21 @@ Scroll-Ereignisse für virtua, `startTranscriptScenario`) – nur in Tests.
 
 - `TranscriptView` hält `summary.lastSeenAt` beim Öffnen fest (`useState`): ein neuer Wert, während die
   Session offen ist, verschiebt die Karte nicht. Ohne Wert oder ohne neuen Turn keine Karte.
+- **Bis zum Öffnen (WP-167):** `openedAt` hält fest, was beim ersten geladenen Stand da war (letztes `order`, offene
+  Entscheidungen), dazu die Turn-Zusammenfassung. Späteres zählt nicht: eigene Nachrichten, die Antwort darauf, eine
+  jetzt beantwortete Entscheidung. Sendet der Nutzer etwas (`useOwnActions` „message“, `useTranscriptFollowHandler`),
+  schließt die Karte. Sie steht im Fluss über der Liste und verdeckt keinen Text.
 - Gezählt wird nur, was geladen ist (die Liste lädt die Session ganz); der Sprung sucht die Zeile auch
   in Gruppen- und Galerie-Zeilen und scrollt per `scrollToIndex(…, { align: 'start' })`, danach klebt
   die Liste nicht mehr unten („Zu den neuesten“ erscheint).
+
+## Nichts doppelt sagen (WP-167)
+
+- „Der Durchlauf ist fehlgeschlagen“ (`TURN_FAILED`) ist versteckt, wenn zwischen zwei Nachrichten des Nutzers der Grund
+  schon dasteht (Nutzungslimit, Absturz, anderer Fehler); ebenso der Limit-Fehler neben dem Limit-Hinweis
+  (`repeatedErrors` in `lib/grouping.ts`). Beim Absturz steht dabei, dass die nächste Nachricht die Session fortsetzt.
+- Ein Aufruf, der auf eine Entscheidung wartet, zeigt nur Symbol und „Zur Entscheidung“; den Rest sagt die Karte.
+- Ist der Plan-Tab offen, beginnt eine beantwortete Plan-Karte zugeklappt.
 
 ## Kompakte Ansicht (WP-63)
 
@@ -155,7 +167,8 @@ Scroll-Ereignisse für virtua, `startTranscriptScenario`) – nur in Tests.
 - `AgentCard` zeigt im Kopf rot „N blockiert“ (`useDeniedChildIds`). Ein Klick öffnet die Schritte und scrollt zur
   ersten Ablehnung.
 - `state/item-index.ts` enthält `itemIndex` je `view.items`: nach Id, Tool-Aufrufe nach `toolUseId`, Ablehnungen je
-  Parent. `state/reveal.ts` nutzt ihn mit; mit `textQuestionId` zeigt `state/show-question.ts` nur die Marke der Frage (WP-166).
+  Parent. `state/reveal.ts` nutzt ihn mit; mit `textQuestionId` zeigt `state/show-question.ts` nur die Marke der Frage (WP-166);
+  ohne Marke wird die Zeile markiert (`markRow`), eine Zeile im Bild wird nicht gescrollt (WP-167).
 - Texte stehen im Lazy-Namensraum (`system.denied.*`, `agent.blocked*`). Tests: `items/permission-denied.test.tsx`.
 
 ## Fragen im Text (WP-159c, ADR-312)

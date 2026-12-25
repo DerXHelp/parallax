@@ -3,8 +3,8 @@ import { errorSpec, makeError, type ErrorCode } from '@shared/errors';
 import type { DecisionResponse, PlanDecision } from '@shared/model';
 import type { useT } from '@web/i18n';
 import { planWithHints } from '@web/lib/plan-feedback';
-import { clearDraft, getDraft } from '../../composer/state/drafts';
-import { getPlanAnnotations, whenPlanAnnotationsSaved } from '../state/annotations';
+import { getDraft } from '../../composer/state/drafts';
+import { getPlanAnnotations, hasOpenPlanComment, whenPlanAnnotationsSaved } from '../state/annotations';
 import { clearFreshContextError, setFreshContextError, writeApproveFresh } from '../state/bar-store';
 import {
   failsBeforeResolving,
@@ -13,6 +13,7 @@ import {
   respondToDecision,
   type RespondResult,
 } from './respond';
+import { clearSentDraft } from './sent-draft';
 
 /**
  * "Implement" of a plan (Plan "Umsetzen ▾", C.4, ADR-147) and – WP-140 §1 (ADR-290) – what a plain
@@ -77,6 +78,8 @@ export function approvePlan(sessionKey: string, decision: PlanDecision, choice: 
 /** What a plain "Implement" would leave unsent (this window's view; non-reactive). */
 export interface UnsentPlanInput {
   annotations: number;
+  /** WP-167: a comment is still open in the plan's editor. */
+  openComment: boolean;
   /** The composer holds text. */
   draft: boolean;
 }
@@ -84,6 +87,7 @@ export interface UnsentPlanInput {
 export function unsentPlanInput(sessionKey: string, decision: PlanDecision): UnsentPlanInput {
   return {
     annotations: getPlanAnnotations(decision).length,
+    openComment: hasOpenPlanComment(decision),
     draft: getDraft(sessionKey).trim() !== '',
   };
 }
@@ -92,7 +96,7 @@ export function unsentPlanInput(sessionKey: string, decision: PlanDecision): Uns
 export function needsApproveConfirm(sessionKey: string, decision: PlanDecision): boolean {
   if (decision.state !== 'open') return false;
   const unsent = unsentPlanInput(sessionKey, decision);
-  return unsent.annotations > 0 || unsent.draft;
+  return unsent.annotations > 0 || unsent.openComment || unsent.draft;
 }
 
 /**
@@ -159,11 +163,14 @@ export async function approveWithHints(
   if (!(await whenPlanAnnotationsSaved(decision))) {
     return { ok: false, error: makeError('COMMAND_TIMEOUT', { name: 'decision.annotatePlan' }) };
   }
+  const draft = getDraft(sessionKey);
   const editedPlan = currentPlanWithHints(sessionKey, decision, t);
   if (editedPlan.length > LIMITS.planChars) {
     return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'editedPlan' }) };
   }
   const result = await approveReporting(sessionKey, decision, choice, editedPlan);
-  if (result.ok || (choice.fresh && notesWentOut(result.error.code))) clearDraft(sessionKey);
+  if (result.ok || (choice.fresh && notesWentOut(result.error.code))) {
+    clearSentDraft(sessionKey, draft);
+  }
   return result;
 }

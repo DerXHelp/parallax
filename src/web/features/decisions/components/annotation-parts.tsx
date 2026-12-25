@@ -1,12 +1,12 @@
 import { MessageSquareIcon, PencilIcon, ReplaceIcon, StrikethroughIcon, Trash2Icon } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { LIMITS } from '@shared/common';
 import type { PlanAnnotation, PlanAnnotationKind } from '@shared/model';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
-import type { TextQuote } from '@web/lib/text-anchor';
 import { Button } from '@web/ui/button';
 import { Textarea } from '@web/ui/textarea';
+import { canSaveDraft, type AnnotationDraft } from '../lib/annotation-draft';
 
 /**
  * WP-93 (ADR-234): the editor of an annotation and the note below its passage. WP-140 §4 (ADR-293):
@@ -15,45 +15,17 @@ import { Textarea } from '@web/ui/textarea';
  * heading reads "Strike whole section".
  */
 
-export interface AnnotationDraft extends TextQuote {
-  /** The annotation being edited; null = a new one. */
-  id: string | null;
-  kind: PlanAnnotationKind;
-  block: number;
-  /** The comment; for strike and replace the reason. */
-  text: string;
-  /** WP-140 §4: the replacement ("replace" only, else ''). */
-  replacement: string;
-  /** What the editor opened with (a label's text, the saved annotation): unchanged = nothing to lose. */
-  initial: { text: string; replacement: string };
-}
-
-/** The editor holds text the user would lose (changed since it opened). */
-export function isDraftDirty(draft: AnnotationDraft): boolean {
-  return (
-    draft.text.trim() !== draft.initial.text.trim() ||
-    draft.replacement.trim() !== draft.initial.replacement.trim()
-  );
-}
-
-/** A replacement is required and must differ from the quote; a comment needs text; a strike nothing. */
-export function canSaveDraft(draft: AnnotationDraft): boolean {
-  if (draft.kind === 'strike') return true;
-  if (draft.kind === 'replace') {
-    const replacement = draft.replacement.trim();
-    return replacement !== '' && replacement !== draft.quote.trim();
-  }
-  return draft.text.trim() !== '';
-}
-
-/** The editor of an open draft (focused when it opens). */
+/** The editor of an open draft (focused when the user opens it here, not when it only shows again). */
 export function AnnotationEditor({
   draft,
+  focusRequestRef,
   onChange,
   onSave,
   onCancel,
 }: {
   draft: AnnotationDraft;
+  /** True = the user just opened it (taken back here once the field has the focus). */
+  focusRequestRef: RefObject<boolean>;
   onChange: (next: AnnotationDraft) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -67,11 +39,12 @@ export function AnnotationEditor({
   // (`replace` never changes while an editor is open: this runs once, when it opens.)
   useEffect(() => {
     const field = firstRef.current;
-    if (field === null) return;
+    if (field === null || !focusRequestRef.current) return;
+    focusRequestRef.current = false;
     field.focus();
     if (replace) field.select();
     else field.setSelectionRange(field.value.length, field.value.length);
-  }, [replace]);
+  }, [focusRequestRef, replace]);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();

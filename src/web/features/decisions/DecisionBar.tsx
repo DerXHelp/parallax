@@ -3,22 +3,25 @@ import { flushSync } from 'react-dom';
 import type { DecisionId } from '@shared/common';
 import type { Decision } from '@shared/model';
 import { useT, type t as translateFn } from '@web/i18n';
-import { findDecisionBar, useDecisionFocusHandler } from '@web/shell/decision-focus';
+import { useDecisionFocusHandler } from '@web/shell/decision-focus';
 import { requestShell, useShellRequestHandler } from '@web/shell/requests';
 import { useDecisions } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
 import { DecisionView } from './components/DecisionView';
 import { QueueMenu } from './components/QueueMenu';
+import { focusAfterAnswer, isFocusLost } from './lib/focus-next';
 import { failsBeforeResolving } from './lib/respond';
 import { useResolvedElsewhereNotices } from './lib/use-resolved-notices';
 import {
   clearFreshContextError,
+  isLocalResolution,
   openPlanVersion,
   pickDisplayedDecision,
   selectDecision,
   useFreshContextError,
   useSelectedDecisionId,
 } from './state/bar-store';
+import { useDropResolvedDrafts } from './state/decision-drafts';
 
 function announcement(decision: Decision | null, t: typeof translateFn): string {
   if (decision === null) return '';
@@ -67,9 +70,9 @@ function findCard(root: HTMLElement | null, decisionId: DecisionId): HTMLElement
  * "+n more") as the ONLY operable card of the session (architecture §2.3e) and names who asks.
  * Nothing here ever takes the focus by itself: a new decision is announced politely
  * (`role="status"`), the focus moves into the bar only through "Go to decision"
- * (`useDecisionFocusHandler`) or the user's own clicks. After an answer given from inside the bar
- * the focus stays in the bar (not on a button of the next decision) – with a visible focus ring
- * (R2W-19).
+ * (`useDecisionFocusHandler`) or the user's own clicks. WP-167: when the card the user worked in goes
+ * away and the focus with it, the next waiting decision's card gets it (never one of its buttons, its arm
+ * delay stays), else the message field (`lib/focus-next.ts`).
  */
 export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKey: string }) {
   const t = useT();
@@ -89,6 +92,7 @@ export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKe
 
   useResolvedElsewhereNotices(sessionKey, decisions);
   useOrphanedFreshContextError(sessionKey, decisions);
+  useDropResolvedDrafts(sessionKey, decisions);
 
   useDecisionFocusHandler(sessionKey, (decisionId) => {
     if (!decisions.some((decision) => decision.id === decisionId)) return false;
@@ -116,14 +120,16 @@ export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKe
   }, []);
 
   const displayedId = displayed?.id ?? null;
+  const shown = useRef<{ sessionKey: string; id: DecisionId | null } | null>(null);
   useLayoutEffect(() => {
-    // The card the user worked in was replaced (answered, or resolved elsewhere): keep the focus
-    // in the bar instead of dropping it to <body> – never move it when it is somewhere else.
-    if (!interacting.current) return;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
+    const previous = shown.current;
+    shown.current = { sessionKey, id: displayedId };
+    if (previous?.sessionKey !== sessionKey || previous.id === null) return;
+    // The shown decision went away: the user worked in its card, or answered it in this window (the plan
+    // tab's "Keep planning"). Never move a focus that is somewhere else.
+    const worked = interacting.current || isLocalResolution(previous.id);
     interacting.current = false;
-    (rootRef.current ?? findDecisionBar(sessionKey))?.focus();
+    if (worked && isFocusLost()) focusAfterAnswer(sessionKey, displayedId);
   }, [displayedId, sessionKey]);
 
   const pick = (decisionId: DecisionId) => {
@@ -144,11 +150,15 @@ export const DecisionBar = memo(function DecisionBar({ sessionKey }: { sessionKe
           data-slot="decision-bar"
           aria-label={t('decisions.bar.label')}
           tabIndex={-1}
-          className="focus-visible:ring-ring rounded-md px-3 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+          // As wide as the transcript's rows (WP-167).
+          className="focus-visible:ring-ring mx-auto w-full max-w-4xl rounded-md px-4 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-inset"
           onPointerDownCapture={() => {
             interacting.current = true;
           }}
           onKeyDownCapture={() => {
+            interacting.current = true;
+          }}
+          onFocusCapture={() => {
             interacting.current = true;
           }}
           onBlurCapture={(event) => {

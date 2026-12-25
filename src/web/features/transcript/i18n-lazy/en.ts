@@ -38,6 +38,8 @@ export const en = {
     hookFailed: 'Hook {name} failed',
     hookFailedCode: 'Hook {name} failed (exit code {code})',
     hookOutput: 'Output',
+    /** WP-167: below the error of a crashed Claude process. */
+    crashContinue: 'Your next message continues the session.',
     /**
      * fix/ablehnung-im-agenten: a tool call the CLI denied without asking – the title names who decided
      * (`decision_reason_type`), `unknown` for any other or no reason type.

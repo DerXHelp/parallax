@@ -8,6 +8,8 @@ import { getToolRenderer } from '../renderers';
  * synthetic ones of `/rename`, `/clear`), changed files (Write/Edit/MultiEdit/NotebookEdit that
  * succeeded, in order, each once), answered and open decisions, the cost of those turns and the
  * first new top-level item (target of "To the first new message"). Nothing without a new turn.
+ * WP-167: `opened` limits it to what was there when the transcript opened – what happens under the user's eyes
+ * (their own messages, the answer to them, a decision they answer) is not "since you were last here".
  * WP-104: "each once" compares with the path rules of the session's host (`rules`).
  */
 export interface SinceFacts {
@@ -22,6 +24,25 @@ export interface SinceFacts {
   firstItemId: string | null;
 }
 
+/** The transcript at the moment it opened (`openedAt`). */
+export interface SinceOpened {
+  /** The last loaded item's `order`. */
+  order: number;
+  /** Decisions that waited then. */
+  openDecisions: ReadonlySet<string>;
+}
+
+export function openedAt(items: readonly TranscriptItem[]): SinceOpened {
+  let order = -Infinity;
+  const openDecisions = new Set<string>();
+  for (const item of items) {
+    order = Math.max(order, item.order);
+    if (item.kind === 'tool_call' && item.decision?.outcome === null)
+      openDecisions.add(item.decision.decisionId);
+  }
+  return { order, openDecisions };
+}
+
 const CHANGING_TOOLS: ReadonlySet<string> = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 
 function changedFile(item: ToolCallItem): string | null {
@@ -33,6 +54,7 @@ export function sinceFacts(
   items: readonly TranscriptItem[],
   since: string,
   rules: PathRules = WIN32_PATHS,
+  opened: SinceOpened | null = null,
 ): SinceFacts | null {
   const sinceMs = Date.parse(since);
   if (!Number.isFinite(sinceMs)) return null;
@@ -41,6 +63,7 @@ export function sinceFacts(
   let firstOrder = Infinity;
   for (const item of items) {
     if (!(Date.parse(item.at) > sinceMs)) continue;
+    if (opened !== null && item.order > opened.order) continue;
     if (item.parentToolUseId === null && item.order < firstOrder) {
       firstOrder = item.order;
       facts.firstItemId = item.id;
@@ -59,7 +82,10 @@ export function sinceFacts(
       if (decision !== null) {
         if (decision.outcome === null) {
           if (item.status === 'awaiting_decision') facts.open += 1;
-        } else if (decision.outcome.type !== 'expired') {
+        } else if (
+          decision.outcome.type !== 'expired' &&
+          opened?.openDecisions.has(decision.decisionId) !== true
+        ) {
           facts.answered += 1;
         }
       }

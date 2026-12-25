@@ -9,7 +9,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@web/ui/popover';
 import { ToggleGroup, ToggleGroupItem } from '@web/ui/toggle-group';
 import { useDraft } from '../../composer/state/drafts';
 import { usePlanFeedbackSection } from '../lib/revise';
-import { usePlanAnnotations } from '../state/annotations';
+import { TOOL_LABEL } from '../lib/plan-toolbar';
+import { usePlanAnnotationsToSend } from '../state/annotations';
 
 /**
  * WP-140 §1: "View feedback" in the annotation bar of the plan tab – the exact text "Keep planning"
@@ -24,7 +25,7 @@ function PreviewBody({ sessionKey, decision }: { sessionKey: string; decision: P
   const textId = useId();
   const [mode, setMode] = useState<PreviewMode>('feedback');
   const draft = useDraft(sessionKey);
-  const annotations = usePlanAnnotations(decision);
+  const annotations = usePlanAnnotationsToSend(decision);
   const section = usePlanFeedbackSection(decision);
   const feedback = joinPlanFeedback(section, draft, t);
   const hints = useMemo(
@@ -83,9 +84,9 @@ export function FeedbackPreview({ sessionKey, decision }: { sessionKey: string; 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" data-action="preview-feedback">
+        <Button variant="ghost" size="sm" data-action="preview-feedback" title={t('decisions.preview.open')}>
           <EyeIcon aria-hidden />
-          {t('decisions.preview.open')}
+          <span className={TOOL_LABEL}>{t('decisions.preview.open')}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent

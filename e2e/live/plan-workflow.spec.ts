@@ -601,6 +601,8 @@ test('plan workflow live: checkpoints, per-number reply, implement with notes', 
 
     const approved = session.transcript.locator('[data-plan-state="plan_approved"]');
     await expect(approved).toHaveCount(1);
+    // The plan tab shows the plan: the card in the transcript is folded (WP-167).
+    await approved.getByRole('button', { name: 'Plan', exact: true }).click();
     await expect(approved).toContainText('Hinweise zur Umsetzung');
     await expect(approved).toContainText(HINT_V2);
     await expect(panel.locator('[data-slot="plan-status"]')).toContainText('Freigegeben mit Hinweisen');

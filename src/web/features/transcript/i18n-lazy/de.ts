@@ -24,6 +24,7 @@ export const de: typeof en = {
     hookFailed: 'Hook {name} ist fehlgeschlagen',
     hookFailedCode: 'Hook {name} ist fehlgeschlagen (Exit-Code {code})',
     hookOutput: 'Ausgabe',
+    crashContinue: 'Deine nächste Nachricht setzt die Session fort.',
     denied: {
       classifier: 'Vom Auto-Modus blockiert: {tool}',
       rule: 'Durch eine Berechtigungsregel blockiert: {tool}',

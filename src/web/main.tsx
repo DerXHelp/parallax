@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { PRODUCT_NAME } from '@shared/product';
 import { App } from './App';
 import { COMPOSER_SESSION_STATE } from './features/composer/session-state';
+import { DECISIONS_SESSION_STATE } from './features/decisions/state/decision-drafts';
 import { TASKS_SESSION_STATE } from './features/tasks';
 import { startNotificationDelivery } from './notifications/delivery';
 import { isPlaygroundHash } from './playground/route';
@@ -52,6 +53,7 @@ if (import.meta.env.DEV && isPlaygroundHash(window.location.hash)) {
   // R5W-08 (WP-152): what the window keeps per session goes with the session (and orphans of closed windows).
   installSessionCleanup([
     COMPOSER_SESSION_STATE,
+    DECISIONS_SESSION_STATE,
     TASKS_SESSION_STATE,
     SIDE_PANEL_SESSION_STATE,
     SEEN_TASKS_SESSION_STATE,

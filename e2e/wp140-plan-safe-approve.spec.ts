@@ -57,6 +57,8 @@ test('plan: implement asks first – with notes, escape, discard', async ({ app,
   await expect(session.bar).toHaveCount(0);
   const approved = session.transcript.locator('[data-plan-state="plan_approved"]');
   await expect(approved).toHaveCount(1);
+  // The plan tab shows the plan: the card in the transcript is folded (WP-167).
+  await approved.getByRole('button', { name: 'Plan', exact: true }).click();
   await expect(approved).toContainText('Notes for implementation');
   await expect(approved).toContainText('Use greeting.txt instead.');
   await expect(approved).toContainText('Keep it short.');
@@ -79,6 +81,8 @@ test('plan: implement asks first – with notes, escape, discard', async ({ app,
   await confirm.locator('[data-action="confirm-approve-discard"]').click();
   await expect(session.bar).toHaveCount(0);
   await expect(approved).toHaveCount(2);
+  await approved.nth(1).getByRole('button', { name: 'Plan', exact: true }).click();
+  await expect(approved.nth(1)).toContainText('hello.txt');
   await expect(approved.nth(1)).not.toContainText('Notes for implementation');
   await expect(session.composer).toHaveValue('For later.');
   await expect(panel.locator('[data-slot="plan-status"]')).toContainText('Approved ·');

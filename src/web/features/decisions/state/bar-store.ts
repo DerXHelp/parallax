@@ -5,6 +5,7 @@ import type { ErrorPayload } from '@shared/errors';
 import type { Decision, PlanDecision } from '@shared/model';
 import { readStorage, storageKey, writeStorage } from '@web/lib/storage';
 import type { PlanViewChoice } from '../lib/plan-versions';
+import { resetDecisionDrafts } from './decision-drafts';
 
 /**
  * Feature state of the decision bar (architecture §2.4: feature state lives in
@@ -250,6 +251,7 @@ export function writeApproveFresh(fresh: boolean): void {
 /** Tests: forget everything (the module state is global). */
 export function resetDecisionBarState(): void {
   store.setState(INITIAL);
+  resetDecisionDrafts();
   local.clear();
   legacyDropped = false;
 }

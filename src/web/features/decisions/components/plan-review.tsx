@@ -68,6 +68,7 @@ import {
   type FindingMark,
   type ReviewCardStatus,
 } from '../lib/plan-review';
+import { TOOL_LABEL } from '../lib/plan-toolbar';
 import { usePlanAnnotations } from '../state/annotations';
 import { setPanelPlan } from '../state/bar-store';
 import {
@@ -203,7 +204,7 @@ export function ReviewPlanButton({
         ) : (
           <ScanSearchIcon aria-hidden />
         )}
-        {label}
+        <span className={TOOL_LABEL}>{label}</span>
       </Button>
       <DropdownMenu
         modal={false}

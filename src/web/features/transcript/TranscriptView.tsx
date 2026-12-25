@@ -10,12 +10,13 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { VList, type VListHandle } from 'virtua';
-import type { QueuedPrompt, SessionSummary, TranscriptItem } from '@shared/model';
+import type { QueuedPrompt, SessionSummary, TranscriptItem, TurnSummary } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { hostOfSession } from '@web/lib/host-urls';
 import { retryUntil } from '@web/lib/retry-until';
+import { useOwnActions } from '@web/shell/own-actions';
 import { focusTextQuestion } from '@web/shell/text-question-focus';
 import { useTranscriptFollowHandler } from '@web/shell/transcript-follow';
 import { loadEarlier } from '@web/state/actions';
@@ -49,6 +50,7 @@ import { QueuedPromptRow } from './items/MessageRows';
 import { StepGroupRow } from './items/StepGroupRow';
 import { TranscriptRow } from './items/TranscriptRow';
 import { buildRows, itemCodesById, type ItemCode, type TranscriptRowModel } from './lib/grouping';
+import { openedAt, type SinceOpened } from './lib/since';
 import { preloadMarkdown } from './markdown/Markdown';
 import { useOpenGroups } from './state/groups';
 import { useReveal } from './state/reveal';
@@ -67,8 +69,8 @@ import { useTextQuestionsEnabled } from './state/text-questions';
  * - WP-63 §1.5: the rows come from `buildRows` (lib/grouping.ts) – in the compact view (setting,
  *   default) runs of work steps are one group line with their pictures as a gallery; the roles of
  *   the items are compared shallowly, so deltas that change no role keep the rows;
- * - WP-65 §1.2: the card "Since you were last here" at the top (`SinceLastVisit`, from the session's
- *   `lastSeenAt` held at opening), closable, with a jump to the first new item;
+ * - WP-65 §1.2: the card "Since you were last here" above the list (`SinceLastVisit`, from the session's
+ *   `lastSeenAt` held at opening, only what was there then – WP-167), closed by sending, closable, with a jump to the first new item;
  * - WP-69: hook runs per the setting `hookDisplay` (resolved by `buildRows`);
  * - WP-115: the jump to a search hit (request `revealItem`, state/reveal.ts) scrolls to its row and
  *   marks it briefly (`data-revealed`) – with `textQuestionId` (WP-166) only that question's mark; a hit outside the list shows as an excerpt card on top.
@@ -91,6 +93,24 @@ const EARLIER_PX = 240;
 const selectQueue = (view: SessionViewState): readonly QueuedPrompt[] => view.detail.queue;
 const selectApiKeySource = (summary: SessionSummary): string | null => summary.apiKeySource;
 const selectLastSeenAt = (summary: SessionSummary): string | null => summary.lastSeenAt;
+
+const selectTurnSummary = (summary: SessionSummary): TurnSummary | null => summary.turnSummary;
+/** What of a row must be in view for a jump to leave the list where it is (px). */
+const IN_VIEW_PX = 80;
+/** How long a jump to a question waits for its mark: the row is in view / was just scrolled to. */
+const MARK_WAIT_MS = 300;
+const MARK_WAIT_SCROLLED_MS = 1000;
+
+const openedCache = new WeakMap<readonly TranscriptItem[], SinceOpened>();
+/** Cached per items array (a selector returns the same object for the same state). */
+function selectOpened(view: SessionViewState): SinceOpened | null {
+  const cached = openedCache.get(view.items);
+  if (cached !== undefined) return cached;
+  const opened = openedAt(view.items);
+  openedCache.set(view.items, opened);
+  return opened;
+}
+const selectNoOpened = (): SinceOpened | null => null;
 
 const EMPTY_CODES: readonly ItemCode[] = Object.freeze([]);
 const codesCache = new WeakMap<readonly TranscriptItem[], readonly ItemCode[]>();
@@ -163,6 +183,30 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
   const lastSeenAt = useSummarySelector(sessionKey, selectLastSeenAt, null);
   const [since] = useState(lastSeenAt);
   const [sinceClosed, setSinceClosed] = useState(false);
+  // WP-167: … and only up to that moment (the first loaded state, of that conversation).
+  const lastTurnSummary = useSummarySelector(sessionKey, selectTurnSummary, null);
+  // Read until it is taken, then not subscribed any more: the list does not re-render with every delta.
+  const [opening, setOpening] = useState<{
+    conversationId: string | null;
+    at: SinceOpened;
+    turnSummary: TurnSummary | null;
+  } | null>(null);
+  const openedNow = useSessionSelector(
+    sessionKey,
+    since !== null && opening === null ? selectOpened : selectNoOpened,
+    null,
+  );
+  if (since !== null && opening === null && openedNow !== null && meta.hasView) {
+    setOpening({
+      conversationId: meta.conversationId,
+      at: openedNow,
+      turnSummary: lastTurnSummary,
+    });
+  }
+  // The user goes on working here: the look back is over.
+  useOwnActions((action) => {
+    if (action.kind === 'message' && action.sessionKey === sessionKey) setSinceClosed(true);
+  });
   const codes = useSessionSelector(sessionKey, selectItemCodes, EMPTY_CODES);
   const mode = useTranscriptView();
   const hooks = useHookDisplay();
@@ -346,22 +390,44 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
     handle.scrollToIndex(index, { align });
   };
 
+  /** Enough of the item's row is in view to see what is meant. */
+  const isItemInView = (itemId: string): boolean => {
+    const index = rows.findIndex((row) => rowHolds(row, itemId));
+    const handle = listRef.current;
+    if (index < 0 || handle === null) return false;
+    const top = handle.getItemOffset(index);
+    const size = handle.getItemSize(index);
+    const visible =
+      Math.min(top + size, handle.scrollOffset + handle.viewportSize) - Math.max(top, handle.scrollOffset);
+    return visible > 0 && visible >= Math.min(size, IN_VIEW_PX);
+  };
+
   const reveal = useReveal({
     sessionKey,
     hasView: meta.hasView,
     conversationId: meta.conversationId,
-    scrollTo: (itemId, textQuestionId) => {
+    scrollTo: (itemId, textQuestionId, markRow) => {
       const root = rootRef.current;
       if (textQuestionId === null || root === null) {
         jumpToItem(itemId, 'center');
         return;
       }
       if (showQuestionMark(root, textQuestionId)) return;
-      // Its row is not rendered yet: to the row first, then to the question in it.
-      jumpToItem(itemId, 'center');
-      retryUntil(`transcript-question:${sessionKey}`, () => showQuestionMark(root, textQuestionId), {
-        timeoutMs: 1000,
-      });
+      // Its row is not rendered yet: to the row first, then to the question in it. WP-167: without a mark
+      // (the text does not carry it) the row is marked instead – and a row in view stays where it is.
+      const inView = isItemInView(itemId);
+      if (!inView) jumpToItem(itemId, 'center');
+      const deadline = Date.now() + (inView ? MARK_WAIT_MS : MARK_WAIT_SCROLLED_MS);
+      retryUntil(
+        `transcript-question:${sessionKey}`,
+        () => {
+          if (showQuestionMark(root, textQuestionId)) return true;
+          if (Date.now() < deadline) return false;
+          markRow();
+          return true;
+        },
+        { timeoutMs: 2 * MARK_WAIT_SCROLLED_MS },
+      );
     },
   });
 
@@ -373,7 +439,10 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
 
   // V2-06: a message sent from this window's composer brings the end back into view (the rows
   // that follow – own message, queue entry, answer – then stick as usual).
-  useTranscriptFollowHandler(sessionKey, jumpToLatest);
+  useTranscriptFollowHandler(sessionKey, () => {
+    setSinceClosed(true);
+    jumpToLatest();
+  });
 
   // WP-159: the walk-through arrives at an unread session – the jump of "Since you were last here".
   useRevealSinceLastVisit({
@@ -408,9 +477,28 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
                 ref={rootRef}
                 data-slot="transcript"
                 data-session-key={sessionKey}
-                className="relative h-full min-h-0"
+                className="relative flex h-full min-h-0 flex-col"
                 onClick={onClick}
               >
+                {since === null ||
+                sinceClosed ||
+                !meta.hasView ||
+                opening?.conversationId !== meta.conversationId ? null : (
+                  <SinceLastVisit
+                    sessionKey={sessionKey}
+                    since={since}
+                    opened={opening.at}
+                    turnSummary={opening.turnSummary}
+                    onJump={(itemId) => {
+                      // WP-126 §1: the jump is what the card was for – it closes with it.
+                      jumpToItem(itemId);
+                      setSinceClosed(true);
+                    }}
+                    onClose={() => {
+                      setSinceClosed(true);
+                    }}
+                  />
+                )}
                 {!meta.hasView ? (
                   <div
                     aria-busy="true"
@@ -426,82 +514,70 @@ function TranscriptList({ sessionKey }: { sessionKey: string }) {
                     {t('transcript.list.empty')}
                   </p>
                 ) : (
-                  <VList
-                    ref={listRef}
-                    data={rows}
-                    shift={shift}
-                    onScroll={onScroll}
-                    onResize={onResize}
-                    role="region"
-                    aria-label={t('transcript.list.label')}
-                    tabIndex={0}
-                    className="focus-visible:ring-ring/60 h-full outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                  >
-                    {(row: Row) => (
-                      <div
-                        key={rowKey(row)}
-                        data-row={row.kind}
-                        data-nested={row.kind === 'item' && row.nested ? 'true' : undefined}
-                        data-revealed={
-                          reveal.marked !== null && rowHolds(row, reveal.marked) ? '' : undefined
-                        }
-                        className={cn(
-                          'mx-auto w-full max-w-4xl px-4 transition-colors duration-500',
-                          row.kind === 'item' && row.nested ? 'py-0.5' : 'py-1.5',
-                          reveal.marked !== null &&
-                            rowHolds(row, reveal.marked) &&
-                            'bg-warning/15 rounded-md',
-                        )}
-                      >
-                        {row.kind === 'earlier' ? (
-                          <EarlierRow loading={loadingEarlier} onLoad={requestEarlier} />
-                        ) : row.kind === 'item' ? (
-                          row.nested ? (
-                            // A step of an open group: indented under its group line.
-                            <div className="border-border ml-2.5 border-l pl-3">
+                  <div className="min-h-0 flex-1">
+                    <VList
+                      ref={listRef}
+                      data={rows}
+                      shift={shift}
+                      onScroll={onScroll}
+                      onResize={onResize}
+                      role="region"
+                      aria-label={t('transcript.list.label')}
+                      tabIndex={0}
+                      className="focus-visible:ring-ring/60 h-full outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                    >
+                      {(row: Row) => (
+                        <div
+                          key={rowKey(row)}
+                          data-row={row.kind}
+                          data-nested={row.kind === 'item' && row.nested ? 'true' : undefined}
+                          data-revealed={
+                            reveal.marked !== null && rowHolds(row, reveal.marked) ? '' : undefined
+                          }
+                          className={cn(
+                            'mx-auto w-full max-w-4xl px-4 transition-colors duration-500',
+                            row.kind === 'item' && row.nested ? 'py-0.5' : 'py-1.5',
+                            reveal.marked !== null &&
+                              rowHolds(row, reveal.marked) &&
+                              'bg-warning/15 rounded-md',
+                          )}
+                        >
+                          {row.kind === 'earlier' ? (
+                            <EarlierRow loading={loadingEarlier} onLoad={requestEarlier} />
+                          ) : row.kind === 'item' ? (
+                            row.nested ? (
+                              // A step of an open group: indented under its group line.
+                              <div className="border-border ml-2.5 border-l pl-3">
+                                <TranscriptRow
+                                  sessionKey={sessionKey}
+                                  itemId={row.id}
+                                  hideImages={row.hideImages}
+                                />
+                              </div>
+                            ) : (
                               <TranscriptRow
                                 sessionKey={sessionKey}
                                 itemId={row.id}
                                 hideImages={row.hideImages}
                               />
-                            </div>
-                          ) : (
-                            <TranscriptRow
+                            )
+                          ) : row.kind === 'group' ? (
+                            <StepGroupRow
                               sessionKey={sessionKey}
-                              itemId={row.id}
-                              hideImages={row.hideImages}
+                              groupKey={row.key}
+                              ids={row.ids}
+                              imageIds={row.imageIds}
+                              open={row.open}
                             />
-                          )
-                        ) : row.kind === 'group' ? (
-                          <StepGroupRow
-                            sessionKey={sessionKey}
-                            groupKey={row.key}
-                            ids={row.ids}
-                            imageIds={row.imageIds}
-                            open={row.open}
-                          />
-                        ) : row.kind === 'gallery' ? (
-                          <ToolImagesGallery sessionKey={sessionKey} ids={row.ids} className="ml-5" />
-                        ) : (
-                          <QueuedPromptRow prompt={row.prompt} sessionKey={sessionKey} />
-                        )}
-                      </div>
-                    )}
-                  </VList>
-                )}
-                {since === null || sinceClosed || !meta.hasView ? null : (
-                  <SinceLastVisit
-                    sessionKey={sessionKey}
-                    since={since}
-                    onJump={(itemId) => {
-                      // WP-126 §1: the jump is what the card was for – it closes with it.
-                      jumpToItem(itemId);
-                      setSinceClosed(true);
-                    }}
-                    onClose={() => {
-                      setSinceClosed(true);
-                    }}
-                  />
+                          ) : row.kind === 'gallery' ? (
+                            <ToolImagesGallery sessionKey={sessionKey} ids={row.ids} className="ml-5" />
+                          ) : (
+                            <QueuedPromptRow prompt={row.prompt} sessionKey={sessionKey} />
+                          )}
+                        </div>
+                      )}
+                    </VList>
+                  </div>
                 )}
                 {textQuestions && meta.hasView ? (
                   <PassageToolbar sessionKey={sessionKey} rootRef={rootRef} />

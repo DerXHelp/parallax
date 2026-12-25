@@ -146,7 +146,6 @@ export const de: typeof en = {
     backgroundLabel: '„{title}“ in den Hintergrund verschieben',
     backgroundHint: 'Läuft als Hintergrund-Task weiter, Claude macht weiter (Strg+B: alles, was läuft)',
     goToDecision: 'Zur Entscheidung',
-    waitingForDecision: 'Wartet auf deine Entscheidung in der Entscheidungsleiste.',
     decisionExpired: 'Abgelaufen – in der Entscheidungsleiste fortsetzen.',
     decision: {
       allowed: 'Erlaubt',

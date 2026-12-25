@@ -28,7 +28,8 @@ import { isRenameReply } from './rename';
  * - hidden: `rate_limit` allowed / allowed_warning (§1.2 – older logs still hold such items; the
  *   limit bar shows every value), the later questions of a side-question thread (WP-66: the card
  *   of its earliest loaded question shows the whole thread) and the CLI's answer to a `/rename`
- *   with a title (WP-95: its message is the line "Title passed to Claude Code"). Hidden items are
+ *   with a title (WP-95: its message is the line "Title passed to Claude Code") and an error that only
+ *   repeats what already stands there (WP-167: `repeatedErrors`). Hidden items are
  *   skipped and do not split a group.
  * - hook runs (WP-69) have codes of their own, resolved by `buildRows` with the setting
  *   `hookDisplay` (`resolveHookCode`): a successful (or still running) run is a step with `all`,
@@ -169,6 +170,48 @@ export function classifyItem(item: TranscriptItem): ItemCode {
   }
 }
 
+type ErrorItem = Extract<SystemItem, { event: 'error' }>;
+
+/** "The turn failed" without a reason of its own. */
+function isGenericError(item: ErrorItem): boolean {
+  return item.error.code === 'TURN_FAILED';
+}
+
+/** The error of a turn the usage limit stopped – the limit has a notice of its own. */
+function isLimitError(item: ErrorItem): boolean {
+  return (
+    item.error.code === 'RATE_LIMIT_REJECTED' ||
+    (item.error.code === 'API_ERROR' && item.error.params.status === 429)
+  );
+}
+
+/**
+ * WP-167: errors that say nothing new, between two messages of the user: "The turn failed" when the
+ * reason stands there (usage limit, crash, another error), and the limit's error next to its notice.
+ */
+function repeatedErrors(items: readonly TranscriptItem[]): Set<string> {
+  const repeated = new Set<string>();
+  let errors: ErrorItem[] = [];
+  let limit = false;
+  const close = () => {
+    const reason = limit || errors.some((item) => !isGenericError(item));
+    for (const item of errors) {
+      if ((reason && isGenericError(item)) || (limit && isLimitError(item))) repeated.add(item.id);
+    }
+    errors = [];
+    limit = false;
+  };
+  for (const item of items) {
+    if (item.parentToolUseId !== null) continue;
+    if (item.kind === 'user_message') close();
+    if (item.kind !== 'system') continue;
+    if (item.event === 'error') errors.push(item);
+    else if (item.event === 'rate_limit' && item.info.status === 'rejected') limit = true;
+  }
+  close();
+  return repeated;
+}
+
 /**
  * The role code of every item by id (the list maps the top-level ids through it; `items` sorted by
  * `order`, the codes are computed again for every new items array). WP-66: only the earliest loaded
@@ -190,6 +233,7 @@ export function itemCodesById(items: readonly TranscriptItem[]): Map<string, Ite
   for (const item of items) {
     if (item.kind === 'side_question' && leads.get(item.threadId) !== item) codes.set(item.id, 'h');
   }
+  for (const id of repeatedErrors(items)) codes.set(id, 'h');
   return codes;
 }
 

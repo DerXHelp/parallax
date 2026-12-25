@@ -5,6 +5,7 @@ import type { DisplayStatusKind } from '@shared/status';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { focusDecision } from '@web/shell/decision-focus';
+import { useSidePanelTab } from '@web/shell/side-panel/state';
 import { useFeatureSlots } from '@web/shell/slots';
 import { Button } from '@web/ui/button';
 import { StatusIcon } from '@web/ui/status-icon';
@@ -85,10 +86,11 @@ function Body({ sessionKey, decision }: { sessionKey: string; decision: Decision
  * Read-only card for the transcript (`placement: 'transcript'`, architecture §2.3e, ADR-031):
  * plan text (slot `Markdown`), status (icon + text), "Open plan" (side panel, only when mounted)
  * and "Go to decision" (→ focusDecision). No answer controls – the bar is the only operable
- * instance.
+ * instance. WP-167: while the plan tab is open the plan stands there, so the card shows no plan text.
  */
 export function TranscriptCard({ sessionKey, decision }: { sessionKey: string; decision: Decision }) {
   const t = useT();
+  const planShown = useSidePanelTab(sessionKey) === 'plan' && decision.kind === 'plan';
   const expired = decision.state === 'expired';
   const status = expired ? 'needs-resume' : STATUS[decision.kind];
   let heading: string;
@@ -120,12 +122,12 @@ export function TranscriptCard({ sessionKey, decision }: { sessionKey: string; d
         <span className="min-w-0 truncate font-semibold">{heading}</span>
         <RequesterLabel requester={decision.requester} />
       </header>
-      <Body sessionKey={sessionKey} decision={decision} />
+      {planShown ? null : <Body sessionKey={sessionKey} decision={decision} />}
       <footer className="flex flex-wrap items-center gap-2">
         <StatusIcon kind={status} showLabel className="text-xs" />
-        <span className="text-muted-foreground text-2xs">
-          {expired ? t('decisions.transcript.expired') : t('decisions.transcript.waiting')}
-        </span>
+        {expired ? (
+          <span className="text-muted-foreground text-2xs">{t('decisions.transcript.expired')}</span>
+        ) : null}
         <span className="flex-1" />
         {/* Plan "Plan-Karte im Chat (… „Plan öffnen“)" – opening the panel is no answer (R2W-15). */}
         {decision.kind === 'plan' ? <OpenPlanButton sessionKey={sessionKey} decision={decision} /> : null}

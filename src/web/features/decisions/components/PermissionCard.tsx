@@ -18,12 +18,10 @@ import { Textarea } from '@web/ui/textarea';
 import { respondToDecision } from '../lib/respond';
 import { startSessionInput } from '../lib/start-session';
 import { isFileChangeTool, ruleLabel, summarizeToolInput } from '../lib/tool-input';
+import { useDecisionDraft, type DenyFormMode } from '../state/decision-drafts';
 import { ChoiceMenu, type Choice } from './ChoiceMenu';
-import { DecisionAction, DecisionCardShell, useCardDisabled, useCardRespond } from './card-shell';
+import { AnswerKeys, DecisionAction, DecisionCardShell, useCardDisabled, useCardRespond } from './card-shell';
 import { StartSessionSummary } from './StartSessionSummary';
-
-/** Which denial form is open: with a reason, or with a reason (optional) + stop the turn. */
-type DenyFormMode = 'reason' | 'stop';
 
 /** UI default is `session` (ADR-012); otherwise the first offered destination. */
 export function defaultDestination(destinations: readonly RuleDestination[]): RuleDestination | null {
@@ -57,6 +55,9 @@ function DenyForm({
   decision,
   mode,
   inputRef: ref,
+  focusRequestRef,
+  reason,
+  onReasonChange,
   onCancel,
 }: {
   sessionKey: string;
@@ -64,17 +65,23 @@ function DenyForm({
   mode: DenyFormMode;
   /** The reason field (the "▾" menu focuses it again once it has closed). */
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** True = the user just opened the form here (a form that only shows again takes no focus). */
+  focusRequestRef: RefObject<boolean>;
+  /** Kept per decision (state/decision-drafts.ts). */
+  reason: string;
+  onReasonChange: (reason: string) => void;
   onCancel: () => void;
 }) {
   const t = useT();
-  const [reason, setReason] = useState('');
   const respond = useCardRespond();
   const disabled = useCardDisabled();
   const stop = mode === 'stop';
   useEffect(() => {
     // Opened by the user (a "▾" entry): moving the focus here is no focus theft.
+    if (!focusRequestRef.current) return;
+    focusRequestRef.current = false;
     ref.current?.focus();
-  }, [mode, ref]);
+  }, [focusRequestRef, mode, ref]);
   const deny = () =>
     respondToDecision(sessionKey, decision, {
       kind: 'permission',
@@ -97,13 +104,13 @@ function DenyForm({
         className="max-h-32 min-h-10"
         disabled={disabled}
         onChange={(event) => {
-          setReason(event.target.value);
+          onReasonChange(event.target.value);
         }}
         onKeyDown={(event) => {
           // Mod+Enter here sends THIS denial (never the card's main action "allow").
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
             event.preventDefault();
-            respond(deny);
+            if (!event.repeat) respond(deny);
             return;
           }
           // V2-07: Esc closes the form like "Cancel" (never an answer, the composer's Esc-stop
@@ -237,7 +244,13 @@ export function PermissionCard({
   const [destination, setDestination] = useState<RuleDestination | null>(() =>
     defaultDestination(offer.ruleDestinations),
   );
-  const [denyForm, setDenyForm] = useState<DenyFormMode | null>(null);
+  // WP-167: the form and its text survive another session or decision being shown.
+  const [denial, setDenial] = useDecisionDraft(sessionKey, decision.id, 'denial');
+  const denyForm = denial?.mode ?? null;
+  const setDenyForm = (mode: DenyFormMode | null) => {
+    setDenial((current) => ({ mode, reason: current?.reason ?? '' }));
+  };
+  const focusDenyForm = useRef(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const denyMenuRef = useRef<HTMLButtonElement>(null);
   const tool = decision.displayName ?? decision.toolName;
@@ -271,15 +284,20 @@ export function PermissionCard({
       onAnswer={allow(null, false)}
     >
       {t('decisions.permission.allowOnce')}
+      {offer.defaultToNo ? null : <AnswerKeys />}
     </DecisionAction>
   );
   const denyButton = (
     <span key="deny" className="inline-flex items-center gap-px">
       <DecisionAction variant={offer.defaultToNo ? 'default' : 'outline'} data-action="deny" onAnswer={deny}>
         {t('decisions.permission.deny')}
+        {offer.defaultToNo ? <AnswerKeys /> : null}
       </DecisionAction>
       <DenyMenu
-        onOpenForm={setDenyForm}
+        onOpenForm={(mode) => {
+          focusDenyForm.current = true;
+          setDenyForm(mode);
+        }}
         focusForm={() => {
           reasonRef.current?.focus();
         }}
@@ -331,7 +349,6 @@ export function PermissionCard({
           {t('decisions.permission.acceptEdits')}
         </DecisionAction>
       ) : null}
-      <span className="flex-1" />
       {offer.defaultToNo ? allowOnce : denyButton}
     </>
   );
@@ -400,6 +417,11 @@ export function PermissionCard({
           decision={decision}
           mode={denyForm}
           inputRef={reasonRef}
+          focusRequestRef={focusDenyForm}
+          reason={denial?.reason ?? ''}
+          onReasonChange={(reason) => {
+            setDenial((current) => ({ mode: current?.mode ?? denyForm, reason }));
+          }}
           onCancel={() => {
             setDenyForm(null);
             // The form (and the focused control in it) goes away: back to "▾", never to <body>.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeError, type ErrorCode } from '@shared/errors';
 import type { TranscriptItem } from '@shared/model';
 import {
   sampleBlobRef,
@@ -215,17 +216,42 @@ describe('WP-69: hook runs per hookDisplay', () => {
   const ok = (id: string, hookEvent = 'PreToolUse') =>
     sampleSystemItems.hook({ id, hookName: `${hookEvent}:Read`, hookEvent, outcome: 'success', exitCode: 0 });
   const blocked = (id: string) =>
-    sampleSystemItems.hook({ id, hookName: 'PreToolUse:Write', hookEvent: 'PreToolUse', outcome: 'error', exitCode: 2 });
+    sampleSystemItems.hook({
+      id,
+      hookName: 'PreToolUse:Write',
+      hookEvent: 'PreToolUse',
+      outcome: 'error',
+      exitCode: 2,
+    });
   const startFailed = (id: string) =>
-    sampleSystemItems.hook({ id, hookName: 'SessionStart:startup', hookEvent: 'SessionStart', outcome: 'error', exitCode: 1 });
+    sampleSystemItems.hook({
+      id,
+      hookName: 'SessionStart:startup',
+      hookEvent: 'SessionStart',
+      outcome: 'error',
+      exitCode: 1,
+    });
   const running = (id: string) => sampleSystemItems.hook({ id, outcome: null, exitCode: null });
 
   it('hook codes: k succeeded or running, f failed, F failed at the session start', () => {
-    expect([ok('a'), running('r'), blocked('b'), startFailed('s')].map(classifyItem)).toEqual(['k', 'k', 'f', 'F']);
+    expect([ok('a'), running('r'), blocked('b'), startFailed('s')].map(classifyItem)).toEqual([
+      'k',
+      'k',
+      'f',
+      'F',
+    ]);
     expect(resolveHookCode('k', 'all')).toBe('s');
     expect([resolveHookCode('k', 'failed'), resolveHookCode('k', 'off')]).toEqual(['h', 'h']);
-    expect([resolveHookCode('f', 'all'), resolveHookCode('f', 'failed'), resolveHookCode('f', 'off')]).toEqual(['v', 'v', 'h']);
-    expect([resolveHookCode('F', 'off'), resolveHookCode('v', 'off'), resolveHookCode('s', 'all')]).toEqual(['v', 'v', 's']);
+    expect([
+      resolveHookCode('f', 'all'),
+      resolveHookCode('f', 'failed'),
+      resolveHookCode('f', 'off'),
+    ]).toEqual(['v', 'v', 'h']);
+    expect([resolveHookCode('F', 'off'), resolveHookCode('v', 'off'), resolveHookCode('s', 'all')]).toEqual([
+      'v',
+      'v',
+      's',
+    ]);
     expect(isHookShown(blocked('b'), 'off')).toBe(false);
     expect(isHookShown(startFailed('s'), 'off')).toBe(true);
     expect(isBlockingHook(blocked('b'))).toBe(true);
@@ -233,18 +259,41 @@ describe('WP-69: hook runs per hookDisplay', () => {
   });
 
   it('compact: successful runs join the step group with all, vanish otherwise; a blocking one ends the group', () => {
-    const items = [user('u'), ok('h1'), bash('b1'), blocked('h2'), bash('b2'), ok('h3', 'PostToolUse'), text('t')];
+    const items = [
+      user('u'),
+      ok('h1'),
+      bash('b1'),
+      blocked('h2'),
+      bash('b2'),
+      ok('h3', 'PostToolUse'),
+      text('t'),
+    ];
     const rows = (hooks: 'all' | 'failed' | 'off') =>
-      shape(buildRows(items.map((i) => i.id), items.map(classifyItem), 'compact', () => false, hooks));
+      shape(
+        buildRows(
+          items.map((i) => i.id),
+          items.map(classifyItem),
+          'compact',
+          () => false,
+          hooks,
+        ),
+      );
     expect(rows('all')).toEqual(['item:u', 'group:h1,b1', 'item:h2', 'group:b2,h3', 'item:t']);
     expect(rows('failed')).toEqual(['item:u', 'item:b1', 'item:h2', 'item:b2', 'item:t']);
     expect(rows('off')).toEqual(['item:u', 'group:b1,b2', 'item:t']);
     // A start failure stays even with "off".
     const start = [startFailed('s'), user('u')];
-    expect(shape(buildRows(start.map((i) => i.id), start.map(classifyItem), 'all', () => false, 'off'))).toEqual([
-      'item:s',
-      'item:u',
-    ]);
+    expect(
+      shape(
+        buildRows(
+          start.map((i) => i.id),
+          start.map(classifyItem),
+          'all',
+          () => false,
+          'off',
+        ),
+      ),
+    ).toEqual(['item:s', 'item:u']);
   });
 
   it('all steps: a successful run is its own line with all, hidden with failed (the default)', () => {
@@ -256,7 +305,11 @@ describe('WP-69: hook runs per hookDisplay', () => {
   });
 
   it('summarizeGroup counts hook runs as steps of their own', () => {
-    expect(summarizeGroup([ok('h1'), bash('b1'), ok('h2')])).toMatchObject({ tools: 1, hooks: 2, notices: 0 });
+    expect(summarizeGroup([ok('h1'), bash('b1'), ok('h2')])).toMatchObject({
+      tools: 1,
+      hooks: 2,
+      notices: 0,
+    });
   });
 });
 
@@ -386,5 +439,32 @@ describe('itemCodesById – the /rename echo (WP-95)', () => {
   it('subagent items in between do not count as the item before', () => {
     const nested = bash('n', { parentToolUseId: 'tu-agent' });
     expect(codesOf([echo('u'), nested, historyReply('o')])).toEqual(['v', 's', 'h']);
+  });
+});
+
+describe('itemCodesById – errors that repeat the reason (WP-167)', () => {
+  const error = (id: string, code: ErrorCode, params: Record<string, string | number> = {}) =>
+    sampleSystemItems.error({ id, error: makeError(code, params) });
+  const limit = (id: string) => {
+    const item = sampleSystemItems.rate_limit({ id });
+    return { ...item, info: { ...item.info, status: 'rejected' as const } };
+  };
+  const hidden = (items: readonly TranscriptItem[]) => {
+    const codes = itemCodesById(items);
+    return items.filter((item) => codes.get(item.id) === 'h').map((item) => item.id);
+  };
+
+  it('"The turn failed" goes when the usage limit or another error says why – before or after it', () => {
+    expect(hidden([user('u'), limit('l'), error('e', 'TURN_FAILED')])).toEqual(['e']);
+    expect(hidden([user('u'), error('e', 'TURN_FAILED'), error('c', 'CLAUDE_PROCESS_CRASHED')])).toEqual([
+      'e',
+    ]);
+    expect(hidden([user('u'), limit('l'), error('a', 'API_ERROR', { status: 429 })])).toEqual(['a']);
+    expect(hidden([user('u'), limit('l'), error('a', 'API_ERROR', { status: 500 })])).toEqual([]);
+  });
+
+  it('it stays without a reason, also when only an earlier message had one', () => {
+    expect(hidden([user('u'), error('e', 'TURN_FAILED')])).toEqual([]);
+    expect(hidden([user('u'), limit('l'), user('u2'), error('e', 'TURN_FAILED')])).toEqual([]);
   });
 });

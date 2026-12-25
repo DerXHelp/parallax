@@ -362,6 +362,36 @@ describe('marks in the transcript', () => {
     );
   });
 
+  it('a question without a mark: its row is marked, a row in view is not scrolled (WP-167)', async () => {
+    start();
+    render(<TranscriptView sessionKey={KEY} />);
+    await waitFor(() => {
+      expect(row(LAST).querySelectorAll('mark[data-text-question-id]')).toHaveLength(2);
+    }, LAZY);
+    const list = document.querySelector('[data-slot="transcript"] [role="region"]');
+    if (list === null) throw new Error('no list');
+    const offset = list.scrollTop;
+    act(() => {
+      requestShell({
+        kind: 'revealItem',
+        sessionKey: KEY,
+        conversationId: null,
+        itemId: LAST,
+        textQuestionId: textQuestionIdOf(LAST, 99),
+      });
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-row][data-revealed]')?.contains(row(LAST))).toBe(true);
+    });
+    expect(list.scrollTop).toBe(offset);
+    await waitFor(
+      () => {
+        expect(document.querySelector('[data-row][data-revealed]')).toBeNull();
+      },
+      { timeout: 4000 },
+    );
+  });
+
   it('a changed list redraws the marks; nothing for a host without the feature or with detection off', async () => {
     const scenario = start();
     const view = render(<TranscriptView sessionKey={KEY} />);

@@ -25,6 +25,7 @@ import { FeatureSlotsProvider, type DecisionCardSlotProps, type FeatureSlots } f
 import { followTranscript } from '@web/shell/transcript-follow';
 import { sendCommand, useDecision } from '@web/state/hooks';
 import { resetClientStore } from '@web/state/store';
+import { openSidePanel, resetSidePanelState } from '@web/shell/side-panel/state';
 import { resetExpansion } from './state/expansion';
 import { resetFullTexts } from './state/full-text';
 import { installResizeObserver, installScrollEvents, reportResize, startTranscriptScenario } from './testing';
@@ -493,6 +494,15 @@ describe('TranscriptView', () => {
     expect([...fresh].map((badge) => badge.textContent)).toEqual(['With fresh context']);
     expect(fresh[0]?.closest('[data-plan-state]')?.getAttribute('data-plan-state')).toBe('plan_approved');
     expect(await screen.findByText('Step 2')).toBeTruthy();
+    // WP-167: with the plan tab open the plan stands there, the card shows its head only.
+    act(() => {
+      openSidePanel(s.key, 'plan');
+    });
+    expect(screen.queryByText('Step 2')).toBeNull();
+    expect(screen.getByText('Approved – Auto')).toBeTruthy();
+    act(() => {
+      resetSidePanelState();
+    });
 
     await act(async () => {
       await sendCommand(s.key, {
@@ -553,7 +563,10 @@ describe('TranscriptView', () => {
     start(s);
     render(<TranscriptView sessionKey={s.key} />);
     expect(await screen.findByText('Expired – continue in the decision bar.')).toBeTruthy();
-    expect(screen.getByText('Waiting for your decision in the decision bar.')).toBeTruthy();
+    // WP-167: the open one has only the way to its card – the line and the card say the rest.
+    expect(document.querySelector('[data-slot="decision-line"][data-state="open"]')?.textContent).toBe(
+      'Go to decision',
+    );
     expect(screen.getAllByRole('button', { name: 'Go to decision' })).toHaveLength(2);
   });
 

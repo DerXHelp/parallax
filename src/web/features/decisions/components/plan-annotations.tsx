@@ -140,6 +140,7 @@ export function OpenPlanAnnotations({
   return (
     <PlanAnnotator
       sessionKey={sessionKey}
+      decisionId={decision.id}
       text={decision.plan}
       annotations={annotations}
       onChange={(next) => {
@@ -202,6 +203,7 @@ export function VersionAnnotations({
   return (
     <PlanAnnotator
       sessionKey={sessionKey}
+      decisionId={null}
       text={text}
       annotations={annotations}
       onChange={null}

@@ -167,7 +167,6 @@ export const en = {
   },
   transcript: {
     goTo: 'Go to decision',
-    waiting: 'Waiting for your decision in the bar above the message field.',
     expired: 'Expired – continue in the bar above the message field.',
     showMore: 'Show full plan',
     showLess: 'Show less',
@@ -350,6 +349,8 @@ export const en = {
       one: '{count} annotation has not been sent yet',
       other: '{count} annotations have not been sent yet',
     },
+    /** WP-167: a comment still open in the plan's editor. */
+    openComment: 'A comment you are writing in the plan has not been sent yet',
     draft: 'Your text in the message field has not been sent yet',
     keepPlanning: {
       one: 'Keep planning with {count} annotation',
