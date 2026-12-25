@@ -16,9 +16,11 @@ import {
 import { Label } from '@web/ui/label';
 import { Textarea } from '@web/ui/textarea';
 import { respondToDecision } from '../lib/respond';
+import { startSessionInput } from '../lib/start-session';
 import { isFileChangeTool, ruleLabel, summarizeToolInput } from '../lib/tool-input';
 import { ChoiceMenu, type Choice } from './ChoiceMenu';
 import { DecisionAction, DecisionCardShell, useCardDisabled, useCardRespond } from './card-shell';
+import { StartSessionSummary } from './StartSessionSummary';
 
 /** Which denial form is open: with a reason, or with a reason (optional) + stop the turn. */
 type DenyFormMode = 'reason' | 'stop';
@@ -226,8 +228,12 @@ export function PermissionCard({
   const t = useT();
   const { ToolInputPreview } = useFeatureSlots();
   const { offer } = decision;
+  // WP-165: Claude Code asks for every start, whatever a rule says – no "always allow".
+  const startSession = startSessionInput(decision.toolName, decision.input);
   const canRemember =
-    offer.ruleDestinations.length > 0 && (offer.rules.length > 0 || offer.directories.length > 0);
+    startSession === null &&
+    offer.ruleDestinations.length > 0 &&
+    (offer.rules.length > 0 || offer.directories.length > 0);
   const [destination, setDestination] = useState<RuleDestination | null>(() =>
     defaultDestination(offer.ruleDestinations),
   );
@@ -334,7 +340,11 @@ export function PermissionCard({
     <DecisionCardShell
       sessionKey={sessionKey}
       decision={decision}
-      title={decision.title ?? t('decisions.permission.title', { tool })}
+      title={
+        startSession !== null
+          ? t('decisions.permission.startSession.title')
+          : (decision.title ?? t('decisions.permission.title', { tool }))
+      }
       headerExtra={headerExtra}
       primary={offer.defaultToNo ? deny : allow(null, false)}
       actions={actions}
@@ -342,13 +352,17 @@ export function PermissionCard({
       {decision.description === null || decision.description === decision.title ? null : (
         <p className="text-muted-foreground text-xs">{decision.description}</p>
       )}
-      <pre
-        data-slot="tool-input-summary"
-        data-kind={summary.kind}
-        className="bg-muted/60 mt-1 max-h-24 overflow-auto rounded-md px-2 py-1 font-mono text-2xs break-all whitespace-pre-wrap"
-      >
-        {summary.text}
-      </pre>
+      {startSession !== null ? (
+        <StartSessionSummary input={startSession} />
+      ) : (
+        <pre
+          data-slot="tool-input-summary"
+          data-kind={summary.kind}
+          className="bg-muted/60 mt-1 max-h-24 overflow-auto rounded-md px-2 py-1 font-mono text-2xs break-all whitespace-pre-wrap"
+        >
+          {summary.text}
+        </pre>
+      )}
       <div className="text-muted-foreground mt-1 grid gap-0.5 text-2xs">
         {decision.decisionReason === null ? null : (
           <span>{t('decisions.permission.reason', { reason: decision.decisionReason })}</span>

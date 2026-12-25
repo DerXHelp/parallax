@@ -32,6 +32,7 @@
 import type {
   CanUseTool,
   ElicitationResult,
+  McpServerConfig,
   OnElicitation,
   Options,
   SdkBeta,
@@ -56,6 +57,8 @@ export interface QueryOptionHooks {
   canUseTool: CanUseTool;
   /** WP-112: wrapper around req.onElicitation (sdkBackend.ts); set only when the request has one. */
   onElicitation?: OnElicitation;
+  /** WP-165: in-process MCP servers offered from the start (backend/parallaxTools.ts). */
+  mcpServers?: Record<string, McpServerConfig>;
   /** spawnClaudeCodeProcess wrapper (spawn.ts). */
   spawn: (options: SpawnOptions) => SpawnedProcess;
   /** Never called by the SDK with an own spawn (F.16); kept as a second path into the log. */
@@ -199,6 +202,8 @@ export function buildQueryOptions(req: StartSessionRequest, hooks: QueryOptionHo
   if (req.onElicitation !== undefined && hooks.onElicitation !== undefined) {
     options.onElicitation = hooks.onElicitation;
   }
+  // Beside the servers of the profile (`--mcp-config`, extraArgs) and of Claude's own settings.
+  if (hooks.mcpServers !== undefined) options.mcpServers = hooks.mcpServers;
   return options;
 }
 

@@ -5,6 +5,11 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Neu
+- Neue Sessions von unterwegs: In einer Session mit Remote Control startet Claude auf Wunsch eine eigenständige
+  Session in einem neuen oder vorhandenen Ordner. Claude schlägt den Ordner anhand deiner bisherigen Projekte vor, du
+  bestätigst Ordner und erste Nachricht, und die neue Session steht sofort in Parallax und in der Claude-App (WP-165).
+
 ## [2.6.0] – 2026-12-19
 
 ### Neu

@@ -4339,3 +4339,21 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Shell-Erkennung. Der Konsole fehlt die Sonderbehandlung von `PSModulePath`/`PSExecutionPolicyPreference` (R4-04),
   weil keine PowerShell mehr dazwischen steht. Ein Klon braucht nach dem Update einen neuen Build (`pnpm start` baut
   selbst), damit der Worker neben `dist/server.js` liegt.
+
+## ADR-327 – Claude startet Parallax-Sessions über ein eigenes Werkzeug
+- **Datum/WP:** 25.12.2026, WP-165 (Nutzerwunsch, Plan freigegeben). Hebt die Ablehnung von Punkt 21 in
+  `docs/wp/SDK-MOEGLICHKEITEN.md` (13.11.2026, „kein Anwendungsfall“) für genau diesen Zweck auf.
+- **Kontext:** Unterwegs ist nur die Claude-App da. „Starte eine neue Session“ führte zu einem `claude` in der Shell, das
+  weder in Parallax noch zuverlässig in der App erscheint.
+- **Entscheidung:**
+  - In-Process-MCP-Server `parallax` (`createSdkMcpServer`, öffentlich) mit `list_projects` und `start_session`. Kein
+    fester Projektordner: Claude leitet den Ort aus den bekannten Projekten und ihren Oberordnern ab.
+  - **Nur Sessions mit Remote Control** (`Entry.remoteControlWanted`), nie Läufe eines Plans. Beim Einschalten in einer
+    laufenden Session nachgereicht (`setMcpServers`); nach dem Ausschalten abgelehnt, weg ab dem nächsten Prozessstart.
+  - **Rückfrage bei jedem Aufruf:** `permission_policy: always_ask` und `destructiveHint` (sonst entscheidet im Auto-Modus
+    der Klassifizierer). `list_projects` liest nur und fragt nicht. Die neue Session erbt nur das Profil, nie `bypassPermissions`; höchstens 5 Starts je 10 Minuten.
+  - Die neue Session hat immer Remote Control und startet auch ohne erste Nachricht einen Prozess.
+- **Begründung:** Ein CLI-Befehl (`parallax new`) müsste über die Shell laufen, mit unklarer Rückfrage und Zugriff auf das
+  Launcher-Token; `claude remote-control` als Dienst startet Sessions an Parallax vorbei.
+- **Folgen:** `start_session` steht mit `alwaysLoad` im Prompt dieser Sessions (einige hundert Token). Ist keine
+  Parallax-Session per Remote Control erreichbar, geht es von unterwegs nicht.

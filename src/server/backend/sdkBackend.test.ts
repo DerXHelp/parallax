@@ -11,6 +11,7 @@ import type { spawnHidden, SpawnHiddenOptions } from '../lib/process';
 import { fixturesDir, loadFixture } from './fixture';
 import { createHistoryPool, type HistoryOp, type HistoryPool } from './history/pool';
 import { AsyncQueue } from './lib/asyncQueue';
+import type { SdkMcpFactory } from './parallaxTools';
 import { toPermissionRequest } from './permissionRequest';
 import {
   createSdkBackend,
@@ -27,6 +28,7 @@ import type {
   AgentSession,
   BackendEvent,
   ElicitationHandler,
+  HostTools,
   PermissionHandler,
   PlanReviewRequest,
   SideQuestionOptions,
@@ -35,7 +37,11 @@ import type {
 
 // No real SDK and no real process helpers in this file (WP-13 §5.3): a forgotten injection fails loudly.
 const sdkQueryMock = vi.hoisted(() => vi.fn());
-vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: sdkQueryMock }));
+vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
+  query: sdkQueryMock,
+  createSdkMcpServer: vi.fn(),
+  tool: vi.fn(),
+}));
 vi.mock('../lib/process', () => ({
   spawnHidden: vi.fn(() => {
     throw new Error('real spawnHidden must not run in tests');
@@ -107,6 +113,8 @@ class FakeQuery implements SdkQueryHandle {
   /** WP-70: public/internal methods – absent unless a test sets them (runtime check). */
   initializationResult?: SdkQueryHandle['initializationResult'];
   updateSettings?: SdkQueryHandle['updateSettings'];
+  /** WP-165. */
+  setMcpServers?: SdkQueryHandle['setMcpServers'];
   claudeAuthenticate?: SdkQueryHandle['claudeAuthenticate'];
   claudeOAuthCallback?: SdkQueryHandle['claudeOAuthCallback'];
   claudeOAuthWaitForCompletion?: SdkQueryHandle['claudeOAuthWaitForCompletion'];
@@ -227,6 +235,12 @@ interface HarnessOptions {
 
 const backends: { dispose(): Promise<void> }[] = [];
 
+/** WP-165: the SDK's MCP factories – what they get is what the tests look at. */
+const SDK_MCP = {
+  createSdkMcpServer: (options: { name: string }) => ({ type: 'sdk', name: options.name, instance: {} }),
+  tool: (name: string) => ({ name }),
+} as unknown as SdkMcpFactory;
+
 function harness(p: HarnessOptions = {}) {
   const children: FakeChild[] = [];
   const queries: FakeQuery[] = [];
@@ -268,6 +282,7 @@ function harness(p: HarnessOptions = {}) {
     killProcessTree,
     history,
     now: () => NOW,
+    mcp: SDK_MCP,
     ...(p.timeouts === undefined ? {} : { timeouts: p.timeouts }),
     ...(p.logger === undefined ? {} : { logger: p.logger }),
   });
@@ -2347,5 +2362,67 @@ describe('SdkBackend – plan review (WP-141, ADR-294)', () => {
     await settle();
     await h.backend.dispose();
     await expect(pending).resolves.toMatchObject({ ok: false, cancelled: false });
+  });
+});
+
+describe('Parallax tools (WP-165)', () => {
+  const hostTools: HostTools = {
+    listProjects: () => ({ folders: [], parents: [], truncated: false }),
+    startSession: () => Promise.reject(new Error('not called')),
+  };
+  const POLICY = [{ name: 'start_session', permission_policy: 'always_ask' }];
+
+  it('are an MCP server from the start with hostToolsAtStart; the profile servers stay', () => {
+    const h = harness();
+    const base = request({ hostTools, hostToolsAtStart: true });
+    const launch = {
+      ...base.launch,
+      sdkOptions: { ...base.launch.sdkOptions, mcpConfig: ['D:\\mcp.json'] },
+    };
+    h.backend.start({ ...base, launch });
+    expect(h.fq().options.mcpServers).toMatchObject({ parallax: { type: 'sdk', tools: POLICY } });
+    expect(h.fq().options.extraArgs?.['mcp-config']).toBe('D:\\mcp.json');
+  });
+
+  it('come later with enableHostTools(), once; a failure is only logged and may be tried again', async () => {
+    const h = harness();
+    const session = h.backend.start(request({ hostTools, hostToolsAtStart: false }));
+    expect(h.fq().options).not.toHaveProperty('mcpServers');
+    const set = vi.fn<NonNullable<SdkQueryHandle['setMcpServers']>>();
+    set
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValueOnce({ added: [], removed: [], errors: { parallax: 'blocked' } })
+      .mockResolvedValue({ added: ['parallax'], removed: [], errors: {} });
+    h.fq().setMcpServers = set;
+    for (let i = 0; i < 4; i += 1) await session.enableHostTools();
+    expect(set).toHaveBeenCalledTimes(3);
+    expect(set.mock.calls[1]?.[0]).toMatchObject({ parallax: { tools: POLICY } });
+  });
+
+  it('list_projects needs no approval; start_session and a foreign server of that name do', async () => {
+    const h = harness();
+    const asked = vi.fn<PermissionHandler>(() => Promise.resolve({ behavior: 'deny', message: 'no' }));
+    h.backend.start(request({ hostTools, hostToolsAtStart: true, canUseTool: asked }));
+    const ask = (source: string, tool: string) =>
+      h.fq().options.canUseTool?.(`mcp__parallax__${tool}`, {}, {
+        signal: new AbortController().signal,
+        toolUseID: 'toolu_1',
+        mcpServer: { name: 'parallax', source },
+      } as unknown as Parameters<CanUseTool>[2]);
+    expect(await ask('sdk', 'list_projects')).toEqual({ behavior: 'allow', updatedInput: {} });
+    expect(asked).not.toHaveBeenCalled();
+    await ask('sdk', 'start_session');
+    await ask('project', 'list_projects');
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it('do not exist without hostTools', async () => {
+    const h = harness();
+    const session = h.backend.start(request({ hostToolsAtStart: true }));
+    expect(h.fq().options).not.toHaveProperty('mcpServers');
+    const set = vi.fn<NonNullable<SdkQueryHandle['setMcpServers']>>(() => Promise.resolve({}));
+    h.fq().setMcpServers = set;
+    await session.enableHostTools();
+    expect(set).not.toHaveBeenCalled();
   });
 });

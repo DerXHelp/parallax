@@ -10,6 +10,7 @@ import type {
   AgentBackend,
   ElicitationAnswer,
   ElicitationRequestInfo,
+  HostTools,
   OutgoingPrompt,
   PlanReviewRequest,
   RemoteControlInfo,
@@ -291,6 +292,8 @@ export interface FakeScriptContext {
   onClose(messages: () => readonly unknown[]): void;
   /** WP-64: the connected fake bridge (null = Remote Control off). */
   readonly remoteControl: RemoteControlInfo | null;
+  /** WP-165: the tools of the MCP server `parallax` (null = not offered). */
+  readonly hostTools: HostTools | null;
   /** WP-64: emits system/bridge_state now (see FakeSessionHandle.bridgeState). */
   bridgeState(state: string, fields?: Record<string, unknown>): void;
   /** WP-64: the CLI aborts canUseTool (answered elsewhere); false when no request was open. */
