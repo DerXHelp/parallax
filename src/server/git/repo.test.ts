@@ -613,18 +613,28 @@ describe('commit of chosen files (WP-167, real repositories)', () => {
       ...p,
     });
     const renamed = file({ path: 'new', origPath: 'old', kind: 'renamed', staged: true, unstaged: false });
-    expect(planCommit([renamed], ['new'])).toEqual({ add: [], commit: ['new', 'old'], everything: true });
+    expect(planCommit([renamed], ['new'])).toEqual({
+      add: [],
+      commit: ['new', 'old'],
+      everything: true,
+      caseRename: false,
+    });
     expect(planCommit([renamed, file({ path: 'old', kind: 'untracked' })], ['new'])).toEqual({
       add: [],
       commit: ['new'],
       everything: false,
+      caseRename: false,
     });
     const intent = file({ path: 'new', origPath: 'old', kind: 'renamed' });
     expect(planCommit([intent], ['new'])).toEqual({
       add: ['new', 'old'],
       commit: ['new', 'old'],
       everything: true,
+      caseRename: false,
     });
+    const upper = file({ path: 'a.txt', origPath: 'A.txt', kind: 'renamed', staged: true, unstaged: false });
+    expect(planCommit([upper], ['a.txt']).caseRename).toBe(true);
+    expect(planCommit([upper, renamed], ['new']).caseRename).toBe(false);
   });
 });
 

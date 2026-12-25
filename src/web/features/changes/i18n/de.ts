@@ -141,6 +141,7 @@ export const de: typeof en = {
     placeholder: 'Commit-Nachricht – Strg+Enter committet',
     all: { one: '{count} Datei committen', other: 'Alle {count} Dateien committen' },
     shown: { one: '{count} gezeigte Datei committen', other: '{count} gezeigte Dateien committen' },
+    partial: 'Es sind mehr Dateien geändert, als die Liste zeigt. Sie bleiben für den nächsten Commit.',
     lost: {
       one: '{count} ausgewählte Datei steht nicht mehr in der Liste. Wähle neu oder:',
       other: '{count} ausgewählte Dateien stehen nicht mehr in der Liste. Wähle neu oder:',

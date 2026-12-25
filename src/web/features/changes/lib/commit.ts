@@ -13,19 +13,32 @@ export interface CommitOffer {
   lost: number;
   /** Files with uncommitted changes the list does not show. */
   hidden: number;
+  /** The host cut a list (`LIMITS.gitFilesMax`): more files are changed than anyone counted. */
+  partial: boolean;
 }
 
-export const NO_OFFER: CommitOffer = Object.freeze({ files: [], selected: [], lost: 0, hidden: 0 });
+export const NO_OFFER: CommitOffer = Object.freeze({
+  files: [],
+  selected: [],
+  lost: 0,
+  hidden: 0,
+  partial: false,
+});
 
 export function commitOffer(
   changed: readonly GitFileChange[],
   listed: readonly GitDiffFile[],
   picked: readonly string[],
+  /** `partial` = a list was cut; `uncommitted` = the list itself holds only uncommitted files. */
+  { partial = false, uncommitted = false }: { partial?: boolean; uncommitted?: boolean } = {},
 ): CommitOffer {
   const paths = new Set(changed.map((file) => file.path));
   const files = listed.filter(
     (file) =>
-      paths.has(file.path) || (file.kind === 'renamed' && file.origPath !== null && paths.has(file.origPath)),
+      // A cut status may miss a listed file.
+      (partial && uncommitted) ||
+      paths.has(file.path) ||
+      (file.kind === 'renamed' && file.origPath !== null && paths.has(file.origPath)),
   );
   const available = new Set(files.map((file) => file.path));
   const shown = new Set(listed.flatMap((file) => [file.path, file.origPath]));
@@ -35,6 +48,7 @@ export function commitOffer(
     selected: files.filter((file) => wanted.has(file.path)),
     lost: picked.filter((path) => !available.has(path)).length,
     hidden: changed.filter((file) => !shown.has(file.path)).length,
+    partial,
   };
 }
 
@@ -46,8 +60,10 @@ export function commitPaths(files: readonly GitDiffFile[], changed: readonly Git
   const paths = new Set(changed.map((file) => file.path));
   const out = new Set<string>();
   for (const file of files) {
-    if (paths.has(file.path)) out.add(file.path);
-    if (file.kind === 'renamed' && file.origPath !== null && paths.has(file.origPath)) out.add(file.origPath);
+    const old = file.kind === 'renamed' && file.origPath !== null && paths.has(file.origPath);
+    // Offered but in neither place: the status was cut, the server knows the file.
+    if (paths.has(file.path) || !old) out.add(file.path);
+    if (old && file.origPath !== null) out.add(file.origPath);
   }
   return [...out];
 }

@@ -160,6 +160,10 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
     `src/web/shell/new-session/i18n/**`, `src/web/lib/schedules{,.test}.ts`, Navigation in `src/web/playground/**`.
 - **Session aus einer Session (WP-165, `docs/wp/WP-165.md`):** Koordinator; neu `src/server/backend/parallaxTools.ts`,
   `src/server/sessions/hostTools.ts`, `src/web/features/decisions/{lib/start-session.ts,components/StartSessionSummary.tsx}`.
+- **Gesamt-Review (WP-167, `docs/wp/WP-167.md`):** Koordinator; neu `src/shared/model/**`, `src/server/store/entryFile.ts`,
+  `src/server/sessions/engine/**`, `src/server/sessions/normalizer/{live*.ts,system/**}`, `src/server/lib/{process*,userPrograms}.ts`,
+  `src/server/git/{context,status,diff,write,worktrees,worktreeInclude}.ts`, `src/web/features/composer/editor/**`,
+  `src/web/shell/composer-focus.ts`, `src/web/shell/navigation/{session-*,after-menu}.ts`, `src/web/ui/discard-confirm.tsx`.
 - Keine Datei wird von zwei Paketen bearbeitet; nichts in fremden Ordnern anlegen. `README.md` von
   Ordnern mit mehreren Ownern (`src/server`, `server/lib`, `server/sessions`, `server/backend`,
   `src/web`, `web/shell`, `web/features`, `web/ui`) pflegt der Koordinator.

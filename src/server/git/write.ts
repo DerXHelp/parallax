@@ -2,7 +2,7 @@
 import { makeError } from '@shared/errors';
 import { isValidGitRefName } from '@shared/model';
 import { CommandError } from '../sync/ports';
-import { absoluteIn, call, headCommit, requireRoot, type GitContext } from './context';
+import { absoluteIn, call, headCommit, requireRoot, resolveCommit, type GitContext } from './context';
 import { classifyPushFailure, parseStatusV2, type ParsedStatus } from './parse';
 import { GIT_LONG_TIMEOUT_MS, scrubGitMessage } from './runner';
 import { branchExists, readStatus } from './status';
@@ -19,10 +19,20 @@ export interface CommitPlan {
   /** The chosen files plus the old path of every rename (else the old file would stay in the commit). */
   commit: string[];
   /**
-   * Nothing else is changed: committed without paths – git refuses paths while a merge waits for its commit
-   * and for a rename that only changes upper/lower case ("will not add file alias").
+   * Nothing else is changed: may be committed without paths, where git refuses them (a merge, `caseRename`). Else
+   * always with paths: another session may stage a file meanwhile, and that one stays out.
    */
   everything: boolean;
+  /** A chosen rename only changes upper/lower case: git refuses its paths ("will not add file alias"). */
+  caseRename: boolean;
+}
+
+/** A merge or cherry-pick is waiting for its commit. */
+async function commitInProgress(ctx: GitContext, root: string): Promise<boolean> {
+  return (
+    (await resolveCommit(ctx, root, 'MERGE_HEAD')) !== null ||
+    (await resolveCommit(ctx, root, 'CHERRY_PICK_HEAD')) !== null
+  );
 }
 
 /** WP-167: `paths` against the current status. Files without an entry there are left to git. */
@@ -49,6 +59,12 @@ export function planCommit(files: ParsedStatus['files'], paths: readonly string[
     add,
     commit: [...chosen, ...partners],
     everything: files.every((file) => chosen.has(file.path)),
+    caseRename: files.some(
+      (file) =>
+        chosen.has(file.path) &&
+        file.kind === 'renamed' &&
+        file.origPath?.toLowerCase() === file.path.toLowerCase(),
+    ),
   };
 }
 
@@ -97,7 +113,8 @@ export async function commit(
     );
     const plan = planCommit(parseStatusV2(status.stdout).files, paths);
     if (plan.add.length > 0) await write(['add', '-A'], plan.add);
-    const whole = plan.everything && !status.truncated;
+    const whole =
+      plan.everything && !status.truncated && (plan.caseRename || (await commitInProgress(ctx, root)));
     await write(commitArgs, whole ? null : plan.commit);
   }
   const sha = await headCommit(ctx, root);

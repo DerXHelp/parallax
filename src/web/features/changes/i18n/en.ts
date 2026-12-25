@@ -144,6 +144,7 @@ export const en = {
     all: { one: 'Commit {count} file', other: 'Commit all {count} files' },
     /** Files are hidden: only the listed ones are committed. */
     shown: { one: 'Commit {count} listed file', other: 'Commit {count} listed files' },
+    partial: 'More files are changed than the list shows. They are left for the next commit.',
     lost: {
       one: '{count} selected file is no longer in the list. Select again or choose:',
       other: '{count} selected files are no longer in the list. Select again or choose:',

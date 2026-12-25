@@ -966,7 +966,7 @@ async function sendPrompt(
   const pastes = checkPastes(text, cmd.prompt.pastes);
   // WP-77 (ADR-210): the draft the prompt was sent from – cleared once the prompt went out, unless a
   // window wrote a new one meanwhile (typing on while a dormant session starts).
-  const draftAtSend = s.draft;
+  const draftAtSend = s.draftKnown ? s.draft : 'unread';
   const messageUuid = await s.lifecycle.run(async () => {
     // R4-01: handed off or archived while this prompt waited for the lock.
     assertEntryGate(s, cmd.name);

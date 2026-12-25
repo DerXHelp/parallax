@@ -114,6 +114,8 @@ export function SavedProfileEditor({
   }, [hostId, profileId, attempt]);
 
   const reload = () => {
+    // The draft is gone with the form, also when loading fails.
+    events.onDirtyChange(false);
     setLoaded(null);
     setAttempt((value) => value + 1);
   };

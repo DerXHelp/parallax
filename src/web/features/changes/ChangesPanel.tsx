@@ -159,9 +159,12 @@ function ChangesContent({ sessionKey }: { sessionKey: string }) {
   const offer = useMemo(
     () =>
       status?.isRepo === true && diff !== null
-        ? commitOffer(status.files, diff.files, view.selected)
+        ? commitOffer(status.files, diff.files, view.selected, {
+            partial: status.truncated || diff.truncated,
+            uncommitted: view.scope === 'uncommitted',
+          })
         : NO_OFFER,
-    [status, diff, view.selected],
+    [status, diff, view.selected, view.scope],
   );
   const committable = useMemo(() => new Set(offer.files.map((file) => file.path)), [offer.files]);
   const listed = useMemo(() => new Set(diff?.files.map((file) => file.path) ?? []), [diff]);

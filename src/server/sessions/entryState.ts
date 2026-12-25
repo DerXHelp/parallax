@@ -1038,10 +1038,17 @@ export class EntryState {
     this.publishSummary(false);
   }
 
-  /** After a prompt went out (or was scheduled): the draft it came from is done; a newer one stays. */
-  draftSent(draftAtSend: Draft | null, text: string): void {
+  /**
+   * After a prompt went out (or was scheduled): the draft it came from is done; a newer one stays.
+   * `draftAtSend` 'unread' = it could not be read then: the same text is done, now or when it is read.
+   */
+  draftSent(draftAtSend: Draft | 'unread' | null, text: string): void {
     if (this.draftUnread) this.sentWhileUnread.add(text.trim());
-    else if (draftAtSend !== null && this.draft === draftAtSend) this.setDraft(null);
+    else if (
+      draftAtSend === 'unread' ? this.draft?.text.trim() === text.trim() : this.draft === draftAtSend
+    ) {
+      this.setDraft(null);
+    }
   }
 
   /** Before a new draft: the stored one is known (else the command fails and nothing is overwritten). */

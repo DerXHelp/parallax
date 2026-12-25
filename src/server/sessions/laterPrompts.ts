@@ -390,8 +390,7 @@ export async function restoreLaterPrompts(core: EngineCore, s: EntryState): Prom
   const unread = unreadOf(s);
   if (s.removed || unread === null) return;
   // A stop before a restart is known from the cache: nothing waits for its time any more.
-  const stopped =
-    (unread.stopped || s.entry.laterPromptAt === null) && list.some((p) => p.held === null);
+  const stopped = (unread.stopped || s.entry.laterPromptAt === null) && list.some((p) => p.held === null);
   s.laterPromptsUnread = null;
   if (s.entry.archived) {
     s.laterPrompts = [];
@@ -489,7 +488,7 @@ export async function schedulePrompt(
   }
   const pastes = checkPastes(cmd.prompt.text, cmd.prompt.pastes);
   // WP-77: the draft it was sent from – cleared unless a window wrote a new one meanwhile.
-  const draftAtSend = s.draft;
+  const draftAtSend = s.draftKnown ? s.draft : 'unread';
   const checked = await checkAttachments(core.stores.blobs, cmd.prompt.attachments, {
     files: core.stores.attachments !== null,
   });

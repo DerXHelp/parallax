@@ -156,8 +156,17 @@ describe('commitOffer (WP-167)', () => {
     // git's status may list the rename as two files.
     const changed = ['new.ts', 'old.ts', 'hidden.ts'].map((path) => sampleGitFileChange({ path }));
     const offer = commitOffer(changed, [renamed, done], ['new.ts', 'hidden.ts']);
-    expect(offer).toEqual({ files: [renamed], selected: [renamed], lost: 1, hidden: 1 });
+    expect(offer).toEqual({ files: [renamed], selected: [renamed], lost: 1, hidden: 1, partial: false });
     expect(commitPaths(offer.files, changed)).toEqual(['new.ts', 'old.ts']);
+  });
+
+  it('a cut status: listed uncommitted files are offered although the status misses them', () => {
+    const late = sampleGitDiffFile({ path: 'z.ts' });
+    const changed = [sampleGitFileChange({ path: 'a.ts' })];
+    const cut = commitOffer(changed, [late], [], { partial: true, uncommitted: true });
+    expect(cut).toMatchObject({ files: [late], partial: true });
+    expect(commitPaths(cut.files, changed)).toEqual(['z.ts']);
+    expect(commitOffer(changed, [late], [], { partial: true }).files).toEqual([]);
   });
 });
 

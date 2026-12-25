@@ -439,6 +439,24 @@ describe('ProfilesSettings – editor', () => {
     expect(running.server.profiles.find((profile) => profile.id === work)?.name).toBe('Mine');
   });
 
+  it('"Reload" drops the draft: nothing is unsaved, also when loading fails (WP-167)', async () => {
+    const { running, user } = await mount({ kind: 'profile', id: work });
+    const name = within(await editor(work)).getByLabelText('Name');
+    running.server.profiles = running.server.profiles.map((profile) =>
+      profile.id === work ? { ...profile, updatedAt: sampleTime(30) } : profile,
+    );
+    await user.type(name, ' 2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('The profile was changed elsewhere in the meantime.');
+    running.host.failNext('profile.get', makeError('INTERNAL_ERROR'));
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Name')).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: /^Standard/ }));
+    expect(screen.queryByText('Discard the unsaved changes of this profile?')).toBeNull();
+  });
+
   it('a check still running is dropped once the draft is back at its start (WP-167)', async () => {
     const answers: (() => void)[] = [];
     const { running, user } = await mount(

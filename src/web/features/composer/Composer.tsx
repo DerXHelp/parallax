@@ -349,7 +349,11 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
     textQuestionsOn,
     textQuestions,
     setLockedId,
-    restoreDraft,
+    restoreDraft: (previous, lock, previousPastes) => {
+      // The message comes back as a message, never as (part of) a side question.
+      if (previous !== '') setSideMode(false);
+      return restoreDraft(previous, lock, previousPastes);
+    },
     closeLater: () => {
       setLater(null);
     },

@@ -117,7 +117,9 @@ export function CommitBox({
     ? t('changes.commit.nothing')
     : picked > 0
       ? t('changes.commit.selected', { count: picked })
-      : t(offer.hidden > 0 ? 'changes.commit.shown' : 'changes.commit.all', { count: listed });
+      : t(offer.hidden > 0 || offer.partial ? 'changes.commit.shown' : 'changes.commit.all', {
+          count: listed,
+        });
 
   const commit = () => {
     if (!canCommit) return;
@@ -195,6 +197,11 @@ export function CommitBox({
             </Button>
           </div>
         </div>
+      ) : null}
+      {offer.partial && picked === 0 && !nothing && !locked ? (
+        <p data-slot="changes-commit-partial" className="text-warning text-xs">
+          {t('changes.commit.partial')}
+        </p>
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {picked > 0 && !locked ? (
