@@ -330,4 +330,18 @@ describe('HeaderTasks (WP-147)', () => {
     expect(screen.getByTestId('line')).toBeTruthy();
     expect(chips()).toHaveLength(0);
   });
+
+  it('WP-167: the session line claims its room before the paths of the header get theirs', () => {
+    running = startScenario('empty', { select: null });
+    render(
+      <TooltipProvider>
+        <HeaderTasks sessionKey={KEY} childrenBasis="min(18rem, 20ch)">
+          <span data-testid="line" />
+        </HeaderTasks>
+      </TooltipProvider>,
+    );
+    const zone = document.querySelector<HTMLElement>('[data-slot="header-tasks"]');
+    expect(zone?.style.getPropertyValue('--line-basis')).toBe('min(18rem, 20ch)');
+    expect(zone?.className).toContain('@3xl/bar:[flex:1_100000_var(--line-basis)]');
+  });
 });

@@ -59,11 +59,15 @@ export interface ScheduleDraft {
   /** `once`: `YYYY-MM-DD` and `HH:MM` in the computer's zone ('' while typed empty). */
   onceDate: string;
   onceTime: string;
+  /**
+   * WP-167: the stored time of a one-off plan that is not done yet. Kept unchanged it may lie in the
+   * past (its start waits for the end of a limit) – name and prompt can still be changed.
+   */
+  savedOnce: ScheduleOnce | null;
   /** Stage 2: stop an unattended run after this many minutes; null = never. */
   maxRuntimeMinutes: number | null;
   /** Stage 2: start only while the 5-hour window is below this percentage; null = always. */
   startBelowPercent: number | null;
-  paused: boolean;
 }
 
 export interface DraftPrefill {
@@ -108,9 +112,9 @@ export function newDraft(
     until: '18:00',
     onceDate: once?.date ?? '',
     onceTime: once?.time ?? '',
+    savedOnce: null,
     maxRuntimeMinutes: null,
     startBelowPercent: null,
-    paused: false,
   };
 }
 
@@ -136,9 +140,9 @@ export function draftOf(hostId: HostId, schedule: Schedule): ScheduleDraft {
       : { everyHours: recurrence.everyHours, from: recurrence.from, until: recurrence.until }),
     onceDate: schedule.once?.date ?? '',
     onceTime: schedule.once?.time ?? '',
+    savedOnce: schedule.completedAt === null ? schedule.once : null,
     maxRuntimeMinutes: schedule.maxRuntimeMinutes,
     startBelowPercent: schedule.startBelowPercent,
-    paused: schedule.paused,
   };
 }
 
@@ -186,14 +190,26 @@ export function onceOf(draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'>): Sch
 
 export type OnceIssue = 'invalid' | 'past' | 'too_far';
 
-/** What is wrong with the one-off time at `now` in the computer's `zone` (the server checks again). */
+/** The one-off time is still the stored one of a plan that is not done (`savedOnce`). */
+export function onceUnchanged(
+  draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'> & Partial<Pick<ScheduleDraft, 'savedOnce'>>,
+): boolean {
+  const saved = draft.savedOnce ?? null;
+  return saved !== null && saved.date === draft.onceDate && saved.time === draft.onceTime;
+}
+
+/**
+ * What is wrong with the one-off time at `now` in the computer's `zone` (the server checks again); an
+ * unchanged time of a waiting plan is always fine.
+ */
 export function onceIssue(
-  draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'>,
+  draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'> & Partial<Pick<ScheduleDraft, 'savedOnce'>>,
   now: number,
   zone: string,
 ): OnceIssue | null {
   const once = onceOf(draft);
   if (once === null) return 'invalid';
+  if (onceUnchanged(draft)) return null;
   return validateOnce(once, new Date(now), zone);
 }
 
@@ -273,13 +289,15 @@ export function effectiveMode(
  * The `schedule.save` input of a valid draft; null when the contract refuses it. `schedulesV2`: the
  * computer knows stage 2 – then `once`, `maxRuntimeMinutes` and `startBelowPercent` go along (a one-off
  * plan with its fallback rhythm for older webs); without it they are left out (the server keeps what it
- * stored) and a one-off plan cannot be saved.
+ * stored) and a one-off plan cannot be saved. `paused`: what the plan is now – the form never changes it
+ * (WP-167: the server ignores it for an existing plan, an older one would take it).
  */
 export function scheduleInputOf(
   draft: ScheduleDraft,
   profileId: ProfileId,
   mode: PermissionMode | null,
   schedulesV2: boolean,
+  paused = false,
 ): ScheduleInput | null {
   let once: ScheduleOnce | null = null;
   let recurrence: ScheduleRecurrence | null;
@@ -302,7 +320,7 @@ export function scheduleInputOf(
     permissionMode: mode,
     worktree: draft.worktree ? (base === '' ? {} : { baseRef: base }) : null,
     recurrence,
-    paused: draft.paused,
+    paused,
     ...(schedulesV2
       ? { once, maxRuntimeMinutes: draft.maxRuntimeMinutes, startBelowPercent: draft.startBelowPercent }
       : {}),

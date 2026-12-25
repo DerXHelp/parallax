@@ -7,7 +7,7 @@ import type { SlashCommandInfo } from '@shared/model';
 import { registerShellRequestHandler, type ShellRequestKind } from '@web/shell/requests';
 import { clientStore, resetClientStore } from '@web/state/store';
 import { DecisionBar } from '../decisions/DecisionBar';
-import { DEMO_ENTRIES, type DemoEntry } from '../decisions/lib/demo-data';
+import { DEMO_ENTRIES, demoHostState, type DemoEntry } from '../decisions/lib/demo-data';
 import { renderWithHost, type Harness } from '../decisions/lib/testing';
 import { resetDecisionBarState } from '../decisions/state/bar-store';
 import { Composer } from './Composer';
@@ -446,6 +446,23 @@ describe('sending a "/" draft (WP-37 §2)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull();
     });
+  });
+
+  it('WP-167: /help names the keys of "Questions in text" only where they are on', async () => {
+    const h = await start();
+    const user = userEvent.setup();
+    await user.type(textbox(), '/help {Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Commands' });
+    expect(within(dialog).queryByRole('heading', { name: 'Questions in text' })).toBeNull();
+    act(() => {
+      const base = demoHostState();
+      h.host.setHostState({ ...base, features: { ...base.features, textQuestions: true } });
+    });
+    expect(await within(dialog).findByRole('heading', { name: 'Questions in text' })).toBeTruthy();
+    const keys = Array.from(dialog.querySelectorAll('[data-slot="text-question-keys"] dd')).map((key) =>
+      Array.from(key.querySelectorAll('kbd'), (cap) => cap.textContent).join('+'),
+    );
+    expect(keys).toEqual(['↑', 'Enter', 'Ctrl+Enter', 'Esc']);
   });
 
   it('V3-04: closing /help gives the focus back to the message field (typed or picked in the menu)', async () => {

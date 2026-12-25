@@ -16,7 +16,7 @@ import {
   StarIcon,
 } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
-import { LOCAL_HOST_ID } from '@shared/common';
+import { LOCAL_HOST_ID, type HostId } from '@shared/common';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { HOST_BG } from '@web/lib/host-colors';
@@ -35,6 +35,7 @@ import {
   type FavoriteIndex,
   type HostFavorite,
 } from '@web/state/favorites';
+import { knownVersion } from '@web/lib/version';
 import type { ProfilesByHost, SummaryEntry } from '@web/state/hooks';
 import type { HostLabels } from '@web/state/hosts';
 import {
@@ -67,7 +68,7 @@ import { PathTail } from './PathTail';
 import { setProjectMuted, useProjectMute } from './project-mute';
 import { setProjectHiddenWhilePresenting, useProjectMarked } from '@web/state/presentation';
 import { useCanCreateSchedule, type ScheduleNames } from './schedules';
-import { newSessionIn } from './session-actions';
+import { newSessionIn } from './session-commands';
 import { SessionRow } from './SessionRow';
 import { setGroupCollapsed, setSidebarGrouping } from './sidebar-view';
 
@@ -87,7 +88,8 @@ export interface RowContext {
   /** Without a visible row: the header that takes the list's tab stop. */
   tabStopGroup: string | null;
   profiles: ProfilesByHost;
-  requiredCli: string | null;
+  /** WP-167: minimum CLI per computer (each computer's own SDK). */
+  requiredCli: Readonly<Record<HostId, string | null>>;
   onSelect: (sessionKey: string) => void;
   /** WP-80: names, colors and states of the other computers. */
   hosts: HostLabels;
@@ -135,7 +137,7 @@ export function Rows({
             profileColor={profile?.color ?? null}
             profileName={profile?.name ?? null}
             profileEffort={profile?.defaults.effort ?? null}
-            requiredCli={context.requiredCli}
+            requiredCli={knownVersion(context.requiredCli[entry.hostId] ?? null)}
             showPath={showPath}
             onSelect={context.onSelect}
             hostName={host?.name ?? null}

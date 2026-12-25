@@ -1,5 +1,5 @@
 import { CpuIcon } from 'lucide-react';
-import { memo, useEffect, useEffectEvent, useState } from 'react';
+import { memo, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { EFFORT_LEVELS, parseSessionKey, type EffortLevel } from '@shared/common';
 import type { ModelOption } from '@shared/model';
 import type { Command } from '@shared/protocol';
@@ -30,6 +30,7 @@ import {
   DEFAULT_MODEL_VALUE,
   effectiveModelOption,
   groupModels,
+  modelDisplayName,
   OPUSPLAN_VALUE,
 } from './lib/models';
 
@@ -55,7 +56,9 @@ export interface ModelPickerProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   section?: ModelPickerSection;
-  /** Focus after closing (default: back to the trigger). */
+  /** The message field: it gets the focus after a choice (closing without one: the trigger). */
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Focus after closing (default: `inputRef` after a choice, else back to the trigger). */
   onCloseAutoFocus?: (event: Event) => void;
 }
 
@@ -69,12 +72,14 @@ export interface ModelPickerProps {
  * WP-73: "Default" follows Claude's own settings (`summary.claudeModel`, e.g. 'opusplan') – the
  * trigger names that model, the Default row says so; the rows of Claude's `modelPicker` form "Your
  * models"; every opening reloads the list (an edited settings.json shows while the session runs).
+ * On "Default" the trigger names the running model first ("Haiku 5.5 · Default"), so it is never cut off.
  */
 export const ModelPicker = memo(function ModelPicker({
   sessionKey,
   open: controlledOpen,
   onOpenChange,
   section = 'all',
+  inputRef,
   onCloseAutoFocus,
 }: ModelPickerProps) {
   const t = useT();
@@ -93,6 +98,8 @@ export const ModelPicker = memo(function ModelPicker({
   const online = useSessionConnectionStatus(sessionKey) === 'open';
   const [load, setLoad] = useState<LoadState>('idle');
   const [pending, setPending] = useState(false);
+  /** Something was chosen in the open menu: the focus goes to the message field. */
+  const pickedRef = useRef(false);
   const current = currentModelOption(models, modelSetting);
   // WP-73: what the session runs on – effort and fast mode follow that row.
   const effective = effectiveModelOption(models, modelSetting, claudeModel);
@@ -108,11 +115,13 @@ export const ModelPicker = memo(function ModelPicker({
   // name another model than the one that answers; show the model actually seen next to it.
   const actualForDefault =
     modelSetting === null && current?.value === DEFAULT_MODEL_VALUE ? actualModel : null;
-  const defaultLabel = follows ?? current?.displayName ?? null;
-  const label =
-    defaultLabel !== null && actualForDefault !== null
-      ? t('composer.model.defaultActual', { label: defaultLabel, model: actualForDefault })
-      : (follows ?? current?.displayName ?? modelSetting ?? actualModel ?? t('composer.model.default'));
+  let label = follows ?? current?.displayName ?? modelSetting ?? actualModel ?? t('composer.model.default');
+  if (actualForDefault !== null) {
+    const running = modelDisplayName(models, actualForDefault);
+    if (follows === null) label = t('composer.model.defaultActual', { model: running });
+    else if (follows !== running)
+      label = t('composer.model.followsActual', { label: follows, model: running });
+  }
   const efforts =
     effective?.supportsEffort === true
       ? EFFORT_LEVELS.filter((level) => effective.supportedEffortLevels.includes(level))
@@ -178,6 +187,7 @@ export const ModelPicker = memo(function ModelPicker({
         <DropdownMenuRadioGroup
           value={effort ?? DEFAULT_EFFORT}
           onValueChange={(value) => {
+            pickedRef.current = true;
             const level: EffortLevel | null | undefined =
               value === DEFAULT_EFFORT ? null : efforts.find((candidate) => candidate === value);
             if (level === undefined || level === effort) return;
@@ -201,6 +211,7 @@ export const ModelPicker = memo(function ModelPicker({
       modal={false}
       open={open}
       onOpenChange={(next) => {
+        if (next) pickedRef.current = false;
         setOwnOpen(next);
         onOpenChange?.(next);
       }}
@@ -212,6 +223,7 @@ export const ModelPicker = memo(function ModelPicker({
           data-slot="model-picker"
           disabled={!online}
           aria-label={t('composer.model.trigger', { model: label })}
+          title={label}
           className="max-w-48"
         >
           <CpuIcon aria-hidden />
@@ -223,7 +235,14 @@ export const ModelPicker = memo(function ModelPicker({
         align="start"
         className="w-72"
         data-section={section}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          const field = pickedRef.current ? inputRef?.current : null;
+          pickedRef.current = false;
+          if (event.defaultPrevented || field === null || field === undefined) return;
+          event.preventDefault();
+          field.focus();
+        }}
       >
         <OnOpen
           run={() => {
@@ -256,6 +275,7 @@ export const ModelPicker = memo(function ModelPicker({
             className="max-h-[min(20rem,50vh)] overflow-y-auto"
             value={current?.value ?? ''}
             onValueChange={(value) => {
+              pickedRef.current = true;
               const option = models.find((model) => model.value === value);
               if (option === undefined || option === current) return;
               const model = option.value === DEFAULT_MODEL_VALUE ? null : option.value;
@@ -286,6 +306,7 @@ export const ModelPicker = memo(function ModelPicker({
             <DropdownMenuCheckboxItem
               checked={fastMode === true}
               onCheckedChange={(checked) => {
+                pickedRef.current = true;
                 void run((entryId) => ({ name: 'session.setFastMode', entryId, enabled: checked }));
               }}
             >

@@ -413,6 +413,31 @@ describe('ScheduleForm – saving (WP-160 §4.2)', () => {
     });
   });
 
+  it('a plan paused while its form is open stays paused (WP-167)', async () => {
+    const running = await start();
+    renderDialog({ kind: 'schedules' });
+    const user = userEvent.setup();
+    const row = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(`[data-schedule-id="${DEMO_PLANS.deps}"]`);
+      if (found === null) throw new Error('row missing');
+      return found;
+    });
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const root = await form();
+    await user.type(within(root).getByRole('textbox', { name: 'Name' }), '!');
+    act(() => {
+      running.host.setHostState({
+        ...running.host.hostState,
+        schedules: running.host.hostState.schedules.map((plan) => ({ ...plan, paused: true })),
+      });
+    });
+    await user.click(within(root).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(saves(running.host)).toHaveLength(1);
+    });
+    expect(saves(running.host)[0]?.schedule.paused).toBe(true);
+  });
+
   it('closing with unsaved changes asks first; Keep editing stays, Discard closes', async () => {
     await start();
     const { onClose } = renderDialog();
@@ -429,6 +454,8 @@ describe('ScheduleForm – saving (WP-160 §4.2)', () => {
     await user.click(within(question).getByRole('button', { name: 'Keep editing' }));
     expect(onClose).not.toHaveBeenCalled();
     expect(within(root).getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Draft');
+    // WP-167: back in the field, not on <body>.
+    expect(document.activeElement).toBe(within(root).getByRole('textbox', { name: 'Name' }));
     await user.keyboard('{Escape}');
     await user.click(
       within(await screen.findByRole('dialog', { name: 'Schedules' })).getByRole('button', {
@@ -488,6 +515,40 @@ describe('ScheduleForm – several computers (WP-160 §4.11)', () => {
       expect(saves(b)).toHaveLength(1);
     });
     expect(saves(b)[0]?.schedule.cwd).toBe('C:\\build\\pipeline');
+    expect(saves(running.scenario.host)).toEqual([]);
+  });
+
+  it('a computer that drops out is never replaced silently: a hint, no saving until it is back (WP-167)', async () => {
+    const running = await startHosts(true);
+    renderDialog({ kind: 'schedules', hostId: DEMO_HOSTS.b, draft: { cwd: 'C:\\build\\pipeline' } });
+    const root = await form();
+    const chosen = () => root.querySelector<HTMLElement>('[data-slot="host-select"]')?.dataset.hostId;
+    await waitFor(() => {
+      expect(chosen()).toBe(DEMO_HOSTS.b);
+    });
+    const user = userEvent.setup();
+    await fill(user, root);
+    const b = running.computers.get(DEMO_HOSTS.b);
+    const before = b.hostState;
+    act(() => {
+      b.setHostState({ ...before, features: { ...before.features, schedules: false } });
+    });
+    await waitFor(() => {
+      expect(root.querySelector('[data-slot="schedule-host-gone"]')).not.toBeNull();
+    });
+    expect(chosen()).toBe(DEMO_HOSTS.b);
+    const save = within(root).getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    expect(save.disabled).toBe(true);
+    act(() => {
+      b.setHostState(before);
+    });
+    await waitFor(() => {
+      expect(save.disabled).toBe(false);
+    });
+    await user.click(save);
+    await waitFor(() => {
+      expect(saves(b)).toHaveLength(1);
+    });
     expect(saves(running.scenario.host)).toEqual([]);
   });
 

@@ -27,7 +27,8 @@ import { Kbd } from '@web/ui/kbd';
 import { StatusIcon } from '@web/ui/status-icon';
 import { FavoriteIcon } from '../favorites/FavoriteIcon';
 import { startFavorite } from '../favorites/favorite-requests';
-import { focusSessionInput } from '../NewSessionForm';
+import { focusSession } from '../composer-focus';
+import { openNewSession } from '../NewSessionDialog';
 import { requestShell } from '../requests';
 import { shortcutKeyLabels } from '../shortcuts';
 import { PathTail } from './PathTail';
@@ -48,7 +49,12 @@ interface StartFavorite {
   hostName: string | null;
 }
 
-type SwitcherOption = Item | SearchContents | StartFavorite;
+/** WP-167: "New session…" – only when no session matches the text. */
+interface NewSession {
+  create: true;
+}
+
+type SwitcherOption = Item | SearchContents | StartFavorite | NewSession;
 
 function isSearchOption(option: SwitcherOption): option is SearchContents {
   return 'search' in option;
@@ -58,8 +64,13 @@ function isStartOption(option: SwitcherOption): option is StartFavorite {
   return 'start' in option;
 }
 
+function isNewOption(option: SwitcherOption): option is NewSession {
+  return 'create' in option;
+}
+
 function optionKey(option: SwitcherOption): string {
   if (isSearchOption(option)) return 'search-contents';
+  if (isNewOption(option)) return 'new-session';
   if (isStartOption(option)) return `start-${option.start.key}`;
   return option.entry.sessionKey;
 }
@@ -168,6 +179,20 @@ function SearchContentsItem({ text }: { text: string }) {
   );
 }
 
+/** WP-167: the option "New session…" after a search without a match. */
+function NewSessionItem() {
+  const t = useT();
+  return (
+    <span data-slot="switcher-new-session" className="flex min-w-0 flex-1 items-center gap-2">
+      <PlusIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+      <span className="min-w-0 shrink-0 truncate">{t('navigation.switcher.newSession')}</span>
+      <span className="text-muted-foreground min-w-0 flex-1 truncate text-right text-2xs">
+        {t('navigation.switcher.empty')}
+      </span>
+    </span>
+  );
+}
+
 /**
  * Ranking with a query (V3-03): match quality first – scattered hits are dropped, the title wins
  * near ties over folder, branch and profile –, waiting sessions only on equal scores (the base
@@ -179,6 +204,7 @@ function QuickSwitcherContent({
   onClose,
   onSearch,
   onStart,
+  onNew,
   onCloseAutoFocus,
 }: {
   /** `sessionKey`: the session chosen for this window (its message field gets the focus). */
@@ -187,6 +213,8 @@ function QuickSwitcherContent({
   onSearch: (text: string) => void;
   /** WP-119: "New session in <favorite>" was chosen – closes the switcher, then starts it. */
   onStart: (item: HostFavorite) => void;
+  /** WP-167: "New session…" was chosen – closes the switcher, then opens the dialog. */
+  onNew: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const t = useT();
@@ -242,6 +270,7 @@ function QuickSwitcherContent({
     if (canSearch && searchText.length >= LIMITS.searchTextMin) {
       listed.push({ search: searchText.slice(0, LIMITS.searchTextMax) });
     }
+    if (searchText !== '' && items.length === 0) listed.push({ create: true });
     return listed;
   }, [canSearch, items, starts, searchText]);
   const activeIndex = options.length === 0 ? -1 : Math.min(active, options.length - 1);
@@ -253,6 +282,10 @@ function QuickSwitcherContent({
     }
     if (isStartOption(option)) {
       onStart(option.start);
+      return;
+    }
+    if (isNewOption(option)) {
+      onNew();
       return;
     }
     const item = option;
@@ -315,6 +348,7 @@ function QuickSwitcherContent({
         renderItem={(option) => {
           if (isSearchOption(option)) return <SearchContentsItem text={option.search} />;
           if (isStartOption(option)) return <StartFavoriteItem option={option} />;
+          if (isNewOption(option)) return <NewSessionItem />;
           return (
             <SwitcherItem
               item={option}
@@ -340,7 +374,8 @@ function QuickSwitcherContent({
  * searches contents, the last option "Search in contents: …" closes the switcher and opens the
  * full-text search with the text (request `search.open`; nobody takes it → the focus goes back).
  * WP-119: sessions in a favorite folder show its icon and name (also found by it); with a query the
- * options "New session in <favorite>" follow the sessions.
+ * options "New session in <favorite>" follow the sessions. WP-167: no session matches → "New session…" is
+ * offered, too.
  */
 export function QuickSwitcher({
   open,
@@ -352,6 +387,7 @@ export function QuickSwitcher({
   const chosen = useRef<string | null>(null);
   const searchText = useRef<string | null>(null);
   const start = useRef<HostFavorite | null>(null);
+  const create = useRef(false);
   const returnFocus = useReturnFocus(open);
   const onCloseAutoFocus = useCallback(
     (event: Event) => {
@@ -361,6 +397,13 @@ export function QuickSwitcher({
       const favorite = start.current;
       searchText.current = null;
       start.current = null;
+      if (create.current) {
+        create.current = false;
+        // First back to where the focus was: the dialog returns it there when nothing is created.
+        returnFocus(event);
+        openNewSession();
+        return;
+      }
       if (favorite !== null) {
         // First back to where the focus was: "New session" or a refusal leave it there.
         returnFocus(event);
@@ -377,7 +420,7 @@ export function QuickSwitcher({
         return;
       }
       event.preventDefault();
-      focusSessionInput(sessionKey);
+      focusSession(sessionKey);
     },
     [returnFocus],
   );
@@ -392,6 +435,10 @@ export function QuickSwitcher({
           }}
           onSearch={(text) => {
             searchText.current = text;
+            onOpenChange(false);
+          }}
+          onNew={() => {
+            create.current = true;
             onOpenChange(false);
           }}
           onStart={(item) => {

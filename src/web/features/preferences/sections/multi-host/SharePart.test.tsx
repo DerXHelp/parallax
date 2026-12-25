@@ -70,7 +70,7 @@ describe('part "Share": plans after unpairing (WP-160)', () => {
     });
     await waitFor(() => {
       expect(sentence()).toBe(
-        'Pläne, die ein verwaltender Rechner hier angelegt hat, laufen nach dem Aufheben der Kopplung weiter. „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne dieses Rechners.',
+        'Zeitpläne, die ein verwaltender Rechner hier angelegt hat, laufen nach dem Aufheben der Kopplung weiter. „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Zeitpläne dieses Rechners.',
       );
     });
   });

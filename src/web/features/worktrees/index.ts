@@ -1,8 +1,7 @@
-import { createElement, lazy, memo, Suspense, useState } from 'react';
+import { createElement, lazy, memo, Suspense, useCallback, useState } from 'react';
 import { useShellRequestHandler } from '@web/shell/requests';
 import type { FeatureSlots, NoSlotProps } from '@web/shell/slots';
-import { useSummarySelector } from '@web/state/hooks';
-import { clientStore } from '@web/state/store';
+import { useHostStates, useSummaries, useSummarySelector } from '@web/state/hooks';
 import { wantsCleanup } from './lib/cleanup';
 
 /**
@@ -36,8 +35,14 @@ interface CleanupTarget {
 /** Takes `worktree.cleanup` while mounted and shows the dialog for it. */
 export const WorktreeCleanupSlot = memo(function WorktreeCleanupSlot(_props: NoSlotProps) {
   const [target, setTarget] = useState<CleanupTarget | null>(null);
+  const entries = useSummaries();
+  const hostStates = useHostStates();
+  const onClose = useCallback(() => {
+    setTarget(null);
+  }, []);
   useShellRequestHandler('worktree.cleanup', (request) => {
-    if (!wantsCleanup(clientStore.getState(), request.sessionKey)) return false;
+    const entry = entries.find((candidate) => candidate.sessionKey === request.sessionKey);
+    if (entry === undefined || !wantsCleanup(entry.summary, hostStates[entry.hostId])) return false;
     setTarget((previous) => ({
       sessionKey: request.sessionKey,
       then: request.then,
@@ -55,9 +60,7 @@ export const WorktreeCleanupSlot = memo(function WorktreeCleanupSlot(_props: NoS
       sessionKey: target.sessionKey,
       then: target.then,
       onDone: target.onDone,
-      onClose: () => {
-        setTarget(null);
-      },
+      onClose,
     }),
   );
 });

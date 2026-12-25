@@ -292,6 +292,68 @@ describe('sending with questions in text (WP-166)', () => {
     });
   });
 
+  it('WP-167: "Compact now" asks like a typed /compact; the draft stays', async () => {
+    const h = await start('idle', [question(1, { answer: 'Yes' })]);
+    const user = userEvent.setup();
+    await user.type(textbox(), 'my draft');
+    await user.click(screen.getByRole('button', { name: /^Context .* show details$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Compact now' }));
+    const popover = await guard();
+    expect(popover.getAttribute('data-variant')).toBe('command');
+    expect(prompts(h)).toEqual([]);
+    await user.click(within(popover).getByRole('button', { name: 'Send anyway' }));
+    await waitFor(() => {
+      expect(prompts(h)).toEqual([{ text: '/compact', priority: 'next', ids: null }]);
+    });
+    expect(noGuard()).toBe(true);
+    expect(textbox().value).toBe('my draft');
+    expect(document.activeElement).toBe(textbox());
+  });
+
+  it('WP-167: without written answers "Compact now" sends at once, the focus is in the field', async () => {
+    const h = await start('idle', [question(1)]);
+    const user = userEvent.setup();
+    await user.type(textbox(), 'my draft');
+    await user.click(screen.getByRole('button', { name: /^Context .* show details$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Compact now' }));
+    await waitFor(() => {
+      expect(prompts(h)).toEqual([{ text: '/compact', priority: 'next', ids: null }]);
+    });
+    expect(textbox().value).toBe('my draft');
+    expect(document.activeElement).toBe(textbox());
+  });
+
+  it('WP-167: after "Send anyway", "Send answers first" and "Archive" the focus is in the field', async () => {
+    const h = await start('idle', [question(1, { answer: 'Yes' })]);
+    handleExit();
+    const user = userEvent.setup();
+    for (const [text, choice] of [
+      ['/quit ', 'Archive'],
+      ['/plan a', 'Send anyway'],
+      ['/plan b', 'Send answers first'],
+    ] as const) {
+      // Sent ones are gone: each round starts with a written answer.
+      act(() => {
+        h.host.setTextQuestions(DEMO_ENTRIES.idle, [question(1, { answer: 'Yes' })]);
+      });
+      await user.clear(textbox());
+      await user.type(textbox(), `${text}{Enter}`);
+      await user.click(within(await guard()).getByRole('button', { name: choice }));
+      await waitFor(() => {
+        expect(noGuard()).toBe(true);
+        expect(document.activeElement).toBe(textbox());
+      });
+      await waitFor(() => {
+        expect(textbox().value).toBe('');
+      });
+    }
+    expect(prompts(h).map((prompt) => prompt.text)).toEqual([
+      'a',
+      'Answers to your questions:\n\n1. > Question 1?\n   Yes',
+      'b',
+    ]);
+  });
+
   it('"Send now" keeps the priority and does not ask', async () => {
     const h = await start('working', [question(1)]);
     const user = userEvent.setup();

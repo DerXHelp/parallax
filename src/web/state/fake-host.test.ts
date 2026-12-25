@@ -796,13 +796,14 @@ describe('FakeHost scheduled sessions (WP-160)', () => {
       ok: true,
       result: { schedule: { id: scheduleId, prompt: 'Check the dependencies.' }, runs: [] },
     });
-    // Editing keeps the id; a paused plan has no due time.
+    // Editing keeps the id and never pauses (WP-167: only `schedule.setPaused` does); paused = no due time.
     expect(
       run({ name: 'schedule.save', schedule: input({ id: scheduleId, name: 'Renamed', paused: true }) }),
     ).toMatchObject({
       ok: true,
-      result: { scheduleId, nextDueAt: null },
+      result: { scheduleId, nextDueAt: '2026-10-15T09:00:00.000Z' },
     });
+    run({ name: 'schedule.setPaused', scheduleId, paused: true });
     expect(schedules()).toMatchObject([
       { id: scheduleId, name: 'Renamed', pausedBy: 'user', nextDueAt: null },
     ]);
@@ -810,6 +811,7 @@ describe('FakeHost scheduled sessions (WP-160)', () => {
       'schedule.save',
       'schedule.get',
       'schedule.save',
+      'schedule.setPaused',
     ]);
     host.dispose();
 

@@ -4,7 +4,7 @@ import { useI18n, type TranslationKey, type TranslationParams } from '@web/i18n'
 import type { ProfilesSettingsSlotProps } from '@web/shell/slots';
 import { useHostState } from '@web/state/hooks';
 import { Alert } from '@web/ui/alert';
-import { Button } from '@web/ui/button';
+import { DiscardConfirm } from '@web/ui/discard-confirm';
 import { NewProfileEditor, SavedProfileEditor, type ProfileEditorEvents } from './components/ProfileEditor';
 import { ProfileList, type ProfileSelection } from './components/ProfileList';
 import { ProfileHostContext } from './state/profile-host';
@@ -143,39 +143,22 @@ function HostProfiles({
         <ProfileList profiles={profiles} selection={chosen ?? { kind: 'new' }} onSelect={request} />
         <div className="grid min-w-0 content-start gap-3">
           {pending === null ? null : (
-            <Alert
-              tone="warning"
-              data-slot="profile-discard-confirm"
+            <DiscardConfirm
+              slot="profile-discard-confirm"
               title={t('profiles.editor.discardTitle')}
-              actions={
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    data-action="profile-discard-changes"
-                    onClick={() => {
-                      setNotice(null);
-                      open(pending);
-                      focusNext('row');
-                    }}
-                  >
-                    {t('profiles.editor.discard')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    data-action="profile-keep-editing"
-                    // R4W-24: the harmless choice takes the focus (a repeated Enter discards nothing).
-                    autoFocus
-                    onClick={() => {
-                      setPending(null);
-                      focusNext('row');
-                    }}
-                  >
-                    {t('profiles.editor.keepEditing')}
-                  </Button>
-                </>
-              }
+              keepLabel={t('profiles.editor.keepEditing')}
+              discardLabel={t('profiles.editor.discard')}
+              keepAction="profile-keep-editing"
+              discardAction="profile-discard-changes"
+              onKeep={() => {
+                setPending(null);
+                focusNext('row');
+              }}
+              onDiscard={() => {
+                setNotice(null);
+                open(pending);
+                focusNext('row');
+              }}
             />
           )}
           {notice === null ? null : (

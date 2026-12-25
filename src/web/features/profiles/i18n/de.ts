@@ -25,6 +25,10 @@ export const de: typeof en = {
     save: 'Speichern',
     saving: 'Wird gespeichert…',
     saveBlocked: 'Ein Profil mit Fehlern lässt sich nicht speichern – behebe sie zuerst.',
+    changedHint:
+      '„Neu laden“ zeigt den neuen Stand und verwirft deine Änderungen. „Trotzdem speichern“ ersetzt ihn durch deine.',
+    reload: 'Neu laden',
+    saveAnyway: 'Trotzdem speichern',
     discardNew: 'Verwerfen',
     setDefault: 'Als Standard festlegen',
     isDefault: 'Standardprofil',
@@ -46,10 +50,10 @@ export const de: typeof en = {
     keepEditing: 'Weiter bearbeiten',
     /** WP-161 §E: plans that start their runs with this profile. */
     usedBySchedules: {
-      one: 'Genutzt von {count} Plan: {names}.',
-      other: 'Genutzt von {count} Plänen: {names}.',
+      one: 'Genutzt von {count} Zeitplan: {names}.',
+      other: 'Genutzt von {count} Zeitplänen: {names}.',
     },
-    openSchedules: 'Pläne öffnen',
+    openSchedules: 'Zeitpläne öffnen',
     deleteSchedulesWarning: 'Ihre Läufe scheitern dann, bis du ein anderes Profil wählst.',
   },
   notices: {

@@ -51,6 +51,15 @@ export const de: typeof en = {
       staged: 'Nichts zum Commit vorgemerkt.',
     },
     truncated: 'Nur die ersten {count} Dateien werden gezeigt.',
+    hiddenFilter: {
+      one: '{count} weitere Änderung außerhalb dieser Session.',
+      other: '{count} weitere Änderungen außerhalb dieser Session.',
+    },
+    hiddenView: {
+      one: '{count} weitere nicht committete Änderung steht nicht in dieser Ansicht.',
+      other: '{count} weitere nicht committete Änderungen stehen nicht in dieser Ansicht.',
+    },
+    showAll: 'Alle zeigen',
     additions: { one: '{count} Zeile hinzugefügt', other: '{count} Zeilen hinzugefügt' },
     deletions: { one: '{count} Zeile entfernt', other: '{count} Zeilen entfernt' },
     open: '{name} öffnen',
@@ -102,6 +111,11 @@ export const de: typeof en = {
     old: '(alte Fassung)',
     unplaced: 'Kommentare ohne Zeile in diesem Diff',
     others: 'Kommentare zu Dateien, die nicht in der Liste stehen',
+    discard: {
+      question: 'Diesen Kommentar verwerfen?',
+      keep: 'Weiterschreiben',
+      confirm: 'Verwerfen',
+    },
   },
   send: {
     button: 'An Claude senden',
@@ -126,6 +140,13 @@ export const de: typeof en = {
     label: 'Commit-Nachricht',
     placeholder: 'Commit-Nachricht – Strg+Enter committet',
     all: { one: '{count} Datei committen', other: 'Alle {count} Dateien committen' },
+    shown: { one: '{count} gezeigte Datei committen', other: '{count} gezeigte Dateien committen' },
+    lost: {
+      one: '{count} ausgewählte Datei steht nicht mehr in der Liste. Wähle neu oder:',
+      other: '{count} ausgewählte Dateien stehen nicht mehr in der Liste. Wähle neu oder:',
+    },
+    keepRest: 'Übrige {count} behalten',
+    takeAll: { one: '{count} gezeigte Datei nehmen', other: 'Alle {count} gezeigten Dateien nehmen' },
     selected: {
       one: '{count} ausgewählte Datei committen',
       other: '{count} ausgewählte Dateien committen',

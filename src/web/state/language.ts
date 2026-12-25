@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { languageSchema, type Language } from '@shared/common';
 import { DEFAULT_LANGUAGE, preloadLanguage, setLanguage } from '@web/i18n';
 import { STORAGE_KEYS, readStorage, writeStorage } from '@web/lib/storage';
+import { clientStore, type ClientStore } from './store';
 
 /**
  * The window language around i18n/language.ts (ADR-153): every language but English is a lazy
  * chunk. The last applied language other than English is cached in localStorage, so the next start
- * fetches its chunk while the window connects – the switch after `host.state` then needs no extra
- * wait (the window still starts in English, as before). Kept out of src/web/i18n on purpose: an
+ * fetches its chunk and switches while the window connects, not only after `host.state`. Kept out of src/web/i18n on purpose: an
  * import of `lib/storage` there splits the i18n core into a start chunk of its own.
  */
 
@@ -16,9 +16,16 @@ export function readCachedLanguage(): Language | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** Before the first render (main.tsx): fetch the dictionary of the language used last. */
-export function preloadInitialLanguage(): void {
+/**
+ * Before the first render (main.tsx): fetch the dictionary of the language used last and (WP-167) take it
+ * as the window-local setting until `host.state` arrives – the connecting screen speaks it, too.
+ */
+export function preloadInitialLanguage(store: ClientStore = clientStore): void {
   const cached = readCachedLanguage();
+  const { localSettings } = store.getState();
+  if (cached !== null && localSettings.language !== cached) {
+    store.setState({ localSettings: { ...localSettings, language: cached } });
+  }
   if (cached !== null && cached !== DEFAULT_LANGUAGE) preloadLanguage(cached);
 }
 

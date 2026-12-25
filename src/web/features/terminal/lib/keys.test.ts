@@ -28,6 +28,8 @@ describe('terminal keys (WP-99b)', () => {
       { key: 't', altKey: true },
       { key: 'k', altKey: true },
       { key: 'n', altKey: true },
+      { key: 'c', altKey: true },
+      { key: 'i', altKey: true },
       { key: '1', altKey: true, code: 'Digit1' },
       { key: '9', altKey: true, code: 'Digit9' },
       { key: '+', ctrlKey: true },

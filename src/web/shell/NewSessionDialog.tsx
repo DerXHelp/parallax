@@ -12,6 +12,9 @@ import { requestShell, useShellRequestHandler } from './requests';
  * return the focus); after "Create session" the focus goes into the new session's message field.
  */
 
+/** WP-167: the shortcut of "New session" (registered by NavigationLayer, shown in the tooltips). */
+export const NEW_SESSION_KEYS = 'Alt+C';
+
 /** Pre-filled values of one opening ("New session in this project…"). */
 export interface NewSessionPrefill {
   cwd?: string;
@@ -150,6 +153,7 @@ export function NewSessionDialog() {
           </DialogHeader>
           <NewSessionForm
             key={opening}
+            fill
             initialCwd={prefill.cwd ?? ''}
             initialProfileId={prefill.profileId}
             initialHostId={prefill.hostId}

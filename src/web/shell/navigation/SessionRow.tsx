@@ -55,13 +55,10 @@ import { startRename, useRenaming } from './rename';
 import { RenameField } from './RenameField';
 import { LaterPromptBadge, ScheduleBadge, useLaterPromptTexts, useScheduledRunTexts } from './schedules';
 import { SessionLineText, useSessionLineText } from './session-line';
-import {
-  SIDEBAR_ACTIONS,
-  SessionActionItems,
-  runSessionCommand,
-  sessionActions,
-  sessionMenuCloseAutoFocus,
-} from './session-actions';
+import { sessionMenuCloseAutoFocus } from './after-menu';
+import { SESSION_ACTIONS, sessionActions } from './session-actions';
+import { runSessionCommand } from './session-commands';
+import { SessionActionItems } from './SessionActionItems';
 
 const LINE_FILL: Readonly<Record<ContextLevel, string>> = {
   normal: 'bg-foreground/30',
@@ -332,7 +329,7 @@ export const SessionRow = memo(function SessionRow({
   const later = useLaterPromptTexts(summary.laterPromptAt, summary.laterPromptsHeld, now);
   const detailsAfterBadges = showPath || branch !== null || model !== null;
   const actions =
-    contextOpen || menuOpen ? sessionActions(SIDEBAR_ACTIONS, sessionKey, summary, 'sidebar') : [];
+    contextOpen || menuOpen ? sessionActions(SESSION_ACTIONS, sessionKey, summary, 'sidebar') : [];
   const unavailable = hostAvailability !== 'available';
   const hostStatus =
     unavailable && hostName !== null

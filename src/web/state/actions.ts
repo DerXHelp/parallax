@@ -17,7 +17,8 @@ const inFlight = new Map<string, Promise<boolean>>();
 /**
  * "Load earlier" (A.2): asks for items before the oldest loaded one of the current conversation
  * and merges them with `mergeItems` (@shared/sync) – existing items win. Resolves true if items were
- * added; false if nothing is earlier, the view is missing or the conversation changed meanwhile.
+ * added; false if nothing is earlier, the view is missing, or the conversation or its oldest loaded item
+ * changed meanwhile.
  * Concurrent calls for the same session share one request. Rejects with ClientCommandError.
  */
 export function loadEarlier(
@@ -46,6 +47,9 @@ export function loadEarlier(
     .then((result) => {
       const current = store.getState().sessions[sessionKey]?.view ?? null;
       if (current?.conversationId !== view.conversationId) return false;
+      // WP-167: a snapshot meanwhile (reconnect) may start later – the answer fits only in front of the
+      // item it was asked for, else a hole between them would stay unnoticed.
+      if (current.items[0]?.id !== oldest.id) return false;
       updateSession(store, sessionKey, () => ({
         view: { ...current, items: mergeItems(current.items, result.items), hasEarlier: result.hasEarlier },
       }));

@@ -5,6 +5,7 @@ import type { ErrorPayload } from '@shared/errors';
 import type { SideQuestionItem, TranscriptItem } from '@shared/model';
 import { tError, useT, type TranslationKey } from '@web/i18n';
 import { focusElement } from '@web/lib/return-focus';
+import { sessionTitle } from '@web/lib/session-title';
 import { errorPayloadOf, getConnection } from '@web/state/connection';
 import {
   selectSessionRecord,
@@ -15,15 +16,15 @@ import {
   useSummarySelector,
 } from '@web/state/hooks';
 import { showErrorNotice, showTextNotice } from '@web/state/notices';
-import { setSelectedSession } from '@web/state/selection';
 import { clientStore } from '@web/state/store';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@web/ui/popover';
 import { Spinner } from '@web/ui/spinner';
 import { Textarea } from '@web/ui/textarea';
+import { openSession } from '../composer-focus';
 import { useFeatureSlots } from '../slots';
-import { sessionFocusTarget } from './focus';
+import { sessionFocusTarget, type SessionFocusPlace } from './focus';
 import { closeQuickAsk } from './quick-ask';
 
 /**
@@ -63,7 +64,8 @@ function notifyAnswer(sessionKey: string, item: SideQuestionItem): void {
       showTextNotice(key ?? 'navigation.quickAsk.unavailable', undefined, { sessionKey, id, tone: 'error' });
     return;
   }
-  const title = selectSummary(clientStore.getState(), sessionKey)?.title ?? '';
+  const summary = selectSummary(clientStore.getState(), sessionKey);
+  const title = summary === null ? '' : sessionTitle(summary);
   const text = (item.response ?? '').replace(/\s+/g, ' ').trim();
   if (item.synthetic || text === '') {
     showTextNotice('navigation.quickAsk.noAnswer', undefined, { sessionKey, id });
@@ -106,12 +108,15 @@ export function watchQuickAnswers(sessionKey: string, itemIds: readonly string[]
   check();
 }
 
-/** The row of the session in the sidebar (a virtual anchor: the row may re-render or move). */
-function rowAnchor(sessionKey: string): { current: { getBoundingClientRect: () => DOMRect } } {
+/** The row or the header's "…" it was opened from (a virtual anchor: the row may re-render or move). */
+function placeAnchor(
+  sessionKey: string,
+  place: SessionFocusPlace,
+): { current: { getBoundingClientRect: () => DOMRect } } {
   return {
     current: {
       getBoundingClientRect: () =>
-        document.querySelector(`[data-session-row="${sessionKey}"]`)?.getBoundingClientRect() ??
+        sessionFocusTarget(sessionKey, place)?.getBoundingClientRect() ??
         new DOMRect(window.innerWidth / 2, 64, 0, 0),
     },
   };
@@ -171,13 +176,21 @@ function Entry({ item, sessionKey }: { item: SideQuestionItem; sessionKey: strin
   );
 }
 
+const selectTitle = (summary: { title: string; cwd: string }) => sessionTitle(summary);
+
 const isSide = (item: TranscriptItem | null): item is SideQuestionItem => item?.kind === 'side_question';
 
-export function QuickAskPopover({ sessionKey }: { sessionKey: string }) {
+export function QuickAskPopover({
+  sessionKey,
+  place = 'sidebar',
+}: {
+  sessionKey: string;
+  place?: SessionFocusPlace;
+}) {
   const t = useT();
   useSessionSubscription(sessionKey);
-  const title = useSummarySelector(sessionKey, (s) => s.title, '');
-  const [anchor] = useState(() => rowAnchor(sessionKey));
+  const title = useSummarySelector(sessionKey, selectTitle, '');
+  const [anchor] = useState(() => placeAnchor(sessionKey, place));
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorPayload | null>(null);
@@ -185,6 +198,7 @@ export function QuickAskPopover({ sessionKey }: { sessionKey: string }) {
   const items = useItems(sessionKey, ids).filter(isSide);
   const idsRef = useRef<readonly string[]>([]);
   const mountedRef = useRef(true);
+  const opened = useRef(false);
   const entryId = parseSessionKey(sessionKey)?.entryId;
   const threadId = ids[0] ?? null;
   const pending = items.some((item) => item.status === 'pending');
@@ -253,7 +267,9 @@ export function QuickAskPopover({ sessionKey }: { sessionKey: string }) {
         className="grid max-h-[80vh] w-96 max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          focusElement(sessionFocusTarget(sessionKey, 'sidebar'));
+          // "Open session": the focus goes into the session instead (openSession).
+          if (opened.current) return;
+          focusElement(sessionFocusTarget(sessionKey, place));
         }}
       >
         <div className="grid gap-0.5">
@@ -291,8 +307,9 @@ export function QuickAskPopover({ sessionKey }: { sessionKey: string }) {
             variant="ghost"
             data-action="quick-ask-open"
             onClick={() => {
-              setSelectedSession(sessionKey);
+              opened.current = true;
               closeQuickAsk();
+              openSession(sessionKey);
             }}
           >
             {t('navigation.quickAsk.open')}

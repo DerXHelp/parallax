@@ -18,7 +18,7 @@ import { startScenario, type RunningScenario } from '@web/playground/PlaygroundS
 import { resetClientStore } from '@web/state/store';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { NavigationLayer } from '../navigation/NavigationLayer';
-import { HEADER_ACTIONS, SIDEBAR_ACTIONS, sessionActions } from '../navigation/session-actions';
+import { SESSION_ACTIONS, sessionActions } from '../navigation/session-actions';
 import { registerShellRequestHandler, requestShell, type ShellRequest } from '../requests';
 import { de } from './i18n/de';
 import { en } from './i18n/en';
@@ -144,12 +144,11 @@ describe('"Output style…" in the header menu (WP-70)', () => {
     ).toBe(false);
   });
 
-  it('header only, off for archived/external sessions; "Sign in" only for REMOTE_CONTROL_AUTH', () => {
+  it('in the menu of a session (WP-167: the same one everywhere), off for archived/external sessions; "Sign in" only for REMOTE_CONTROL_AUTH', () => {
     const key = makeSessionKey(LOCAL_HOST_ID, SAMPLE_IDS.entry);
-    expect(HEADER_ACTIONS).toContain('outputStyle');
-    expect(SIDEBAR_ACTIONS).not.toContain('outputStyle');
+    expect(SESSION_ACTIONS).toContain('outputStyle');
     const find = (summary = sampleSummary(), id = 'outputStyle') =>
-      sessionActions(HEADER_ACTIONS, key, summary, 'header').find((action) => action?.id === id);
+      sessionActions(SESSION_ACTIONS, key, summary, 'header').find((action) => action?.id === id);
     expect(find()?.disabled).toBe(false);
     expect(find(sampleSummary({ archived: true }))?.disabled).toBe(true);
     expect(

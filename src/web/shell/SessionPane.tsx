@@ -1,14 +1,16 @@
 import { memo, useEffect, useState } from 'react';
-import { parseSessionKey } from '@shared/common';
+import { LOCAL_HOST_ID, parseSessionKey } from '@shared/common';
 import { useI18n, useT } from '@web/i18n';
 import { sessionTitle } from '@web/lib/session-title';
 import {
+  useHostState,
   useSelectedSession,
   useSessionHidden,
   useSessionMeta,
   useSummariesLoaded,
   useSummarySelector,
 } from '@web/state/hooks';
+import { hostIdOf, useHostLabels } from '@web/state/hosts';
 import { getSelectedSession } from '@web/state/selection';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
@@ -30,6 +32,39 @@ function TranscriptSkeleton() {
       <Skeleton className="h-16 w-2/3" />
       <Skeleton className="h-4 w-1/2" />
       <Skeleton className="h-24 w-3/4" />
+    </div>
+  );
+}
+
+/**
+ * WP-167: the sessions of the session's computer are not there yet. This computer or one that is just
+ * connecting: the skeleton. A computer that cannot be reached, or is no longer coupled, never sends them:
+ * say so, with the way back.
+ */
+function LoadingPane({ sessionKey, onBack }: { sessionKey: string; onBack: () => void }) {
+  const t = useT();
+  const hostId = hostIdOf(sessionKey) ?? LOCAL_HOST_ID;
+  const host = useHostLabels().get(hostId);
+  const hostsKnown = useHostState() !== null;
+  if (hostId === LOCAL_HOST_ID || !hostsKnown) return <TranscriptSkeleton />;
+  if (host?.availability === 'available' || host?.availability === 'connecting')
+    return <TranscriptSkeleton />;
+  const back = (
+    <Button size="sm" variant="outline" onClick={onBack}>
+      {t('shell.session.backToOverview')}
+    </Button>
+  );
+  if (host === undefined) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <Alert tone="warning" className="max-w-md" title={t('shell.session.hostUnknown')} actions={back} />
+      </div>
+    );
+  }
+  return (
+    <div data-slot="session-host-unavailable" className="flex h-full flex-col">
+      <HostBanner sessionKey={sessionKey} />
+      <div className="flex flex-1 items-center justify-center p-6">{back}</div>
     </div>
   );
 }
@@ -144,7 +179,16 @@ export function SessionPane({ sessionKey }: { sessionKey: string }) {
   }
 
   if (title === null) {
-    if (!summariesLoaded) return <TranscriptSkeleton />;
+    if (!summariesLoaded) {
+      return (
+        <LoadingPane
+          sessionKey={sessionKey}
+          onBack={() => {
+            select(null);
+          }}
+        />
+      );
+    }
     return (
       <div className="flex h-full items-center justify-center p-6">
         <Alert
@@ -171,8 +215,10 @@ export function SessionPane({ sessionKey }: { sessionKey: string }) {
     <section
       aria-label={title}
       data-session-key={sessionKey}
+      // Focusable by script only: a session without a message field (composer-focus.ts, WP-167).
+      tabIndex={-1}
       data-drop-zone={acceptsDrop ? 'true' : undefined}
-      className="relative flex h-full min-h-0 flex-col"
+      className="relative flex h-full min-h-0 flex-col outline-none"
       {...drop.handlers}
     >
       {drop.dragging ? <SessionDropOverlay /> : null}

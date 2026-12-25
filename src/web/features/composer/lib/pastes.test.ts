@@ -9,6 +9,7 @@ import {
   expandPrompt,
   insertAt,
   isLargePaste,
+  joinDrafts,
   lineCount,
   nextPasteId,
   normalizePastedText,
@@ -187,5 +188,38 @@ more`;
 
   it('no pastes: the text stays', () => {
     expect(collapsePastes('plain', [], token)).toEqual({ text: 'plain', pastes: [] });
+  });
+});
+
+describe('joinDrafts (WP-167)', () => {
+  const makeToken = (id: number) => `[#${String(id)}]`;
+  const chip = (id: number, text: string): DraftPaste => ({ id, token: makeToken(id), text });
+
+  it('the second draft follows as a paragraph, its chips are numbered on', () => {
+    const joined = joinDrafts(
+      { text: 'see [#1] ', pastes: [chip(1, 'one'), chip(5, 'token deleted')] },
+      { text: '[#2] then [#1], [#2]', pastes: [chip(1, 'uno'), chip(2, 'dos')] },
+      makeToken,
+    );
+    expect(joined.text).toBe('see [#1]\n\n[#2] then [#3], [#2]');
+    expect(joined.pastes).toEqual([chip(1, 'one'), chip(2, 'dos'), chip(3, 'uno')]);
+    expect(expandPastes(joined.text, joined.pastes).pastes).toEqual(['one', 'dos', 'uno']);
+  });
+
+  it('an empty side changes nothing on the other', () => {
+    const draft = { text: 'a [#3]', pastes: [chip(3, 'x')] };
+    expect(joinDrafts({ text: '', pastes: [] }, draft, makeToken)).toEqual(draft);
+    expect(joinDrafts(draft, { text: ' ', pastes: [] }, makeToken)).toEqual(draft);
+  });
+
+  it('beyond the limit of chips the text itself goes into the field', () => {
+    const many = Array.from({ length: LIMITS.pastesMax }, (_, i) => chip(i + 1, `p${String(i + 1)}`));
+    const joined = joinDrafts(
+      { text: many.map((paste) => paste.token).join(' '), pastes: many },
+      { text: 'and [#1]', pastes: [chip(1, 'the rest')] },
+      makeToken,
+    );
+    expect(joined.pastes).toHaveLength(LIMITS.pastesMax);
+    expect(joined.text.endsWith('\n\nand the rest')).toBe(true);
   });
 });

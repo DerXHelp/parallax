@@ -12,7 +12,7 @@ import { AppShell } from '../AppShell';
 import { closeNewSession } from '../NewSessionDialog';
 import { registerShellRequestHandler } from '../requests';
 import { resetRename } from '../navigation/rename';
-import { HEADER_ACTIONS, SIDEBAR_ACTIONS, sessionActions } from '../navigation/session-actions';
+import { SESSION_ACTIONS, sessionActions } from '../navigation/session-actions';
 import { resetSidebarView } from '../navigation/sidebar-view';
 import { DEMO_HOST_KEYS, DEMO_HOSTS, startHostsDemo, type RunningHostsDemo } from './hosts-demo';
 
@@ -44,7 +44,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-function ids(sessionKey: string, slots = SIDEBAR_ACTIONS): string[] {
+function ids(sessionKey: string): string[] {
   const summary = sampleSummary({
     entryId: parseSessionKey(sessionKey)?.entryId,
     sessionId: 'a1b2c3d4-0000-4000-8000-000000000001',
@@ -55,7 +55,7 @@ function ids(sessionKey: string, slots = SIDEBAR_ACTIONS): string[] {
       error: makeError('REMOTE_CONTROL_AUTH'),
     },
   });
-  return sessionActions(slots, sessionKey, summary, 'sidebar').flatMap((action) =>
+  return sessionActions(SESSION_ACTIONS, sessionKey, summary, 'sidebar').flatMap((action) =>
     action === null ? [] : [action.id],
   );
 }
@@ -83,8 +83,6 @@ describe('actions of a shared session', () => {
       expect(shared, id).not.toContain(id);
     }
     expect(shared).toEqual(local.filter((id) => !onlyLocal.includes(id)));
-    expect(ids(DEMO_HOST_KEYS.pipeline, HEADER_ACTIONS)).not.toContain('openFolder');
-    expect(ids(DEMO_HOST_KEYS.pipeline, HEADER_ACTIONS)).not.toContain('openShell');
   });
 
   it('refuses commands the other computer would refuse before sending them', async () => {

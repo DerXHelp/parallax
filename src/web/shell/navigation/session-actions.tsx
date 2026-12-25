@@ -29,60 +29,66 @@ import {
   TerminalIcon,
   type LucideIcon,
 } from 'lucide-react';
-import { Fragment, useEffect, useMemo } from 'react';
-import { useStore } from 'zustand';
-import { createStore } from 'zustand/vanilla';
-import { LOCAL_HOST_ID, parseSessionKey, type EntryId, type HostId, type TerminalId } from '@shared/common';
-import { makeError } from '@shared/errors';
-import { liveWorktree, shellKindSchema, type SessionSummary, type ShellKind } from '@shared/model';
-import type { Command, CommandName } from '@shared/protocol';
-import { t as translateNow, useT, type TranslationKey } from '@web/i18n';
-import { copyText } from '@web/lib/clipboard';
-import { focusElement, focusedElement } from '@web/lib/return-focus';
+import { LOCAL_HOST_ID, parseSessionKey } from '@shared/common';
+import type { SessionSummary } from '@shared/model';
+import type { CommandName } from '@shared/protocol';
+import type { TranslationKey } from '@web/i18n';
 import { sessionProjectPath } from '@web/lib/session-order';
-import { effectiveShell, shellChoices } from '@web/lib/shells';
 import { openClaudeSessionUrl, openSessionWindow } from '@web/lib/windows';
 import { errorPayloadOf } from '@web/state/connection';
 import { selectCanEditFavorites, selectCanEditFolderIcons, selectFavorites } from '@web/state/favorites';
-import { sendCommand } from '@web/state/hooks';
-import { getSessionCapabilities, getSessionPaths, selectHostFlavor } from '@web/state/host-platform';
-import {
-  canSendTo,
-  selectSessionFeature,
-  selectTerminalAvailable,
-  sendHostCommand,
-  sessionAllows,
-} from '@web/state/hosts';
-import { showErrorNotice, showTextNotice } from '@web/state/notices';
-import { selectSettings } from '@web/state/settings';
+import { getSessionCapabilities, getSessionPaths } from '@web/state/host-platform';
+import { selectSessionFeature, selectTerminalAvailable, sessionAllows } from '@web/state/hosts';
+import { showErrorNotice } from '@web/state/notices';
 import { clientStore } from '@web/state/store';
-import {
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-} from '@web/ui/context-menu';
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@web/ui/dropdown-menu';
 import { editFavorite, editFolderIcon } from '../favorites/favorite-requests';
-import { openNewSession } from '../NewSessionDialog';
 import { requestShell } from '../requests';
-import { closeSidePanel, getSidePanelTab, openSidePanel } from '../side-panel/state';
-import { shortcutKeyLabels } from '../shortcuts';
-import { sessionFocusTarget } from './focus';
-import { isHandoffPending, openExternalConsole, trackHandoff } from './handoff';
+import { runAfterMenu } from './after-menu';
+import { isHandoffPending, openExternalConsole } from './handoff';
 import { openQuickAsk } from './quick-ask';
 import { copyRemoteLink, remoteLinkOf } from './remote-control';
-import { requestRemoveSession } from './remove-session';
-import { startRenameAfterMenu, takePendingRename, type RenamePlace } from './rename';
+import { startRenameAfterMenu, type RenamePlace } from './rename';
+import { archiveSession, requestRemove } from './session-archive';
+import {
+  copyConsoleCommand,
+  hasProcess,
+  hostOfSession,
+  isLocalSession,
+  newSessionIn,
+  openFolderInExplorer,
+  runSessionCommand,
+} from './session-commands';
+import {
+  defaultShell,
+  OPEN_SHELL_KEYS,
+  openShellIn,
+  SHELL_LABELS,
+  sessionShellChoices,
+} from './session-shells';
+import {
+  continueInTerminal,
+  OPEN_TERMINAL_KEYS,
+  openTerminalPanel,
+  showSessionTerminal,
+} from './session-terminal';
+
+// One address for the other areas and the tests; inside this folder the parts are imported directly (WP-167).
+export { runAfterMenu, sessionMenuCloseAutoFocus } from './after-menu';
+export { hasProcess, isLocalSession, newSessionIn, openFolderInExplorer } from './session-commands';
+export { resetHostShells, useSessionShells } from './session-shells';
+export {
+  clearTerminalOpenRequest,
+  clearTerminalTarget,
+  openTerminalPanel,
+  requestTerminalOpen,
+  requestTerminalTarget,
+  resetTerminalOpenRequests,
+  resetTerminalTargets,
+  showSessionTerminal,
+  useTerminalOpenRequest,
+  useTerminalTarget,
+} from './session-terminal';
+export type { TerminalOpenMode } from './session-terminal';
 
 /**
  * The actions of one session (WP-35 §3, §8): one definition for the sidebar context menu, the "…"
@@ -156,18 +162,22 @@ export interface SessionSubAction {
 }
 
 /**
- * Sidebar context menu and the "…" menu of a row (order of WP-35 §3; WP-58: + open folder; WP-63:
- * + remove; WP-64: + Remote Control; WP-65: + generate title again; WP-66: + quick question; WP-105:
- * + continue in terminal; WP-115: + mark as unread/read after "Pin"; WP-119: + favorite; WP-128: + folder
- * icon).
+ * The one menu of a session (WP-167): the row's context menu, its "…" and the header's "…" show the same
+ * entries in the same order, so a way learned in one place works in the others. First the question that
+ * needs no switch, then what the session is called and tells about itself, its folder, its process, Remote
+ * Control, and at the end what takes it out of the list.
  */
-export const SIDEBAR_ACTIONS: readonly SessionActionSlot[] = [
+export const SESSION_ACTIONS: readonly SessionActionSlot[] = [
   'quickAsk',
   'separator',
   'rename',
   'regenerateTitle',
   'pin',
   'unread',
+  'conversations',
+  'sessionInfo',
+  'outputStyle',
+  'separator',
   'openWindow',
   'openFolder',
   'openTerminal',
@@ -189,523 +199,6 @@ export const SIDEBAR_ACTIONS: readonly SessionActionSlot[] = [
   'archive',
   'remove',
 ];
-
-/**
- * Header menu (WP-35 §8; WP-58: + open folder; WP-63: + remove; WP-64: + Remote Control; WP-65: + title;
- * WP-70: + output style, sign in; WP-105: + continue in terminal; WP-115: + mark as unread before
- * "Put to sleep" – "come back to this later"; WP-119: + favorite; WP-128: + folder icon).
- */
-export const HEADER_ACTIONS: readonly SessionActionSlot[] = [
-  'conversations',
-  'sessionInfo',
-  'outputStyle',
-  'rename',
-  'regenerateTitle',
-  'separator',
-  'openWindow',
-  'openFolder',
-  'openTerminal',
-  'openShell',
-  'openExternal',
-  'openInTerminal',
-  'copyConsoleCommand',
-  'favorite',
-  'folderIcon',
-  'separator',
-  'signIn',
-  'remoteControl',
-  'openRemote',
-  'copyRemoteLink',
-  'separator',
-  'unread',
-  'sleep',
-  'archive',
-  'remove',
-];
-
-/** Fire-and-forget command of a menu action; a refusal becomes a notice of that session. */
-export function runSessionCommand(sessionKey: string, cmd: Command): void {
-  sendCommand(sessionKey, cmd).catch((error: unknown) => {
-    showErrorNotice(errorPayloadOf(error), { sessionKey });
-  });
-}
-
-/** "Copy console command" (ADR-104): the PowerShell line to the clipboard + the two-writers warning. */
-export function copyConsoleCommand(sessionKey: string, summary: SessionSummary): void {
-  sendCommand(sessionKey, { name: 'session.consoleCommand', entryId: summary.entryId })
-    .then(async (result) => {
-      const copied = await copyText(result.command);
-      if (copied) {
-        showTextNotice('navigation.console.copied', undefined, {
-          tone: 'warning',
-          id: 'navigation-console',
-          durationMs: 15_000,
-        });
-      } else {
-        showTextNotice('navigation.console.copyFailed', undefined, {
-          tone: 'error',
-          id: 'navigation-console',
-        });
-      }
-    })
-    .catch((error: unknown) => {
-      showErrorNotice(errorPayloadOf(error), { sessionKey });
-    });
-}
-
-/**
- * "New session in this project…": the dialog of WP-36 pre-filled. `openNewSession` asks the
- * request channel itself and, without a mounted dialog, keeps the folder for its next opening
- * (WP-40: the former fallback `openNewSession()` lost the folder). WP-80: on the folder's computer
- * (`hostId`, default this computer).
- */
-export function newSessionIn(cwd: string, hostId: HostId = LOCAL_HOST_ID): void {
-  openNewSession(hostId === LOCAL_HOST_ID ? { cwd } : { cwd, hostId });
-}
-
-/**
- * "Open folder in Explorer" (WP-58, ADR-144): `file.open {target: 'explorer', path: cwd}` – the
- * `cwd` string exactly as stored; the server checks the path and starts Explorer (only on the local
- * host). A refusal (`OPEN_FAILED`, `PATH_NOT_ALLOWED`, `FILE_NOT_FOUND` …) becomes a notice.
- * Defence in depth (R5W-10, C.10): a `cwd` that the rules of the session's host reject (Windows: UNC,
- * device, ADS …; Linux: relative, `/proc` … – WP-104) is never sent – the same notice as the server's
- * refusal instead. WP-104: on Linux the file manager of the desktop (`capabilities.fileManager`).
- */
-export function openFolderInExplorer(sessionKey: string, summary: SessionSummary): void {
-  if (getSessionPaths(sessionKey).issue(summary.cwd) !== null) {
-    showErrorNotice(makeError('PATH_REJECTED'), { sessionKey });
-    return;
-  }
-  runSessionCommand(sessionKey, {
-    name: 'file.open',
-    entryId: summary.entryId,
-    path: summary.cwd,
-    target: 'explorer',
-    line: null,
-    col: null,
-  });
-}
-
-/** WP-97: "Open shell in folder" with the default shell (help `?`, menu hint). */
-export const OPEN_SHELL_KEYS = 'Alt+K';
-
-/** Menu text of each shell (WP-97). */
-export const SHELL_LABELS: Readonly<Record<ShellKind, TranslationKey>> = {
-  cmd: 'navigation.shells.cmd',
-  powershell: 'navigation.shells.powershell',
-  gitbash: 'navigation.shells.gitbash',
-  login: 'navigation.shells.login',
-  bash: 'navigation.shells.bash',
-  zsh: 'navigation.shells.zsh',
-  fish: 'navigation.shells.fish',
-  pwsh: 'navigation.shells.pwsh',
-};
-
-// ---- Shells of a host (WP-105: `shell.detect` of a Linux host, cached per host) ----
-
-/** A detection answer is used this long before the next menu or panel asks again. */
-export const SHELL_DETECT_TTL_MS = 60_000;
-/** After a failed detection the next attempt waits this long (the kinds of the platform meanwhile). */
-const SHELL_DETECT_RETRY_MS = 10_000;
-
-interface HostShells {
-  /** `shell.detect.shells`; null = not known (the detection failed). */
-  shells: readonly ShellKind[] | null;
-  /** When the answer (or the failure) arrived (`Date.now()`). */
-  at: number;
-}
-
-const hostShellStore = createStore<{ byHost: Readonly<Partial<Record<HostId, HostShells>>> }>(() => ({
-  byHost: {},
-}));
-const detecting = new Set<HostId>();
-
-function hostOfSession(sessionKey: string | null): HostId {
-  if (sessionKey === null) return LOCAL_HOST_ID;
-  return parseSessionKey(sessionKey)?.hostId ?? LOCAL_HOST_ID;
-}
-
-/**
- * Asks a Linux host which shells it has (`shell.detect`, also over remote access – E3). A Windows host
- * always offers its three (its detection would only look for Git again), so it is never asked; a fresh
- * answer is reused for `SHELL_DETECT_TTL_MS`, one request per host at a time, failures stay quiet (the
- * menus keep the kinds of the platform).
- */
-export function detectHostShells(hostId: HostId): void {
-  if (selectHostFlavor(clientStore.getState(), hostId) !== 'posix') return;
-  if (detecting.has(hostId) || !canSendTo(hostId, 'shell.detect')) return;
-  const known = hostShellStore.getState().byHost[hostId];
-  const ttl = known?.shells === null ? SHELL_DETECT_RETRY_MS : SHELL_DETECT_TTL_MS;
-  if (known !== undefined && Date.now() - known.at < ttl) return;
-  detecting.add(hostId);
-  const store = (shells: readonly ShellKind[] | null) => {
-    hostShellStore.setState((state) => ({
-      byHost: { ...state.byHost, [hostId]: { shells: shells ?? known?.shells ?? null, at: Date.now() } },
-    }));
-  };
-  let request: Promise<{ shells: readonly ShellKind[] }>;
-  try {
-    request = sendHostCommand(hostId, { name: 'shell.detect' });
-  } catch {
-    request = Promise.reject(new Error('shell.detect could not be sent'));
-  }
-  request
-    .then(
-      (result) => {
-        store(result.shells);
-      },
-      () => {
-        store(null);
-      },
-    )
-    .finally(() => {
-      detecting.delete(hostId);
-    });
-}
-
-/** The detected shells of a host, null before an answer. */
-function detectedShells(hostId: HostId): readonly ShellKind[] | null {
-  return hostShellStore.getState().byHost[hostId]?.shells ?? null;
-}
-
-/** Tests: forget every detection. */
-export function resetHostShells(): void {
-  detecting.clear();
-  hostShellStore.setState({ byHost: {} });
-}
-
-/**
- * The shells offered for a session's computer (WP-104: by its platform; WP-105: a Linux computer's
- * detected list). Outside React (menus are built while rendering): asks the host in a microtask, so a
- * menu opened later shows the answer.
- */
-export function sessionShellChoices(sessionKey: string | null): readonly ShellKind[] {
-  const hostId = hostOfSession(sessionKey);
-  queueMicrotask(() => {
-    detectHostShells(hostId);
-  });
-  return shellChoices(getSessionPaths(sessionKey).flavor, detectedShells(hostId));
-}
-
-/** `sessionShellChoices` for components: re-renders when the platform or the detected list changes. */
-export function useSessionShells(sessionKey: string | null): readonly ShellKind[] {
-  const hostId = hostOfSession(sessionKey);
-  const flavor = useStore(clientStore, (state) => selectHostFlavor(state, hostId));
-  const detected = useStore(hostShellStore, (state) => state.byHost[hostId]?.shells ?? null);
-  useEffect(() => {
-    detectHostShells(hostId);
-  }, [hostId, flavor]);
-  return useMemo(() => shellChoices(flavor, detected), [flavor, detected]);
-}
-
-/**
- * The default shell of this computer's settings; WP-104: when the session's computer does not offer
- * it (a Windows setting on Linux, a shell that is not installed there), that computer's default.
- */
-export function defaultShell(sessionKey: string | null = null): ShellKind {
-  const setting = selectSettings(clientStore.getState()).console.defaultShell;
-  const flavor = getSessionPaths(sessionKey).flavor;
-  return effectiveShell(setting, flavor, shellChoices(flavor, detectedShells(hostOfSession(sessionKey))));
-}
-
-/**
- * A refusal of "Open shell" as a notice. WP-105: SHELL_NOT_FOUND of a Linux shell names that shell (the
- * error text speaks of Git for Windows, which is right only for Git Bash).
- */
-function showShellRefusal(sessionKey: string, error: unknown): void {
-  const payload = errorPayloadOf(error);
-  const shell = shellKindSchema.safeParse(payload.params.shell);
-  if (payload.code === 'SHELL_NOT_FOUND' && shell.success && shell.data !== 'gitbash') {
-    showTextNotice(
-      'navigation.shells.missing',
-      { shell: translateNow(SHELL_LABELS[shell.data]) },
-      { tone: 'warning', sessionKey },
-    );
-    return;
-  }
-  showErrorNotice(payload, { sessionKey });
-}
-
-/**
- * "Open shell in folder" (WP-97, ADR-238): `session.openShell {shell}` – the server opens cmd,
- * PowerShell or Git Bash as a window in the session's stored cwd (only on the local host). A
- * refusal (SHELL_NOT_FOUND, CWD_NOT_FOUND …) becomes a notice. Defence in depth like
- * `openFolderInExplorer`: a `cwd` that the host's rules reject is never sent.
- */
-export function openShellIn(
-  sessionKey: string,
-  summary: SessionSummary,
-  shell: ShellKind = defaultShell(sessionKey),
-): void {
-  if (getSessionPaths(sessionKey).issue(summary.cwd) !== null) {
-    showErrorNotice(makeError('PATH_REJECTED'), { sessionKey });
-    return;
-  }
-  sendCommand(sessionKey, { name: 'session.openShell', entryId: summary.entryId, shell }).catch(
-    (error: unknown) => {
-      showShellRefusal(sessionKey, error);
-    },
-  );
-}
-
-/** WP-99: "Terminal in panel" – opens the terminal tab of the side panel (help `?`, menu hint). */
-export const OPEN_TERMINAL_KEYS = 'Alt+T';
-
-/** WP-153: one more terminal with the default shell in the side panel (help `?`, menu hint). */
-export const NEW_TERMINAL_KEYS = 'Alt+Shift+T';
-
-/** Frames to wait for the terminal view (its lazy chunk loads on the first open). */
-const TERMINAL_FOCUS_FRAMES = 300;
-
-/**
- * Moves the focus into the active terminal of the session's terminal tab once it is rendered
- * (WP-99: `[data-slot="terminal-view"][data-active="true"]`, xterm's helper text area).
- */
-export function focusSessionTerminal(sessionKey: string, frames = TERMINAL_FOCUS_FRAMES): void {
-  const attempt = (left: number) => {
-    const pane = document.querySelector(`[data-session-key="${sessionKey}"]`);
-    const input = pane?.querySelector<HTMLTextAreaElement>(
-      '[data-slot="terminal-view"][data-active="true"] .xterm-helper-textarea',
-    );
-    if (input !== null && input !== undefined) {
-      input.focus();
-      return;
-    }
-    if (left > 0) {
-      requestAnimationFrame(() => {
-        attempt(left - 1);
-      });
-    }
-  };
-  requestAnimationFrame(() => {
-    attempt(frames);
-  });
-}
-
-/**
- * "Terminal in panel" (WP-99, ADR-239): the side panel at the tab `terminal`, focus in the active
- * terminal. Only for sessions whose computer has a pseudo console (`selectTerminalAvailable`); a no-op
- * otherwise. WP-153: the panel makes sure a terminal runs (`ensure`) – after the user closed every
- * terminal, opening it again starts the default shell instead of the empty state.
- */
-export function openTerminalPanel(sessionKey: string): void {
-  if (!selectTerminalAvailable(clientStore.getState(), sessionKey)) return;
-  requestTerminalOpen(sessionKey, 'ensure');
-  showTerminalTab(sessionKey);
-}
-
-/** The terminal tab of the session's side panel, focus in its active terminal (no start request). */
-function showTerminalTab(sessionKey: string): void {
-  if (!requestShell({ kind: 'sidePanel', sessionKey, tab: 'terminal' }))
-    openSidePanel(sessionKey, 'terminal');
-  focusSessionTerminal(sessionKey);
-}
-
-/**
- * WP-153: the terminal button of the header – opens the terminal tab (like `openTerminalPanel`) or, when
- * it shows, closes the panel (like the panel buttons, `toggleSidePanel` of `header-panels.tsx`, which
- * imports this module).
- */
-export function toggleTerminalPanel(sessionKey: string): void {
-  if (getSidePanelTab(sessionKey) !== 'terminal') {
-    openTerminalPanel(sessionKey);
-    return;
-  }
-  if (!requestShell({ kind: 'sidePanel', sessionKey, tab: null })) closeSidePanel(sessionKey);
-}
-
-/**
- * WP-153: one more terminal in the session's panel – `shell` or the default shell (Alt+Shift+T, the
- * header's menu). Opens the tab when it is closed; the panel shows the limit inline.
- */
-export function openNewTerminal(sessionKey: string, shell: ShellKind | null = null): void {
-  if (!selectTerminalAvailable(clientStore.getState(), sessionKey)) return;
-  requestTerminalOpen(sessionKey, 'new', shell);
-  openTerminalPanel(sessionKey);
-}
-
-// ---- WP-153: a terminal the panel should start (a request of the header, Alt+T, Alt+Shift+T) ----
-
-/** `ensure`: start one only when the session has none; `new`: always one more. */
-export type TerminalOpenMode = 'ensure' | 'new';
-
-/** A start the session's terminal panel should make; `shell` null = the default shell of the settings. */
-export interface TerminalOpenRequest {
-  mode: TerminalOpenMode;
-  shell: ShellKind | null;
-  token: number;
-}
-
-const terminalOpenStore = createStore<{ requests: Readonly<Partial<Record<string, TerminalOpenRequest>>> }>(
-  () => ({ requests: {} }),
-);
-let openTokens = 0;
-
-/**
- * Asks the session's terminal panel to start a terminal – now when it is mounted, else when it mounts
- * (the request then replaces its automatic first terminal). `ensure` never replaces a pending request:
- * any pending start already gives the session a terminal.
- */
-export function requestTerminalOpen(
-  sessionKey: string,
-  mode: TerminalOpenMode,
-  shell: ShellKind | null = null,
-): void {
-  if (mode === 'ensure' && terminalOpenStore.getState().requests[sessionKey] !== undefined) return;
-  const request: TerminalOpenRequest = { mode, shell, token: ++openTokens };
-  terminalOpenStore.setState((state) => ({ requests: { ...state.requests, [sessionKey]: request } }));
-}
-
-/** The pending start of a session's terminal panel (null = none). */
-export function useTerminalOpenRequest(sessionKey: string): TerminalOpenRequest | null {
-  return useStore(terminalOpenStore, (state) => state.requests[sessionKey] ?? null);
-}
-
-/** The panel took the request `token` (a newer request stays). */
-export function clearTerminalOpenRequest(sessionKey: string, token: number): void {
-  terminalOpenStore.setState((state) => {
-    if (state.requests[sessionKey]?.token !== token) return state;
-    return {
-      requests: Object.fromEntries(Object.entries(state.requests).filter(([key]) => key !== sessionKey)),
-    };
-  });
-}
-
-/** Tests: forget every start request. */
-export function resetTerminalOpenRequests(): void {
-  terminalOpenStore.setState({ requests: {} });
-}
-
-// ---- WP-105: a terminal the panel should show (the claude terminal of "Continue in terminal") ----
-
-/** The terminal a session's terminal panel should make active; `token` tells two requests apart. */
-export interface TerminalTarget {
-  terminalId: TerminalId;
-  token: number;
-}
-
-const terminalTargetStore = createStore<{ targets: Readonly<Partial<Record<string, TerminalTarget>>> }>(
-  () => ({ targets: {} }),
-);
-let targetTokens = 0;
-
-/**
- * Asks the session's terminal panel to make `terminalId` active and focus it – now when it is mounted,
- * else when it mounts. The panel (`features/terminal`) takes the target once the terminal is in its
- * list and clears it (`clearTerminalTarget`); a newer request replaces an older one.
- */
-export function requestTerminalTarget(sessionKey: string, terminalId: TerminalId): void {
-  const target: TerminalTarget = { terminalId, token: ++targetTokens };
-  terminalTargetStore.setState((state) => ({ targets: { ...state.targets, [sessionKey]: target } }));
-}
-
-/** The pending target of a session's terminal panel (null = none). */
-export function useTerminalTarget(sessionKey: string): TerminalTarget | null {
-  return useStore(terminalTargetStore, (state) => state.targets[sessionKey] ?? null);
-}
-
-/** The panel took the target `token` (a newer request stays). */
-export function clearTerminalTarget(sessionKey: string, token: number): void {
-  terminalTargetStore.setState((state) => {
-    if (state.targets[sessionKey]?.token !== token) return state;
-    return {
-      targets: Object.fromEntries(Object.entries(state.targets).filter(([key]) => key !== sessionKey)),
-    };
-  });
-}
-
-/** Tests: forget every target. */
-export function resetTerminalTargets(): void {
-  terminalTargetStore.setState({ targets: {} });
-}
-
-/**
- * The terminal panel of the session at `terminalId` ("Show terminal with claude"). WP-153: without a start
- * request – the panel may still have an empty list when the claude terminal is not pushed yet (relay).
- */
-export function showSessionTerminal(sessionKey: string, terminalId: TerminalId): void {
-  requestTerminalTarget(sessionKey, terminalId);
-  if (selectTerminalAvailable(clientStore.getState(), sessionKey)) showTerminalTab(sessionKey);
-}
-
-/**
- * "Continue in terminal" (WP-105, 102e): `session.openInTerminal` – the server ends the SDK process and
- * starts `claude --resume …` in an embedded terminal of the session's computer; the panel then opens
- * at that terminal. Tracked like the external console (`trackHandoff`): the composer sends nothing
- * until the server answered. Rejects with the refusal (the caller shows it).
- */
-export function continueInTerminal(sessionKey: string, entryId: EntryId): Promise<void> {
-  return trackHandoff(sessionKey, sendCommand(sessionKey, { name: 'session.openInTerminal', entryId })).then(
-    (result) => {
-      showSessionTerminal(sessionKey, result.terminalId);
-    },
-  );
-}
-
-/**
- * "Archive" / "Restore" of the menus. WP-115 (ADR-250): archiving a worktree session first asks the
- * cleanup dialog (shell request `worktree.cleanup`, WP-114) what happens to its worktree and branch –
- * the dialog archives then; nobody takes the request → archived as before. WP-142 (`/exit`):
- * `onArchived` runs once the session is archived (not after a failure or a cancelled dialog).
- */
-export function archiveSession(sessionKey: string, summary: SessionSummary, onArchived?: () => void): void {
-  if (
-    !summary.archived &&
-    liveWorktree(summary.worktree) !== null &&
-    requestShell({ kind: 'worktree.cleanup', sessionKey, then: 'archive', onDone: onArchived })
-  ) {
-    return;
-  }
-  const archived = !summary.archived;
-  sendCommand(sessionKey, { name: 'session.setArchived', entryId: summary.entryId, archived }).then(
-    () => {
-      if (archived) onArchived?.();
-    },
-    (error: unknown) => {
-      showErrorNotice(errorPayloadOf(error), { sessionKey });
-    },
-  );
-}
-
-/**
- * "Remove from Parallax…" of the menus. WP-115: a worktree session goes through the cleanup dialog
- * (`worktree.cleanup {then: 'remove'}`, WP-114), which removes the entry afterwards; nobody takes the
- * request → the confirmation dialog of WP-63 as before. WP-117 (CR5): a removed worktree
- * (`removedAt`) never asks again.
- */
-export function requestRemove(sessionKey: string, summary: SessionSummary): void {
-  if (
-    liveWorktree(summary.worktree) !== null &&
-    requestShell({ kind: 'worktree.cleanup', sessionKey, then: 'remove' })
-  ) {
-    return;
-  }
-  requestRemoveSession(sessionKey);
-}
-
-/** True for a session of the local host (Explorer, new window: only there). */
-export function isLocalSession(sessionKey: string): boolean {
-  return parseSessionKey(sessionKey)?.hostId === LOCAL_HOST_ID;
-}
-
-/** An action queued by a menu item for the moment its menu has closed (see sessionMenuCloseAutoFocus). */
-let afterMenu: { sessionKey: string; action: () => void } | null = null;
-
-/**
- * Runs `action` once the session's menu has closed and the focus is back on its "…" (header) or
- * row (sidebar) – for actions that move the focus themselves (opening the side panel: its opener
- * must be the "…" button, not the menu item that is gone by then). Only the next close of a menu
- * of the same session runs it; any other close drops it.
- */
-export function runAfterMenu(sessionKey: string, action: () => void): void {
-  afterMenu = { sessionKey, action };
-}
-
-/** A process runs (the only states where "Put to sleep" = `session.close` means anything). */
-export function hasProcess(summary: SessionSummary): boolean {
-  const { runState } = summary.status;
-  return runState === 'idle' || runState === 'working' || runState === 'starting';
-}
 
 /**
  * WP-80 (WP-75 §4.4, ADR-208): the command behind an action that only the session's own computer
@@ -746,7 +239,7 @@ function build(
         // After the menu closed: the popover then takes the focus and gives it back to the row.
         run: () => {
           runAfterMenu(sessionKey, () => {
-            openQuickAsk(sessionKey);
+            openQuickAsk(sessionKey, place);
           });
         },
       };
@@ -862,7 +355,7 @@ function build(
         icon: FolderPlusIcon,
         disabled: false,
         run: () => {
-          newSessionIn(summary.cwd, parseSessionKey(sessionKey)?.hostId ?? LOCAL_HOST_ID);
+          newSessionIn(sessionProjectPath(summary), parseSessionKey(sessionKey)?.hostId ?? LOCAL_HOST_ID);
         },
       };
     case 'sleep':
@@ -1114,139 +607,4 @@ export function sessionActions(
   }
   if (result.at(-1) === null) result.pop();
   return result;
-}
-
-/**
- * `onCloseAutoFocus` of every menu with session actions (`place`: where the menu belongs):
- * - a chosen "Rename" opens its field now and keeps the focus there (instead of Radix returning it
- *   to the menu trigger);
- * - an action queued with `runAfterMenu` runs now, after the focus went back to the session's "…"
- *   (header) or row (sidebar) – e.g. opening the side panel, which then returns the focus there;
- * - otherwise Radix returns the focus to the trigger – but the row's "…" exists only on hover or
- *   focus, and a pinned row has moved meanwhile: if the focus ended on `<body>`, it goes to the
- *   session's row (sidebar) or the header's "…" (V3-04 "Anheften"). A dialog the action opened
- *   keeps it.
- */
-export function sessionMenuCloseAutoFocus(sessionKey: string, place: RenamePlace): (event: Event) => void {
-  return (event) => {
-    if (takePendingRename()) {
-      event.preventDefault();
-      return;
-    }
-    const queued = afterMenu;
-    afterMenu = null;
-    if (queued?.sessionKey === sessionKey) {
-      event.preventDefault();
-      focusElement(sessionFocusTarget(sessionKey, place));
-      queued.action();
-      return;
-    }
-    // After Radix' own attempt (same task) and React's re-render of a moved row.
-    setTimeout(() => {
-      if (focusedElement() === null) focusElement(sessionFocusTarget(sessionKey, place));
-    }, 0);
-  };
-}
-
-/** Menu items of the actions, as context-menu or dropdown-menu items. */
-export function SessionActionItems({
-  actions,
-  kind,
-}: {
-  actions: readonly (SessionAction | null)[];
-  kind: 'context' | 'dropdown';
-}) {
-  const t = useT();
-  return (
-    <>
-      {actions.map((action, index) => {
-        if (action === null) {
-          return kind === 'context' ? (
-            <ContextMenuSeparator key={`separator-${String(index)}`} />
-          ) : (
-            <DropdownMenuSeparator key={`separator-${String(index)}`} />
-          );
-        }
-        const Icon = action.icon;
-        const hint = (keys: string | undefined) => {
-          if (keys === undefined) return null;
-          const text = shortcutKeyLabels(keys, t).join('+');
-          return kind === 'context' ? (
-            <ContextMenuShortcut>{text}</ContextMenuShortcut>
-          ) : (
-            <DropdownMenuShortcut>{text}</DropdownMenuShortcut>
-          );
-        };
-        const content = (
-          <>
-            <Icon aria-hidden />
-            {t(action.label)}
-            {hint(action.shortcut)}
-          </>
-        );
-        if (action.children !== undefined) {
-          const items = action.children.map((child) => {
-            const childContent = (
-              <>
-                {t(child.label)}
-                {child.badge === undefined ? null : (
-                  <span className="text-muted-foreground text-xs">{t(child.badge)}</span>
-                )}
-                {hint(child.shortcut)}
-              </>
-            );
-            return kind === 'context' ? (
-              <ContextMenuItem
-                key={child.id}
-                data-action={action.id}
-                data-choice={child.id}
-                disabled={child.disabled}
-                onSelect={child.run}
-              >
-                {childContent}
-              </ContextMenuItem>
-            ) : (
-              <DropdownMenuItem
-                key={child.id}
-                data-action={action.id}
-                data-choice={child.id}
-                disabled={child.disabled}
-                onSelect={child.run}
-              >
-                {childContent}
-              </DropdownMenuItem>
-            );
-          });
-          return kind === 'context' ? (
-            <ContextMenuSub key={action.id}>
-              <ContextMenuSubTrigger data-action={action.id} disabled={action.disabled}>
-                {content}
-              </ContextMenuSubTrigger>
-              <ContextMenuSubContent className="min-w-52">{items}</ContextMenuSubContent>
-            </ContextMenuSub>
-          ) : (
-            <DropdownMenuSub key={action.id}>
-              <DropdownMenuSubTrigger data-action={action.id} disabled={action.disabled}>
-                {content}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="min-w-52">{items}</DropdownMenuSubContent>
-            </DropdownMenuSub>
-          );
-        }
-        return (
-          <Fragment key={action.id}>
-            {kind === 'context' ? (
-              <ContextMenuItem data-action={action.id} disabled={action.disabled} onSelect={action.run}>
-                {content}
-              </ContextMenuItem>
-            ) : (
-              <DropdownMenuItem data-action={action.id} disabled={action.disabled} onSelect={action.run}>
-                {content}
-              </DropdownMenuItem>
-            )}
-          </Fragment>
-        );
-      })}
-    </>
-  );
 }

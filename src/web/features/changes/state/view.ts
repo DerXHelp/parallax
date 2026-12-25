@@ -16,6 +16,8 @@ export interface ChangesView {
   expanded: Readonly<Record<string, boolean>>;
   /** Paths picked for "Commit selected" (repository-relative, as git names them). */
   selected: readonly string[];
+  /** The commit message being typed (survives switching tabs and sessions, WP-167). */
+  message: string;
 }
 
 export const DEFAULT_CHANGES_VIEW: ChangesView = Object.freeze({
@@ -23,6 +25,7 @@ export const DEFAULT_CHANGES_VIEW: ChangesView = Object.freeze({
   onlySessionFiles: true,
   expanded: Object.freeze({}),
   selected: Object.freeze([]),
+  message: '',
 });
 
 /** File diffs open by default while the list has at most this many files. */
@@ -57,11 +60,30 @@ export function isFileExpanded(view: ChangesView, path: string, fileCount: numbe
   return view.expanded[path] ?? fileCount <= EXPAND_ALL_MAX_FILES;
 }
 
-export function setFileSelected(sessionKey: string, path: string, picked: boolean): void {
+/** A new choice by the user: picked paths outside `available` (gone or hidden) are dropped with it. */
+export function setFileSelected(
+  sessionKey: string,
+  path: string,
+  picked: boolean,
+  available: ReadonlySet<string>,
+): void {
   update(sessionKey, (view) => {
-    const rest = view.selected.filter((entry) => entry !== path);
+    const rest = view.selected.filter((entry) => entry !== path && available.has(entry));
     return { selected: picked ? [...rest, path] : rest };
   });
+}
+
+export function setSelection(sessionKey: string, selected: readonly string[]): void {
+  update(sessionKey, () => ({ selected }));
+}
+
+export function setCommitMessage(sessionKey: string, message: string): void {
+  update(sessionKey, () => ({ message }));
+}
+
+/** After a commit: the message is done, unless the user typed another one meanwhile. */
+export function commitMessageDone(sessionKey: string, committed: string): void {
+  update(sessionKey, (view) => (view.message === committed ? { message: '' } : {}));
 }
 
 export function clearSelection(sessionKey: string): void {

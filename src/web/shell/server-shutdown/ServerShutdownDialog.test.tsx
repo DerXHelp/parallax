@@ -10,7 +10,7 @@ import { deDictionary } from '@web/i18n/dictionary.de';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import { createHostConnection, registerConnection, unregisterConnection } from '@web/state/connection';
 import { FakeHost } from '@web/state/fake-host';
-import { resetClientStore } from '@web/state/store';
+import { clientStore, resetClientStore, updateHost } from '@web/state/store';
 import { createMemoryTransport } from '@web/state/transport';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { SettingsMenu } from '../SettingsMenu';
@@ -189,6 +189,48 @@ describe('"Stop server" (A.10: confirmation lists working and waiting sessions)'
     expect(within(dialog).queryByRole('heading', { name: /^Working/ })).toBeNull();
     expect(within(dialog).queryByRole('heading', { name: /^Waiting/ })).toBeNull();
     expect(within(dialog).queryByText('Quiet')).toBeNull();
+    expect(within(dialog).getByText('1 idle session (no running work) will be closed.')).toBeTruthy();
+  });
+
+  it('WP-167: working sessions of another computer go on – they are neither listed nor counted', async () => {
+    const transport = createMemoryTransport();
+    const host = new FakeHost({
+      transport,
+      summaries: [sampleSummary({ title: 'Quiet', status: sampleStatusFacts({ runState: 'idle' }) })],
+    });
+    const connection = createHostConnection({
+      hostId: LOCAL_HOST_ID,
+      createTransport: () => transport,
+      reload: () => undefined,
+    });
+    registerConnection(connection);
+    connection.start();
+    cleanup = () => {
+      unregisterConnection(LOCAL_HOST_ID);
+      host.dispose();
+    };
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <SettingsMenu />
+      </TooltipProvider>,
+    );
+    await waitFor(() => {
+      expect(connection.status()).toBe('open');
+    });
+    const other = sampleSummary({ title: 'Remote work', status: sampleStatusFacts({ runState: 'working' }) });
+    act(() => {
+      updateHost(clientStore, 'computer-b', () => ({
+        phase: 'open',
+        summaries: { [other.entryId]: other },
+        summariesLoaded: true,
+      }));
+    });
+    await openConfirmation(user);
+    const dialog = await screen.findByRole('dialog', { name: 'Stop the Parallax server?' });
+    expect(within(dialog).queryByRole('heading', { name: /^Working/ })).toBeNull();
+    expect(within(dialog).queryByRole('heading', { name: /^Waiting/ })).toBeNull();
+    expect(within(dialog).queryByText('Remote work')).toBeNull();
     expect(within(dialog).getByText('1 idle session (no running work) will be closed.')).toBeTruthy();
   });
 });

@@ -159,6 +159,14 @@ export function showsPermissionMode(
 }
 
 /**
+ * WP-167: the room the session line claims before the paths get theirs – its text (symbol included), at most
+ * 18 rem. A short line ("Thinking…") takes no more than it needs.
+ */
+export function lineBasis(text: string): string {
+  return `min(18rem, ${String(text.length + 3)}ch)`;
+}
+
+/**
  * Header line of a session pane (ADR-042: status only – mode, model and context are operated in
  * the composer): status (icon + text), title, badges (queue count = the only queue display next
  * to the transcript, ADR-041; compacting, retrying, expired decisions) and the facts at a glance
@@ -171,7 +179,7 @@ export function showsPermissionMode(
  * (live sentence / turn summary) after the badges – not in a compact bar or a narrow window.
  *
  * WP-147 (ADR-301): the running and failed tasks as chips after the badges (`header-tasks/`) – they
- * claim their natural width, the session line gets what is left. Priority when space runs out (flex-shrink
+ * claim their natural width, the session line up to 18 rem (WP-167), then what is left. Priority when space runs out (flex-shrink
  * 10^8 / 10^5 / 1): the paths shrink, then the chips go into "+N" and into a counter pill, the title shrinks
  * last (status text, session line and context hide by the width of the bar – container queries). Model and effort left the header (the
  * composer shows and switches them), the mode shows only when it differs from the normal one, the CLI
@@ -253,8 +261,12 @@ export const SessionHeader = memo(function SessionHeader({ sessionKey }: { sessi
             {t('shell.badges.expiredDecisions', { count: status.badges.expiredDecisions })}
           </Badge>
         ) : null}
-        {/* WP-147: the running and failed tasks take the free width; the session line gets the rest. */}
-        <HeaderTasks sessionKey={sessionKey}>
+        {/* WP-147: the running and failed tasks take the free width; WP-167: the session line goes before the
+            paths. */}
+        <HeaderTasks
+          sessionKey={sessionKey}
+          childrenBasis={compact || lineText === null ? undefined : lineBasis(lineText)}
+        >
           {compact || line === null ? null : (
             // The whole text in the native tooltip.
             <span

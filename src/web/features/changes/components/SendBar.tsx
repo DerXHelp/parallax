@@ -27,7 +27,9 @@ export function SendBar({
   const text = useMemo(() => buildReviewFeedback(open, t), [open, t]);
   const tooLong = text.length > LIMITS.promptChars;
   const [problem, setProblem] = useState<'noComposer' | 'markError' | null>(null);
-  const [done, setDone] = useState<number | null>(null);
+  /** The comments of the last send, until another one is open. */
+  const [done, setDone] = useState<ReadonlySet<ReviewComment['id']> | null>(null);
+  if (done !== null && open.some((comment) => !done.has(comment.id))) setDone(null);
 
   const send = () => {
     if (open.length === 0 || tooLong) return;
@@ -40,7 +42,7 @@ export function SendBar({
     const ids = open.map((comment) => comment.id);
     markReviewSent(sessionKey, ids).then(
       () => {
-        setDone(ids.length);
+        setDone(new Set(ids));
       },
       () => {
         setProblem('markError');
@@ -69,9 +71,9 @@ export function SendBar({
           role="status"
           data-slot="changes-send-status"
         >
-          {done === null
+          {done === null || open.length > 0
             ? t('changes.send.count', { count: open.length })
-            : t('changes.send.done', { count: done })}
+            : t('changes.send.done', { count: done.size })}
         </span>
         <Button
           size="sm"

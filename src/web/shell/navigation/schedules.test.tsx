@@ -20,6 +20,7 @@ import { registerShellRequestHandler, type ShellRequestOf } from '../requests';
 import { Sidebar } from '../Sidebar';
 import { SidebarFrame } from '../SidebarFrame';
 import { FeatureSlotsProvider, type FeatureSlots } from '../slots';
+import { LaterPromptBadge, ScheduleBadge } from './schedules';
 
 /**
  * WP-160 (§4.8, §4.9): the line of the plans at the top of the sidebar, the clock of the rail and the
@@ -239,9 +240,9 @@ describe('the clock of the rail', () => {
     act(() => {
       setLanguage('de');
     });
-    expect(clock()?.getAttribute('aria-label')).toBe('Pläne, 1 Problem');
+    expect(clock()?.getAttribute('aria-label')).toBe('Zeitpläne, 1 Problem');
     giveHost(LOCAL_HOST_ID, [plan(1, { problems: 2, lastRun: missed })]);
-    expect(clock()?.getAttribute('aria-label')).toBe('Pläne, 2 Probleme');
+    expect(clock()?.getAttribute('aria-label')).toBe('Zeitpläne, 2 Probleme');
   });
 });
 
@@ -320,7 +321,7 @@ describe('the badge of a run', () => {
     renderSidebar();
     expect(badgeOf(TODAY)).toBe('Geplant · 09:00');
     expect(badgeOf(FRIDAY)).toBe('Geplant · Fr 09:00');
-    expect(await detailOf(TODAY)).toBe('Plan „Check dependencies“, Termin Mo 14.12. 09:00');
+    expect(await detailOf(TODAY)).toBe('Zeitplan „Check dependencies“, Termin Mo 14.12. 09:00');
   });
 });
 
@@ -422,5 +423,21 @@ describe('WP-161: the badge of messages scheduled for later', () => {
     renderSidebar();
     expect(badgeOf(LATER)?.textContent).toBe('Nachricht · Di 09:00');
     expect(badgeOf(HELD)?.textContent).toBe('Nachricht angehalten');
+  });
+});
+
+describe('a narrow row (WP-167)', () => {
+  it('the badge gives way with an ellipsis, so the context value stays inside the row', () => {
+    render(
+      <>
+        <ScheduleBadge text="Scheduled · Fri 09:00" />
+        <LaterPromptBadge texts={{ badge: 'Message · Fri 09:00', held: false, details: [] }} />
+      </>,
+    );
+    for (const slot of ['row-scheduled', 'row-later-prompt']) {
+      const badge = document.querySelector(`[data-slot="${slot}"]`);
+      expect(badge?.classList.contains('shrink-0')).toBe(false);
+      expect(badge?.querySelector('.truncate')?.textContent).toContain('09:00');
+    }
   });
 });

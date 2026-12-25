@@ -241,7 +241,9 @@ export function ConsoleSection({
           />
         </>
       ) : null}
-      <p className="text-muted-foreground text-xs leading-relaxed">{t('preferences.console.environment')}</p>
+      <p className="text-muted-foreground pt-3.5 text-xs leading-relaxed">
+        {t('preferences.console.environment')}
+      </p>
     </SettingList>
   );
 }

@@ -101,6 +101,22 @@ describe('settings section "Files" (WP-58)', () => {
     expect(document.querySelector('[data-slot="editor-form"]')).toBeNull();
   });
 
+  it('a stored editor that is not installed does not count as chosen (WP-167)', async () => {
+    const scenario = await start({ preset: 'vscode', executable: null, args: [] });
+    const user = userEvent.setup();
+    const code = radio(/^Visual Studio Code/);
+    expect(code.getAttribute('aria-checked')).toBe('false');
+    expect(document.querySelector('[data-slot="editor-missing"]')?.textContent).toContain(
+      'No editor chosen yet',
+    );
+    expect(document.querySelector('[data-slot="editor-form"]')).toBeNull();
+    // Picked on purpose it shows as chosen, with the field for its own path.
+    await user.click(code);
+    expect(code.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('textbox', { name: 'Own path (optional)' })).toBeTruthy();
+    expect(updates(scenario)).toEqual([]);
+  });
+
   it('an own path for Notepad++ is saved with "Save editor"', async () => {
     const scenario = await start();
     const user = userEvent.setup();

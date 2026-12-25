@@ -314,6 +314,8 @@ describe('parseFileTarget (Markdown link targets)', () => {
     ['docs/guide', { path: 'docs/guide', kind: 'relative' }],
     ['LICENSE', { path: 'LICENSE', kind: 'relative' }],
     ['README.md#install', { path: 'README.md', line: null, kind: 'relative' }],
+    ['C:/work/C%23/a.ts', { path: 'C:/work/C#/a.ts', line: null, kind: 'drive' }],
+    ['docs/C%23.md#L3', { path: 'docs/C#.md', line: 3, kind: 'relative' }],
     ['src/a.ts?raw=1', { path: 'src/a.ts', kind: 'relative' }],
     ['file:///C:/Users/x/a.md', { path: 'C:/Users/x/a.md', kind: 'file_url', unsafe: false }],
     ['file://host/share/a.md', { kind: 'unc', unsafe: true }],

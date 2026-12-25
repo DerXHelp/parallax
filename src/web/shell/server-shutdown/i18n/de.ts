@@ -15,6 +15,10 @@ export const de: typeof en = {
     one: '{count} Session im Leerlauf (ohne laufende Arbeit) wird geschlossen.',
     other: '{count} Sessions im Leerlauf (ohne laufende Arbeit) werden geschlossen.',
   },
+  hidden: {
+    one: 'Auch {count} ausgeblendete laufende Session wird gestoppt.',
+    other: 'Auch {count} ausgeblendete laufende Sessions werden gestoppt.',
+  },
   nothingRunning: 'Keine Session läuft – es wird nichts unterbrochen.',
   confirm: 'Server beenden',
   stopping: 'Wird beendet…',

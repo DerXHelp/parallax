@@ -6,7 +6,16 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { EFFORT_LEVELS, type EffortLevel, type PermissionMode, type ProfileId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { ClaudeInstallStatus, Profile, ProfileIssue, ProfileSummary } from '@shared/model';
@@ -68,7 +77,8 @@ export interface ProfileEditorEvents {
 /**
  * Loads the complete profile (`profile.get` – the host state never contains env values) and shows
  * the form. Mounted anew per profile and after every save (key), so the form starts from the
- * server's state. WP-149: every command of the editor goes to the profiles' computer
+ * server's state. WP-167: saving names that state (`expectedUpdatedAt`); a profile changed elsewhere
+ * meanwhile is not overwritten without asking. WP-149: every command of the editor goes to the profiles' computer
  * (`useProfileHostId`).
  */
 export function SavedProfileEditor({
@@ -103,6 +113,11 @@ export function SavedProfileEditor({
     };
   }, [hostId, profileId, attempt]);
 
+  const reload = () => {
+    setLoaded(null);
+    setAttempt((value) => value + 1);
+  };
+
   if (loaded === null) {
     return (
       <div
@@ -120,14 +135,7 @@ export function SavedProfileEditor({
         tone="error"
         title={t('profiles.editor.loadFailed')}
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setLoaded(null);
-              setAttempt((value) => value + 1);
-            }}
-          >
+          <Button size="sm" variant="outline" onClick={reload}>
             {t('common.retry')}
           </Button>
         }
@@ -143,6 +151,10 @@ export function SavedProfileEditor({
       initialDraft={loaded.draft}
       initialIssues={loaded.issues}
       savedConfigDir={loaded.profile.configDir}
+      savedUpdatedAt={loaded.profile.updatedAt}
+      // Loaded again on request: the button that had the focus is gone.
+      focusName={attempt > 0}
+      onReload={reload}
       entryCount={summary?.entryCount ?? loaded.entryCount}
       builtin={loaded.profile.builtin}
       events={events}
@@ -194,6 +206,9 @@ function ProfileForm({
   initialDraft,
   initialIssues,
   savedConfigDir,
+  savedUpdatedAt = null,
+  focusName = false,
+  onReload,
   entryCount,
   builtin,
   events,
@@ -204,6 +219,12 @@ function ProfileForm({
   initialDraft: ProfileDraft;
   initialIssues: ProfileIssue[];
   savedConfigDir: string | null;
+  /** `updatedAt` of the loaded profile (`expectedUpdatedAt` of the save); null = a new one. */
+  savedUpdatedAt?: string | null;
+  /** The form takes the focus (name field) when it appears. */
+  focusName?: boolean;
+  /** Loads the server's state again, dropping the draft (after PROFILE_CHANGED). */
+  onReload?: () => void;
   entryCount: number;
   builtin: boolean;
   events: ProfileEditorEvents;
@@ -267,6 +288,10 @@ function ProfileForm({
     [draft, profileId, allowsBypass],
   );
   const currentKey = inputKey(built);
+  const latestKey = useRef(currentKey);
+  useLayoutEffect(() => {
+    latestKey.current = currentKey;
+  }, [currentKey]);
   const changed = draftKey(draft) !== baseline;
   /** Something to save: every new profile, a saved one only when changed. */
   const dirty = profileId === null || changed;
@@ -298,7 +323,10 @@ function ProfileForm({
     if (typeof results?.scrollIntoView === 'function') results.scrollIntoView({ block: 'nearest' });
   }, [testResult, actionError]);
 
-  /** `profile.validate` of the current draft; only the newest answer counts. */
+  /**
+   * `profile.validate` of the current draft; only the newest answer counts – and none once the draft
+   * went back to what the shown findings belong to (WP-167).
+   */
   const validateNow = (key: string) => {
     const input = built.input;
     if (input === null) return;
@@ -308,6 +336,10 @@ function ProfileForm({
     sendHostCommand(hostId, { name: 'profile.validate', profile: input }).then(
       (result) => {
         if (seq !== validateSeq.current) return;
+        if (key !== latestKey.current && latestKey.current === validatedKey.current) {
+          setChecking(false);
+          return;
+        }
         validatedKey.current = key;
         setValidation({ issues: result.issues, argRowIds });
         setChecking(false);
@@ -335,14 +367,19 @@ function ProfileForm({
     setDraft((current) => ({ ...current, ...next }));
   };
 
-  const save = async () => {
+  /** `overwrite`: "Save anyway" after PROFILE_CHANGED – without the state the draft started from. */
+  const save = async (overwrite = false) => {
     setAttempted(true);
     if (built.input === null || counts.error > 0 || busy !== null) return;
     const input = built.input;
     setBusy('save');
     setActionError(null);
     try {
-      const result = await sendHostCommand(hostId, { name: 'profile.save', profile: input });
+      const result = await sendHostCommand(hostId, {
+        name: 'profile.save',
+        profile: input,
+        ...(savedUpdatedAt === null || overwrite ? {} : { expectedUpdatedAt: savedUpdatedAt }),
+      });
       events.onSaved(result.profileId, input.name);
     } catch (caught) {
       const error = errorPayloadOf(caught);
@@ -463,6 +500,7 @@ function ProfileForm({
             id={ids.name}
             value={draft.name}
             maxLength={PROFILE_NAME_MAX}
+            autoFocus={focusName}
             autoComplete="off"
             placeholder={t('profiles.fields.namePlaceholder')}
             aria-invalid={nameProblems.length > 0 ? true : undefined}
@@ -745,7 +783,40 @@ function ProfileForm({
       {testResult === null && actionError === null ? null : (
         <div ref={resultsRef} data-slot="profile-results" className="grid gap-3">
           {testResult === null ? null : <TestResult claude={testResult} profileId={profileId} />}
-          {actionError === null ? null : (
+          {actionError?.code === 'PROFILE_CHANGED' ? (
+            <Alert
+              tone="warning"
+              role="alert"
+              data-slot="profile-changed"
+              title={tError(actionError)}
+              actions={
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-action="profile-reload"
+                    disabled={busy !== null}
+                    onClick={onReload}
+                  >
+                    {t('profiles.editor.reload')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-action="profile-save-anyway"
+                    disabled={busy !== null || counts.error > 0}
+                    onClick={() => {
+                      void save(true);
+                    }}
+                  >
+                    {t('profiles.editor.saveAnyway')}
+                  </Button>
+                </>
+              }
+            >
+              {t('profiles.editor.changedHint')}
+            </Alert>
+          ) : actionError === null ? null : (
             <Alert tone="error" data-slot="profile-action-error">
               {tError(actionError)}
             </Alert>

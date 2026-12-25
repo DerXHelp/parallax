@@ -198,6 +198,44 @@ export function convertPaste(text: string, paste: DraftPaste): { text: string; c
   return { text: next, caret: first < 0 ? next.length : first + paste.text.length };
 }
 
+/**
+ * Two drafts as one (a refused message comes back while the user already writes the next one): `front`,
+ * then `back` as a new paragraph. The chips of `back` are numbered after those of `front` (both began at
+ * #1); beyond `LIMITS.pastesMax` their texts go into the field, so nothing is lost.
+ */
+export function joinDrafts(
+  front: { text: string; pastes: readonly DraftPaste[] },
+  back: { text: string; pastes: readonly DraftPaste[] },
+  makeToken: (id: number, paste: string) => string,
+): { text: string; pastes: DraftPaste[] } {
+  const own = activePastes(front.text, front.pastes);
+  const other = activePastes(back.text, back.pastes);
+  if (front.text.trim() === '') return { text: back.text, pastes: other };
+  if (back.text.trim() === '') return { text: front.text, pastes: own };
+  const pastes = [...own];
+  const replacements = new Map<string, string>();
+  for (const paste of other) {
+    if (pastes.length >= LIMITS.pastesMax) {
+      replacements.set(paste.token, paste.text);
+      continue;
+    }
+    const id = nextPasteId(pastes);
+    const token = makeToken(id, paste.text);
+    replacements.set(paste.token, token);
+    pastes.push({ id, token, text: paste.text });
+  }
+  let text = back.text;
+  if (replacements.size > 0) {
+    // One pass: a new token may read like an old one.
+    const pattern = [...replacements.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegExp)
+      .join('|');
+    text = text.replace(new RegExp(pattern, 'g'), (token) => replacements.get(token) ?? token);
+  }
+  return { text: `${front.text.trimEnd()}\n\n${text}`, pastes };
+}
+
 /** Text and caret after inserting `insert` over the selection `[start, end)`. */
 export function insertAt(
   text: string,

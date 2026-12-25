@@ -30,6 +30,21 @@ export function effectiveModelOption(
   return models.find((model) => model.value === claudeModel) ?? currentModelOption(models, null);
 }
 
+const CLAUDE_MODEL_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/;
+
+/**
+ * Short name of a running model for the picker's button: the label of its row, else read from the id
+ * (`claude-haiku-5-5` → "Haiku 5.5"); any other id as it is.
+ */
+export function modelDisplayName(models: readonly ModelOption[] | null, id: string): string {
+  const row = models?.find((model) => model.value === id);
+  if (row !== undefined) return row.displayName;
+  const [, family, major, minor] = CLAUDE_MODEL_ID.exec(id) ?? [];
+  if (family === undefined || major === undefined) return id;
+  const version = minor === undefined ? major : `${major}.${minor}`;
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`;
+}
+
 /**
  * An alias of the CLI (`default`, `opus`, `sonnet[1m]`, `opusplan` …) rather than a full model id
  * (`claude-opus-4-8`, also with a provider prefix like `us.anthropic.claude-…`).

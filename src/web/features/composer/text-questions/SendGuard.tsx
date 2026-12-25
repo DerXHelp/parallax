@@ -58,10 +58,12 @@ export function SendGuardContent({
   const { t, tError } = useI18n();
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // The first choice that can act gets the focus – also when this chunk arrives after the opening.
+  // The first choice that can act gets the focus – also when this chunk arrives after the opening, and
+  // again after a failure (the disabled buttons dropped it).
   useLayoutEffect(() => {
+    if (busy) return;
     rootRef.current?.querySelector<HTMLButtonElement>('[data-action^="guard-"]:not(:disabled)')?.focus();
-  }, []);
+  }, [busy]);
 
   const review: Choice = {
     action: 'guard-review',

@@ -2,6 +2,8 @@ import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Theme } from '@shared/common';
 import { STORAGE_KEYS } from '@web/lib/storage';
+import { useSettings } from './settings';
+import { resetClientStore } from './store';
 import { applyInitialTheme, applyResolvedTheme, resolveTheme, useThemeController } from './theme';
 
 /** Typed stand-in for `matchMedia('(prefers-color-scheme: dark)')` (no cast, R1W-24). */
@@ -91,5 +93,21 @@ describe('theme', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     view.rerender(<Probe theme="dark" />);
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+});
+
+describe('start of a light window (WP-167)', () => {
+  it('stays light until host.state: the cached theme is the window-local setting', () => {
+    stubSystemTheme(true);
+    window.localStorage.setItem(STORAGE_KEYS.theme, 'light');
+    applyInitialTheme();
+    function Effects() {
+      useThemeController(useSettings().theme);
+      return null;
+    }
+    render(<Effects />);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem(STORAGE_KEYS.theme)).toBe('light');
+    resetClientStore();
   });
 });

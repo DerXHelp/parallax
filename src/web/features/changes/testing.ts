@@ -198,7 +198,7 @@ export function startChangesHost(
     hostState?: Partial<HostState>;
     summary?: Partial<SessionSummary>;
     review?: ReviewComment[];
-    onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
+    onCommand?: (cmd: Command, host: FakeHost) => FakeAck | Promise<FakeAck> | undefined;
   } = {},
 ): ChangesHost {
   unregisterConnection(LOCAL_HOST_ID);

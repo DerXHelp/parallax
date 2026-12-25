@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleModelOption } from '@shared/samples';
-import { effectiveModelOption, groupModels, isModelAlias } from './models';
+import { effectiveModelOption, groupModels, isModelAlias, modelDisplayName } from './models';
 
 describe('model groups (WP-57)', () => {
   it('aliases (default, opus, sonnet[1m] …) are not full model ids', () => {
@@ -31,6 +31,18 @@ describe('model groups (WP-57)', () => {
     expect(groups.aliases.map((model) => model.value)).toEqual(['default', 'opus']);
     expect(groups.curated.map((model) => model.value)).toEqual(['claude-opus-4-8', 'sonnet[1m]']);
     expect(groups.fullIds.map((model) => model.value)).toEqual(['claude-sonnet-4-6']);
+  });
+});
+
+describe('modelDisplayName (WP-167)', () => {
+  it('the label of the row, else a short name from the id, else the id', () => {
+    const models = [sampleModelOption({ value: 'claude-opus-4-8', displayName: 'Opus 4.8 (old)' })];
+    expect(modelDisplayName(models, 'claude-opus-4-8')).toBe('Opus 4.8 (old)');
+    expect(modelDisplayName(models, 'claude-haiku-5-5')).toBe('Haiku 5.5');
+    expect(modelDisplayName(null, 'claude-haiku-4-5-20251001')).toBe('Haiku 4.5');
+    expect(modelDisplayName(null, 'claude-sonnet-5')).toBe('Sonnet 5');
+    expect(modelDisplayName(null, 'claude-sonnet-4-20250514')).toBe('Sonnet 4');
+    expect(modelDisplayName(null, 'us.anthropic.claude-sonnet-4-6')).toBe('us.anthropic.claude-sonnet-4-6');
   });
 });
 

@@ -23,16 +23,13 @@ import { Kbd } from '@web/ui/kbd';
 import { requestShell } from '../requests';
 import { useSidePanelTab } from '../side-panel/state';
 import { shortcutKeyLabels } from '../shortcuts';
+import { OPEN_SHELL_KEYS, openShellIn, SHELL_LABELS, useSessionShells } from './session-shells';
 import {
   NEW_TERMINAL_KEYS,
-  OPEN_SHELL_KEYS,
   OPEN_TERMINAL_KEYS,
   openNewTerminal,
-  openShellIn,
-  SHELL_LABELS,
   toggleTerminalPanel,
-  useSessionShells,
-} from './session-actions';
+} from './session-terminal';
 
 /**
  * What the console button of a session can do (WP-153): the terminal in the side panel (a pseudo console
@@ -172,7 +169,9 @@ export function ConsoleButton({ sessionKey, summary }: { sessionKey: string; sum
                       <AppWindowIcon aria-hidden />
                       {t('navigation.shells.asWindow')}
                     </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="min-w-52">{windowItems(shellKeys)}</DropdownMenuSubContent>
+                    <DropdownMenuSubContent className="min-w-52">
+                      {windowItems(shellKeys)}
+                    </DropdownMenuSubContent>
                   </DropdownMenuSub>
                 </>
               ) : null}

@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { themeSchema, type Theme } from '@shared/common';
 import { STORAGE_KEYS, readStorage, writeStorage } from '@web/lib/storage';
 import { useSettings } from './settings';
+import { clientStore, type ClientStore } from './store';
 
 /**
  * Theme: Dark (default), Light, System (Plan Punkt 5, ADR-007). Only the class `dark` on `<html>`
@@ -48,10 +49,17 @@ export function readCachedTheme(): Theme | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** Before the first render (main.tsx): cached theme or Dark. */
-export function applyInitialTheme(win: Window = window): ResolvedTheme {
-  const resolved = resolveTheme(readCachedTheme() ?? DEFAULT_THEME, systemPrefersDark(win));
+/**
+ * Before the first render (main.tsx): the cached theme or Dark – applied and (WP-167) taken as the
+ * window-local setting, which `useSettings` returns until `host.state` arrives; else ShellEffects would
+ * switch a light window to the dark default while it connects.
+ */
+export function applyInitialTheme(win: Window = window, store: ClientStore = clientStore): ResolvedTheme {
+  const theme = readCachedTheme() ?? DEFAULT_THEME;
+  const resolved = resolveTheme(theme, systemPrefersDark(win));
   applyResolvedTheme(resolved, win.document.documentElement);
+  const { localSettings } = store.getState();
+  if (localSettings.theme !== theme) store.setState({ localSettings: { ...localSettings, theme } });
   return resolved;
 }
 

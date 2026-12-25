@@ -16,9 +16,9 @@ import { getSelectedSession } from '@web/state/selection';
 import { clientStore, resetClientStore } from '@web/state/store';
 import { AppShell } from '../AppShell';
 import { installShortcutListener } from '../shortcuts';
-import { closeQuickAsk } from './quick-ask';
+import { closeQuickAsk, openQuickAsk } from './quick-ask';
 import { resetRename } from './rename';
-import { SIDEBAR_ACTIONS, sessionActions } from './session-actions';
+import { SESSION_ACTIONS, sessionActions } from './session-actions';
 import { resetSidebarView } from './sidebar-view';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -72,8 +72,8 @@ function sideItems(): SideQuestionItem[] {
 
 describe('the menu entry (WP-66)', () => {
   it('first in the sidebar menus; disabled for archived and external sessions', () => {
-    expect(SIDEBAR_ACTIONS[0]).toBe('quickAsk');
-    const first = (summary = sampleSummary()) => sessionActions(SIDEBAR_ACTIONS, KEY, summary, 'sidebar')[0];
+    expect(SESSION_ACTIONS[0]).toBe('quickAsk');
+    const first = (summary = sampleSummary()) => sessionActions(SESSION_ACTIONS, KEY, summary, 'sidebar')[0];
     expect(first()).toMatchObject({ id: 'quickAsk', label: 'navigation.actions.quickAsk', disabled: false });
     expect(first(sampleSummary({ archived: true }))?.disabled).toBe(true);
     expect(
@@ -157,6 +157,30 @@ describe('the popover (WP-66 §1.2)', () => {
           },
         }),
       );
+    });
+  });
+});
+
+describe('from the header (WP-167)', () => {
+  it('a session without a title is named by its folder; closing gives the focus back to the header "…"', async () => {
+    running = startScenario('overview');
+    render(<AppShell />);
+    await screen.findByRole('heading', { level: 1 });
+    act(() => {
+      scenario().host.upsertSummary(
+        sampleSummary({ entryId: ENTRY, title: '', cwd: 'D:\\work\\untitled-project' }),
+      );
+    });
+    await screen.findByRole('heading', { level: 1, name: 'untitled-project' });
+    act(() => {
+      openQuickAsk(KEY, 'header');
+    });
+    const popover = await screen.findByRole('dialog', { name: 'Quick question · untitled-project' });
+    const user = userEvent.setup();
+    await user.click(within(popover).getByRole('textbox'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Session actions' }));
     });
   });
 });

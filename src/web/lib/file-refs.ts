@@ -538,28 +538,42 @@ export function resolveFileRef(
   return rules.resolve(ref.path, ref.path);
 }
 
+/** `classify` of a link target: an (encoded) `#` belongs to the name, unlike in running text. */
+function classifyTarget(path: string, scope: FileRefScope): Classified | null {
+  const direct = classify(path, false, scope);
+  if (direct !== null || !path.includes('#')) return direct;
+  const named = classify(path.replaceAll('#', '_'), false, scope);
+  return named?.kind === 'relative' || named?.kind === 'home' ? { ...named, path } : null;
+}
+
 /**
  * The target of a Markdown link (`[text](target)`) when it is local: a drive path, a Git Bash path,
  * `file:///C:/…` or a relative path (no extension needed – a link is explicit); `#L12`/`:12` give
  * the line, another fragment or a query is dropped. Link destinations come percent-encoded (`\` →
- * `%5C`) and are decoded first. Null for web URLs, other schemes, anchors and rooted paths;
+ * `%5C`): fragment and query are split off first, then each part is decoded (WP-167: `C%23/a.md` is the
+ * folder `C#`). Null for web URLs, other schemes, anchors and rooted paths;
  * `file://host/…` and UNC targets come back `unsafe`. On a POSIX host (`rules`, WP-104) any absolute
  * path (`/docs/a.md`), `~/…` and `file:///home/…` are local targets instead of drive paths.
  */
 export function parseFileTarget(target: string, rules: PathRules = WIN32_PATHS): FileTarget | null {
   const scope: FileRefScope = { rules, cwd: null };
-  let value = decode(target.trim());
+  const raw = target.trim();
+  if (raw === '' || raw.startsWith('#') || raw.startsWith('?')) return null;
+  const hashAt = raw.indexOf('#');
+  const fragment = hashAt >= 0 ? decode(raw.slice(hashAt)) : '';
+  let base = hashAt >= 0 ? raw.slice(0, hashAt) : raw;
+  const queryAt = base.indexOf('?');
+  if (queryAt > 0 && !/^file:/i.test(base)) base = base.slice(0, queryAt);
+  const value = decode(base);
   if (value === '' || value.length > LIMITS.pathChars) return null;
   const fileUrl = /^file:\/\/(.*)$/i.exec(value);
   if (fileUrl === null && /^[A-Za-z][A-Za-z0-9+.-]+:/.test(value)) return null;
-  if (value.startsWith('#') || value.startsWith('?')) return null;
-  const query = value.indexOf('?');
-  if (query > 0 && fileUrl === null) value = value.slice(0, query);
-  const { body, line, col, endLine } = splitSuffix(value);
-  const hash = body.indexOf('#');
-  const path = hash >= 0 ? body.slice(0, hash) : body;
+  // `#L12` counts as the line suffix; any other fragment is dropped.
+  const anchor = splitSuffix(`x${fragment}`);
+  const suffix = anchor.body === 'x' && fragment !== '' ? { ...anchor, body: value } : splitSuffix(value);
+  const { body: path, line, col, endLine } = suffix;
   const kind =
-    fileUrl === null ? classify(path, false, scope) : classifyFileUrl(path.slice('file://'.length), scope);
+    fileUrl === null ? classifyTarget(path, scope) : classifyFileUrl(path.slice('file://'.length), scope);
   return kind === null ? null : { ...kind, line, col, endLine };
 }
 

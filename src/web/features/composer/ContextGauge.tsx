@@ -1,5 +1,5 @@
 import { MinimizeIcon } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { parseSessionKey } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { ContextBreakdown, ContextGauge as ContextGaugeData } from '@shared/model';
@@ -18,9 +18,7 @@ import { Button } from '@web/ui/button';
 import { Gauge } from '@web/ui/gauge';
 import { Popover, PopoverContent, PopoverTrigger } from '@web/ui/popover';
 import { Spinner } from '@web/ui/spinner';
-import { sendPrompt } from './lib/commands';
 import { categoryKey, knownCategoryId } from './lib/context';
-import { keepDraftThroughSend } from './state/draft-sync';
 
 type Breakdown =
   | { state: 'idle' }
@@ -56,10 +54,20 @@ function GaugeFace({ context }: { context: ContextGaugeData }) {
 /**
  * Context gauge (C.1, Plan "Kopfleiste"; WP-65: the WP-63 rule, `GaugeFace`). A click shows the
  * facts of the summary and loads the breakdown (`session.getContext`, only while the session runs);
- * "Compact now" sends `/compact` as a prompt. Categories are identified by their stable SDK `id`
+ * "Compact now" closes the popover and hands over to `onCompact` – the composer sends `/compact` the way
+ * it sends a typed one (with the question about written answers) and takes the focus. Categories are identified by their stable SDK `id`
  * (WP-57; named in the UI language when known), else by kind and name as before.
  */
-export const ContextGauge = memo(function ContextGauge({ sessionKey }: { sessionKey: string }) {
+export const ContextGauge = memo(function ContextGauge({
+  sessionKey,
+  compactDisabled = false,
+  onCompact,
+}: {
+  sessionKey: string;
+  /** Nothing can be sent right now (besides a lost connection, which the gauge knows itself). */
+  compactDisabled?: boolean;
+  onCompact: () => void;
+}) {
   const { t, format, tError } = useI18n();
   const context = useSummarySelector<ContextGaugeData | null>(sessionKey, (s) => s.context, null);
   const slashCommands = useSessionSelector<readonly string[] | null>(
@@ -69,6 +77,9 @@ export const ContextGauge = memo(function ContextGauge({ sessionKey }: { session
   );
   const online = useSessionConnectionStatus(sessionKey) === 'open';
   const [breakdown, setBreakdown] = useState<Breakdown>({ state: 'idle' });
+  const [open, setOpen] = useState(false);
+  /** "Compact now" was chosen: runs once the popover is gone (its closing would dismiss the question). */
+  const compactRef = useRef(false);
   const canCompact = slashCommands === null || slashCommands.includes(COMPACT_COMMAND.slice(1));
 
   const load = async () => {
@@ -100,8 +111,10 @@ export const ContextGauge = memo(function ContextGauge({ sessionKey }: { session
 
   return (
     <Popover
-      onOpenChange={(open) => {
-        if (open && online) void load();
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next && online) void load();
       }}
     >
       <PopoverTrigger asChild>
@@ -123,13 +136,24 @@ export const ContextGauge = memo(function ContextGauge({ sessionKey }: { session
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
-        <div className="grid gap-2 text-xs">
+      <PopoverContent
+        align="end"
+        data-slot="context-popover"
+        className="w-80"
+        onCloseAutoFocus={(event) => {
+          if (!compactRef.current) return;
+          compactRef.current = false;
+          event.preventDefault();
+          onCompact();
+        }}
+      >
+        {/* `grid-cols-1` = minmax(0, 1fr): long names are cut instead of widening the popover. */}
+        <div className="grid grid-cols-1 gap-2 text-xs">
           <div className="font-semibold">{t('composer.context.title')}</div>
           {shown === null || shownDisplay === null ? (
             <p className="text-muted-foreground">{t('composer.context.unknown')}</p>
           ) : (
-            <div className="grid gap-1">
+            <div className="grid grid-cols-1 gap-1">
               <Gauge
                 value={shownDisplay.fill}
                 level={shownDisplay.level}
@@ -152,7 +176,7 @@ export const ContextGauge = memo(function ContextGauge({ sessionKey }: { session
               )}
             </div>
           )}
-          <div className="grid gap-1 border-t pt-2">
+          <div className="grid grid-cols-1 gap-1 border-t pt-2">
             <div className="font-medium">{t('composer.context.breakdown')}</div>
             {breakdown.state === 'loading' ? (
               <span className="text-muted-foreground inline-flex items-center gap-1.5">
@@ -172,23 +196,31 @@ export const ContextGauge = memo(function ContextGauge({ sessionKey }: { session
             ) : null}
             {breakdown.state === 'ready' ? (
               <>
-                <ul data-slot="context-categories" className="grid gap-1">
+                <ul
+                  data-slot="context-categories"
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1"
+                >
                   {breakdown.data.categories.map((category) => (
                     <li
                       key={categoryKey(category)}
                       data-category={categoryKey(category)}
-                      className="grid gap-0.5"
+                      className="col-span-3 grid grid-cols-subgrid gap-y-0.5"
                     >
-                      <span className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate">{categoryLabel(category)}</span>
-                        <span className="text-muted-foreground tabular-nums">
+                      <span className="col-span-3 grid grid-cols-subgrid items-center">
+                        <span className="truncate" title={categoryLabel(category)}>
+                          {categoryLabel(category)}
+                        </span>
+                        <span className="text-muted-foreground text-right tabular-nums">
                           {format.compact(category.tokens)}
                         </span>
-                        <span className="text-muted-foreground w-16 text-right text-2xs">
+                        <span className="text-muted-foreground text-right text-2xs whitespace-nowrap">
                           {t(`composer.context.kinds.${category.kind}`)}
                         </span>
                       </span>
-                      <span aria-hidden className="bg-muted block h-1 overflow-hidden rounded-full">
+                      <span
+                        aria-hidden
+                        className="bg-muted col-span-3 block h-1 overflow-hidden rounded-full"
+                      >
                         <span
                           className={cn(
                             'block h-full rounded-full',
@@ -219,17 +251,16 @@ export const ContextGauge = memo(function ContextGauge({ sessionKey }: { session
             ) : null}
           </div>
           {canCompact ? (
-            <div className="grid gap-1 border-t pt-2">
+            <div className="grid grid-cols-1 gap-1 border-t pt-2">
               <Button
                 variant="outline"
                 size="sm"
                 data-action="compact"
-                disabled={!online}
+                disabled={!online || compactDisabled}
                 className="justify-self-start"
                 onClick={() => {
-                  void sendPrompt(sessionKey, COMPACT_COMMAND, 'next');
-                  // WP-77: `/compact` is not the draft – the draft must not be cleared with it.
-                  keepDraftThroughSend(sessionKey);
+                  compactRef.current = true;
+                  setOpen(false);
                 }}
               >
                 <MinimizeIcon aria-hidden />

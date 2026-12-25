@@ -1387,10 +1387,20 @@ export class FakeHost {
         const { id: _id, once, maxRuntimeMinutes, startBelowPercent, ...fields } = input;
         const id = existing?.schedule.id ?? sampleId('sc', this.nextSchedule++);
         const kept = existing?.schedule;
+        // WP-167: like the server – a save never pauses or resumes an existing plan (`schedule.setPaused`
+        // does), and one that waits keeps waiting while its time is the same.
+        const paused = kept?.paused ?? input.paused;
+        const nextOnce = once === undefined ? (kept?.once ?? null) : once;
+        const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+        const sameTime =
+          kept !== undefined &&
+          same(nextOnce, kept.once) &&
+          (nextOnce !== null || same(fields.recurrence, kept.recurrence));
         const schedule: Schedule = {
           ...fields,
+          paused,
           // WP-161: like the server – a missing field (older web) keeps the stored value.
-          once: once === undefined ? (kept?.once ?? null) : once,
+          once: nextOnce,
           maxRuntimeMinutes:
             maxRuntimeMinutes === undefined ? (kept?.maxRuntimeMinutes ?? null) : maxRuntimeMinutes,
           startBelowPercent:
@@ -1398,11 +1408,15 @@ export class FakeHost {
           completedAt: null,
           id,
           // A plan paused by the emergency stop stays so until it is resumed.
-          pausedBy: input.paused ? (existing?.schedule.pausedBy ?? 'user') : null,
+          pausedBy: paused ? (kept?.pausedBy ?? 'user') : null,
           createdAt: existing?.schedule.createdAt ?? now,
           updatedAt: now,
-          nextDueAt: this.nextDueAtOf({ ...input, once: once === undefined ? (kept?.once ?? null) : once }),
-          deferred: null,
+          nextDueAt: this.nextDueAtOf({
+            ...input,
+            paused,
+            once: nextOnce,
+          }),
+          deferred: sameTime ? kept.deferred : null,
           problemsSeenAt: existing?.schedule.problemsSeenAt ?? null,
         };
         this.schedulePlans.set(id, { schedule, runs: existing?.runs ?? [] });

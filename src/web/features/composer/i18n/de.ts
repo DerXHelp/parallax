@@ -73,7 +73,8 @@ export const de: typeof en = {
     label: 'Modell',
     trigger: 'Modell: {model}',
     default: 'Standardmodell',
-    defaultActual: '{label} · {model}',
+    defaultActual: '{model} · Standard',
+    followsActual: '{label} · {model}',
     actual: 'Läuft gerade auf {model}',
     loading: 'Modelle werden geladen…',
     unavailable: 'Die Modellliste gibt es, solange die Session läuft.',
@@ -200,6 +201,13 @@ export const de: typeof en = {
     aliases: 'auch {aliases}',
     terminal: 'Nur im Terminal: {commands}',
     shortcuts: 'Tastenkürzel',
+    textQuestionKeys: {
+      title: 'Fragen im Text',
+      open: 'Vom leeren Eingabefeld zu den Fragen',
+      next: 'Nächste Frage – nach der letzten wird gesendet',
+      send: 'Antworten sofort senden',
+      leave: 'Zurück ins Eingabefeld',
+    },
   },
   attachments: {
     list: 'Anhänge',

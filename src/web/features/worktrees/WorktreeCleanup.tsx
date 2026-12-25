@@ -5,14 +5,14 @@ import type { ErrorPayload } from '@shared/errors';
 import type { ProjectSettingsMap, WorktreeInspection } from '@shared/model';
 import { useI18n } from '@web/i18n';
 import { shortPath } from '@web/lib/path-display';
+import { useReturnFocus } from '@web/lib/return-focus';
 import { gitErrorDetail, projectSettingsFor } from '@web/shell/new-session/worktree-lib';
 import { removeSession } from '@web/shell/navigation/remove-session';
 import { openTerminalPanel } from '@web/shell/navigation/session-actions';
 import { errorPayloadOf } from '@web/state/connection';
 import { useHostPaths } from '@web/state/host-platform';
-import { selectSummary, sendCommand, useHostState } from '@web/state/hooks';
+import { sendCommand, useHostState, useSummary } from '@web/state/hooks';
 import { useTerminalAvailable } from '@web/state/hosts';
-import { clientStore } from '@web/state/store';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { Checkbox } from '@web/ui/checkbox';
@@ -66,12 +66,6 @@ interface Overrides {
 
 const NO_PROJECTS: ProjectSettingsMap = Object.freeze({});
 
-function focusedElement(): HTMLElement | null {
-  return document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-    ? document.activeElement
-    : null;
-}
-
 function FactLine({ ok, children }: { ok: boolean; children: ReactNode }) {
   const Icon = ok ? CircleCheckIcon : TriangleAlertIcon;
   return (
@@ -101,8 +95,10 @@ export function WorktreeCleanup({ sessionKey, then, onDone, onClose }: WorktreeC
   const { t, tError } = useI18n();
   const optionsLabelId = useId();
   const confirmId = useId();
-  const [snapshot] = useState(() => selectSummary(clientStore.getState(), sessionKey));
-  const [returnFocus] = useState(focusedElement);
+  const summary = useSummary(sessionKey);
+  // The session as it was when the dialog opened (its worktree goes away while the dialog works).
+  const [snapshot] = useState(summary);
+  const returnFocus = useReturnFocus(true);
   const hostId = parseSessionKey(sessionKey)?.hostId ?? LOCAL_HOST_ID;
   const rules = useHostPaths(hostId);
   const projects = useHostState(hostId)?.settings.projects ?? NO_PROJECTS;
@@ -161,7 +157,7 @@ export function WorktreeCleanup({ sessionKey, then, onDone, onClose }: WorktreeC
     setError(null);
     try {
       if (deleting) {
-        if (needsClose(selectSummary(clientStore.getState(), sessionKey))) {
+        if (needsClose(summary)) {
           setStep('close');
           await sendCommand(sessionKey, { name: 'session.close', entryId });
         }
@@ -307,9 +303,7 @@ export function WorktreeCleanup({ sessionKey, then, onDone, onClose }: WorktreeC
         }}
         onCloseAutoFocus={(event) => {
           // Archived or removed: the opener (a menu row) may be gone – leave the focus to the shell.
-          if (finished.current || returnFocus?.isConnected !== true) return;
-          event.preventDefault();
-          returnFocus.focus();
+          if (!finished.current) returnFocus(event);
         }}
       >
         <DialogHeader>

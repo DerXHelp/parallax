@@ -10,7 +10,7 @@ import { showErrorNotice } from '@web/state/notices';
 import { Banner } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { WalkthroughBar } from '../walkthrough/WalkthroughBar';
-import { showSessionTerminal } from './session-actions';
+import { showSessionTerminal } from './session-terminal';
 
 interface PaneState {
   entryId: EntryId | null;

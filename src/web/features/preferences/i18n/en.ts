@@ -7,7 +7,13 @@ export const en = {
   /** Settings menu entry that opens the page. */
   menuItem: 'Settings…',
   title: 'Settings',
-  description: 'Changes take effect right away and are saved by the Parallax server.',
+  /** Under the title, per section: when its changes are saved (WP-167). */
+  descriptions: {
+    immediate: 'Changes are saved right away.',
+    files: 'Choosing an editor is saved right away, an own path or program with “Save editor”.',
+    profiles: 'Changes to a profile are saved with “Save”.',
+    info: 'Installed version, updates and facts about the server.',
+  },
   sections: {
     label: 'Settings sections',
     general: 'General',
@@ -24,18 +30,17 @@ export const en = {
     multiHost: 'Several computers',
     updates: 'Updates',
     about: 'About',
-    /** Screen reader text of the dot on "Profiles" while the profile editor holds unsaved changes. */
+    /** Screen reader text of the dot on "Profiles" or "Files" while its form holds unsaved changes. */
     unsaved: 'unsaved changes',
   },
-  /** Inline question when the page should close while the profile editor holds unsaved changes. */
+  /** Inline question when the page should close while a form holds unsaved changes. `{sections}`: their names. */
   closeConfirm: {
-    title: 'Discard the unsaved profile changes?',
-    description: 'The profile editor has changes that are not saved yet. Closing the settings discards them.',
+    title: 'Discard the unsaved changes?',
+    description: 'Not saved yet: {sections}. Closing the settings discards these changes.',
     keep: 'Keep editing',
     discard: 'Discard and close',
     /** WP-149: before the page shows another computer. */
-    switchDescription:
-      'The profile editor has changes that are not saved yet. Switching to another computer discards them.',
+    switchDescription: 'Not saved yet: {sections}. Switching to another computer discards these changes.',
     discardSwitch: 'Discard and switch',
   },
   /** Hides the error of a refused change (the value already went back). */
@@ -160,7 +165,7 @@ export const en = {
     /** WP-159 (ADR-311): "Questions in text" – a Parallax add-on, not Claude's own questions. */
     textQuestionDetection: {
       label: 'Detect questions in text',
-      hint: 'Parallax finds the questions in Claude’s answers (sentences ending in “?”, items under “Open questions” …), shows them as “Questions in text” at the message field and asks before you send without answering. Off clears the lists; Claude’s own questions are not affected.',
+      hint: 'Parallax finds the questions in Claude’s answers (sentences ending in “?”, items under “Open questions” …) and shows them as “Questions in text” at the message field. Your answers go out with your next message; open questions never hold anything back. Off clears the lists; Claude’s own questions are not affected.',
     },
   },
   server: {
@@ -628,6 +633,8 @@ export const en = {
     detecting: 'Looking for the program…',
     found: 'Found: {path}',
     notFound: 'Not found on this computer',
+    /** WP-167: the stored editor (e.g. the default) is not installed. */
+    missing: 'No editor chosen yet: the previous one is not installed here. Pick one above.',
     detectFailed: 'Could not check which editors are installed.',
     systemHint:
       'Opens a file with the program Windows assigns to its type – only for harmless types ({extensions}). Other files cannot be opened this way.',

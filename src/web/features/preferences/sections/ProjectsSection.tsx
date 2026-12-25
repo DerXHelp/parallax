@@ -375,7 +375,7 @@ export function ProjectsSection({ editor, hostState, hostId }: ProjectsSectionPr
   };
 
   return (
-    <div className="grid gap-4" data-slot="projects-section">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-slot="projects-section">
       <div className="text-muted-foreground grid gap-1.5 text-xs leading-relaxed">
         <p>{t('preferences.projects.intro')}</p>
         <p>{t('preferences.projects.commandsNote')}</p>
@@ -393,7 +393,7 @@ export function ProjectsSection({ editor, hostState, hostId }: ProjectsSectionPr
         </p>
       ) : null}
       {roots.length === 0 ? null : (
-        <ul aria-label={t('preferences.projects.list')} className="grid gap-1.5">
+        <ul aria-label={t('preferences.projects.list')} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           {roots.map((root) => {
             const stored = projectSettingsFor(projects, root, rules);
             return (

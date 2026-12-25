@@ -3,12 +3,12 @@ import type { en } from './en';
 /** German texts of the dialog "Schedules" (same shape as en.ts; lazy, with the dialog's chunk). */
 export const de: typeof en = {
   dialog: {
-    description: 'Pläne starten zu festen Zeiten eine neue Session in einem Ordner.',
-    newSchedule: 'Neuer Plan',
+    description: 'Zeitpläne starten zu festen Zeiten eine neue Session in einem Ordner.',
+    newSchedule: 'Neuer Zeitplan',
     pauseAll: 'Alle pausieren',
     resumeAll: 'Alle fortsetzen',
-    empty: 'Noch keine Pläne. Ein Plan startet zu festen Zeiten eine Session in einem Ordner.',
-    unavailable: 'Kein Rechner hier kann Pläne ausführen – Parallax ist dort zu alt.',
+    empty: 'Noch keine Zeitpläne. Ein Zeitplan startet zu festen Zeiten eine Session in einem Ordner.',
+    unavailable: 'Kein Rechner hier kann Zeitpläne ausführen – Parallax ist dort zu alt.',
     thisComputer: 'Dieser Rechner',
     zone: 'Zeiten in {zone}',
     readOnly: 'Nur ansehen – Anlegen und Ändern braucht die Stufe „Verwalten“.',
@@ -18,7 +18,7 @@ export const de: typeof en = {
     openSession: 'Session öffnen',
     dismiss: 'Ausblenden',
     discardTitle: 'Änderungen verwerfen?',
-    discardText: 'Der Plan ist noch nicht gespeichert.',
+    discardText: 'Der Zeitplan ist noch nicht gespeichert.',
     keepEditing: 'Weiter bearbeiten',
     discard: 'Verwerfen',
   },
@@ -38,7 +38,7 @@ export const de: typeof en = {
     history: 'Verlauf',
     problems: { one: '{count} Problem', other: '{count} Probleme' },
     missingProfile:
-      'Das Profil gibt es nicht mehr, der Plan kann nicht starten. Bearbeiten und ein Profil wählen.',
+      'Das Profil gibt es nicht mehr, der Zeitplan kann nicht starten. Bearbeiten und ein Profil wählen.',
     deleteConfirm: '„{name}“ löschen? Der Verlauf geht mit, die Sessions bleiben.',
     keep: 'Behalten',
     worktree: 'Neuer Worktree je Lauf',
@@ -107,12 +107,17 @@ export const de: typeof en = {
     end: { daily: 'täglich', weekdays: 'werktags', weekend: 'am Wochenende' },
   },
   form: {
-    newTitle: 'Neuer Plan',
+    newTitle: 'Neuer Zeitplan',
     editTitle: '„{name}“ bearbeiten',
-    loading: 'Plan wird geladen …',
+    loading: 'Zeitplan wird geladen …',
     name: 'Name',
     namePlaceholder: 'z. B. Abhängigkeiten prüfen',
     host: 'Rechner',
+    hostGone: '„{name}“ nimmt gerade keine Zeitpläne an.',
+    hostGonePick:
+      'Der Rechner ist nicht verbunden, oder du darfst ihn nicht verwalten. Wähle einen anderen oder warte und speichere dann.',
+    hostGoneWait:
+      'Der Rechner ist nicht verbunden, oder du darfst ihn nicht verwalten. Sobald er wieder da ist, kannst du speichern.',
     cwd: 'Ordner',
     browse: 'Durchsuchen …',
     profile: 'Profil',
@@ -131,7 +136,7 @@ export const de: typeof en = {
       'Nicht freigegebene Werkzeuge werden abgelehnt; Claudes Fragen, Pläne und Fragen im Text können trotzdem warten.',
     worktree: 'Jeder Lauf in einem neuen Worktree',
     worktreeHint:
-      'Empfohlen für Pläne, die Code ändern. Regeln aus den lokalen Projekteinstellungen gelten dort nicht; versionierte Projekteinstellungen erst nach dem Commit.',
+      'Empfohlen für Zeitpläne, die Code ändern. Regeln aus den lokalen Projekteinstellungen gelten dort nicht; versionierte Projekteinstellungen erst nach dem Commit.',
     worktreeCleanup: 'Worktrees werden nicht automatisch entfernt.',
     base: 'Basis-Zweig',
     baseCurrent: 'Aktueller Zweig',
@@ -183,7 +188,7 @@ export const de: typeof en = {
     saving: 'Wird gespeichert …',
     cancel: 'Abbrechen',
     back: 'Zurück zur Liste',
-    loadFailed: 'Der Plan konnte nicht geladen werden.',
+    loadFailed: 'Der Zeitplan konnte nicht geladen werden.',
     issues: {
       name: 'Name eingeben.',
       cwd: 'Ordner eingeben.',

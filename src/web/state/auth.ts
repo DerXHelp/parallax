@@ -22,6 +22,22 @@ export type AuthCheckResult =
   | { kind: 'unauthenticated'; codeRejected: boolean }
   | { kind: 'unreachable' };
 
+/** WP-167: a server that accepts the connection but never answers counts as unreachable after this long. */
+export const AUTH_TIMEOUT_MS = 10_000;
+
+/** Runs a request with a time limit (it covers reading the body, too). */
+async function limited<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => {
+    abort.abort();
+  }, AUTH_TIMEOUT_MS);
+  try {
+    return await run(abort.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface LocationLike {
@@ -57,13 +73,16 @@ export type AuthExchangeOutcome = 'ok' | 'rejected' | 'unreachable';
 export async function exchangeAuthCode(code: AuthCode, fetchFn: FetchLike): Promise<AuthExchangeOutcome> {
   const body: AuthExchangeRequest = { code };
   try {
-    const response = await fetchFn(API_PATHS.auth, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
+    const response = await limited((signal) =>
+      fetchFn(API_PATHS.auth, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal,
+      }),
+    );
     if (response.ok) return 'ok';
     return response.status >= 500 ? 'unreachable' : 'rejected';
   } catch {
@@ -74,11 +93,17 @@ export async function exchangeAuthCode(code: AuthCode, fetchFn: FetchLike): Prom
 /** Step 3: `GET /api/auth/status`; null if the server is unreachable or answers nonsense. */
 export async function fetchAuthStatus(fetchFn: FetchLike): Promise<AuthStatusResponse | null> {
   try {
-    const response = await fetchFn(API_PATHS.authStatus, { credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) return null;
-    const json: unknown = await response.json();
-    const parsed = authStatusResponseSchema.safeParse(json);
-    return parsed.success ? parsed.data : null;
+    return await limited(async (signal) => {
+      const response = await fetchFn(API_PATHS.authStatus, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal,
+      });
+      if (!response.ok) return null;
+      const json: unknown = await response.json();
+      const parsed = authStatusResponseSchema.safeParse(json);
+      return parsed.success ? parsed.data : null;
+    });
   } catch {
     return null;
   }

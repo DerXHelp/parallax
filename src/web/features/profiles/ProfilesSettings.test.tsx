@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, STANDARD_PROFILE_ID } from '@shared/common';
+import { makeError } from '@shared/errors';
 import type { Profile } from '@shared/model';
 import { POSIX_PATHS } from '@shared/paths';
 import type { Command } from '@shared/protocol';
@@ -15,6 +16,7 @@ import {
   sampleRemotePeer,
   sampleScheduleSummary,
   sampleId,
+  sampleTime,
 } from '@shared/samples';
 import { setLanguage } from '@web/i18n';
 import { registerShellRequestHandler, type ShellRequestOf } from '@web/shell/requests';
@@ -405,6 +407,71 @@ describe('ProfilesSettings – editor', () => {
     });
   });
 
+  it('a profile changed elsewhere is not overwritten silently: "Reload" or "Save anyway" (WP-167)', async () => {
+    const { running, user } = await mount({ kind: 'profile', id: work });
+    const saves = () => running.host.commands.filter((cmd) => cmd.name === 'profile.save');
+    const changeElsewhere = (name: string, minute: number) => {
+      running.server.profiles = running.server.profiles.map((profile) =>
+        profile.id === work ? { ...profile, name, updatedAt: sampleTime(minute) } : profile,
+      );
+    };
+    const saveMine = async () => {
+      const name = within(await editor(work)).getByLabelText('Name');
+      await user.clear(name);
+      await user.type(name, 'Mine');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      return screen.findByText('The profile was changed elsewhere in the meantime.');
+    };
+    await editor(work);
+    changeElsewhere('Theirs', 30);
+    await saveMine();
+    expect(running.server.profiles.find((profile) => profile.id === work)?.name).toBe('Theirs');
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    const reloaded = within(await editor(work)).getByLabelText<HTMLInputElement>('Name');
+    expect(reloaded.value).toBe('Theirs');
+    expect(document.activeElement).toBe(reloaded);
+
+    changeElsewhere('Theirs again', 31);
+    await saveMine();
+    await user.click(screen.getByRole('button', { name: 'Save anyway' }));
+    await screen.findByText('Profile “Mine” saved.');
+    expect(saves().at(-1)).not.toHaveProperty('expectedUpdatedAt');
+    expect(running.server.profiles.find((profile) => profile.id === work)?.name).toBe('Mine');
+  });
+
+  it('a check still running is dropped once the draft is back at its start (WP-167)', async () => {
+    const answers: (() => void)[] = [];
+    const { running, user } = await mount(
+      { kind: 'profile', id: work },
+      {
+        onCommand: (cmd) =>
+          cmd.name === 'profile.validate'
+            ? new Promise((resolve) => {
+                answers.push(() => {
+                  const issue = makeError('PROFILE_ARG_NOT_ALLOWED', { index: 0, flag: '--add-dirx' });
+                  resolve({ ok: true, result: { issues: [{ level: 'error', issue }] } });
+                });
+              })
+            : undefined,
+      },
+    );
+    const form = await editor(work);
+    const flag = within(argRow(form, 0)).getByRole('textbox');
+    await user.type(flag, 'x');
+    await waitFor(() => {
+      expect(running.host.commands.some((cmd) => cmd.name === 'profile.validate')).toBe(true);
+    });
+    await user.type(flag, '{Backspace}');
+    await act(async () => {
+      for (const answer of answers) answer();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(within(form).queryByRole('status', { name: 'Checking…' })).toBeNull();
+    });
+    expect(within(form).getByText('no findings')).toBeTruthy();
+  });
+
   it('an untouched new profile has nothing to lose: switching away does not ask', async () => {
     demo = startProfilesDemo({ immediate: true });
     const onDirtyChange = vi.fn();
@@ -546,12 +613,12 @@ describe('WP-161: plans that use a profile', () => {
     const user = userEvent.setup();
     const form = await editor(gateway);
     expect(form.querySelector('[data-slot="profile-schedules"]')?.textContent).toContain(
-      'Genutzt von 2 Plänen: Dependencies, Report.',
+      'Genutzt von 2 Zeitplänen: Dependencies, Report.',
     );
-    expect(within(form).getByRole('button', { name: 'Pläne öffnen' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Zeitpläne öffnen' })).toBeTruthy();
     await user.click(within(form).getByRole('button', { name: 'Löschen…' }));
     expect(form.querySelector('[data-slot="profile-delete-schedules"]')?.textContent).toBe(
-      'Genutzt von 2 Plänen: Dependencies, Report. Ihre Läufe scheitern dann, bis du ein anderes Profil wählst.',
+      'Genutzt von 2 Zeitplänen: Dependencies, Report. Ihre Läufe scheitern dann, bis du ein anderes Profil wählst.',
     );
   });
 });
@@ -700,7 +767,13 @@ describe('WP-149: the profiles of a managed computer', () => {
       server: {
         testResults: {
           [lab]: sampleClaudeInstallStatus({
-            auth: { state: 'logged_out', method: null, apiProvider: null, subscriptionType: null, accountId: null },
+            auth: {
+              state: 'logged_out',
+              method: null,
+              apiProvider: null,
+              subscriptionType: null,
+              accountId: null,
+            },
           }),
         },
       },

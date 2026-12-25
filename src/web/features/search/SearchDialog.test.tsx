@@ -317,6 +317,31 @@ describe('search dialog (WP-115)', () => {
     expect(input().value).toBe('login');
   });
 
+  it('Enter while the old hits still show waits for the hits of the new text (WP-167)', async () => {
+    const docsOnly: FakeAck = {
+      ok: true,
+      result: {
+        hits: [sampleSearchHit({ entryId: DOCS, at: sampleTime(20), kind: 'answer', itemId: 'msg-docs:0' })],
+        truncated: false,
+      },
+    };
+    await connect({ answer: (cmd) => (cmd.text === 'login' ? hits() : docsOnly) });
+    renderSlot();
+    open('login');
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => {
+      expect(within(dialog).getAllByRole('option')).toHaveLength(3);
+    });
+    const user = userEvent.setup();
+    await user.type(input(), ' docs{Enter}');
+    // Nothing opens from the old hits (the first one is in "Login work").
+    expect(clientStore.getState().selectedSession).not.toBe(LOGIN_KEY);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(clientStore.getState().selectedSession).toBe(DOCS_KEY);
+  });
+
   it('a click opens the hit; the jump waits until a transcript takes it', async () => {
     await connect();
     renderSlot();

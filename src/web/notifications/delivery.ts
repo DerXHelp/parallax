@@ -3,6 +3,7 @@ import type { SoundId } from '@shared/model';
 import type { NotificationKind } from '@shared/status';
 import { t, type TranslationKey } from '@web/i18n';
 import { sessionTitle } from '@web/lib/session-title';
+import { focusSession } from '@web/shell/composer-focus';
 import { requestShell } from '@web/shell/requests';
 import {
   dismissNotification,
@@ -304,6 +305,7 @@ export function startNotificationDelivery(options: NotificationDeliveryOptions =
         onClick: () => {
           focusWindow();
           setSelectedSession(notification.sessionKey, { store });
+          focusSession(notification.sessionKey);
           dismissNotification(notification.id, store);
         },
         // WP-145: a toast that is gone no longer takes a slot.

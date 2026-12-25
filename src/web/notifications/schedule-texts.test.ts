@@ -65,10 +65,10 @@ describe('scheduleNoticeContent (WP-160, ADR-316)', () => {
     );
     setLanguage('de');
     expect(text(scheduleNoticeContent(notice(), NOW))).toBe(
-      'Plan „Nightly check“ hat 1 Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+      'Zeitplan „Nightly check“ hat 1 Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
     );
     expect(text(scheduleNoticeContent(notice({ count: 4 }), NOW))).toBe(
-      'Plan „Nightly check“ hat 4 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+      'Zeitplan „Nightly check“ hat 4 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
     );
   });
 
@@ -87,7 +87,7 @@ describe('scheduleNoticeContent (WP-160, ADR-316)', () => {
     );
     setLanguage('de');
     expect(text(scheduleNoticeContent(many, NOW))).toBe(
-      '3 Pläne haben 7 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+      '3 Zeitpläne haben 7 Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
     );
   });
 
@@ -106,10 +106,10 @@ describe('scheduleNoticeContent (WP-160, ADR-316)', () => {
     );
     setLanguage('de');
     expect(text(scheduleNoticeContent(working, NOW))).toBe(
-      `Plan „Nightly check“ ausgelassen – voriger Lauf läuft noch seit ${formatTime(SAMPLE_TIME, 'de')}`,
+      `Zeitplan „Nightly check“ ausgelassen – voriger Lauf läuft noch seit ${formatTime(SAMPLE_TIME, 'de')}`,
     );
     expect(text(scheduleNoticeContent(waiting, NOW))).toBe(
-      `Plan „Nightly check“ ausgelassen – voriger Lauf wartet auf dich seit ${formatDateTime(EARLIER, 'de')}`,
+      `Zeitplan „Nightly check“ ausgelassen – voriger Lauf wartet auf dich seit ${formatDateTime(EARLIER, 'de')}`,
     );
   });
 
@@ -128,7 +128,7 @@ describe('scheduleNoticeContent (WP-160, ADR-316)', () => {
     });
     setLanguage('de');
     expect(text(scheduleNoticeContent(limit, NOW))).toBe(
-      `Plan „Nightly check“ ausgelassen – Limit erreicht bis ${formatDateTime(EARLIER, 'de')}`,
+      `Zeitplan „Nightly check“ ausgelassen – Limit erreicht bis ${formatDateTime(EARLIER, 'de')}`,
     );
   });
 
@@ -148,7 +148,7 @@ describe('scheduleNoticeContent (WP-160, ADR-316)', () => {
     );
     setLanguage('de');
     expect(text(scheduleNoticeContent(notice({ kind: 'skipped' }), NOW))).toBe(
-      'Plan „Nightly check“ ausgelassen',
+      'Zeitplan „Nightly check“ ausgelassen',
     );
   });
 
@@ -162,7 +162,7 @@ describe('scheduleNoticeContent (WP-160, ADR-316)', () => {
     );
     setLanguage('de');
     expect(text(scheduleNoticeContent(notice({ kind: 'failed' }), NOW))).toBe(
-      'Plan „Nightly check“ konnte nicht starten',
+      'Zeitplan „Nightly check“ konnte nicht starten',
     );
   });
 

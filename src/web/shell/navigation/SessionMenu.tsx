@@ -4,12 +4,9 @@ import type { SessionSummary } from '@shared/model';
 import { useT } from '@web/i18n';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@web/ui/dropdown-menu';
 import { IconButton } from '@web/ui/icon-button';
-import {
-  HEADER_ACTIONS,
-  SessionActionItems,
-  sessionActions,
-  sessionMenuCloseAutoFocus,
-} from './session-actions';
+import { sessionMenuCloseAutoFocus } from './after-menu';
+import { SESSION_ACTIONS, sessionActions } from './session-actions';
+import { SessionActionItems } from './SessionActionItems';
 
 /**
  * "…" menu next to the session header (WP-35 §8): earlier conversations, session info, rename,
@@ -32,7 +29,7 @@ export function SessionMenu({
 }) {
   const t = useT();
   const [open, setOpen] = useState(defaultOpen);
-  const actions = open ? sessionActions(HEADER_ACTIONS, sessionKey, summary, 'header') : [];
+  const actions = open ? sessionActions(SESSION_ACTIONS, sessionKey, summary, 'header') : [];
   const onCloseAutoFocus = useMemo(() => sessionMenuCloseAutoFocus(sessionKey, 'header'), [sessionKey]);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>

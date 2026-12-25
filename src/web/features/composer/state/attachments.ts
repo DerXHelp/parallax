@@ -23,7 +23,7 @@ import { UploadError, uploadAttachment, type UploadRequest } from '@web/lib/uplo
  * A file over its limit gets an error chip without an upload. The server's type (magic bytes)
  * decides the kind of a finished chip. Kept in memory only – a reload loses them (drafts keep the
  * text and the pastes). Sending takes the finished blob ids and clears the list; a failed send
- * restores it.
+ * restores it (next to chips added meanwhile).
  */
 
 export type AttachmentKind = 'image' | 'pdf' | 'file';
@@ -296,14 +296,13 @@ export function takeAttachments(sessionKey: string): readonly ComposerAttachment
   return list;
 }
 
-/** Puts taken chips back after a failed send (only into an empty list, else they are released). */
+/**
+ * Puts taken chips back after a failed send – in front of the ones added meanwhile. Together they may
+ * exceed `LIMITS.attachmentsMax`: the composer then waits until some are removed.
+ */
 export function restoreAttachments(sessionKey: string, taken: readonly ComposerAttachment[]): void {
   if (taken.length === 0) return;
-  if (listOf(sessionKey).length > 0) {
-    releaseAttachments(taken);
-    return;
-  }
-  setList(sessionKey, taken);
+  setList(sessionKey, [...taken, ...listOf(sessionKey)]);
 }
 
 /** Releases the previews of chips that were sent. */

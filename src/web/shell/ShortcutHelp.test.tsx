@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '@web/i18n';
 import { TooltipProvider } from '@web/ui/tooltip';
 import { ShortcutHelp, closeShortcutHelp, openShortcutHelp } from './ShortcutHelp';
-import { useShortcut } from './shortcuts';
+import { shortcutSections } from './ShortcutHelpContent';
+import { useShortcut, type ShortcutDefinition } from './shortcuts';
 
 function InFields() {
   useShortcut({
@@ -72,5 +73,33 @@ describe('ShortcutHelp (R2W-11)', () => {
       setLanguage('de');
     });
     expect(within(dialog).getByText('auch in Textfeldern')).toBeTruthy();
+  });
+});
+
+describe('sections of the help (WP-167)', () => {
+  it('everyday first and by use, zoom last – whatever was registered first', () => {
+    const definition = (id: string): ShortcutDefinition => ({
+      id,
+      keys: 'Alt+X',
+      description: 'shell.shortcuts.help',
+      run: () => true,
+    });
+    const sections = shortcutSections(
+      [
+        'shell.zoom.in',
+        'navigation.rename',
+        'decisions.respond',
+        'navigation.nextWaiting',
+        'composer.cycleMode',
+        'navigation.newSession',
+        'something.new',
+      ].map(definition),
+    );
+    expect(sections.map(({ section, items }) => [section, items.map((item) => item.id)])).toEqual([
+      ['everyday', ['navigation.newSession', 'navigation.nextWaiting', 'composer.cycleMode']],
+      ['decisions', ['decisions.respond']],
+      ['window', ['navigation.rename', 'something.new']],
+      ['zoom', ['shell.zoom.in']],
+    ]);
   });
 });

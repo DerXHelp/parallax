@@ -5,7 +5,7 @@ import { SAMPLE_IDS, sampleItems, sampleSessionSnapshot } from '@shared/samples'
 import { loadEarlier } from './actions';
 import { createHostConnection, registerConnection, unregisterConnection } from './connection';
 import { FakeHost, type FakeAck } from './fake-host';
-import { clientStore, resetClientStore } from './store';
+import { clientStore, resetClientStore, updateSession } from './store';
 import { createMemoryTransport } from './transport';
 
 const KEY = makeSessionKey('local', SAMPLE_IDS.entry);
@@ -71,5 +71,22 @@ describe('loadEarlier', () => {
     });
     await expect(loadEarlier(KEY)).resolves.toBe(false);
     expect(commands).toEqual([]);
+  });
+
+  it('WP-167: discards the answer when the view starts at another item by then (no hole)', async () => {
+    connect(true, (cmd) =>
+      cmd.name === 'transcript.loadEarlier'
+        ? { ok: true, result: { items: [8, 9].map(user), hasEarlier: false } }
+        : undefined,
+    );
+    const request = loadEarlier(KEY);
+    // A reconnect brought a snapshot that starts later.
+    updateSession(clientStore, KEY, (record) => ({
+      view: record.view === null ? null : { ...record.view, items: [30, 31].map(user) },
+    }));
+    await expect(request).resolves.toBe(false);
+    const view = clientStore.getState().sessions[KEY]?.view;
+    expect(view?.items.map((item) => item.order)).toEqual([30, 31]);
+    expect(view?.hasEarlier).toBe(true);
   });
 });

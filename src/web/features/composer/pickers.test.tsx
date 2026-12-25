@@ -32,7 +32,7 @@ function start(entry: DemoEntry, ui: 'mode' | 'model' | 'gauge'): Harness {
       ) : ui === 'model' ? (
         <ModelPicker sessionKey={key(entry)} />
       ) : (
-        <ContextGauge sessionKey={key(entry)} />
+        <ContextGauge sessionKey={key(entry)} onCompact={() => undefined} />
       ),
     { entries: [entry] },
   );
@@ -288,7 +288,8 @@ describe('ModelPicker (F.12)', () => {
       h.host.patchSummary(DEMO_ENTRIES.idle, { modelSetting: null, model: 'claude-haiku-5-5' });
     });
     const user = userEvent.setup();
-    const trigger = await screen.findByRole('button', { name: /^Model: .+ · claude-haiku-5-5$/ });
+    // WP-167: the running model first, by its short name – the button cuts long labels off.
+    const trigger = await screen.findByRole('button', { name: 'Model: Haiku 5.5 · Default' });
     await user.click(trigger);
     expect(await screen.findByText('Currently running on claude-haiku-5-5')).toBeTruthy();
     await user.keyboard('{Escape}');
@@ -449,6 +450,43 @@ describe('ModelPicker (F.12)', () => {
   });
 });
 
+describe('focus after a choice (WP-167)', () => {
+  function Pickers({ sessionKey }: { sessionKey: string }) {
+    const ref = useRef<HTMLTextAreaElement>(null);
+    return (
+      <>
+        <textarea ref={ref} aria-label="message" />
+        <ModePicker sessionKey={sessionKey} inputRef={ref} />
+        <ModelPicker sessionKey={sessionKey} inputRef={ref} />
+      </>
+    );
+  }
+
+  it.each([
+    ['mode', 'Permission mode: Manual', /^Plan/],
+    ['model', 'Model: Haiku', /^Sonnet/],
+    // Choosing what is set already is a choice too.
+    ['the same model', 'Model: Haiku', /^Haiku/],
+  ] as const)('%s: a choice leads to the message field, Escape back to the button', async (_, name, item) => {
+    const h = renderWithHost((key) => <Pickers sessionKey={key('idle')} />, { entries: ['idle'] });
+    harness = h;
+    h.running.connection.subscribe(DEMO_ENTRIES.idle);
+    const user = userEvent.setup();
+    const trigger = await screen.findByRole('button', { name });
+    await user.click(trigger);
+    await screen.findByRole('menu');
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger);
+    });
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitemradio', { name: item }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'message' }));
+    });
+  });
+});
+
 describe('ContextGauge (C.1)', () => {
   // WP-65 §1.6 with the rule of WP-126 §2 (ADR-266): color weighs the model window (50/90 %), fill
   // and percent up to the autocompact.
@@ -493,8 +531,12 @@ describe('ContextGauge (C.1)', () => {
     expect(screen.getByRole('meter', { name: 'Context' }).textContent).toBe('95%');
   });
 
-  it('a click loads the breakdown; "Compact now" sends /compact as a prompt', async () => {
-    const h = start('idle', 'gauge');
+  it('a click loads the breakdown; "Compact now" closes it and hands over to the composer', async () => {
+    const compacted = vi.fn();
+    const h = renderWithHost((key) => <ContextGauge sessionKey={key('idle')} onCompact={compacted} />, {
+      entries: ['idle'],
+    });
+    harness = h;
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Context 71% – show details' }));
     expect(h.commands('session.getContext')).toEqual([
@@ -502,18 +544,27 @@ describe('ContextGauge (C.1)', () => {
     ]);
     expect(await screen.findByText('System prompt')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Compact now' }));
-    expect(h.commands('session.sendPrompt')).toEqual([
-      {
-        name: 'session.sendPrompt',
-        entryId: DEMO_ENTRIES.idle,
-        prompt: { text: '/compact', attachments: [], pastes: [] },
-        priority: 'next',
-      },
-    ]);
+    await waitFor(() => {
+      expect(compacted).toHaveBeenCalledTimes(1);
+    });
+    expect(document.querySelector('[data-slot="context-popover"]')).toBeNull();
+  });
+
+  it('WP-167: long category names never widen the popover (shared columns, the name is cut)', async () => {
+    start('idle', 'gauge');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Context 71% – show details' }));
+    await screen.findByText('System prompt');
+    const list = document.querySelector('[data-slot="context-categories"]');
+    expect(list?.className).toContain('grid-cols-[minmax(0,1fr)_auto_auto]');
+    // Every grid between the popover and the list may shrink below its content.
+    for (let grid = list?.parentElement ?? null; grid !== null; grid = grid.parentElement) {
+      if (grid.dataset.slot === 'context-popover') break;
+      expect(grid.className).toContain('grid-cols-1');
+    }
   });
 
   it('WP-57: categories go by their stable id (named in the UI language), else by their name', async () => {
-    harness = renderWithHost((key) => <ContextGauge sessionKey={key('idle')} />, {
+    harness = renderWithHost((key) => <ContextGauge sessionKey={key('idle')} onCompact={() => undefined} />, {
       entries: ['idle'],
       onCommand: (cmd) =>
         cmd.name === 'session.getContext'
@@ -544,7 +595,7 @@ describe('ContextGauge (C.1)', () => {
   });
 
   it('says so when the breakdown is not available (session not running)', async () => {
-    harness = renderWithHost((key) => <ContextGauge sessionKey={key('idle')} />, {
+    harness = renderWithHost((key) => <ContextGauge sessionKey={key('idle')} onCompact={() => undefined} />, {
       entries: ['idle'],
       onCommand: (cmd) =>
         cmd.name === 'session.getContext'

@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
+import { useStore } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
+import { LOCAL_HOST_ID } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import { useI18n } from '@web/i18n';
 import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
-import { sendCommand, useConnectionStatus, useSummaries } from '@web/state/hooks';
+import { selectAllSummaryEntries, sendCommand, useConnectionStatus } from '@web/state/hooks';
+import { selectSessionHidden } from '@web/state/presentation';
+import { clientStore, type ClientState } from '@web/state/store';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@web/ui/dialog';
@@ -34,15 +39,31 @@ function SessionList({ label, sessions }: { label: string; sessions: readonly Af
   );
 }
 
+/** WP-167: only this computer's sessions – its server stops, those of other computers go on. */
+function selectLocalEntries(state: ClientState) {
+  return selectAllSummaryEntries(state).filter((entry) => entry.hostId === LOCAL_HOST_ID);
+}
+
+function selectHiddenKeys(state: ClientState): string[] {
+  return selectLocalEntries(state)
+    .filter((entry) => selectSessionHidden(state, entry.hostId, entry.summary))
+    .map((entry) => entry.sessionKey);
+}
+
 export function ShutdownConfirmation() {
   const { t, tError } = useI18n();
-  const entries = useSummaries();
+  const entries = useStore(clientStore, useShallow(selectLocalEntries));
+  const hiddenKeys = useStore(clientStore, useShallow(selectHiddenKeys));
   const now = useNow(5_000);
-  const impact = useMemo(() => shutdownImpact(entries, new Date(now)), [entries, now]);
+  const impact = useMemo(
+    () => shutdownImpact(entries, new Date(now), new Set(hiddenKeys)),
+    [entries, now, hiddenKeys],
+  );
   const connected = useConnectionStatus() === 'open';
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorPayload | null>(null);
-  const nothing = impact.working.length === 0 && impact.waiting.length === 0 && impact.idle === 0;
+  const nothing =
+    impact.working.length === 0 && impact.waiting.length === 0 && impact.idle === 0 && impact.hidden === 0;
 
   const confirm = () => {
     setPending(true);
@@ -88,6 +109,11 @@ export function ShutdownConfirmation() {
       ) : null}
       {impact.idle > 0 ? (
         <p className="text-muted-foreground text-xs">{t('serverShutdown.idle', { count: impact.idle })}</p>
+      ) : null}
+      {impact.hidden > 0 ? (
+        <p data-slot="shutdown-hidden" className="text-muted-foreground text-xs">
+          {t('serverShutdown.hidden', { count: impact.hidden })}
+        </p>
       ) : null}
       {connected ? null : <Alert tone="warning" title={t('serverShutdown.notConnected')} />}
       {error === null ? null : (
