@@ -11,7 +11,7 @@ describe('fake testing helpers', () => {
     const responder = fixtureDecisionResponder(parsed);
     const signal = new AbortController().signal;
     const allow = await responder(
-      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_019XgLhMRbYSNifnezmshdCA', requestId: 'r' }),
+      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_01Q1sW2yDAeQb8R3AnU3wttq', requestId: 'r' }),
       signal,
     );
     expect(allow).toMatchObject({
@@ -20,7 +20,7 @@ describe('fake testing helpers', () => {
       updatedPermissions: [{ type: 'addRules', destination: 'session' }],
     });
     const deny = await responder(
-      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_018Skycic7VvEo9m6eHPBnbe', requestId: 'r' }),
+      toPermissionRequest('Bash', {}, { toolUseID: 'toolu_01BkNmywKrQUoVgdMByMR2VC', requestId: 'r' }),
       signal,
     );
     expect(deny).toEqual({
@@ -81,7 +81,7 @@ describe('fake defaults', () => {
     ]);
   });
 
-  it('models exactly like auth-probe#24 (CLI 2.1.346, 14 rows incl. fable); aliases resolve to full ids', async () => {
+  it('models exactly like auth-probe#24 (CLI 2.1.358, 15 rows incl. fable); aliases resolve to full ids', async () => {
     const probe = await loadFixtureScenario('auth-probe');
     const recorded = probe.events.flatMap((e) => {
       if (e.kind !== 'call') return [];
@@ -90,10 +90,10 @@ describe('fake defaults', () => {
     });
     expect(recorded).toHaveLength(1);
     expect(FAKE_MODELS).toEqual(recorded[0]);
-    expect(FAKE_MODELS).toHaveLength(14);
+    expect(FAKE_MODELS).toHaveLength(15);
     expect(FAKE_MODELS.slice(0, 5).map((m) => m.value)).toEqual(['default', 'opus', 'fable', 'sonnet', 'haiku']);
     expect(resolveFakeModel(null)).toBe('claude-haiku-5-5');
-    expect(resolveFakeModel('sonnet')).toBe('claude-sonnet-5-5');
+    expect(resolveFakeModel('sonnet')).toBe('claude-sonnet-5-6');
     expect(resolveFakeModel('fable')).toBe('claude-fable-5-2');
     expect(resolveFakeModel('claude-x')).toBe('claude-x');
   });

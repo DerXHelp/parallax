@@ -105,17 +105,17 @@ describe('FakeHistoryStore', () => {
   it('seedFromHistoryFixture: first array/object answer per session, summary calls skipped', async () => {
     const store = createFakeHistoryStore();
     store.seedFromHistoryFixture(await loadFixtureScenario('history'));
-    // permissions: full getSessionMessages array (37 messages).
-    expect(toHistoryMessages(store.messages('71bcb780-e9f6-4c73-a65e-9197c6c0fef1'))).toHaveLength(37);
+    // permissions: full getSessionMessages array (36 messages).
+    expect(toHistoryMessages(store.messages('1ae941fb-16ae-4c0f-94ea-91e8f6f53c73'))).toHaveLength(36);
     // auth-probe: only summary answers ({count, types}) → no messages, but the info.
-    expect(store.messages('f1c3161e-a074-4724-82dd-de31c1d70274')).toEqual([]);
-    expect(toSessionInfo(store.info('f1c3161e-a074-4724-82dd-de31c1d70274'))).toMatchObject({
-      summary: 'OK',
+    expect(store.messages('ad2b23fb-2bff-40d2-be37-03143e13b056')).toEqual([]);
+    expect(toSessionInfo(store.info('ad2b23fb-2bff-40d2-be37-03143e13b056'))).toMatchObject({
+      summary: 'auth-probe: Antwort auf Testprompt',
       firstPrompt: 'Reply with exactly: OK',
     });
-    expect(store.info('f1c3161e-a074-4724-82dd-de31c1d70274')).toMatchObject({ gitBranch: 'HEAD' });
-    const subagents = store.subagents('adbd9c2f-d83b-4c9b-a6f5-ef8eab7f88fc');
-    expect(subagents.map((s) => s.agentId)).toEqual(['a99f2954403471263']);
+    expect(store.info('ad2b23fb-2bff-40d2-be37-03143e13b056')).toMatchObject({ gitBranch: 'HEAD' });
+    const subagents = store.subagents('efe538f9-8ab8-45a8-b3cd-9e99c5da46c5');
+    expect(subagents.map((s) => s.agentId)).toEqual(['aa7d41de840dee873']);
     expect(subagents[0]?.messages.length).toBeGreaterThan(0);
   });
 });

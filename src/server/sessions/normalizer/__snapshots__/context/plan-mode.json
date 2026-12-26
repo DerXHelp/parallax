@@ -1,9 +1,9 @@
 [
   {
-    "seq": 226,
+    "seq": 238,
     "breakdown": {
       "percentage": 9,
-      "totalTokens": 35559,
+      "totalTokens": 36574,
       "maxTokens": 400000,
       "source": "sdk",
       "model": "claude-haiku-5-5",
@@ -12,43 +12,43 @@
       "categories": [
         {
           "name": "System prompt",
-          "tokens": 2694,
+          "tokens": 3465,
           "kind": "used",
           "id": "system_prompt"
         },
         {
           "name": "System tools",
-          "tokens": 12564,
+          "tokens": 20038,
           "kind": "used",
           "id": "system_tools"
         },
         {
           "name": "MCP server instructions",
-          "tokens": 605,
+          "tokens": 698,
           "kind": "used",
           "id": "mcp_instructions"
         },
         {
           "name": "MCP tools (deferred)",
-          "tokens": 1975,
+          "tokens": 2885,
           "kind": "deferred",
           "id": "mcp_tools_deferred"
         },
         {
           "name": "System tools (deferred)",
-          "tokens": 19971,
+          "tokens": 20290,
           "kind": "deferred",
           "id": "system_tools_deferred"
         },
         {
           "name": "Skills",
-          "tokens": 5936,
+          "tokens": 6576,
           "kind": "used",
           "id": "skills"
         },
         {
           "name": "Messages",
-          "tokens": 13760,
+          "tokens": 5797,
           "kind": "used",
           "id": "messages"
         },
@@ -60,7 +60,7 @@
         },
         {
           "name": "Free space",
-          "tokens": 331441,
+          "tokens": 330426,
           "kind": "free",
           "id": "free_space"
         }

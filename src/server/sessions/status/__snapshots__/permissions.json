@@ -37,167 +37,167 @@
       "display": "working"
     },
     {
-      "seq": 104,
+      "seq": 89,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 106,
+      "seq": 91,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 109,
+      "seq": 94,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 110,
+      "seq": 95,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 228,
+      "seq": 234,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 229,
+      "seq": 235,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 247,
+      "seq": 239,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 248,
+      "seq": 240,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 270,
+      "seq": 244,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 271,
+      "seq": 245,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 284,
+      "seq": 258,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 286,
+      "seq": 260,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 287,
+      "seq": 261,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 340,
+      "seq": 279,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
+    },
+    {
+      "seq": 280,
+      "event": "decisions_changed",
+      "display": "working+unread"
+    },
+    {
+      "seq": 294,
+      "event": "session_state:idle",
+      "display": "done+unread"
+    },
+    {
+      "seq": 296,
+      "event": "queue_changed",
+      "display": "background+unread"
+    },
+    {
+      "seq": 297,
+      "event": "session_state:running",
+      "display": "working+unread"
+    },
+    {
+      "seq": 315,
+      "event": "decisions_changed",
+      "display": "needs-permission+unread"
+    },
+    {
+      "seq": 316,
+      "event": "decisions_changed",
+      "display": "working+unread"
+    },
+    {
+      "seq": 322,
+      "event": "session_state:idle",
+      "display": "done+unread"
+    },
+    {
+      "seq": 324,
+      "event": "queue_changed",
+      "display": "background+unread"
+    },
+    {
+      "seq": 325,
+      "event": "session_state:running",
+      "display": "working+unread"
+    },
+    {
+      "seq": 339,
+      "event": "session_state:idle",
+      "display": "done+unread"
     },
     {
       "seq": 341,
-      "event": "decisions_changed",
-      "display": "working+unread"
-    },
-    {
-      "seq": 354,
-      "event": "session_state:idle",
-      "display": "done+unread"
-    },
-    {
-      "seq": 356,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 357,
+      "seq": 342,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 375,
+      "seq": 361,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
+    },
+    {
+      "seq": 362,
+      "event": "decisions_changed",
+      "display": "working+unread"
     },
     {
       "seq": 376,
-      "event": "decisions_changed",
-      "display": "working+unread"
-    },
-    {
-      "seq": 382,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 384,
+      "seq": 378,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 385,
+      "seq": 379,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 399,
+      "seq": 407,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 401,
-      "event": "queue_changed",
-      "display": "background+unread"
-    },
-    {
-      "seq": 402,
-      "event": "session_state:running",
-      "display": "working+unread"
-    },
-    {
-      "seq": 421,
-      "event": "decisions_changed",
-      "display": "needs-permission+unread"
-    },
-    {
-      "seq": 422,
-      "event": "decisions_changed",
-      "display": "working+unread"
-    },
-    {
-      "seq": 436,
-      "event": "session_state:idle",
-      "display": "done+unread"
-    },
-    {
-      "seq": 438,
-      "event": "queue_changed",
-      "display": "background+unread"
-    },
-    {
-      "seq": 439,
-      "event": "session_state:running",
-      "display": "working+unread"
-    },
-    {
-      "seq": 467,
-      "event": "session_state:idle",
-      "display": "done+unread"
-    },
-    {
-      "seq": 472,
+      "seq": 412,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -222,8 +222,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-13T15:28:37.022Z",
-      "durationMs": 2014
+      "endedAt": "2026-12-26T15:46:59.998Z",
+      "durationMs": 2937
     },
     "errorCode": null,
     "openTextQuestions": 0

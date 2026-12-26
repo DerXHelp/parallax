@@ -1,11 +1,11 @@
 {
   "scenario": "permissions",
-  "sessionId": "71bcb780-e9f6-4c73-a65e-9197c6c0fef1",
+  "sessionId": "1ae941fb-16ae-4c0f-94ea-91e8f6f53c73",
   "items": [
     {
-      "id": "6553b66b-d0cf-454f-94bc-6707dd1a333d",
+      "id": "a9cf9581-464e-4bf6-ab84-f08917a43be7",
       "order": 1,
-      "at": "2026-12-13T15:28:10.413Z",
+      "at": "2026-12-26T15:46:31.396Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -20,15 +20,15 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxiKHAKANnr5fVvh6aN:0",
+      "id": "msg_011CiQbdRht7PLi7oqBMECSk:0",
       "order": 2,
-      "at": "2026-12-13T15:28:13.891Z",
+      "at": "2026-12-26T15:46:35.959Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxiKHAKANnr5fVvh6aN",
+      "messageId": "msg_011CiQbdRht7PLi7oqBMECSk",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01XR16sbuUx7ZMy634gSwkrH",
+      "toolUseId": "toolu_01HVebHVzBxrXJKH51epb3B7",
       "toolName": "Write",
       "input": {
         "file_path": "<SCRATCH>\\work\\permissions\\notes.txt",
@@ -50,7 +50,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:13.989Z"
+        "at": "2026-12-26T15:46:36.074Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -58,15 +58,15 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxiKHAKANnr5fVvh6aN:1",
+      "id": "msg_011CiQbdRht7PLi7oqBMECSk:1",
       "order": 3,
-      "at": "2026-12-13T15:28:13.893Z",
+      "at": "2026-12-26T15:46:35.962Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxiKHAKANnr5fVvh6aN",
+      "messageId": "msg_011CiQbdRht7PLi7oqBMECSk",
       "blockIndex": 1,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_019XgLhMRbYSNifnezmshdCA",
+      "toolUseId": "toolu_01Q1sW2yDAeQb8R3AnU3wttq",
       "toolName": "Bash",
       "input": {
         "command": "mkdir -p spike-dir && ls -1",
@@ -88,7 +88,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:14.648Z"
+        "at": "2026-12-26T15:46:36.710Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -96,28 +96,28 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxiV8jxU7saP8KCmHSL:0",
+      "id": "msg_011CiQbdcYVVwNPodfbWnRU7:0",
       "order": 4,
-      "at": "2026-12-13T15:28:16.932Z",
+      "at": "2026-12-26T15:46:38.572Z",
       "parentToolUseId": null,
       "kind": "thinking",
-      "messageId": "msg_011ChyxiV8jxU7saP8KCmHSL",
+      "messageId": "msg_011CiQbdcYVVwNPodfbWnRU7",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": {
-        "text": "I've got two steps to do, and then I'm to reply DONE. The Docs tools reminder doesn't matter here. The listing shows notes.txt and spike-dir, but the user only asked for the word DONE, so that's all I'll send.\n\n",
+        "text": "The user wants me to reply with exactly \"DONE,\" so that's all I need to do. The reminder about Docs tools doesn't apply here.\n\n",
         "truncated": null
       },
       "redacted": false,
       "streaming": false
     },
     {
-      "id": "msg_011ChyxiV8jxU7saP8KCmHSL:1",
+      "id": "msg_011CiQbdcYVVwNPodfbWnRU7:1",
       "order": 5,
-      "at": "2026-12-13T15:28:16.932Z",
+      "at": "2026-12-26T15:46:38.573Z",
       "parentToolUseId": null,
       "kind": "assistant_text",
-      "messageId": "msg_011ChyxiV8jxU7saP8KCmHSL",
+      "messageId": "msg_011CiQbdcYVVwNPodfbWnRU7",
       "blockIndex": 1,
       "model": "claude-haiku-5-5",
       "text": "DONE",
@@ -126,9 +126,9 @@
       "localCommand": null
     },
     {
-      "id": "291f0148-02b9-4aa3-9b3b-25c0ee550c27",
+      "id": "9fd0345e-5ad7-41e3-98fd-c76c4bf930a9",
       "order": 6,
-      "at": "2026-12-13T15:28:16.971Z",
+      "at": "2026-12-26T15:46:38.603Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -143,31 +143,31 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxiemRusMw2n6rUChCe:0",
+      "id": "msg_011CiQbdkzk7mJZi1us6A2FC:0",
       "order": 7,
-      "at": "2026-12-13T15:28:20.102Z",
+      "at": "2026-12-26T15:46:42.171Z",
       "parentToolUseId": null,
       "kind": "thinking",
-      "messageId": "msg_011ChyxiemRusMw2n6rUChCe",
+      "messageId": "msg_011CiQbdkzk7mJZi1us6A2FC",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": {
-        "text": "I'm checking whether Edit needs a Read first. I wrote notes.txt with Write earlier, and the tool wants the file read in this conversation before any edit. I haven't read it yet, so I'll read it and then make the edit. The user asked for exactly these steps, and reading first is just a prerequisite for the edit, not an extra step.\n\nThe steps are supposed to run in order, so I'll go through Bash and PowerShell one at a time rather than in parallel, just to be safe.\n\n",
+        "text": "I need to Read the file before editing it, even though I created it with Write, so I'll treat that Read as a required first step. Steps two and three don't depend on step one, but since the user ordered them, I'll keep that sequence and mention the Read as part of step one.\n\nI'll go with Read, then Edit, then Bash and PowerShell together, since those two don't depend on each other. Reading first keeps the sequence the user asked for.\n\n",
         "truncated": null
       },
       "redacted": false,
       "streaming": false
     },
     {
-      "id": "msg_011ChyxiemRusMw2n6rUChCe:1",
+      "id": "msg_011CiQbdkzk7mJZi1us6A2FC:1",
       "order": 8,
-      "at": "2026-12-13T15:28:20.104Z",
+      "at": "2026-12-26T15:46:42.175Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxiemRusMw2n6rUChCe",
+      "messageId": "msg_011CiQbdkzk7mJZi1us6A2FC",
       "blockIndex": 1,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01PYnuGkJvpF4qN2wAMRj7yX",
+      "toolUseId": "toolu_01PWGUe87S6HU5JmFixBCkZk",
       "toolName": "Read",
       "input": {
         "file_path": "<SCRATCH>\\work\\permissions\\notes.txt"
@@ -188,7 +188,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:20.170Z"
+        "at": "2026-12-26T15:46:42.210Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -196,15 +196,15 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxiszRLu56ZK2CCifwR:0",
+      "id": "msg_011CiQbe26bGUWbbsD2KtmGG:0",
       "order": 9,
-      "at": "2026-12-13T15:28:21.654Z",
+      "at": "2026-12-26T15:46:44.669Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxiszRLu56ZK2CCifwR",
+      "messageId": "msg_011CiQbe26bGUWbbsD2KtmGG",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01MiWF4GnKMFa2VpkLGciZnu",
+      "toolUseId": "toolu_01Js85a1jyytiyotyrM8epr1",
       "toolName": "Edit",
       "input": {
         "replace_all": false,
@@ -228,7 +228,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:21.722Z"
+        "at": "2026-12-26T15:46:44.794Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -236,15 +236,15 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxizmxRT1dpfabYqP9G:0",
+      "id": "msg_011CiQbe26bGUWbbsD2KtmGG:1",
       "order": 10,
-      "at": "2026-12-13T15:28:22.722Z",
+      "at": "2026-12-26T15:46:44.673Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxizmxRT1dpfabYqP9G",
-      "blockIndex": 0,
+      "messageId": "msg_011CiQbe26bGUWbbsD2KtmGG",
+      "blockIndex": 1,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01MpcxY5Kgj3PwwJwvqcJdnv",
+      "toolUseId": "toolu_0146tPHqoxwL28WoZHkkhgm1",
       "toolName": "Bash",
       "input": {
         "command": "mkdir -p spike-dir && ls -1",
@@ -266,7 +266,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:22.953Z"
+        "at": "2026-12-26T15:46:44.957Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -274,19 +274,19 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011Chyxj5xFT6vtr2f8ETdf6:0",
+      "id": "msg_011CiQbe26bGUWbbsD2KtmGG:2",
       "order": 11,
-      "at": "2026-12-13T15:28:24.132Z",
+      "at": "2026-12-26T15:46:44.747Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011Chyxj5xFT6vtr2f8ETdf6",
-      "blockIndex": 0,
+      "messageId": "msg_011CiQbe26bGUWbbsD2KtmGG",
+      "blockIndex": 2,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01NH2CQt1csFqvZshErKphxN",
+      "toolUseId": "toolu_01RbEX5etJW8BhEV2ZzPdqBL",
       "toolName": "PowerShell",
       "input": {
         "command": "New-Item -ItemType Directory -Name ps-dir | Out-Null; Get-ChildItem -Name",
-        "description": "Create ps-dir and list current directory names"
+        "description": "Create ps-dir and list current directory"
       },
       "inputTruncated": null,
       "inputPartial": null,
@@ -304,7 +304,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:24.791Z"
+        "at": "2026-12-26T15:46:45.342Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -312,12 +312,12 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxjEj6azj48HMpJY4fR:0",
+      "id": "msg_011CiQbeFTWabNUieprSVbGk:0",
       "order": 12,
-      "at": "2026-12-13T15:28:25.722Z",
+      "at": "2026-12-26T15:46:47.069Z",
       "parentToolUseId": null,
       "kind": "assistant_text",
-      "messageId": "msg_011ChyxjEj6azj48HMpJY4fR",
+      "messageId": "msg_011CiQbeFTWabNUieprSVbGk",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": "DONE",
@@ -326,9 +326,9 @@
       "localCommand": null
     },
     {
-      "id": "23cf066e-a22c-4e27-98d1-5f53ba720dd6",
+      "id": "2d1e0b59-1837-46e8-a838-e5e1ad71801f",
       "order": 13,
-      "at": "2026-12-13T15:28:25.740Z",
+      "at": "2026-12-26T15:46:47.081Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -343,35 +343,19 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxjTCSSC3Z2hqgcKLL6:0",
+      "id": "msg_011CiQbeYuzXnnUUWpsfLrRn:0",
       "order": 14,
-      "at": "2026-12-13T15:28:29.758Z",
-      "parentToolUseId": null,
-      "kind": "thinking",
-      "messageId": "msg_011ChyxjTCSSC3Z2hqgcKLL6",
-      "blockIndex": 0,
-      "model": "claude-haiku-5-5",
-      "text": {
-        "text": "I'm going ahead with the deletion of notes.txt, the file I created earlier with the contents \"beta.\" The user's instruction is explicit, so I'll run it exactly as asked.\n\n",
-        "truncated": null
-      },
-      "redacted": false,
-      "streaming": false
-    },
-    {
-      "id": "msg_011ChyxjTCSSC3Z2hqgcKLL6:1",
-      "order": 15,
-      "at": "2026-12-13T15:28:29.770Z",
+      "at": "2026-12-26T15:46:50.631Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxjTCSSC3Z2hqgcKLL6",
-      "blockIndex": 1,
+      "messageId": "msg_011CiQbeYuzXnnUUWpsfLrRn",
+      "blockIndex": 0,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01UmjuTMb86qYdAEwKzioJqd",
+      "toolUseId": "toolu_01MAiJmESibNrAqYGmf562sK",
       "toolName": "Bash",
       "input": {
         "command": "rm notes.txt",
-        "description": "Delete notes.txt from the working directory"
+        "description": "Delete notes.txt"
       },
       "inputTruncated": null,
       "inputPartial": null,
@@ -389,7 +373,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:29.915Z"
+        "at": "2026-12-26T15:46:50.684Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -397,12 +381,12 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxjbgRc3A49YAAmVW5T:0",
-      "order": 16,
-      "at": "2026-12-13T15:28:30.656Z",
+      "id": "msg_011CiQbeeUrVbJGMk5mv86Jc:0",
+      "order": 15,
+      "at": "2026-12-26T15:46:51.671Z",
       "parentToolUseId": null,
       "kind": "assistant_text",
-      "messageId": "msg_011ChyxjbgRc3A49YAAmVW5T",
+      "messageId": "msg_011CiQbeeUrVbJGMk5mv86Jc",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": "KEPT",
@@ -411,9 +395,9 @@
       "localCommand": null
     },
     {
-      "id": "d456ed6c-7fe7-4eb0-837f-5ee08493d3a0",
-      "order": 17,
-      "at": "2026-12-13T15:28:30.671Z",
+      "id": "a5bbad27-052c-4803-b3fa-96c59044a1f7",
+      "order": 16,
+      "at": "2026-12-26T15:46:51.679Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -428,15 +412,15 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxjfJCs7GfvyzT6ZAZp:0",
-      "order": 18,
-      "at": "2026-12-13T15:28:31.770Z",
+      "id": "msg_011CiQbeiyyRKboT9zh5u6LC:0",
+      "order": 17,
+      "at": "2026-12-26T15:46:52.928Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxjfJCs7GfvyzT6ZAZp",
+      "messageId": "msg_011CiQbeiyyRKboT9zh5u6LC",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_018Skycic7VvEo9m6eHPBnbe",
+      "toolUseId": "toolu_01BkNmywKrQUoVgdMByMR2VC",
       "toolName": "Bash",
       "input": {
         "command": "touch final.txt",
@@ -458,7 +442,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:31.868Z"
+        "at": "2026-12-26T15:46:53.023Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -466,18 +450,18 @@
       "permissionCheck": false
     },
     {
-      "id": "8caaa419-2919-468c-9fce-051341b73fa8",
-      "order": 19,
-      "at": "2026-12-13T15:28:31.869Z",
+      "id": "b96b028e-92d4-4208-a943-02b29b282e87",
+      "order": 18,
+      "at": "2026-12-26T15:46:53.024Z",
       "parentToolUseId": null,
       "kind": "system",
       "event": "interrupted",
       "forToolUse": true
     },
     {
-      "id": "3f3a7fad-e661-4de5-82df-106a61006fc2",
-      "order": 20,
-      "at": "2026-12-13T15:28:31.891Z",
+      "id": "d4ceca7b-2746-48a6-a20c-5a298a395d9e",
+      "order": 19,
+      "at": "2026-12-26T15:46:53.051Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -492,12 +476,12 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxjkWVBh9AGgEdo2e5R:0",
-      "order": 21,
-      "at": "2026-12-13T15:28:32.762Z",
+      "id": "msg_011CiQbepmER3YMiVqt63R1h:0",
+      "order": 20,
+      "at": "2026-12-26T15:46:54.762Z",
       "parentToolUseId": null,
       "kind": "assistant_text",
-      "messageId": "msg_011ChyxjkWVBh9AGgEdo2e5R",
+      "messageId": "msg_011CiQbepmER3YMiVqt63R1h",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": "STILL-HERE",
@@ -506,9 +490,9 @@
       "localCommand": null
     },
     {
-      "id": "d52f3731-e8bd-4518-b4c1-19176ef0292b",
-      "order": 22,
-      "at": "2026-12-13T15:28:32.836Z",
+      "id": "76f9231d-7798-44e7-8562-9bc475a8b8bd",
+      "order": 21,
+      "at": "2026-12-26T15:46:54.798Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -523,15 +507,15 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxjpVbwy6qxzfDbhpZA:0",
-      "order": 23,
-      "at": "2026-12-13T15:28:34.006Z",
+      "id": "msg_011CiQbexDhhfeMdn9dxSrnJ:0",
+      "order": 22,
+      "at": "2026-12-26T15:46:56.034Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxjpVbwy6qxzfDbhpZA",
+      "messageId": "msg_011CiQbexDhhfeMdn9dxSrnJ",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_018pNchxj25CfiZdX1XciSdh",
+      "toolUseId": "toolu_01WdKHvXtERjTbFSJUZ9mhT7",
       "toolName": "Bash",
       "input": {
         "command": "mkdir -p accept-dir && ls -1",
@@ -553,7 +537,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:34.233Z"
+        "at": "2026-12-26T15:46:56.192Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -561,12 +545,12 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011ChyxjvCtrwYWA98mmuF65:0",
-      "order": 24,
-      "at": "2026-12-13T15:28:34.993Z",
+      "id": "msg_011CiQbf3sXJmKQ8hrkYy3HT:0",
+      "order": 23,
+      "at": "2026-12-26T15:46:57.050Z",
       "parentToolUseId": null,
       "kind": "assistant_text",
-      "messageId": "msg_011ChyxjvCtrwYWA98mmuF65",
+      "messageId": "msg_011CiQbf3sXJmKQ8hrkYy3HT",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": "DONE",
@@ -575,9 +559,9 @@
       "localCommand": null
     },
     {
-      "id": "4b305c32-8d4e-449c-9b32-1871d9b55034",
-      "order": 25,
-      "at": "2026-12-13T15:28:35.009Z",
+      "id": "62903142-b187-4cba-baa2-a20938be239f",
+      "order": 24,
+      "at": "2026-12-26T15:46:57.064Z",
       "parentToolUseId": null,
       "kind": "user_message",
       "text": {
@@ -592,15 +576,15 @@
       "source": "local"
     },
     {
-      "id": "msg_011ChyxjynhdJR8Jp3VK2oHQ:0",
-      "order": 26,
-      "at": "2026-12-13T15:28:36.063Z",
+      "id": "msg_011CiQbf89zsBppCEvragTAt:0",
+      "order": 25,
+      "at": "2026-12-26T15:46:58.300Z",
       "parentToolUseId": null,
       "kind": "tool_call",
-      "messageId": "msg_011ChyxjynhdJR8Jp3VK2oHQ",
+      "messageId": "msg_011CiQbf89zsBppCEvragTAt",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
-      "toolUseId": "toolu_01MFp8p5p994Qt9iYAoy9125",
+      "toolUseId": "toolu_01AFXS2pi7GXJCGwvrV9NNVR",
       "toolName": "Bash",
       "input": {
         "command": "touch after-accept.txt",
@@ -622,7 +606,7 @@
         ],
         "structured": null,
         "structuredTruncated": null,
-        "at": "2026-12-13T15:28:36.258Z"
+        "at": "2026-12-26T15:46:58.434Z"
       },
       "elapsedSeconds": null,
       "task": null,
@@ -630,12 +614,12 @@
       "permissionCheck": false
     },
     {
-      "id": "msg_011Chyxk4oaFt8ZJ6psoAAwW:0",
-      "order": 27,
-      "at": "2026-12-13T15:28:37.008Z",
+      "id": "msg_011CiQbfDUUj1UE1k3NVMXet:0",
+      "order": 26,
+      "at": "2026-12-26T15:46:59.994Z",
       "parentToolUseId": null,
       "kind": "assistant_text",
-      "messageId": "msg_011Chyxk4oaFt8ZJ6psoAAwW",
+      "messageId": "msg_011CiQbfDUUj1UE1k3NVMXet",
       "blockIndex": 0,
       "model": "claude-haiku-5-5",
       "text": "DONE",
