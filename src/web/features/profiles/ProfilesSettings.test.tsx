@@ -749,6 +749,7 @@ describe('WP-149: the profiles of a managed computer', () => {
     expect(within(form).getByLabelText<HTMLInputElement>('Path to claude').placeholder).toBe(
       '/home/me/.local/bin/claude',
     );
+    expect(within(form).getByText('Enter the path of claude.')).toBeTruthy();
     await user.click(within(form).getByRole('radio', { name: /^Automatic/ }));
     // The folder browser lists that computer's folders, starting in the (POSIX) folder.
     await user.click(within(form).getByRole('button', { name: 'Browse…' }));

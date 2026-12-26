@@ -268,7 +268,7 @@ function ProfileForm({
   }));
   // The loaded findings belong to the saved profile: the first check runs only after a change.
   const [firstKey] = useState(() =>
-    inputKey(buildInput(initialDraft, profileId, { allowsBypass: bypassAllowed(initialIssues) })),
+    inputKey(buildInput(initialDraft, profileId, { allowsBypass: bypassAllowed(initialIssues), rules })),
   );
   const validatedKey = useRef<string | null>(firstKey);
   const [checking, setChecking] = useState(false);
@@ -286,8 +286,8 @@ function ProfileForm({
 
   const allowsBypass = bypassAllowed(validation.issues);
   const built = useMemo(
-    () => buildInput(draft, profileId, { allowsBypass }),
-    [draft, profileId, allowsBypass],
+    () => buildInput(draft, profileId, { allowsBypass, rules }),
+    [draft, profileId, allowsBypass, rules],
   );
   const currentKey = inputKey(built);
   const latestKey = useRef(currentKey);

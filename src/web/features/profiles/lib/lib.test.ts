@@ -101,6 +101,25 @@ describe('draft ↔ ProfileInput', () => {
     expect(problemsFor(problems, { envRow: 'a' })).toEqual([]);
   });
 
+  it('follows the rules of a Linux computer: env names exactly, no claude.exe', () => {
+    const env = [
+      { id: 'a', key: 'http_proxy', value: 'x' },
+      { id: 'b', key: 'HTTP_PROXY', value: 'y' },
+    ];
+    const posix = { allowsBypass: false, rules: POSIX_PATHS };
+    const built = buildInput(draft({ env }), null, posix);
+    expect(built.problems).toEqual([]);
+    expect(built.input?.env).toEqual({ http_proxy: 'x', HTTP_PROXY: 'y' });
+    const twice = [...env, { id: 'c', key: 'http_proxy', value: 'z' }];
+    expect(buildInput(draft({ env: twice }), null, posix).problems).toEqual([
+      { field: { envRow: 'c' }, key: 'profiles.problems.envKeyDuplicatePosix' },
+    ]);
+    const noPath = draft({ executableKind: 'path', executablePath: '' });
+    expect(buildInput(noPath, null, posix).problems).toEqual([
+      { field: 'executable', key: 'profiles.problems.executableRequiredPosix' },
+    ]);
+  });
+
   it('checks env names with the rule of the contract (R4W-21)', () => {
     const keyProblem = (key: string) =>
       problemsFor(buildInput(draft({ env: [{ id: 'r', key, value: 'v' }] }), null, { allowsBypass: false }).problems, {

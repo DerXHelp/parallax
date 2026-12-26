@@ -54,7 +54,7 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 ## 4. Weitere Notizen (klein, nicht priorisiert)
 - **Reste aus dem Gesamt-Review (WP-167):** `SidebarMode` nur noch für Tests und Playground; `live.test.ts` liest private
   Felder des Normalizers; `e2e/support/presence.ts` wartet eine feste Zeit; Teil-Commit einer Umbenennung nur in der
-  Schreibweise (git lehnt ihn ab); Linux-Lauf der geänderten Server-Teile nur über die CI.
+  Schreibweise (git lehnt ihn ab).
 - Virenscanner (ADR-326): Die Bundles liegen nach dem Umbau unter der Schwelle der Heuristik, nicht weit darunter.
   Nächste Kandidaten, falls ein Scan wieder anschlägt: Windows-Toasts ohne PowerShell (`-EncodedCommand`, `lib/toast.ts`),
   Entpacken ohne `tar.exe` (`install/sdk.ts`, `update/zip.ts`); die Blockliste der Editor-Programme
@@ -69,10 +69,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - `DecisionStore.hasPlan(entryId, version)` (nur `stat`), damit `plan.list` nach einem Neustart keine Plantexte liest
   (CODE-REVIEW-3-S, Contract-Wunsch).
 - `regKeyReader` nach `src/server/lib/registry.ts` (CODE-REVIEW-2-S2).
-- `ui/dropdown-menu.tsx`: `pointerdown` auf den eigenen Trigger ignorieren, damit „…“ auch während der Exit-Animation
-  öffnet; virtua holt evtl. einen Nutzer-Scroll in den ersten ~150 ms zurück (FIX-E2E-EDGE157 §4.5).
-- Multi-Host: `link.open` öffnet den Link auf dem Rechner des Hosts – für entfernte Hosts zuerst „Link kopieren“ anbieten;
-  ein neuer Ausgabestil erreicht andere Sessions desselben Projekts erst mit ihrem nächsten `init` (WP-70 §3.7).
+- virtua holt evtl. einen Nutzer-Scroll in den ersten ~150 ms zurück (FIX-E2E-EDGE157 §4.5).
+- Ein neuer Ausgabestil erreicht andere Sessions desselben Projekts erst mit ihrem nächsten `init` (WP-70 §3.7).
 - Vorschau fremder Nachrichten mit `peer.body` und Absendername; `scheduled-trigger` heißt ebenfalls „Automatische
   Meldung“ (WP-72 §3).
 - Entwürfe: Absturz innerhalb der 500 ms Entprellung verliert die letzte Änderung (WP-77 §6).
@@ -101,8 +99,6 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   der Server erlaubt es bei `manage`, die Einstellungsseite zeigt den Abschnitt dort nicht (WP-148 §3).
 - Stufe eines Rechners aus `hello.access` statt `remoteAccess.peer.level` lesen; der Store hält sie bisher nicht
   (WP-107 §5, WP-149).
-- Profil-Entwurf (`profiles/lib/draft.ts`) prüft doppelte Env-Namen und den Hinweis zu `claude.exe` auch für Linux nach
-  den Windows-Regeln (seit WP-104, WP-149).
 - Ein nach einem Neustart wiederhergestellter Start-Prompt zeigt immer „Setup unterbrochen“, auch wenn das Setup vorher
   schon gescheitert war (`Entry.pendingStart` hält keinen Exit-Code, WP-151s).
 - `readTail` mit `MAX_SAFE_INTEGER` (`sessions/external.ts`, `sideQuestions.ts`) liest weiter die ganze Datei; der
@@ -115,8 +111,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
 - Fragen im Text: Das Nachlesen des Fensters aus dem Transkript-Log endet nach 2000 Items, ohne dass der Client es
   erfährt (kein Feld `truncated` auf dem Draht); die Marke „schon gemeldet“ wird nicht gespeichert, nach einem
   Server-Neustart kann ein vom Hintergrund-Agenten ausgelöster Turn dieselben Fragen einmal erneut melden (WP-159a).
-- Fragen im Text: `duplicateKey` aus `@shared/text-questions` exportieren statt im Tracker nachbauen (Contract-Wunsch);
-  ein allgemeiner JSON-Store je Eintrag für Entwurf, Review und Fragen (WP-159a).
+- Fragen im Text: `duplicateKey` aus `@shared/text-questions` exportieren statt im Tracker nachbauen (Contract-Wunsch,
+  WP-159a).
 
 ## 5. Ideen aus der Recherche (09.12.2026, noch nicht entschieden)
 Vergleich mit Konkurrenzprodukten (Claude Code Agent View und Desktop, Codex-App, Conductor, cmux, Emdash, Paradev,
