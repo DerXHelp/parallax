@@ -59,8 +59,10 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   Nächste Kandidaten, falls ein Scan wieder anschlägt: Windows-Toasts ohne PowerShell (`-EncodedCommand`, `lib/toast.ts`),
   Entpacken ohne `tar.exe` (`install/sdk.ts`, `update/zip.ts`); die Blockliste der Editor-Programme
   (`EDITOR_BLOCKED_EXECUTABLES`) zählte in `install.js` mit.
-- SDK 0.3.341: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.346 sind nicht live geprüft (SDK-0.3.341 §2.9).
-- Nächstes SDK-Upgrade: Eine 0.3.x ab etwa 15.12.2026 ersetzt den Peer `@modelcontextprotocol/sdk` (MCP SDK v1) durch
+- SDK 0.3.355: Die WP-61-Fälle und `getSettings()` mit CLI 2.1.358 sind nicht live geprüft (SDK-0.3.341 §2.9).
+- `settingsDelivery` der SDK-Optionen: ohne Wert veraltet, künftig gilt `'initialize'`; beim nächsten SDK-Upgrade
+  ausdrücklich setzen und prüfen (SDK-0.3.355 §4).
+- Nächstes SDK-Upgrade: Eine spätere 0.3.x (0.3.355 noch nicht) ersetzt den Peer `@modelcontextprotocol/sdk` (MCP SDK v1) durch
   `@modelcontextprotocol/server` `^2.3.0`; Parallax deklariert ihn nur (SDK-0.3.341 §2.7).
 - Auto-Modus nicht geprüft: `autoModeUnchecked` bis zur Entscheidungskarte führen (Hinweis „nicht geprüft“), eigener
   Fehlercode für `org_signin_ended`; beides Contract-Wünsche (SDK-0.3.341 §2.9).
