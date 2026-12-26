@@ -49,7 +49,7 @@ export default function PlanDiff({
   );
   const rows =
     cached ??
-    (computed !== null && computed.oldText === oldText && computed.newText === newText
+    (computed?.oldText === oldText && computed.newText === newText
       ? computed.rows
       : null);
 

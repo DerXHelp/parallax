@@ -250,7 +250,7 @@ function evaluate(sessionKey: string, state: SyncState): void {
   // The own edits win (they are on their way); nothing is sent from here.
   if (state.dirty) return;
   // The own state – the current one or an older one.
-  if (view !== null && view.clientId === getWindowClientId() && view.rev <= state.ownRev) return;
+  if (view?.clientId === getWindowClientId() && view.rev <= state.ownRev) return;
   const confirmed = state.confirmed;
   if (
     view === null ? confirmed === null : confirmed?.rev === view.rev && confirmed.clientId === view.clientId

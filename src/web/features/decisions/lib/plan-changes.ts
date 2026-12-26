@@ -58,7 +58,7 @@ export function usePlanLineStats(oldText: string | null, newText: string | null)
   }, [missing, newText, oldText]);
   const fromCache = useMemo(() => (cached === null ? null : diffStats(cached)), [cached]);
   if (fromCache !== null) return fromCache;
-  return computed !== null && computed.oldText === oldText && computed.newText === newText
+  return computed?.oldText === oldText && computed.newText === newText
     ? computed.stats
     : null;
 }

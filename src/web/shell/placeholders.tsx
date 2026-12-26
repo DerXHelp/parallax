@@ -216,7 +216,6 @@ export function DecisionCardPlaceholder({
 }: {
   sessionKey: string;
   decisionId: DecisionId;
-  placement: 'transcript' | 'bar';
 }) {
   const t = useT();
   const decision = useDecision(sessionKey, decisionId);
@@ -232,17 +231,11 @@ export function DecisionCardPlaceholder({
 }
 
 /** Plain text, line breaks kept – never interpreted as Markdown/HTML. */
-export function MarkdownPlaceholder({ text }: { text: string; sessionKey?: string; baseDir?: string }) {
+export function MarkdownPlaceholder({ text }: { text: string }) {
   return <div className="text-ui break-words whitespace-pre-wrap">{text}</div>;
 }
 
-export function ToolInputPreviewPlaceholder({
-  input,
-}: {
-  toolName: string;
-  input: JsonValue;
-  sessionKey?: string;
-}) {
+export function ToolInputPreviewPlaceholder({ input }: { input: JsonValue }) {
   return (
     <pre className="bg-muted/50 max-h-60 overflow-auto rounded-md p-2 font-mono text-2xs whitespace-pre-wrap">
       {JSON.stringify(input, null, 2)}

@@ -116,7 +116,7 @@ export function useSubmit({
     const typed = getDraftInput(sessionKey);
     const message = typed.trim();
     let answer: Decision | null = null;
-    if (via === 'primary' && target !== null && lockedId === target.id) answer = target;
+    if (via === 'primary' && lockedId !== null && lockedId === target?.id) answer = target;
     if (via === 'answer') {
       if (target === null || !isArmed(target)) return;
       answer = target;

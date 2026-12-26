@@ -65,8 +65,6 @@ export const TranscriptRow = memo(function TranscriptRow({
 }: {
   sessionKey: string;
   itemId: string;
-  /** Inside an Agent card (no outer spacing). */
-  nested?: boolean;
   /** WP-63 §1.5: a tool call's pictures stand in a gallery of the list. */
   hideImages?: boolean;
 }) {

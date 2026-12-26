@@ -71,7 +71,7 @@ function sameContent(a: FileInfo, b: FileInfo): boolean {
 }
 
 function sameError(a: ErrorPayload | null, b: ErrorPayload): boolean {
-  return a !== null && a.code === b.code && JSON.stringify(a.params) === JSON.stringify(b.params);
+  return a?.code === b.code && JSON.stringify(a.params) === JSON.stringify(b.params);
 }
 
 export interface FileDocumentDeps {

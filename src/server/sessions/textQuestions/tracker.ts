@@ -370,7 +370,7 @@ export class TextQuestionTracker {
       }
       if (generation !== this.generation) return;
       const conversation = this.host.conversation();
-      const stored = file !== null && file.conversationId === conversation.id ? file : null;
+      const stored = file?.conversationId === conversation.id ? file : null;
       let items: TranscriptItem[] = [];
       try {
         items = await this.readWindowItems(stored?.afterOrder ?? null);

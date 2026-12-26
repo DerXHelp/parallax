@@ -693,7 +693,7 @@ export function remoteLines(request: LauncherRemoteRequest, response: LauncherRe
       : `Coupled with ${state.peer.name} (level ${state.peer.level}, since ${state.peer.pairedAt})` +
           `${state.peer.connected ? ', connected' : ''}.`,
   );
-  if (state.peer !== null && state.peer.validity === 'clock') {
+  if (state.peer?.validity === 'clock') {
     lines.push('It is refused: the clock of this computer is behind the time of the coupling.');
   } else if (state.peer !== null && state.peer.validity !== 'valid') {
     lines.push('The coupling has expired - pair again.');

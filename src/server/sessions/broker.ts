@@ -473,7 +473,7 @@ export function createBroker(deps: BrokerDeps): Broker {
         planVersion += 1;
         const version = planVersion;
         const previousVersionPlan =
-          lastPlan !== null && lastPlan.conversationId === base.conversationId ? lastPlan.text : null;
+          lastPlan?.conversationId === base.conversationId ? lastPlan.text : null;
         lastPlan = { conversationId: base.conversationId, text: plan.plan, version };
         deps.store.savePlan(deps.entryId, version, plan.plan).catch((error: unknown) => {
           log.error({ err: error, entryId: deps.entryId, version }, 'saving plan failed');

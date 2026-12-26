@@ -893,7 +893,7 @@ export function PlanAnnotator({
                 </div>
                 {removedWords === undefined ? null : <RemovedWords removed={removedWords} />}
                 {notes.map((annotation) => (draft?.id === annotation.id ? editor(draft) : note(annotation)))}
-                {draft !== null && draft.id === null && draft.block === index ? editor(draft) : null}
+                {draft?.id === null && draft.block === index ? editor(draft) : null}
                 {isFolded ? (
                   <FoldedSection
                     title={heading.text}

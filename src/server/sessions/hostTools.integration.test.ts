@@ -405,6 +405,6 @@ describe('folders (WP-165)', () => {
       ...base,
       presentation: { active: true, hiddenProjects: [{ hostId: 'local', path: 'd:\\dev\\b' }] },
     };
-    expect(knownProjects(entries, presenting as never, WIN32_PATHS).folders).not.toContain('D:\\dev\\b');
+    expect(knownProjects(entries, presenting, WIN32_PATHS).folders).not.toContain('D:\\dev\\b');
   });
 });

@@ -221,7 +221,7 @@ export function useReveal({
 
   return {
     marked:
-      pending !== null && pending.textQuestionId === null && location.status === 'found'
+      pending?.textQuestionId === null && location.status === 'found'
         ? location.anchor
         : null,
     excerpt,

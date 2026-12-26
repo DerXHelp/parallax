@@ -195,7 +195,7 @@ export function onceUnchanged(
   draft: Pick<ScheduleDraft, 'onceDate' | 'onceTime'> & Partial<Pick<ScheduleDraft, 'savedOnce'>>,
 ): boolean {
   const saved = draft.savedOnce ?? null;
-  return saved !== null && saved.date === draft.onceDate && saved.time === draft.onceTime;
+  return saved?.date === draft.onceDate && saved.time === draft.onceTime;
 }
 
 /**

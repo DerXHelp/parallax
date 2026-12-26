@@ -27,8 +27,7 @@ function ShellBody({ item, sessionKey }: ToolBodyProps) {
   const result = readShellResult(item.result?.structured ?? null);
   const backgroundId = result?.backgroundTaskId ?? item.task?.taskId ?? null;
   const onlyPlaceholder =
-    item.result !== null &&
-    item.result.content.length === 1 &&
+    item.result?.content.length === 1 &&
     item.result.content[0]?.type === 'text' &&
     NO_OUTPUT_TEXTS.has(item.result.content[0].text.text.trim());
   return (

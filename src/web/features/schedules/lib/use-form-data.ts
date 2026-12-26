@@ -109,7 +109,7 @@ export function useBaseBranches(
     add(worktrees.find((worktree) => worktree.main)?.branch ?? null);
     for (const worktree of worktrees) add(worktree.branch);
     const repoBranches =
-      directResult?.branches ?? (listed !== null && listed.entryId === entryId ? listed.branches : []);
+      directResult?.branches ?? (listed?.entryId === entryId ? listed.branches : []);
     for (const name of repoBranches) add(name);
     return names;
   }, [worktrees, listed, entryId, directResult]);

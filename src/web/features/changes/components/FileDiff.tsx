@@ -198,7 +198,7 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
   useReanchor(sessionKey, comments, placed.placements, authoritative, loaded.at);
 
   const draft = useReviewDraft(sessionKey);
-  const draftHere = draft !== null && draft.target.path === file.path ? draft : null;
+  const draftHere = draft?.target.path === file.path ? draft : null;
   const draftRow = useMemo(() => {
     if (draftHere?.target.kind !== 'new') return null;
     const { anchor } = draftHere.target;

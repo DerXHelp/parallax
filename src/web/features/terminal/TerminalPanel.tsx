@@ -78,7 +78,7 @@ export function TerminalPanel({ sessionKey }: { sessionKey: string }) {
   const state = useTerminalSession(sessionKey);
   const ports = useSummarySelector(sessionKey, (summary) => worktreePorts(summary.worktree), null);
   // Until this mount's controller started, the store may still describe an earlier mount.
-  const live = controller !== null && state.owner === controller.id;
+  const live = state.owner !== null && state.owner === controller?.id;
   const target = useTerminalTarget(sessionKey);
   const targetListed =
     live && target !== null && state.items.some((item) => item.terminalId === target.terminalId);

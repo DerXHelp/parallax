@@ -198,7 +198,7 @@ async function survivors(deps: PosixKillDeps, watched: readonly ProcStat[], ms: 
   for (;;) {
     const alive = watched.filter((p) => {
       const now = deps.stat(p.pid);
-      return now !== null && now.startTicks === p.startTicks && !isEndedState(now.state);
+      return now?.startTicks === p.startTicks && !isEndedState(now.state);
     });
     if (alive.length === 0 || deps.now() >= deadline) return alive;
     await deps.sleep(KILL_TREE_POLL_MS);

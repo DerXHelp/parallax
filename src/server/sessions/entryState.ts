@@ -1098,7 +1098,7 @@ export class EntryState {
   private async textQuestionItems(): Promise<TextQuestionItemPage> {
     if (this.loading !== null) await this.loading.promise.catch(() => undefined);
     const mirror = this.mirror;
-    if (mirror !== null && mirror.conversationId === this.conversationId()) {
+    if (mirror?.conversationId === this.conversationId()) {
       return { items: mirror.items, hasEarlier: mirror.hasEarlier };
     }
     return this.core.stores.transcripts.readTail(this.entry.id, this.conversationId(), TEXT_QUESTION_TAIL);

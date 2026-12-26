@@ -58,7 +58,7 @@ export function useSettingsEditor(hostId: HostId = LOCAL_HOST_ID): SettingsEdito
       mounted.current = false;
     };
   }, []);
-  const settings = pending !== null && pending.hostId === hostId ? pending.settings : stored;
+  const settings = pending?.hostId === hostId ? pending.settings : stored;
   // The newest settings for the next patch, also before React rendered the previous one.
   const current = useRef(settings);
   useLayoutEffect(() => {

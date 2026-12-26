@@ -55,7 +55,7 @@ export function useGuardChoices({
   /** After a choice of the guard: the field – unless the user went elsewhere while it was on its way. */
   const focusAfterGuard = () => {
     const active = focusedElement();
-    if (active !== null && active.closest('[data-slot="text-questions-guard-popover"]') === null) return;
+    if (active?.closest('[data-slot="text-questions-guard-popover"]') === null) return;
     inputRef.current?.focus();
   };
 

@@ -88,7 +88,7 @@ function useFallbackRows(pairs: readonly EditInput[] | null): DiffRow[] | null {
   }, [pairs, peeked]);
 
   if (peeked !== null) return peeked;
-  return computed !== null && computed.pairs === pairs ? computed.rows : null;
+  return computed?.pairs === pairs ? computed.rows : null;
 }
 
 function DiffBody({

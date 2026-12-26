@@ -183,7 +183,7 @@ interface PeerSecret {
 }
 
 function sameListen(a: MultiHostConfig | null, b: MultiHostConfig): boolean {
-  return a !== null && a.port === b.port && a.bindAddress === b.bindAddress;
+  return a?.port === b.port && a.bindAddress === b.bindAddress;
 }
 
 function isStoreError(error: ErrorPayload | null): boolean {

@@ -141,7 +141,7 @@ export function ConnectionLog({ state }: { state: RemoteAccessState }) {
   const loading = result?.key !== key;
   // While loading again the previous rows stay (no flicker); the first load shows a line.
   const events = result?.events ?? null;
-  const error = result !== null && result.key === key ? result.error : null;
+  const error = result?.key === key ? result.error : null;
   const refresh = () => {
     setAttempt((value) => value + 1);
   };

@@ -513,7 +513,7 @@ export function TextQuestionsCard({
   const shownReason = held ? settled : reason;
   const [manual, setManual] = useState<{ reason: string; expanded: boolean } | null>(null);
   const expanded =
-    manual !== null && manual.reason === shownReason
+    manual?.reason === shownReason
       ? manual.expanded
       : shownReason === 'none' && entries.some((entry) => !entry.dismissed && editable(entry));
   const [current, setCurrent] = useState<string | null>(null);

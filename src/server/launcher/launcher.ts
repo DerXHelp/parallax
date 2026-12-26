@@ -471,7 +471,7 @@ async function portInUseMessage(
     );
   }
   const stale = found.kind === 'none' ? found.staleLock : null;
-  if (stale !== null && stale.port === port) {
+  if (stale?.port === port) {
     return (
       `Port ${String(port)} is in use, but the Parallax server there does not answer. A hanging earlier ` +
       `server (PID ${String(stale.pid)} from the lock file) may hold it - if that PID is still a node.exe, ` +
