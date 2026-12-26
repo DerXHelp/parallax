@@ -12,13 +12,11 @@ import { LIMITS } from '@shared/common';
 import type { QuestionDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
-import { shortcutKeyLabels } from '@web/shell/shortcuts';
 import { useFeatureSlots } from '@web/shell/slots';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
 import { Input } from '@web/ui/input';
-import { KbdGroup } from '@web/ui/kbd';
 import { Label } from '@web/ui/label';
 import {
   CheckboxMark,
@@ -46,7 +44,8 @@ import {
   type QuestionOption,
 } from '../lib/question';
 import { respondToDecision } from '../lib/respond';
-import { DecisionAction, DecisionCardShell, RESPOND_KEYS, useCardDisabled } from './card-shell';
+import { useDecisionDraft, type QuestionCardDraft } from '../state/decision-drafts';
+import { AnswerKeys, DecisionAction, DecisionCardShell, useCardDisabled } from './card-shell';
 
 /** Value of the "Other" radio item (never an option label: labels are compared exactly). */
 const OTHER = '\u0000other';
@@ -403,13 +402,17 @@ function QuestionBlock({
   );
 }
 
+function emptyCardDraft(questions: readonly Question[]): QuestionCardDraft {
+  return { drafts: questions.map(() => EMPTY_DRAFT), notesOpen: questions.map(() => false), active: 0 };
+}
+
 /**
  * Question card (AskUserQuestion, F.5). Options are whole rows with a key cap (the digit selects
  * the option while the focus is in the card, outside text fields – selecting never answers),
  * "(Recommended)" as a badge, "Other" as the last row with its text field, the note folded behind
  * "Note for Claude". A question with option previews gets a preview column that follows pointer and
  * focus. Several questions are tabs (header and current answer, tick or "open"); the drafts of all
- * questions live here, so switching tabs keeps them. The main button is "Answer" once every
+ * questions are kept per decision (state/decision-drafts.ts), so switching tabs or sessions keeps them. The main button is "Answer" once every
  * question is answered, "Next: <question>" while another one is open (switches the tab, never
  * answers – card-shell: Mod+Enter on another button of the card does nothing), else a disabled
  * "Answer". "Skip" declines.
@@ -426,9 +429,18 @@ export function QuestionCard({
   const t = useT();
   const { questions } = decision;
   const count = questions.length;
-  const [drafts, setDrafts] = useState<QuestionDraft[]>(() => questions.map(() => EMPTY_DRAFT));
-  const [notesOpen, setNotesOpen] = useState<boolean[]>(() => questions.map(() => false));
-  const [active, setActive] = useState(0);
+  // WP-167: kept per decision (another session or decision shown meanwhile), not in the card.
+  const [stored, setStored] = useDecisionDraft(sessionKey, decision.id, 'question');
+  const { drafts, notesOpen, active } = stored ?? emptyCardDraft(questions);
+  const update = (change: (current: QuestionCardDraft) => Partial<QuestionCardDraft>) => {
+    setStored((current) => {
+      const base = current ?? emptyCardDraft(questions);
+      return { ...base, ...change(base) };
+    });
+  };
+  const setActive = (index: number) => {
+    update(() => ({ active: index }));
+  };
   const shownIndex = count < 2 ? 0 : active;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   /** Set by "Next": the new tab takes the focus (the pressed button is gone or renamed). */
@@ -452,7 +464,7 @@ export function QuestionCard({
   const answeredCount = drafts.filter(isAnswered).length;
 
   const setDraft = (index: number, draft: QuestionDraft) => {
-    setDrafts((current) => current.map((entry, i) => (i === index ? draft : entry)));
+    update((current) => ({ drafts: current.drafts.map((entry, i) => (i === index ? draft : entry)) }));
   };
   const tabName = (index: number): string => {
     const header = questions[index]?.header ?? '';
@@ -495,7 +507,9 @@ export function QuestionCard({
       draft={drafts[index] ?? EMPTY_DRAFT}
       notesOpen={notesOpen[index] ?? false}
       onNotesOpenChange={(open) => {
-        setNotesOpen((current) => current.map((entry, i) => (i === index ? open : entry)));
+        update((current) => ({
+          notesOpen: current.notesOpen.map((entry, i) => (i === index ? open : entry)),
+        }));
       }}
       onChange={(draft) => {
         setDraft(index, draft);
@@ -606,12 +620,7 @@ export function QuestionCard({
               onAnswer={answer ?? (() => Promise.resolve(false))}
             >
               {t('decisions.question.answer')}
-              <span aria-hidden className="inline-flex">
-                <KbdGroup
-                  keys={shortcutKeyLabels(RESPOND_KEYS, t)}
-                  className="[&>kbd]:bg-primary-foreground/15 [&>kbd]:text-primary-foreground [&>kbd]:border-transparent"
-                />
-              </span>
+              <AnswerKeys />
             </DecisionAction>
           )}
           <DecisionAction variant="outline" data-action="decline" onAnswer={decline}>

@@ -128,6 +128,8 @@ describe('createBackup', () => {
       createdAt: SAMPLE_TIME,
       files: SAVED_FILES,
       transcripts: result.transcripts,
+      addedFiles: [],
+      stores: STORE_SCHEMAS.filter((store) => store.backup).map((store) => store.id),
     });
     // Only the finished folder is left.
     expect(await readdir(path.join(home, BACKUPS_DIR))).toEqual([path.basename(result.dir)]);
@@ -317,6 +319,93 @@ describe('restoreBackup', () => {
     it('a saved file is missing', async () => {
       await brokenWith((dir) => rm(abs(dir, 'settings.json')));
     });
+  });
+});
+
+describe('stores that joined the backup after 2.6.0 (WP-167)', () => {
+  const REVIEW = `${ENTRIES_DIR}/${E1}/review.json`;
+  const LATER = `${ENTRIES_DIR}/${E1}/later-prompts.json`;
+  /** Every JSON store the manifest check of 2.6.0 accepts in `files` (it rejects the backup otherwise). */
+  const KNOWN_TO_2_6_0 = [
+    'sessions.json',
+    'profiles.json',
+    'settings.json',
+    'model-catalogs.json',
+    'account-limits.json',
+    'schedules.json',
+    'entries/*/decisions.json',
+    'entries/*/commands.json',
+    'entries/*/files.json',
+    'entries/*/draft.json',
+    'entries/*/text-questions.json',
+  ];
+
+  async function editManifest(dir: string, change: Record<string, unknown>) {
+    const manifest = z.record(z.string(), z.unknown()).parse(JSON.parse(await text(dir, BACKUP_MANIFEST)));
+    await put(dir, BACKUP_MANIFEST, JSON.stringify({ ...manifest, ...change }));
+  }
+
+  it('every store 2.6.0 does not know is marked: its files never go into `files`', () => {
+    const unmarked = STORE_SCHEMAS.filter((s) => s.backup && s.kind === 'json' && !s.backupAdded);
+    expect(unmarked.map((store) => store.id).sort()).toEqual([...KNOWN_TO_2_6_0].sort());
+  });
+
+  it('are listed apart, saved and restored', async () => {
+    const home = await makeTempHome('backup-');
+    await put(home, 'settings.json', 'old settings');
+    await put(home, LATER, 'old later');
+    const backup = await createBackup(home, { from: FROM, to: TO, now: NOW });
+    const manifest = backupManifestSchema.parse(JSON.parse(await text(backup.dir, BACKUP_MANIFEST)));
+    expect(manifest.files).toEqual(['settings.json']);
+    expect(manifest.addedFiles).toEqual([LATER]);
+    await put(home, LATER, 'new later');
+    await put(home, REVIEW, 'new review');
+    const result = await restoreBackup(home, backup.dir);
+    expect(await text(home, LATER)).toBe('old later');
+    // This version saves review.json: missing in its backup means it was not there.
+    expect(result.movedToNewer).toEqual([REVIEW]);
+  });
+
+  it('a backup of an older version says nothing about them: they stay', async () => {
+    const home = await makeTempHome('backup-');
+    await put(home, 'settings.json', 'old settings');
+    const backup = await createBackup(home, { from: FROM, to: TO, now: NOW });
+    await editManifest(backup.dir, { addedFiles: undefined, stores: undefined });
+    await put(home, LATER, 'planned');
+    await put(home, 'model-catalogs.json', 'new catalogs');
+    const result = await restoreBackup(home, backup.dir);
+    expect(await text(home, LATER)).toBe('planned');
+    expect(result.movedToNewer).toEqual(['model-catalogs.json']);
+  });
+
+  it('a backup of a later version with a store unknown here stays usable; unsafe names are ignored', async () => {
+    const home = await makeTempHome('backup-');
+    await put(home, 'settings.json', 'old settings');
+    const backup = await createBackup(home, { from: FROM, to: TO, now: NOW });
+    await editManifest(backup.dir, { addedFiles: ['future.json', '../outside.json', 'auth-secret.json'] });
+    await put(home, 'settings.json', 'new settings');
+    expect((await restoreBackup(home, backup.dir)).restored).toEqual(['settings.json']);
+    expect(await listBackups(home)).toHaveLength(1);
+  });
+});
+
+describe('a backup that cannot be read now (WP-167)', () => {
+  /** A folder in place of the manifest: reading it fails with EISDIR, not with ENOENT. */
+  async function unreadable() {
+    const home = await makeTempHome('backup-');
+    await put(home, 'settings.json', 'old settings');
+    const { dir } = await createBackup(home, { from: FROM, to: TO, now: NOW });
+    await rm(path.join(dir, BACKUP_MANIFEST));
+    await mkdir(path.join(dir, BACKUP_MANIFEST));
+    return { home, dir };
+  }
+
+  it('is not a broken backup: the file system error itself, and pruning keeps it', async () => {
+    const { home, dir } = await unreadable();
+    const error = await restoreBackup(home, dir).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(BackupError);
+    expect(await pruneBackups(home, 0)).toEqual([]);
   });
 });
 

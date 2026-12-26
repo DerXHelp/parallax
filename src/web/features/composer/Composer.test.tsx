@@ -265,6 +265,40 @@ describe('Composer', () => {
     ]);
   });
 
+  it('WP-167: refused while the next message is begun: the old text goes in front, the caret stays', async () => {
+    const h = start('idle');
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: 'Model: Haiku' });
+    // A slow answer: the refusal waits until the next message is begun.
+    const transport = h.host.transport;
+    const deliver = transport.serverSendRaw.bind(transport);
+    const held: string[] = [];
+    transport.serverSendRaw = (text) => held.push(text);
+    h.host.failNext('session.sendPrompt', makeError('SESSION_BUSY'));
+    await user.type(textbox(), 'first{Enter}');
+    expect(textbox().value).toBe('');
+    await user.type(textbox(), 'second');
+    textbox().setSelectionRange(3, 3);
+    transport.serverSendRaw = deliver;
+    act(() => {
+      for (const text of held.splice(0)) deliver(text);
+    });
+    await waitFor(() => {
+      expect(textbox().value).toBe('first\n\nsecond');
+    });
+    expect(textbox().selectionStart).toBe('first\n\nsec'.length);
+  });
+
+  it('WP-167: the send button and Stop hand the focus to the field', async () => {
+    start('working');
+    const user = userEvent.setup();
+    await user.type(textbox(), 'next');
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    expect(document.activeElement).toBe(textbox());
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(document.activeElement).toBe(textbox());
+  });
+
   it('cannot send while the host is not connected', async () => {
     const h = start('idle');
     const user = userEvent.setup();

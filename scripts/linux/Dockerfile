@@ -1,14 +1,15 @@
 # Linux test environment for Parallax (WP-100 E8, WP-101) – never part of a release.
 #
 # Build (context = this folder only, no repo files go into the image):
-#   docker build -t parallax-linux:24.04 --build-arg UBUNTU=24.04 scripts/linux
-#   docker build -t parallax-linux:24.04-systemd --target systemd --build-arg UBUNTU=24.04 scripts/linux
+#   bash scripts/linux/image.sh -t parallax-linux:24.04 --build-arg UBUNTU=24.04
+#   bash scripts/linux/image.sh -t parallax-linux:24.04-systemd --target systemd --build-arg UBUNTU=24.04
 # Run with limits (ADR-154): see scripts/linux/README.md.
 ARG UBUNTU=24.04
 
 FROM ubuntu:${UBUNTU} AS common
 ARG NODE_VERSION=26.12.0
-ARG PNPM_VERSION=12.17.0
+# No default: image.sh passes the version of "packageManager" in package.json (the only source).
+ARG PNPM_VERSION
 ARG CHROME=1
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8
@@ -24,6 +25,7 @@ RUN apt-get update \
 
 # Official Node build (bundles OpenSSL 3.5, which "Mehrere Rechner" needs; the Ubuntu package is too old).
 RUN set -eux; \
+    : "${PNPM_VERSION:?build with scripts/linux/image.sh}"; \
     case "$(dpkg --print-architecture)" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) exit 1 ;; esac; \
     base="https://nodejs.org/dist/v${NODE_VERSION}"; \
     file="node-v${NODE_VERSION}-linux-${arch}.tar.xz"; \

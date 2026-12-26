@@ -4,7 +4,13 @@ import type { en } from './en';
 export const de: typeof en = {
   menuItem: 'Einstellungen…',
   title: 'Einstellungen',
-  description: 'Änderungen gelten sofort und werden vom Parallax-Server gespeichert.',
+  descriptions: {
+    immediate: 'Änderungen werden sofort gespeichert.',
+    files:
+      'Die Auswahl eines Editors wird sofort gespeichert, ein eigener Pfad oder ein eigenes Programm mit „Editor speichern“.',
+    profiles: 'Änderungen an einem Profil werden mit „Speichern“ gespeichert.',
+    info: 'Installierte Version, Updates und Angaben zum Server.',
+  },
   sections: {
     label: 'Bereiche der Einstellungen',
     general: 'Allgemein',
@@ -21,13 +27,13 @@ export const de: typeof en = {
     unsaved: 'ungespeicherte Änderungen',
   },
   closeConfirm: {
-    title: 'Ungespeicherte Profiländerungen verwerfen?',
+    title: 'Ungespeicherte Änderungen verwerfen?',
     description:
-      'Im Profil-Editor gibt es Änderungen, die noch nicht gespeichert sind. Beim Schließen der Einstellungen gehen sie verloren.',
+      'Noch nicht gespeichert: {sections}. Beim Schließen der Einstellungen gehen diese Änderungen verloren.',
     keep: 'Weiter bearbeiten',
     discard: 'Verwerfen und schließen',
     switchDescription:
-      'Im Profil-Editor gibt es Änderungen, die noch nicht gespeichert sind. Beim Wechsel zu einem anderen Rechner gehen sie verloren.',
+      'Noch nicht gespeichert: {sections}. Beim Wechsel zu einem anderen Rechner gehen diese Änderungen verloren.',
     discardSwitch: 'Verwerfen und wechseln',
   },
   dismissError: 'Ausblenden',
@@ -51,7 +57,7 @@ export const de: typeof en = {
       'Ausgeblendete Anmeldungen erscheinen nicht in der Limit-Anzeige unten in der Seitenleiste. Ausblenden geht im Fenster der Limit-Anzeige über das Menü „…“ einer Anmeldung. Gilt für diesen Browser.',
     presentation: 'Präsentationsmodus',
     presentationHint:
-      'Blendet die markierten Projekte in allen Fenstern dieses Rechners aus, während du deinen Bildschirm teilst: ihre Sessions, Favoriten, Pläne, Suchtreffer und Benachrichtigungen. Ein Projekt markierst du per Rechtsklick auf seine Ordnergruppe in der Seitenleiste. Kürzel Alt+Shift+P.',
+      'Blendet die markierten Projekte in allen Fenstern dieses Rechners aus, während du deinen Bildschirm teilst: ihre Sessions, Favoriten, Zeitpläne, Suchtreffer und Benachrichtigungen. Ein Projekt markierst du per Rechtsklick auf seine Ordnergruppe in der Seitenleiste. Kürzel Alt+Shift+P.',
     presentationNone: 'Kein Projekt markiert.',
     presentationConcealed: {
       one: '{count} Projekt markiert. Die Liste erscheint, sobald der Präsentationsmodus aus ist.',
@@ -118,7 +124,7 @@ export const de: typeof en = {
         'Für „parallax:“-Links ist bei deinem Benutzer schon ein anderes Programm registriert. Parallax ersetzt es nicht.',
     },
     schedulesHint:
-      'Meldungen zu Plänen (verpasste, ausgelassene oder gescheiterte Termine) folgen der Zeile „{event}“.',
+      'Meldungen zu Zeitplänen (verpasste, ausgelassene oder gescheiterte Termine) folgen der Zeile „{event}“.',
   },
   sessions: {
     idleSleep: 'Untätige Sessions schlafen legen',
@@ -143,7 +149,7 @@ export const de: typeof en = {
     },
     textQuestionDetection: {
       label: 'Fragen im Text erkennen',
-      hint: 'Parallax findet die Fragen in Claudes Antworten (Sätze mit „?“, Punkte unter „Offene Fragen“ …), zeigt sie als „Fragen im Text“ am Eingabefeld und fragt nach, bevor du ohne Antworten sendest. Aus leert die Listen; Claudes eigene Fragen sind nicht betroffen.',
+      hint: 'Parallax findet die Fragen in Claudes Antworten (Sätze mit „?“, Punkte unter „Offene Fragen“ …) und zeigt sie als „Fragen im Text“ am Eingabefeld. Deine Antworten gehen mit der nächsten Nachricht mit; offene Fragen halten nie etwas auf. Aus leert die Listen; Claudes eigene Fragen sind nicht betroffen.',
     },
   },
   server: {
@@ -582,7 +588,7 @@ export const de: typeof en = {
         'Dazu Einstellungen, Profile (mit ihren Umgebungswerten), Updates, der Server und diese Kopplung. Nur nötig, wenn dieser Rechner ohne eigenen Desktop läuft.',
     },
     schedulesAfterUnpair:
-      'Pläne, die ein verwaltender Rechner hier angelegt hat, laufen nach dem Aufheben der Kopplung weiter. „{stopWork}“ pausiert alle Pläne dieses Rechners.',
+      'Zeitpläne, die ein verwaltender Rechner hier angelegt hat, laufen nach dem Aufheben der Kopplung weiter. „{stopWork}“ pausiert alle Zeitpläne dieses Rechners.',
   },
   files: {
     editor: 'Editor für „Im Editor öffnen“',
@@ -604,6 +610,7 @@ export const de: typeof en = {
     detecting: 'Programm wird gesucht…',
     found: 'Gefunden: {path}',
     notFound: 'Auf diesem Computer nicht gefunden',
+    missing: 'Noch kein Editor gewählt: Der bisherige ist hier nicht installiert. Wähle oben einen aus.',
     detectFailed: 'Es ließ sich nicht prüfen, welche Editoren installiert sind.',
     systemHint:
       'Öffnet eine Datei mit dem Programm, das Windows ihrem Typ zuordnet – nur für harmlose Typen ({extensions}). Andere Dateien lassen sich so nicht öffnen.',

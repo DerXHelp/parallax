@@ -19,12 +19,15 @@ export interface InstallerArgs {
   installRoot: string | null;
   registry: string | null;
   sdkTarball: string | null;
+  /** `--allow-downgrade`: an older version although it stores its data in another format (WP-167). */
+  allowDowngrade: boolean;
   help: boolean;
   problem: string | null;
 }
 
 const VALUE_FLAGS = ['--dir', '--install-root', '--install', '--use', '--registry', '--sdk-tarball'] as const;
 type ValueFlag = (typeof VALUE_FLAGS)[number];
+export const ALLOW_DOWNGRADE_FLAG = '--allow-downgrade';
 
 const WINDOWS_USAGE = [
   'Usage: install.cmd [--dir <folder>] [--registry <url>] [--sdk-tarball <file>]',
@@ -38,6 +41,7 @@ const WINDOWS_USAGE = [
   '  --registry <url>       npm registry for the Agent SDK (default: npm configuration, .npmrc)',
   '  --sdk-tarball <file>   the Agent SDK from this file (when no registry can be reached)',
   '  --use <version>        switch to another installed version',
+  '  --allow-downgrade      switch to an older version although it stores its data in another format',
   '  --uninstall            remove the installation, its Start menu entry, autostart and link',
   '                         handler; the data in %LOCALAPPDATA%\\Parallax stay',
   '  --help                 this text',
@@ -56,6 +60,7 @@ const LINUX_USAGE = [
   '  --registry <url>       npm registry for the Agent SDK (default: npm configuration, .npmrc)',
   '  --sdk-tarball <file>   the Agent SDK from this file (when no registry can be reached)',
   '  --use <version>        switch to another installed version',
+  '  --allow-downgrade      switch to an older version although it stores its data in another format',
   '  --uninstall            remove the installation, its command, menu entry, autostart, user',
   '                         service and link handler; the data in ~/.local/share/parallax stay',
   '  --help                 this text',
@@ -84,6 +89,7 @@ export function parseInstallerArgs(
     installRoot: null,
     registry: null,
     sdkTarball: null,
+    allowDowngrade: false,
     help: false,
     problem: null,
   };
@@ -98,6 +104,10 @@ export function parseInstallerArgs(
     }
     if (arg === '--uninstall') {
       uninstall = true;
+      continue;
+    }
+    if (arg === ALLOW_DOWNGRADE_FLAG) {
+      args.allowDowngrade = true;
       continue;
     }
     const flag = VALUE_FLAGS.find((name) => arg === name || arg.startsWith(`${name}=`));
@@ -161,13 +171,16 @@ export function parseInstallerArgs(
 /**
  * The arguments for the installed version's start.mjs (hand-over, §8.3 step 2): the same action,
  * an install with this package folder; `--dir` stays behind (start.mjs adds its own root).
+ * `--allow-downgrade` only with `knowsDowngrade`: installers before WP-167 refuse unknown options
+ * (and do not check a downgrade).
  */
-export function handOverArgs(args: InstallerArgs, ownPackage: string): string[] {
+export function handOverArgs(args: InstallerArgs, ownPackage: string, knowsDowngrade = true): string[] {
   const out: string[] = [];
   if (args.action.kind === 'uninstall') out.push('--uninstall');
   else if (args.action.kind === 'use') out.push('--use', args.action.version);
   else out.push('--install', args.action.packageDir ?? ownPackage);
   if (args.registry !== null) out.push('--registry', args.registry);
   if (args.sdkTarball !== null) out.push('--sdk-tarball', args.sdkTarball);
+  if (args.allowDowngrade && knowsDowngrade) out.push(ALLOW_DOWNGRADE_FLAG);
   return out;
 }

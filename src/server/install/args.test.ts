@@ -63,6 +63,16 @@ describe('installer arguments (WP-86)', () => {
     expect(handOverArgs(parseInstallerArgs(['--use=1.0.0'], CWD, 'win32'), own)).toEqual(['--use', '1.0.0']);
   });
 
+  it('WP-167: --allow-downgrade is handed over only to a version that knows it', () => {
+    const args = parseInstallerArgs(['--use=1.0.0', '--allow-downgrade'], CWD, 'win32');
+    expect(args).toMatchObject({ allowDowngrade: true, problem: null });
+    expect(handOverArgs(args, CWD)).toEqual(['--use', '1.0.0', '--allow-downgrade']);
+    expect(handOverArgs(args, CWD, false)).toEqual(['--use', '1.0.0']);
+    expect(parseInstallerArgs([], CWD, 'win32').allowDowngrade).toBe(false);
+    expect(installerUsage('win32')).toContain('--allow-downgrade');
+    expect(installerUsage('linux')).toContain('--allow-downgrade');
+  });
+
   it('Linux (WP-108): POSIX paths relative to the console folder, POSIX rules, its own usage text', () => {
     const cwd = '/home/demo/Downloads/parallax-1.1.0';
     const args = parseInstallerArgs(['--dir', '../apps/parallax', '--sdk-tarball=sdk.tgz'], cwd, 'linux');

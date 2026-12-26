@@ -163,7 +163,6 @@ export const en = {
     backgroundHint:
       'Keeps running as a background task while Claude continues (Ctrl+B: everything that runs)',
     goToDecision: 'Go to decision',
-    waitingForDecision: 'Waiting for your decision in the decision bar.',
     decisionExpired: 'Expired – continue in the decision bar.',
     decision: {
       allowed: 'Allowed',

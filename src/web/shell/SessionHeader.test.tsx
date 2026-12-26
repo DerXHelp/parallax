@@ -84,6 +84,29 @@ describe('SessionHeader layout (V3-05, WP-147)', () => {
     expect(context?.className).toContain('@md/bar:flex');
   });
 
+  it('WP-167: an open decision in the session line says the status – it does not stand there twice', () => {
+    const status = sampleStatusFacts({
+      runState: 'working',
+      decisions: {
+        permission: 1,
+        question: 0,
+        plan: 0,
+        elicitation: 0,
+        expired: 0,
+        oldestKind: 'permission',
+        oldestAt: sampleTime(1),
+      },
+    });
+    showLong({
+      status,
+      activity: { kind: 'tool', tool: 'Bash', target: 'pnpm test', awaiting: true },
+    });
+    expect(document.querySelector('[data-slot="header-line"]')?.textContent).toContain(
+      'Waiting for approval',
+    );
+    expect(document.querySelector('[data-slot="header-status"]')).toBeNull();
+  });
+
   it('WP-147: no model, no effort; a fitting CLI version and the normal mode stay out', () => {
     showLong({ cliVersion: '2.1.300', permissionMode: 'default', effort: 'high' });
     expect(document.querySelector('[data-slot="header-model"]')).toBeNull();

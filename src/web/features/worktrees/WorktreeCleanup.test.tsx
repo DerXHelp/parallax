@@ -334,8 +334,11 @@ describe('WorktreeCleanup (WP-114)', () => {
     ]);
   });
 
-  it('Cancel changes nothing', async () => {
+  it('Cancel changes nothing and gives the focus back', async () => {
     const running = await start();
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
     const user = userEvent.setup();
     const onDone = vi.fn();
     const dialog = await openDialog('archive', onDone);
@@ -345,6 +348,10 @@ describe('WorktreeCleanup (WP-114)', () => {
     });
     expect(steps(running)).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
+    opener.remove();
   });
 
   it('WP-142: onDone of the asker runs once the session is archived – not after a failed step', async () => {

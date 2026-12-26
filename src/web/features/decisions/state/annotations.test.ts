@@ -4,10 +4,12 @@ import type { Command } from '@shared/protocol';
 import { sampleDecisions, sampleId, samplePlanAnnotation } from '@shared/samples';
 import { translate, type TranslationKey, type TranslationParams } from '@web/i18n';
 import type * as HooksModule from '@web/state/hooks';
-import { resetDraftStore } from '../../composer/state/drafts';
-import { approveWithHints } from '../lib/approve';
+import { getDraft, resetDraftStore, setDraft } from '../../composer/state/drafts';
+import type { AnnotationDraft } from '../lib/annotation-draft';
+import { approveWithHints, needsApproveConfirm } from '../lib/approve';
 import { revisePlan, revisePlanReporting } from '../lib/revise';
 import { resetDecisionBarState } from './bar-store';
+import { getDecisionDraft, setDecisionDraft } from './decision-drafts';
 import {
   getPlanAnnotations,
   resetPlanAnnotations,
@@ -184,5 +186,85 @@ describe('answers wait for a change on its way (WP-140 review)', () => {
       error: expect.objectContaining({ code: 'COMMAND_TIMEOUT' }) as unknown,
     });
     expect(sentNames().slice(2)).toEqual(['decision.annotatePlan']);
+  });
+});
+
+describe('nothing typed is lost with an answer (WP-167)', () => {
+  const OPEN_COMMENT: AnnotationDraft = {
+    id: null,
+    kind: 'comment',
+    block: 1,
+    quote: '',
+    prefix: '',
+    suffix: '',
+    text: 'Still writing this',
+    replacement: '',
+    initial: { text: '', replacement: '' },
+  };
+
+  /** Answers every command that is sent, `before` runs with the plan answer still on its way. */
+  async function answerAll(before: () => void): Promise<void> {
+    await vi.waitFor(() => {
+      expect(sentNames()).toContain('decision.respond');
+    });
+    before();
+    for (const entry of control.open) entry.resolve();
+  }
+
+  it('the composer keeps what the user typed while the answer was on its way', async () => {
+    const decision = sampleDecisions.plan({ annotations: [note] });
+    const answers = [
+      () => revisePlan(KEY, decision, t),
+      () => revisePlanReporting(KEY, decision, t),
+      () => approveWithHints(KEY, decision, { mode: 'auto', fresh: false }, t),
+    ];
+    for (const answer of answers) {
+      control.open = [];
+      setDraft(KEY, 'sent text');
+      const changed = answer();
+      await answerAll(() => {
+        setDraft(KEY, 'sent text and more');
+      });
+      await changed;
+      expect(getDraft(KEY)).toBe('sent text and more');
+
+      control.open = [];
+      setDraft(KEY, 'sent text');
+      const unchanged = answer();
+      await answerAll(() => undefined);
+      await unchanged;
+      expect(getDraft(KEY)).toBe('');
+    }
+  });
+
+  it('a comment still open in the plan counts as unsent, is saved first and goes along', async () => {
+    const decision = sampleDecisions.plan();
+    expect(needsApproveConfirm(KEY, decision)).toBe(false);
+    setDecisionDraft(KEY, decision.id, 'planComment', { ...OPEN_COMMENT, text: ' ' });
+    expect(needsApproveConfirm(KEY, decision)).toBe(false);
+    setDecisionDraft(KEY, decision.id, 'planComment', OPEN_COMMENT);
+    expect(needsApproveConfirm(KEY, decision)).toBe(true);
+
+    const revised = revisePlan(KEY, decision, t);
+    expect(sentNames()).toEqual(['decision.annotatePlan']);
+    control.open[0]?.resolve();
+    await vi.waitFor(() => {
+      expect(sentNames()).toHaveLength(2);
+    });
+    const response = answerOf(1);
+    expect(response?.behavior === 'revise' ? response.feedback : null).toContain('Still writing this');
+    control.open[1]?.resolve();
+    await expect(revised).resolves.toBe(true);
+    expect(getDecisionDraft(decision.id, 'planComment')).toBeNull();
+  });
+
+  it('a refused comment is back in the editor and nothing is answered', async () => {
+    const decision = sampleDecisions.plan();
+    setDecisionDraft(KEY, decision.id, 'planComment', OPEN_COMMENT);
+    const revised = revisePlan(KEY, decision, t);
+    control.open[0]?.reject(new Error('offline'));
+    await expect(revised).resolves.toBe(false);
+    expect(sentNames()).toEqual(['decision.annotatePlan']);
+    expect(getDecisionDraft(decision.id, 'planComment')).toEqual(OPEN_COMMENT);
   });
 });

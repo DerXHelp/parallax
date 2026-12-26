@@ -13,8 +13,13 @@ import { Composer } from './Composer';
 import type { DecodedImage } from './lib/images';
 import { setAttachmentUploader, UploadError, type UploadRequest } from '@web/lib/upload';
 import {
+  addAttachmentRefs,
   attachmentsOverTotal,
+  getAttachments,
+  removeAttachment,
   resetAttachments,
+  restoreAttachments,
+  takeAttachments,
   setImageDecoder,
   type ComposerAttachment,
 } from './state/attachments';
@@ -238,6 +243,32 @@ describe('image attachments (ADR-103, WP-37 §4)', () => {
     });
     expect(chips().map((chip) => chip.getAttribute('data-status'))).toEqual(['done']);
     expect(h.commands('session.sendPrompt')[0]?.prompt.attachments).toEqual([{ blobId: sampleBlobId(2) }]);
+  });
+
+  it('WP-167: a failed send keeps both: the images that come back and the new ones; too many wait', () => {
+    smallImages();
+    controlledUploads();
+    const h = start();
+    const key = h.key('idle');
+    const refs = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => blob(from + i, `${String(from + i)}.png`));
+    act(() => {
+      addAttachmentRefs(key, refs(1, 2));
+      const taken = takeAttachments(key);
+      addAttachmentRefs(key, refs(10, LIMITS.attachmentsMax - 1));
+      restoreAttachments(key, taken);
+    });
+    expect(getAttachments(key).map((chip) => chip.name)).toEqual(
+      [...refs(1, 2), ...refs(10, LIMITS.attachmentsMax - 1)].map((ref) => ref.name),
+    );
+    expect(sendButton().disabled).toBe(true);
+    expect(
+      screen.getByText(`At most ${String(LIMITS.attachmentsMax)} attachments per message.`),
+    ).toBeTruthy();
+    act(() => {
+      removeAttachment(key, getAttachments(key)[0]?.id ?? '');
+    });
+    expect(sendButton().disabled).toBe(false);
   });
 
   it(`takes at most ${String(LIMITS.attachmentsMax)} images and says so`, () => {

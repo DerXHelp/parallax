@@ -4,7 +4,7 @@ import { LIMITS } from '@shared/common';
 import type { PlanDecision } from '@shared/model';
 import { useI18n, useT } from '@web/i18n';
 import { Button } from '@web/ui/button';
-import { requestComposerFocus } from '../../composer/state/focus';
+import { requestComposerFocus } from '@web/shell/composer-focus';
 import { planSummary, planTitle } from '../lib/plan';
 import { usePlanLineStats } from '../lib/plan-changes';
 import { usePlanNavigation } from '../lib/plan-navigation';

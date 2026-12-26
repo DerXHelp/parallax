@@ -251,6 +251,22 @@ describe('one-off plans and the limits of a run (WP-161)', () => {
     ]).toEqual(['once']);
   });
 
+  it('a waiting one-off plan keeps its time, also once it is over; a new or done one must be ahead (WP-167)', () => {
+    const over = { date: '2026-12-14', time: '08:00' };
+    const plan = {
+      once: over,
+      recurrence: { kind: 'weekly' as const, days: [1 as const], times: ['08:00'] },
+    };
+    const waiting = draftOf(LOCAL_HOST_ID, sampleSchedule({ ...plan, completedAt: null }));
+    expect([...draftIssues({ ...waiting, name: 'Renamed' }, WIN32_PATHS, true, V2)]).toEqual([]);
+    expect(onceIssue({ ...waiting, onceTime: '08:30' }, NOW, ZONE)).toBe('past');
+    const done = draftOf(
+      LOCAL_HOST_ID,
+      sampleSchedule({ ...plan, completedAt: new Date(NOW).toISOString() }),
+    );
+    expect(onceIssue(done, NOW, ZONE)).toBe('past');
+  });
+
   it('stage 2 sends once, threshold and maximum run time; a one-off plan with its fallback rhythm', () => {
     const weekly = scheduleInputOf(
       valid({ maxRuntimeMinutes: 60, startBelowPercent: 85 }),

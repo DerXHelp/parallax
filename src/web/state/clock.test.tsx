@@ -42,3 +42,40 @@ describe('useNowUntil (R1W-10)', () => {
     expect(seen).toBeGreaterThanOrEqual(deadline);
   });
 });
+
+describe('useNow (WP-167)', () => {
+  it('re-renders at its own interval, not on the ticks of a faster user', () => {
+    let slow = 0;
+    let fast = 0;
+    function Slow() {
+      useNow(30_000);
+      slow++;
+      return null;
+    }
+    function Fast() {
+      useNow(1000);
+      fast++;
+      return null;
+    }
+    render(
+      <>
+        <Slow />
+        <Fast />
+      </>,
+    );
+    const slowBefore = slow;
+    const fastBefore = fast;
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(fast).toBe(fastBefore + 2);
+    expect(slow).toBe(slowBefore);
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(slow).toBe(slowBefore + 1);
+  });
+});

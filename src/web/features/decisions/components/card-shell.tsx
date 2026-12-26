@@ -20,6 +20,7 @@ import { matchesShortcut, parseShortcut, shortcutKeyLabels, useShortcut } from '
 import { useSessionConnectionStatus } from '@web/state/hooks';
 import { Badge } from '@web/ui/badge';
 import { Button, type ButtonProps } from '@web/ui/button';
+import { KbdGroup } from '@web/ui/kbd';
 import { Spinner } from '@web/ui/spinner';
 import { STATUS_PRESENTATION } from '@web/ui/status-icon';
 import { RequesterLabel } from './RequesterLabel';
@@ -35,6 +36,7 @@ import { RequesterLabel } from './RequesterLabel';
  * - A freshly shown decision ignores answers for `ARM_DELAY_MS` (double clicks and a decision that
  *   appears under the pointer cannot answer it).
  * - Never `autoFocus`, never `role="dialog"`; the card is focusable by script only (focusDecision).
+ * - A held Mod+Enter (key repeat) never answers: the focus moves on to the next card after an answer.
  * - While an answer is on its way (or the host is offline) every answer button is disabled.
  */
 
@@ -224,6 +226,8 @@ export function DecisionCardShell({
     scopeRef: rootRef,
     allowInInputs: true,
     run: (event) => {
+      // A held Mod+Enter (it answered the card before this one) never answers.
+      if (event.repeat) return true;
       answerByShortcut(event.target instanceof Element ? event.target : null);
       return true;
     },
@@ -239,7 +243,7 @@ export function DecisionCardShell({
     if (option === null || rootRef.current?.contains(option) !== true) return;
     if (event.nativeEvent.isComposing || !matchesShortcut(event, RESPOND_COMBO)) return;
     event.preventDefault();
-    answerByShortcut(option);
+    if (!event.repeat) answerByShortcut(option);
   };
 
   // The keyboard hint appears with the first keyboard focus inside the card and then stays
@@ -349,6 +353,19 @@ export function DecisionAction({ onAnswer, disabled, ...props }: DecisionActionP
       }}
       {...props}
     />
+  );
+}
+
+/** "Ctrl+Enter" inside the card's main button (variant `default`). */
+export function AnswerKeys() {
+  const t = useT();
+  return (
+    <span aria-hidden className="inline-flex">
+      <KbdGroup
+        keys={shortcutKeyLabels(RESPOND_KEYS, t)}
+        className="[&>kbd]:bg-primary-foreground/15 [&>kbd]:text-primary-foreground [&>kbd]:border-transparent"
+      />
+    </span>
   );
 }
 

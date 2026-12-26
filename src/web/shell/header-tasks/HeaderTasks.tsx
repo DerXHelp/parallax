@@ -1,5 +1,14 @@
 import { BotIcon, ChevronDownIcon, CircleXIcon, LayersIcon, SquareTerminalIcon } from 'lucide-react';
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import type { BackgroundTask, TranscriptItem } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
@@ -37,7 +46,8 @@ import { TaskDetails } from './TaskDetails';
  * The zone claims the natural width of all chips (`flex-basis`, measured) and grows into free width
  * (clipped); it shrinks after the paths of the header and before the title (flex-shrink 10^5 between 10^8
  * and 1, `SessionHeader`); `children` (the session line)
- * follow the chips – outside their group – and get what is left. Nothing in the zone changes its width while
+ * follow the chips – outside their group – and claim `childrenBasis` (WP-167: what the session does goes before
+ * the folder it is in), then what is left. Nothing in the zone changes its width while
  * time passes: the runtime keeps the width of "00:00", a count of the pill that of two digits.
  */
 
@@ -291,6 +301,8 @@ interface Fit {
   pill: number;
   /** Width of all chips side by side, plus the gap before a visible session line (screen px). */
   natural: number;
+  /** The session line follows the chips (wide enough bar). */
+  line: boolean;
 }
 
 /** Flex-shrink of the zone: after the header's paths (10^8), before its title (1). */
@@ -302,9 +314,12 @@ const ZONE_SHRINK = 100_000;
 export const HeaderTasks = memo(function HeaderTasks({
   sessionKey,
   children,
+  childrenBasis = '0px',
 }: {
   sessionKey: string;
   children?: ReactNode;
+  /** WP-167: width the session line claims before the paths of the header get theirs (CSS length). */
+  childrenBasis?: string;
 }) {
   const t = useT();
   const tasks = useHeaderTasks(sessionKey);
@@ -313,7 +328,7 @@ export const HeaderTasks = memo(function HeaderTasks({
   const zoneRef = useRef<HTMLDivElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState<Fit>({ visible: -1, pill: 0, natural: 0 });
+  const [fit, setFit] = useState<Fit>({ visible: -1, pill: 0, natural: 0, line: false });
   const measuredKey = chipsKey(tasks);
 
   const measure = useCallback(() => {
@@ -336,9 +351,10 @@ export const HeaderTasks = memo(function HeaderTasks({
     setFit((current) =>
       current.visible === visible &&
       Math.abs(current.pill - pillWidth) < 0.5 &&
+      current.line === lineGap > 0 &&
       Math.abs(current.natural - natural) < 0.5
         ? current
-        : { visible, pill: pillWidth, natural },
+        : { visible, pill: pillWidth, natural, line: lineGap > 0 },
     );
   }, []);
 
@@ -375,11 +391,19 @@ export const HeaderTasks = memo(function HeaderTasks({
     <div
       ref={zoneRef}
       data-slot="header-tasks"
-      className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
+      data-line-basis={childrenBasis}
+      className={cn(
+        'relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden',
+        // Only while the line shows (the same bar width as `header-line`); shrink = ZONE_SHRINK.
+        total === 0 && '@3xl/bar:[flex:1_100000_var(--line-basis)]',
+      )}
       style={
         total === 0 || fit.pill === 0
-          ? undefined
-          : { flex: `1 ${String(ZONE_SHRINK)} ${String(fit.natural)}px`, minWidth: fit.pill }
+          ? ({ '--line-basis': childrenBasis } as CSSProperties)
+          : {
+              flex: `1 ${String(ZONE_SHRINK)} ${fit.line ? `calc(${String(fit.natural)}px + ${childrenBasis})` : `${String(fit.natural)}px`}`,
+              minWidth: fit.pill,
+            }
       }
     >
       {total === 0 ? null : (

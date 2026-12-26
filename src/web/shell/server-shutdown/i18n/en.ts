@@ -17,6 +17,11 @@ export const en = {
     one: '{count} idle session (no running work) will be closed.',
     other: '{count} idle sessions (no running work) will be closed.',
   },
+  /** WP-167: running sessions of projects hidden while presenting (no names). */
+  hidden: {
+    one: '{count} hidden session is running and will be stopped, too.',
+    other: '{count} hidden sessions are running and will be stopped, too.',
+  },
   nothingRunning: 'No session is running – nothing will be interrupted.',
   confirm: 'Stop server',
   stopping: 'Stopping…',

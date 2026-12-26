@@ -59,7 +59,8 @@ function PendingDecisionLine({
       )}
     >
       <Icon aria-hidden className="size-3.5" />
-      <span>{expired ? t('transcript.tool.decisionExpired') : t('transcript.tool.waitingForDecision')}</span>
+      {/* Open: the line above says it waits, the card says for what – here only the way there. */}
+      {expired ? <span>{t('transcript.tool.decisionExpired')}</span> : null}
       <Button
         size="sm"
         variant="outline"

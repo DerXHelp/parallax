@@ -88,6 +88,21 @@ describe('shutdownImpact (A.10: list working and waiting sessions)', () => {
       working: [],
       waiting: [],
       idle: 0,
+      hidden: 0,
     });
+  });
+});
+
+describe('sessions hidden while presenting (WP-167)', () => {
+  it('only their number, never a name; sleeping ones do not count', () => {
+    const working = entry(1, 'secret', { runState: 'working' });
+    const idle = entry(2, 'also secret', { runState: 'idle' });
+    const sleeping = entry(3, 'asleep', { runState: 'sleeping' });
+    const shown = entry(4, 'shown', { runState: 'working' });
+    const hidden = new Set([working, idle, sleeping].map((item) => item.sessionKey));
+    const impact = shutdownImpact([working, idle, sleeping, shown], NOW, hidden);
+    expect(impact.hidden).toBe(2);
+    expect(impact.idle).toBe(0);
+    expect(impact.working.map((item) => item.title)).toEqual(['shown']);
   });
 });

@@ -21,7 +21,7 @@ import { installShortcutListener } from '../shortcuts';
 import { REMOTE_ACTIONS } from './RemoteControlMenu';
 import { remoteLinkOf, showsRemoteInHeader, showsRemoteInRow } from './remote-control';
 import { resetRename } from './rename';
-import { HEADER_ACTIONS, SIDEBAR_ACTIONS } from './session-actions';
+import { SESSION_ACTIONS } from './session-actions';
 import { resetSidebarView } from './sidebar-view';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -83,7 +83,7 @@ describe('Remote Control helpers (WP-64)', () => {
     expect(remoteLinkOf(remote({ sessionUrl: 'http://claude.ai/code/x' }))).toBeNull();
     expect(remoteLinkOf(remote({ sessionUrl: null }))).toBeNull();
     // The same three actions in every session menu.
-    for (const slots of [SIDEBAR_ACTIONS, HEADER_ACTIONS]) {
+    for (const slots of [SESSION_ACTIONS]) {
       for (const id of REMOTE_ACTIONS) expect(slots).toContain(id);
     }
   });

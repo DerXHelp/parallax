@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { API_PATHS } from '@shared/http';
 import { sampleAuthStatus, sampleToken } from '@shared/samples';
-import { consumeAuthCode, createAuthBootstrap, type FetchLike } from './auth';
+import { AUTH_TIMEOUT_MS, consumeAuthCode, createAuthBootstrap, type FetchLike } from './auth';
 
 const CODE = sampleToken(7);
 
@@ -135,5 +135,34 @@ describe('createAuthBootstrap', () => {
     const { fetchFn } = fakeFetch({ [API_PATHS.authStatus]: () => json(200, { authenticated: 'yes' }) });
     const auth = createAuthBootstrap({ code: null, fetch: fetchFn });
     await expect(auth.check()).resolves.toEqual({ kind: 'unreachable' });
+  });
+});
+
+describe('time limit (WP-167)', () => {
+  it('a server that never answers counts as unreachable', async () => {
+    vi.useFakeTimers();
+    try {
+      const hanging: FetchLike = (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        });
+      let result: unknown = null;
+      for (const code of [null, CODE]) {
+        result = null;
+        void createAuthBootstrap({ code, fetch: hanging })
+          .check()
+          .then((value) => {
+            result = value;
+          });
+        await vi.advanceTimersByTimeAsync(AUTH_TIMEOUT_MS - 1);
+        expect(result).toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(result).toEqual({ kind: 'unreachable' });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

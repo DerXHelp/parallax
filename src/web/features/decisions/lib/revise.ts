@@ -5,14 +5,15 @@ import type { PlanDecision } from '@shared/model';
 import { useT } from '@web/i18n';
 import { joinPlanFeedback, planFeedbackSection } from '@web/lib/plan-feedback';
 import { showErrorNotice } from '@web/state/notices';
-import { clearDraft, getDraft, useDraft } from '../../composer/state/drafts';
-import { requestComposerFocus } from '../../composer/state/focus';
+import { getDraft, useDraft } from '../../composer/state/drafts';
+import { requestComposerFocus } from '@web/shell/composer-focus';
 import {
   getPlanAnnotations,
   planAnnotationsSaving,
-  usePlanAnnotations,
+  usePlanAnnotationsToSend,
   whenPlanAnnotationsSaved,
 } from '../state/annotations';
+import { clearSentDraft } from './sent-draft';
 import { respondReporting, respondToDecision, type RespondResult } from './respond';
 
 /**
@@ -39,7 +40,7 @@ export interface PlanFeedbackState {
  */
 export function usePlanFeedbackSection(decision: PlanDecision | null): string {
   const t = useT();
-  const annotations = usePlanAnnotations(decision);
+  const annotations = usePlanAnnotationsToSend(decision);
   const plan = decision?.plan ?? '';
   return useMemo(() => planFeedbackSection(plan, annotations, t), [plan, annotations, t]);
 }
@@ -51,7 +52,7 @@ export function usePlanFeedback(sessionKey: string, decision: PlanDecision): Pla
   const section = usePlanFeedbackSection(decision);
   const length = joinPlanFeedback(section, draft, t).length;
   const tooLong = length > LIMITS.planFeedbackChars;
-  return { count: usePlanAnnotations(decision).length, length, ready: length > 0 && !tooLong, tooLong };
+  return { count: usePlanAnnotationsToSend(decision).length, length, ready: length > 0 && !tooLong, tooLong };
 }
 
 /** The feedback "Keep planning" sends now (this window's annotations and draft; non-reactive). */
@@ -71,8 +72,8 @@ function sendable(feedback: string): boolean {
 const SAVE_TIMEOUT = makeError('COMMAND_TIMEOUT', { name: 'decision.annotatePlan' });
 
 /**
- * Sends `revise` with the feedback; clears the composer on success. False when nothing was sent
- * (a change of the annotations that does not reach the server in time: a notice).
+ * Sends `revise` with the feedback; clears the composer on success (unless its text changed meanwhile).
+ * False when nothing was sent (a change of the annotations that does not reach the server in time: a notice).
  */
 export async function revisePlan(sessionKey: string, decision: PlanDecision, t: Translate): Promise<boolean> {
   // Only then an await: without a change on its way, the focus moves at once (as before).
@@ -80,6 +81,7 @@ export async function revisePlan(sessionKey: string, decision: PlanDecision, t: 
     showErrorNotice(SAVE_TIMEOUT, { sessionKey, id: `decisions.respond.${decision.id}` });
     return false;
   }
+  const draft = getDraft(sessionKey);
   const feedback = currentFeedback(sessionKey, decision, t);
   if (!sendable(feedback)) {
     requestComposerFocus(sessionKey, decision.id);
@@ -89,7 +91,7 @@ export async function revisePlan(sessionKey: string, decision: PlanDecision, t: 
     kind: 'plan',
     response: { behavior: 'revise', feedback },
   });
-  if (ok) clearDraft(sessionKey);
+  if (ok) clearSentDraft(sessionKey, draft);
   return ok;
 }
 
@@ -103,6 +105,7 @@ export async function revisePlanReporting(
   t: Translate,
 ): Promise<RespondResult> {
   if (!(await whenPlanAnnotationsSaved(decision))) return { ok: false, error: SAVE_TIMEOUT };
+  const draft = getDraft(sessionKey);
   const feedback = currentFeedback(sessionKey, decision, t);
   if (!sendable(feedback)) {
     return { ok: false, error: makeError('VALIDATION_FAILED', { path: 'feedback' }) };
@@ -111,6 +114,6 @@ export async function revisePlanReporting(
     kind: 'plan',
     response: { behavior: 'revise', feedback },
   });
-  if (result.ok) clearDraft(sessionKey);
+  if (result.ok) clearSentDraft(sessionKey, draft);
   return result;
 }

@@ -108,7 +108,7 @@ nur hinter `AgentBackend` (`BackendEvent.message: unknown`). Skripte dürfen Ser
 | `src/shared/common.ts` | IDs (`en_`/`cv_`/`dc_`/`cl_`/`pf_` + 32 Hex), `sessionKey`-Helfer, Zeit, JSON, SDK-Enums, `LIMITS` |
 | `src/shared/errors.ts` | Fehlercode-Katalog, `ErrorPayload`, Mapper für `startup_failure_reason`/`assistant.error` |
 | `src/shared/status.ts` | `StatusFacts`, `deriveDisplayStatus`, `canSleep`, `notificationFor` |
-| `src/shared/model.ts` | Profile, Settings, Einträge/Unterhaltungen, Items, Entscheidungen, Host, Summary, Detail |
+| `src/shared/model.ts` (Re-Export von `model/*.ts`, WP-167) | Profile, Settings, Einträge/Unterhaltungen, Items, Entscheidungen, Host, Summary, Detail |
 | `src/shared/protocol.ts` | alle WS-Nachrichten, Befehle, Ack-Ergebnisse, Parse-Helfer |
 | `src/shared/sync.ts` | reine Reducer `applySessionOp`, `applySeqOps`, `mergeItems`, `trimItems` |
 | `src/shared/build.ts` | `BUILD_ID` (per `define` eingebettet, sonst `'dev'`) |
@@ -141,7 +141,7 @@ im Bericht).
 |---|---|---|
 | `src/shared/**`, `src/server/**/ports.ts`, `src/server/backend/{types,fixture}.ts` (+ Tests) | Koordinator (eingefroren) | Änderung nur per Contract-Änderung |
 | `src/server/lib/logger.ts`, `lib/ids.ts`, `lib/paths.ts` | WP-10 | Exporte §2.2 |
-| `src/server/lib/process.ts` | WP-11 | Exporte §2.2; WP-13/21 nutzen nur |
+| `src/server/lib/process.ts` | WP-11 | Exporte §2.2; WP-13/21 nutzen nur; seit WP-167 Re-Export von `process{Base,Spawn,Query,Tree,Gui}.ts` |
 | `src/server/lib/windows.ts`, `lib/registry.ts`, `lib/chrome.ts` | WP-11 (`chrome.ts`: CHROME, ersetzt `edge.ts`, ADR-136) | Exporte §2.2 (aus `claude/` verschoben, R1-08, ADR-024); WP-13/21 nutzen nur |
 | `src/server/lib/async.ts`, `lib/fs.ts`, `lib/homeLock.ts`, `lib/ffi.ts` | Koordinator (R2-Fixes, ADR-229) | Exporte §2.2 (ADR-054, ADR-055, ADR-229); alle Pakete nutzen nur, Erweiterungen im Bericht anfragen |
 | `src/server/lib/toast.ts` | WP-22-Fixes | nativer Windows-Toast (ADR-082, ADR-091); Exporte §2.2; Nutzer `sessions/nativeToasts.ts` |

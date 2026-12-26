@@ -9,7 +9,8 @@ import type { TerminalKeyHandler } from './engine';
  * line), Alt+B/Alt+F (readline: word left/right) and the F-keys. Only these go back to the app:
  *
  * - App shortcuts registered with `allowInInputs` that make sense from a terminal: Alt+T (terminal),
- *   Alt+K (shell window), Alt+N (next waiting session), Alt+1…9 (sessions), WP-153 Alt+Shift+T (one more
+ *   Alt+K (shell window), Alt+N (next waiting session), WP-167 Alt+C (new session) and Alt+I (message
+ *   field) – they take readline's "capitalize word" and emacs' M-i –, Alt+1…9 (sessions), WP-153 Alt+Shift+T (one more
  *   terminal – like Alt+T it takes readline's "transpose words", M-t/M-T). The handler returns
  *   false, xterm ignores the key and it bubbles to the shortcut registry on the window. WP-119:
  *   Alt+Shift+1…9 too, as far as there is a favorite – the rest stays with the shell (readline: M-!,
@@ -30,6 +31,8 @@ export const APP_KEYS = [
   'Alt+Shift+T',
   'Alt+K',
   'Alt+N',
+  'Alt+C',
+  'Alt+I',
   'Alt+1',
   'Alt+2',
   'Alt+3',

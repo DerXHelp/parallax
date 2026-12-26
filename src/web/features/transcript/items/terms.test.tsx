@@ -68,3 +68,13 @@ describe('other startup failures (WP-156)', () => {
     expect(screen.getByText('Claude Code failed to start.')).toBeTruthy();
   });
 });
+
+describe('a crash (WP-167)', () => {
+  it('says that the next message continues the session – only there', async () => {
+    const { unmount } = renderError('CLAUDE_PROCESS_CRASHED');
+    expect(await screen.findByText('Your next message continues the session.')).toBeTruthy();
+    unmount();
+    renderError('TURN_FAILED', { subtype: 'error_during_execution' });
+    expect(document.querySelector('[data-slot="crash-continue"]')).toBeNull();
+  });
+});

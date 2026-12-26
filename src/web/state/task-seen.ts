@@ -17,8 +17,7 @@ type SeenMap = Readonly<Record<string, readonly string[]>>;
 
 const seenSchema = z.record(z.string(), z.array(z.string()));
 
-function load(): SeenMap {
-  const raw = readStorage('local', STORAGE_KEYS.seenTasks);
+function load(raw = readStorage('local', STORAGE_KEYS.seenTasks)): SeenMap {
   if (raw === null) return {};
   try {
     const parsed = seenSchema.safeParse(JSON.parse(raw));
@@ -58,15 +57,37 @@ function capped(seen: SeenMap): SeenMap {
   return next;
 }
 
+/** WP-167: what other windows wrote since then, with this window's own ids (nobody's marks get lost). */
+function merged(): Record<string, readonly string[]> {
+  const result: Record<string, readonly string[]> = { ...load() };
+  for (const [key, ids] of Object.entries(store.getState().seen)) {
+    const stored = result[key];
+    if (stored === undefined) {
+      result[key] = ids;
+      continue;
+    }
+    const known = new Set(stored);
+    const own = ids.filter((id) => !known.has(id));
+    if (own.length > 0) result[key] = [...stored, ...own];
+  }
+  return result;
+}
+
+// Another window marked or released tasks (the event never fires in the window that wrote).
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== null && event.key !== STORAGE_KEYS.seenTasks) return;
+    store.setState({ seen: load() });
+  });
+}
+
 /** Marks `taskIds` of the session as seen (no change, no write when all are known). */
 export function markTasksSeen(sessionKey: string, taskIds: readonly string[]): void {
-  const current = store.getState().seen[sessionKey] ?? [];
+  const own = new Set(store.getState().seen[sessionKey]);
+  if (taskIds.every((id) => id === '' || own.has(id))) return;
+  const { [sessionKey]: current = [], ...others } = merged();
   const known = new Set(current);
   const added = taskIds.filter((id) => id !== '' && !known.has(id));
-  if (added.length === 0) return;
-  const others = Object.fromEntries(
-    Object.entries(store.getState().seen).filter(([key]) => key !== sessionKey),
-  );
   // The session moves to the end: the cap drops other sessions' old ids first.
   const seen = capped({ ...others, [sessionKey]: [...current, ...added] });
   store.setState({ seen });
@@ -81,7 +102,7 @@ export function useSeenTasks(sessionKey: string): ReadonlySet<string> {
 export const SEEN_TASKS_SESSION_STATE: SessionStateOwner = {
   sessionKeys: () => Object.keys(store.getState().seen),
   release(sessionKey) {
-    const { [sessionKey]: gone, ...seen } = store.getState().seen;
+    const { [sessionKey]: gone, ...seen } = merged();
     if (gone === undefined) return;
     store.setState({ seen });
     writeStorage(

@@ -20,7 +20,8 @@ import { setArchiveView } from '../navigation/sidebar-view';
 import { profileErrors } from '../new-session/profile-status';
 import { anyWorktreeDefault, projectSettingsFor } from '../new-session/worktree-lib';
 import { openNewSession } from '../NewSessionDialog';
-import { chosenProfile, focusSessionInput } from '../NewSessionForm';
+import { focusSession } from '../composer-focus';
+import { chosenProfile } from '../NewSessionForm';
 
 /** Favorites whose session is being created (a double click must not create two). */
 const starting = new Set<string>();
@@ -84,7 +85,7 @@ async function start(
     shown = { count: shown.count + 1, sessionKey };
     setArchiveView(false);
     setSelectedSession(sessionKey);
-    if (onChoose === undefined) focusSessionInput(sessionKey);
+    if (onChoose === undefined) focusSession(sessionKey);
     else onChoose(sessionKey);
   };
   // Defence in depth like "New session": a path the rules of its computer reject is never sent.

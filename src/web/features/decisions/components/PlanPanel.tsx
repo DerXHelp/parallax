@@ -39,6 +39,7 @@ import { NO_OUTCOMES, selectDecisionOutcomes } from '../lib/outcomes';
 import { usePlanLineStats, type PlanReveal } from '../lib/plan-changes';
 import { liveWriteContent } from '../lib/plan-file';
 import { PLAN_KEYS, PlanShortcutScope } from '../lib/plan-shortcuts';
+import { PlanToolbarPlace, TOOL_LABEL } from '../lib/plan-toolbar';
 import {
   isPendingStatus,
   mergePlanVersions,
@@ -416,7 +417,6 @@ function VersionMenu({
   onChoose: (view: PlanPanelView) => void;
 }) {
   const { t, format } = useI18n();
-  const current = view === 'current' ? null : (entries.find((entry) => entry.version === view) ?? null);
   const value =
     view === 'current' ? t('decisions.panel.current') : t('decisions.panel.versionItem', { version: view });
   return (
@@ -424,17 +424,12 @@ function VersionMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
+          size="icon-sm"
           data-slot="plan-version-menu"
           aria-label={t('decisions.panel.versionMenuValue', { value })}
-          className="max-w-full min-w-0"
+          title={t('decisions.panel.versionMenu')}
+          className="shrink-0"
         >
-          <span className="truncate">{value}</span>
-          {current === null ? null : (
-            <span className="text-muted-foreground truncate font-normal">
-              {planStatusLabel(current.status, t)}
-            </span>
-          )}
           <ChevronDownIcon aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -556,7 +551,7 @@ function CompareBaseMenu({
  * file as a `FileLink`, and "Go to decision" while a plan decision waits. It stays usable after the
  * approval (header "Plan", WP-58) and never answers anything. Which version shows: the user's
  * pick, else the automatic rule (lib/plan-versions.ts). WP-140 §2 (ADR-291): "+N −M to v(n−1)" and
- * the plan's length in the header, changes in the readable plan, a base for "Changes" (v(n−1) or
+ * the plan's length in the header (WP-167: title row and one row of tools, lib/plan-toolbar.ts), changes in the readable plan, a base for "Changes" (v(n−1) or
  * any older stored version) and "Show in vN" of the previous annotations (switches to the plan).
  * WP-140 §4 (ADR-293): shortcuts while the focus is inside the tab – D switches "Plan"/"Changes",
  * ? opens the overview (keyboard button in the header); J / K belong to the annotator.
@@ -577,6 +572,8 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
   // WP-140 §4: the tab is the scope of its shortcuts (focusable, so a click into it counts).
   const sectionRef = useRef<HTMLElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // WP-167: where the plan view renders its bar (lib/plan-toolbar.ts).
+  const [toolbarPlace, setToolbarPlace] = useState<HTMLElement | null>(null);
 
   const planDecisions = decisions.filter(isPlanDecision);
   const newestDecision = planDecisions.at(-1) ?? null;
@@ -731,12 +728,21 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col outline-none"
     >
-      <header className="flex shrink-0 flex-col gap-1.5 border-b px-3 py-2">
-        <div className="flex min-h-7 min-w-0 items-center gap-2">
-          <FileTextIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-          <h2 id={headingId} className="text-ui min-w-0 truncate font-semibold">
+      {/* WP-167: two rows (title, version and file; tools) – the plan's outline is the third. */}
+      <header className="@container/planhead shrink-0 border-b px-3 py-1.5">
+        <div className="flex min-h-7 min-w-0 items-center gap-1.5" data-slot="plan-title-row">
+          <h2 id={headingId} className="text-ui min-w-0 shrink-0 truncate font-semibold">
             {title}
           </h2>
+          {view === null ? null : (
+            <VersionMenu
+              view={view}
+              entries={entries}
+              hasFile={filePath !== null}
+              live={activity.liveItemId !== null}
+              onChoose={choose}
+            />
+          )}
           {entry === null ? null : (
             <Badge
               variant={STATUS_BADGE[entry.status.kind]}
@@ -752,33 +758,38 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
               {t('decisions.panel.currentWriting')}
             </Badge>
           ) : null}
-          {copyText === null ? null : (
-            <CopyButton text={copyText} label={t('decisions.panel.copyPlan')} className="shrink-0" />
+          {filePath === null ? null : (
+            <span className="text-muted-foreground min-w-0 flex-1 truncate text-2xs" data-slot="plan-file">
+              <span className="sr-only">{t('decisions.panel.file')}</span>
+              <FileLink sessionKey={sessionKey} path={filePath} verify={false} variant="chip" />
+            </span>
           )}
-          <span className="flex-1" />
-          <PlanShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-          {pending === null ? null : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                focusDecision(sessionKey, pending.decisionId);
-              }}
-            >
-              <ArrowDownToLineIcon aria-hidden />
-              {t('decisions.panel.goTo')}
-            </Button>
-          )}
+          <span className="ml-auto inline-flex shrink-0 items-center">
+            {copyText === null ? null : (
+              <CopyButton text={copyText} label={t('decisions.panel.copyPlan')} className="shrink-0" />
+            )}
+            <PlanShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+            {pending === null ? null : (
+              <Button
+                variant="ghost"
+                size="sm"
+                title={t('decisions.panel.goTo')}
+                onClick={() => {
+                  focusDecision(sessionKey, pending.decisionId);
+                }}
+              >
+                <ArrowDownToLineIcon aria-hidden />
+                <span className={TOOL_LABEL}>{t('decisions.panel.goTo')}</span>
+              </Button>
+            )}
+          </span>
         </div>
         {view === null ? null : (
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <VersionMenu
-              view={view}
-              entries={entries}
-              hasFile={filePath !== null}
-              live={activity.liveItemId !== null}
-              onChoose={choose}
-            />
+          // One row whatever the width: secondary tools drop their labels, then the row scrolls.
+          <div
+            className="relative mt-1 flex min-w-0 items-center gap-1.5 overflow-x-auto empty:hidden"
+            data-slot="plan-tools-row"
+          >
             {previous === null ? null : (
               <ToggleGroup
                 type="single"
@@ -786,18 +797,32 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
                 variant="outline"
                 value={effectiveMode}
                 aria-label={t('decisions.panel.view')}
+                className="shrink-0"
                 onValueChange={(next) => {
                   if (next !== 'plan' && next !== 'changes') return;
                   setReveal(null);
                   setMode(next);
                 }}
               >
-                <ToggleGroupItem value="plan" className="flex-none px-2">
-                  {t('decisions.panel.viewPlan')}
+                <ToggleGroupItem
+                  value="plan"
+                  className="flex-none px-2"
+                  title={t('decisions.panel.viewPlan')}
+                >
+                  <FileTextIcon aria-hidden />
+                  <span className={TOOL_LABEL}>{t('decisions.panel.viewPlan')}</span>
                 </ToggleGroupItem>
                 {/* No diff while the file is being written (it changes with every delta). */}
-                <ToggleGroupItem value="changes" className="flex-none px-2" disabled={!canDiff}>
-                  {t('decisions.panel.viewChanges', { version: (base ?? previous).version })}
+                <ToggleGroupItem
+                  value="changes"
+                  className="flex-none px-2"
+                  disabled={!canDiff}
+                  title={t('decisions.panel.viewChanges', { version: (base ?? previous).version })}
+                >
+                  <GitCompareArrowsIcon aria-hidden />
+                  <span className={TOOL_LABEL}>
+                    {t('decisions.panel.viewChanges', { version: (base ?? previous).version })}
+                  </span>
                 </ToggleGroupItem>
               </ToggleGroup>
             )}
@@ -811,29 +836,23 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
                 }}
               />
             ) : null}
-            {stats === null && lineCount === null ? null : (
-              <span className="ml-auto flex items-baseline gap-2">
-                {stats === null || previous === null ? null : (
-                  <PlanChangeStats stats={stats} version={previous.version} />
-                )}
-                {lineCount === null ? null : (
-                  <span data-slot="plan-size" className="text-muted-foreground text-2xs tabular-nums">
-                    {t('decisions.changes.lines', { count: lineCount })}
-                  </span>
-                )}
+            {stats === null || previous === null ? null : (
+              <PlanChangeStats
+                stats={stats}
+                version={previous.version}
+                className="shrink-0 @max-md/planhead:hidden"
+              />
+            )}
+            {lineCount === null ? null : (
+              <span
+                data-slot="plan-size"
+                className={cn('text-muted-foreground shrink-0 text-2xs tabular-nums', TOOL_LABEL)}
+              >
+                {t('decisions.changes.lines', { count: lineCount })}
               </span>
             )}
-          </div>
-        )}
-        {filePath === null ? null : (
-          <div
-            className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-2xs"
-            data-slot="plan-file"
-          >
-            <span className="shrink-0">{t('decisions.panel.file')}</span>
-            <span className="min-w-0">
-              <FileLink sessionKey={sessionKey} path={filePath} verify={false} variant="chip" />
-            </span>
+            {/* The bar of the plan view (annotations, review, "Keep planning"). */}
+            <div ref={setToolbarPlace} className="flex min-w-0 flex-1 items-center empty:hidden" />
           </div>
         )}
       </header>
@@ -854,34 +873,36 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
         )
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-slot="plan-content">
-          <PlanShortcutScope value={sectionRef}>
-            {view === 'current' ? (
-              <CurrentContent
-                sessionKey={sessionKey}
-                path={filePath}
-                liveItemId={activity.liveItemId}
-                stamp={stamp}
-                fallback={fallback}
-                latest={base}
-                mode={effectiveMode}
-                onShown={reportShown}
-              />
-            ) : (
-              <VersionContent
-                key={view}
-                sessionKey={sessionKey}
-                version={view}
-                entry={entry}
-                prior={previous}
-                base={base}
-                mode={effectiveMode}
-                decision={viewDecision}
-                onShown={reportShown}
-                reveal={shownReveal}
-                onReveal={revealAt}
-              />
-            )}
-          </PlanShortcutScope>
+          <PlanToolbarPlace value={toolbarPlace}>
+            <PlanShortcutScope value={sectionRef}>
+              {view === 'current' ? (
+                <CurrentContent
+                  sessionKey={sessionKey}
+                  path={filePath}
+                  liveItemId={activity.liveItemId}
+                  stamp={stamp}
+                  fallback={fallback}
+                  latest={base}
+                  mode={effectiveMode}
+                  onShown={reportShown}
+                />
+              ) : (
+                <VersionContent
+                  key={view}
+                  sessionKey={sessionKey}
+                  version={view}
+                  entry={entry}
+                  prior={previous}
+                  base={base}
+                  mode={effectiveMode}
+                  decision={viewDecision}
+                  onShown={reportShown}
+                  reveal={shownReveal}
+                  onReveal={revealAt}
+                />
+              )}
+            </PlanShortcutScope>
+          </PlanToolbarPlace>
         </div>
       )}
     </section>

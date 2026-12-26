@@ -4,7 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
  * One shared clock for time-dependent UI (relative times, `deriveDisplayStatus` with
  * `rateLimitedUntil`/`wakeupAt`). Components never call `Date.now()` while rendering; they read
  * this clock, which ticks only while someone needs it:
- * - `useNow(intervalMs)`: re-render at least every `intervalMs`.
+ * - `useNow(intervalMs)`: re-render about every `intervalMs` (never more often).
  * - `useNowUntil(deadlines)`: re-render only when one of the deadlines passes.
  */
 
@@ -53,6 +53,7 @@ export function getClockNow(): number {
 
 /** Advances the clock to the real time and notifies (tests after `vi.setSystemTime`). */
 export function refreshClock(): void {
+  heldValues.clear();
   tick();
 }
 
@@ -77,13 +78,30 @@ function subscribeClock(
   };
 }
 
-/** Epoch ms, updated at least every `intervalMs` while mounted. */
+/** The value of each `useNow` interval in use (one per interval: every user of 30 s sees the same time). */
+const heldValues = new Map<number, number>();
+/** Timer jitter: a tick this share of the interval early still counts as its tick. */
+const INTERVAL_TOLERANCE = 0.9;
+
+/**
+ * WP-167: the clock at the pace of ONE interval. The shared clock ticks at the fastest pace anybody asked
+ * for (a turn's seconds); the 30 s users (sidebar) must not re-render with every one of those ticks.
+ */
+function clockAtPace(intervalMs: number): number {
+  const held = heldValues.get(intervalMs);
+  if (held !== undefined && now >= held && now - held < intervalMs * INTERVAL_TOLERANCE) return held;
+  heldValues.set(intervalMs, now);
+  return now;
+}
+
+/** Epoch ms, updated about every `intervalMs` while mounted – not on the ticks of faster users. */
 export function useNow(intervalMs = 1000): number {
   const subscribe = useCallback(
     (listener: () => void) => subscribeClock(listener, Symbol('useNow'), { intervalMs }),
     [intervalMs],
   );
-  return useSyncExternalStore(subscribe, getClockNow, getClockNow);
+  const snapshot = useCallback(() => clockAtPace(intervalMs), [intervalMs]);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 function toEpoch(value: string | number | null | undefined): number | null {

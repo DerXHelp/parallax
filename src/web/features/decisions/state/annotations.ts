@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { parseSessionKey, type DecisionId } from '@shared/common';
@@ -5,6 +6,13 @@ import type { PlanAnnotation, PlanDecision } from '@shared/model';
 import { errorPayloadOf } from '@web/state/connection';
 import { sendCommand } from '@web/state/hooks';
 import { showErrorNotice } from '@web/state/notices';
+import { applyAnnotationDraft, isDraftUnsaved, withOpenDraft } from '../lib/annotation-draft';
+import {
+  decisionDraftSession,
+  getDecisionDraft,
+  setDecisionDraft,
+  useDecisionDraft,
+} from './decision-drafts';
 
 /**
  * WP-93 (ADR-234): annotations of an open plan decision. The server keeps them in the decision
@@ -58,7 +66,8 @@ function sameAnnotations(a: readonly PlanAnnotation[], b: readonly PlanAnnotatio
 
 function shown(pending: Pending | undefined, decision: PlanDecision): readonly PlanAnnotation[] {
   if (pending === undefined) return decision.annotations;
-  if (pending.acked && sameAnnotations(pending.annotations, decision.annotations)) return decision.annotations;
+  if (pending.acked && sameAnnotations(pending.annotations, decision.annotations))
+    return decision.annotations;
   return pending.annotations;
 }
 
@@ -73,24 +82,74 @@ export function getPlanAnnotations(decision: PlanDecision): readonly PlanAnnotat
   return shown(store.getState()[decision.id], decision);
 }
 
+/**
+ * WP-167: the annotations an answer sends – with the comment still open in the plan's editor (the answers
+ * save it first, `whenPlanAnnotationsSaved`).
+ */
+export function usePlanAnnotationsToSend(decision: PlanDecision | null): readonly PlanAnnotation[] {
+  const annotations = usePlanAnnotations(decision);
+  const [draft] = useDecisionDraft('', decision?.id ?? null, 'planComment');
+  return useMemo(() => withOpenDraft(annotations, draft), [annotations, draft]);
+}
+
+/** WP-167: the plan's editor holds a comment that is not saved yet (non-reactive). */
+export function hasOpenPlanComment(decision: PlanDecision): boolean {
+  const draft = getDecisionDraft(decision.id, 'planComment');
+  return draft !== null && isDraftUnsaved(draft);
+}
+
+/** Reactive `hasOpenPlanComment`. */
+export function useOpenPlanComment(decision: PlanDecision): boolean {
+  const [draft] = useDecisionDraft('', decision.id, 'planComment');
+  return draft !== null && isDraftUnsaved(draft);
+}
+
+/** Saves the comment open in the plan's editor (null: none); refused = it is back in the editor. */
+function saveOpenComment(decision: PlanDecision): Promise<boolean> | null {
+  const draft = getDecisionDraft(decision.id, 'planComment');
+  const sessionKey = decisionDraftSession(decision.id);
+  if (draft === null || sessionKey === null || !isDraftUnsaved(draft)) return null;
+  const { annotations } = applyAnnotationDraft(getPlanAnnotations(decision), draft);
+  setDecisionDraft(sessionKey, decision.id, 'planComment', null);
+  return savePlanAnnotations(sessionKey, decision, annotations).then((ok) => {
+    if (!ok && getDecisionDraft(decision.id, 'planComment') === null) {
+      setDecisionDraft(sessionKey, decision.id, 'planComment', draft);
+    }
+    return ok;
+  });
+}
+
 /** A change of this window is on its way to the server (sent, not yet acknowledged). */
 function saving(decisionId: DecisionId): boolean {
   const pending = store.getState()[decisionId];
   return pending !== undefined && !pending.acked;
 }
 
-/** WP-140 review: a change of this window's annotations of `decision` is on its way (non-reactive). */
+/**
+ * WP-140 review: a change of this window's annotations of `decision` is on its way (non-reactive) – or, WP-167,
+ * still in the plan's editor: an answer waits for `whenPlanAnnotationsSaved` first.
+ */
 export function planAnnotationsSaving(decision: PlanDecision): boolean {
-  return saving(decision.id);
+  return saving(decision.id) || hasOpenPlanComment(decision);
 }
 
 /**
  * WP-140 review: resolves `true` once no change of the decision's annotations is on its way to the
  * server (at once when none is) – then this window shows what the server keeps (a refused change is
  * gone again). `false` after `timeoutMs`. The answers that send the annotations wait for it, so the
- * record holds exactly the annotations that went to Claude.
+ * record holds exactly the annotations that went to Claude. WP-167: a comment still open in the plan's editor
+ * is saved first (`false` when the server refused it; it is back in the editor then).
  */
-export function whenPlanAnnotationsSaved(decision: PlanDecision, timeoutMs = SAVE_WAIT_MS): Promise<boolean> {
+export async function whenPlanAnnotationsSaved(
+  decision: PlanDecision,
+  timeoutMs = SAVE_WAIT_MS,
+): Promise<boolean> {
+  const opened = saveOpenComment(decision);
+  if (!(await whenSettled(decision, timeoutMs))) return false;
+  return opened === null || (await opened);
+}
+
+function whenSettled(decision: PlanDecision, timeoutMs: number): Promise<boolean> {
   if (!saving(decision.id)) return Promise.resolve(true);
   return new Promise((resolve) => {
     // Both callbacks run later (a store change, the timer), never before both exist.

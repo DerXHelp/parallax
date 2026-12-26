@@ -4374,3 +4374,23 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   auch in der Seitenleiste. Wer trotzdem etwas anderes schreibt, hat sich entschieden. Eine Nachfrage bei jeder Nachricht
   schützt vor nichts und wird weggeklickt.
 - **Folgen:** Eine Nachricht ohne Antworten schließt die Fragen wie bisher still ab.
+
+## ADR-329 – Fokus folgt der Arbeit, Knöpfe tun, was sie sagen
+- **Datum/WP:** 25.12.2026, WP-167 (Gesamt-Review, vom Nutzer beauftragt).
+- **Entscheidung:**
+  - **Fokus:** Nach einer abgeschlossenen Handlung (Session gewählt, Entscheidung beantwortet, Modus oder Modell gewählt)
+    liegt der Fokus auf der offenen Entscheidung, sonst im Eingabefeld. Die Naht ist `@web/shell/composer-focus`. Mit den
+    Pfeiltasten in der Seitenleiste bleibt er in der Liste; nur dann filtert Lostippen.
+  - **Kürzel:** Alt+C „Neue Session“, Alt+I „Zum Eingabefeld“.
+  - **Commit:** umfasst genau die sichtbaren bzw. gewählten Dateien; die Web-UI schickt immer die Liste, der Server
+    ergänzt nur den alten Pfad einer Umbenennung. Schrumpft die Auswahl, fragt Parallax nach, statt „alle“ zu nehmen.
+  - **Entwürfe von Entscheidungen** überleben den Wechsel von Session und Tab; geheime Felder nur im Speicher.
+  - **Unlesbar ist nicht leer:** Lässt sich eine Datei je Session nicht lesen, schreibt der Server nichts hinein, bis das
+    Lesen gelingt. Ein Not-Stopp in dieser Zeit steht als `laterPromptAt: null` im Registry-Eintrag.
+  - **Rückweg auf eine ältere Version** führt ein Journal; der nächste Start vollendet ihn oder nimmt ihn zurück. Der
+    Installer geht nur mit `--allow-downgrade` auf eine Version zurück, die die Daten nicht lesen kann.
+  - **Zeitpläne** heißen in der Oberfläche so, „Plan“ meint nur noch Claudes Plan.
+- **Begründung:** Das Review fand diese Stellen im Alltag am störendsten: Tippen landete im Nichts oder im Filter, und ein
+  Commit nahm Dateien anderer Sessions mit.
+- **Folgen:** Neue Stores je Session brauchen `backupAdded: true` in `STORE_SCHEMAS`, damit ältere Versionen die Sicherung
+  weiter lesen.

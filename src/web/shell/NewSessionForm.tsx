@@ -20,6 +20,7 @@ import { IconButton } from '@web/ui/icon-button';
 import { Input } from '@web/ui/input';
 import { Label } from '@web/ui/label';
 import { Spinner } from '@web/ui/spinner';
+import { focusSession } from './composer-focus';
 import { editFavorite } from './favorites/favorite-requests';
 import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { HostSelect } from './hosts/HostSelect';
@@ -34,37 +35,13 @@ import { WorktreeFields } from './new-session/WorktreeFields';
 import { gitErrorDetail } from './new-session/worktree-lib';
 import { closeNewSession } from './NewSessionDialog';
 
-/** Frames to wait for the new session's pane before giving up on focusing its message field. */
-const FOCUS_FRAMES = 20;
-
 const NO_PROJECTS: ProjectSettingsMap = Object.freeze({});
 
 /**
- * Moves the focus into the message field of a session pane once it is rendered (after "Create
- * session" – a user action, so no focus stealing). The pane is `[data-session-key]`
- * (SessionPane); the composer slot's text area wins (WP-99: the terminal tab of the side panel has
- * text areas of its own – xterm's helper), else the first text area that is not a terminal's.
+ * The place where the user goes on in a session (its open decision, else its message field) – the name the
+ * features use; the rules are in composer-focus.ts (WP-167).
  */
-export function focusSessionInput(sessionKey: string, frames = FOCUS_FRAMES): void {
-  const attempt = (left: number) => {
-    const pane = document.querySelector(`[data-session-key="${sessionKey}"]`);
-    const input =
-      pane?.querySelector<HTMLTextAreaElement>('[data-slot="composer"] textarea:not([disabled])') ??
-      pane?.querySelector<HTMLTextAreaElement>('textarea:not([disabled]):not(.xterm-helper-textarea)');
-    if (input !== null && input !== undefined) {
-      input.focus();
-      return;
-    }
-    if (left > 0) {
-      requestAnimationFrame(() => {
-        attempt(left - 1);
-      });
-    }
-  };
-  requestAnimationFrame(() => {
-    attempt(frames);
-  });
-}
+export { focusSession as focusSessionInput } from './composer-focus';
 
 /**
  * A recent project's path in one line (V3-01): the parent part gives way first (ellipsis), the
@@ -142,6 +119,7 @@ export function NewSessionForm({
   initialProfileId,
   initialHostId,
   onCreated,
+  fill = false,
 }: {
   initialCwd?: string;
   /** WP-80: pre-chosen computer ("New session here" of another computer); default: the last used one. */
@@ -150,6 +128,8 @@ export function NewSessionForm({
   initialProfileId?: ProfileId;
   /** After the session was created and selected (e.g. close the dialog). */
   onCreated?: (sessionKey: string) => void;
+  /** As wide as its container (dialog: even margins on both sides); else a column of its own width. */
+  fill?: boolean;
 }) {
   const { t, tError } = useI18n();
   const inputId = useId();
@@ -200,6 +180,10 @@ export function NewSessionForm({
     [entries, hostId, rules],
   );
   const shownRecent = useMemo(() => filterRecentProjects(recent, cwd, rules), [recent, cwd, rules]);
+  // WP-167: "Browse…" starts at the folder in the field, else next to the project used last.
+  const lastProject = recent[0];
+  const browseFrom =
+    cwd.trim() !== '' ? cwd : lastProject === undefined ? null : rules.resolve(lastProject, '..');
   // WP-119: the favorites of the chosen computer (a click fills folder and profile) and their icons.
   const favorites = useFavorites();
   const ownFavorites = favorites.list.filter((item) => item.hostId === hostId);
@@ -269,7 +253,7 @@ export function NewSessionForm({
       select(sessionKey);
       setCwd('');
       onCreated?.(sessionKey);
-      focusSessionInput(sessionKey);
+      focusSession(sessionKey);
     } catch (caught) {
       setError(errorPayloadOf(caught));
     } finally {
@@ -300,7 +284,7 @@ export function NewSessionForm({
       }}
       data-slot="new-session-form"
       // One column that never grows with long paths (V3-01): they end with an ellipsis instead.
-      className="grid w-full max-w-md grid-cols-[minmax(0,1fr)] gap-4"
+      className={cn('grid w-full grid-cols-[minmax(0,1fr)] gap-4', !fill && 'max-w-md')}
       aria-label={t('newSession.title')}
     >
       {hosts.list.length === 0 ? null : (
@@ -346,7 +330,7 @@ export function NewSessionForm({
           <FolderBrowser
             key={hostId}
             hostId={hostId}
-            initialPath={cwd}
+            initialPath={browseFrom}
             onSelect={(path) => {
               setCwd(path);
               setError(null);

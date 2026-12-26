@@ -112,6 +112,11 @@ export const en = {
     name: 'Name',
     namePlaceholder: 'e.g. Check dependencies',
     host: 'Computer',
+    /** WP-167: the computer of the plan dropped out while the form is open. */
+    hostGone: '“{name}” cannot take schedules right now.',
+    hostGonePick:
+      'It is not connected or you may not manage it. Pick another computer, or wait and then save.',
+    hostGoneWait: 'It is not connected or you may not manage it. You can save again once it is back.',
     cwd: 'Folder',
     browse: 'Browse…',
     profile: 'Profile',

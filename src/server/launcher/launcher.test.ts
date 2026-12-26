@@ -253,6 +253,26 @@ describe('launcher: fresh start (architecture §5.1 (h))', () => {
     }
   });
 
+  it('WP-167: an interrupted restore that cannot be ended stops the start; an ended one is a note', async () => {
+    const blocked = world({
+      overrides: { backupBeforeStart: () => Promise.resolve({ kind: 'blocked', reason: 'disk full' }) },
+    });
+    const error = await runLauncher(options(), blocked.deps).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(LauncherError);
+    expect(error).toMatchObject({ reason: 'server_start_failed' });
+    expect(String(error)).toContain('disk full');
+    expect(blocked.started).toHaveLength(0);
+
+    const ended = world({
+      overrides: {
+        backupBeforeStart: () => Promise.resolve({ kind: 'unchanged', note: 'the restore was finished' }),
+      },
+    });
+    await runLauncher(options(), ended.deps);
+    expect(ended.started).toHaveLength(1);
+    expect(ended.out.join('\n')).toContain('Note: the restore was finished');
+  });
+
   it('WP-86: backs up before a new server starts, with the build id of the build check', async () => {
     const calls: { home: string; buildId: string | null }[] = [];
     let order: string[] = [];

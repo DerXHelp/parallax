@@ -12,12 +12,9 @@ import {
 } from '@web/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
 import { RemoteControlIcon, useRemoteControlTexts } from './remote-control';
-import {
-  SessionActionItems,
-  sessionActions,
-  sessionMenuCloseAutoFocus,
-  type SessionActionSlot,
-} from './session-actions';
+import { sessionMenuCloseAutoFocus } from './after-menu';
+import { sessionActions, type SessionActionSlot } from './session-actions';
+import { SessionActionItems } from './SessionActionItems';
 
 /**
  * The actions of the header's Remote Control menu (the same ones are in the "…" menus); WP-70:

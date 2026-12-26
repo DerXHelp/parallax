@@ -1,5 +1,12 @@
 import { MessageSquareTextIcon, TriangleAlertIcon } from 'lucide-react';
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { LIMITS } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { PlanDecision } from '@shared/model';
@@ -18,7 +25,7 @@ import {
 } from '../lib/approve';
 import type { RespondResult } from '../lib/respond';
 import { revisePlanReporting, usePlanFeedback } from '../lib/revise';
-import { usePlanAnnotations } from '../state/annotations';
+import { useOpenPlanComment, usePlanAnnotations, usePlanAnnotationsToSend } from '../state/annotations';
 import { useCardDisabled, useCardRespond, type CardAnswer } from './card-shell';
 
 /**
@@ -31,6 +38,8 @@ import { useCardDisabled, useCardRespond, type CardAnswer } from './card-shell';
  *   `editedPlan`; disabled with a hint when longer than `LIMITS.planChars`),
  * - "Discard and implement" (the answer of before: the server drops the annotations, the composer
  *   keeps its text).
+ * WP-167: a comment still open in the plan's editor counts too; the first two save it and take it along.
+ * A held Enter (key repeat of the Mod+Enter that opened it) never chooses anything.
  * Escape or a click elsewhere closes it without an answer; failures show in it (`role="alert"`).
  * Answers run through the card's guard (disabled while sending or offline).
  */
@@ -57,7 +66,8 @@ export function useApproveGuard(
   const [open, setOpen] = useState(false);
   const annotations = usePlanAnnotations(decision).length;
   const draft = useDraft(sessionKey);
-  const pending = decision.state === 'open' && (annotations > 0 || draft.trim() !== '');
+  const openComment = useOpenPlanComment(decision);
+  const pending = decision.state === 'open' && (annotations > 0 || openComment || draft.trim() !== '');
   const request: CardAnswer = () => {
     if (choice === null) return false;
     // Read now, not from the last render: the answer must see what this window holds right now.
@@ -93,7 +103,10 @@ function ConfirmContent({
   const { t, tError, format } = useI18n();
   const respond = useCardRespond();
   const disabled = useCardDisabled();
-  const annotations = usePlanAnnotations(decision);
+  const saved = usePlanAnnotations(decision).length;
+  const openComment = useOpenPlanComment(decision);
+  // With the comment still open in the plan's editor: the answers take it along.
+  const annotations = usePlanAnnotationsToSend(decision);
   const draft = useDraft(sessionKey);
   const feedback = usePlanFeedback(sessionKey, decision);
   const [error, setError] = useState<ErrorPayload | null>(null);
@@ -122,7 +135,8 @@ function ConfirmContent({
         {t('decisions.confirm.title')}
       </p>
       <ul className="grid gap-1 text-xs" data-slot="plan-approve-unsent">
-        {count > 0 ? <UnsentLine>{t('decisions.confirm.annotations', { count })}</UnsentLine> : null}
+        {saved > 0 ? <UnsentLine>{t('decisions.confirm.annotations', { count: saved })}</UnsentLine> : null}
+        {openComment ? <UnsentLine>{t('decisions.confirm.openComment')}</UnsentLine> : null}
         {hasText ? <UnsentLine>{t('decisions.confirm.draft')}</UnsentLine> : null}
       </ul>
       {error === null ? null : (
@@ -220,6 +234,11 @@ export function ApproveConfirmPopover({
   const anchorRef = useRef<HTMLSpanElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const closedByEscape = useRef(false);
+  const ignoreHeldEnter = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Enter' || !event.repeat) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   return (
     <Popover open={guard.open} onOpenChange={guard.setOpen} modal={false}>
       <PopoverAnchor asChild>
@@ -234,6 +253,7 @@ export function ApproveConfirmPopover({
         aria-labelledby={headingId}
         className="w-80"
         ref={contentRef}
+        onKeyDownCapture={ignoreHeldEnter}
         onOpenAutoFocus={(event) => {
           // The first choice that can answer ("Keep planning…" unless it is too long) – never the
           // container, so Tab and Enter work at once.

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { LIMITS, LOCAL_HOST_ID, type EntryId, type HostId, type ProfileId } from '@shared/common';
 import { makeError, type ErrorCode, type ErrorPayload } from '@shared/errors';
 import type { ProfileSummary } from '@shared/model';
-import type { ScheduleId } from '@shared/schedules';
+import { onceDueAt, type ScheduleId } from '@shared/schedules';
 import { useI18n } from '@web/i18n';
 import { scheduleModes } from '@web/lib/permission-modes';
 import { HostSelect } from '@web/shell/hosts/HostSelect';
@@ -15,7 +15,7 @@ import { useNow } from '@web/state/clock';
 import { errorPayloadOf } from '@web/state/connection';
 import { useHostPaths } from '@web/state/host-platform';
 import { useConnectionStatus } from '@web/state/hooks';
-import { sendHostCommand } from '@web/state/hosts';
+import { sendHostCommand, useHostLabels } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
@@ -31,6 +31,7 @@ import {
   effectiveMode,
   onceIssue,
   onceOf,
+  onceUnchanged,
   recurrenceOf,
   scheduleInputOf,
   type ScheduleDraft,
@@ -88,6 +89,9 @@ function chosenProfile(
  * WP-161: for a computer with `features.schedulesV2` the rhythm "One-off" (date and time in its zone,
  * quick picks, the limit reset of the chosen profile's account) and the limits of a run (threshold of
  * the 5-hour window, maximum run time). Without the flag none of this shows and nothing of it is sent.
+ *
+ * WP-167: the plan stays with its computer. When that one drops out (connection, level "Manage"), the
+ * form keeps what is typed, says so and cannot be saved until it is back or another one is picked.
  */
 export function ScheduleForm({
   initial,
@@ -125,8 +129,14 @@ export function ScheduleForm({
   const [error, setError] = useState<ErrorPayload | null>(null);
   const now = useNow(PREVIEW_TICK_MS);
 
-  const host = hosts.find((candidate) => candidate.hostId === draft.hostId) ?? hosts[0] ?? null;
-  const hostId = host?.hostId ?? draft.hostId;
+  const live = hosts.find((candidate) => candidate.hostId === draft.hostId) ?? null;
+  // The computer as last seen: the form keeps showing its profiles while it is gone.
+  const [known, setKnown] = useState(live);
+  if (live !== null && live !== known) setKnown(live);
+  const host = live ?? (known?.hostId === draft.hostId ? known : null);
+  const hostGone = live === null;
+  const hostId = draft.hostId;
+  const labels = useHostLabels();
   const hostState = host?.hostState ?? null;
   const rules = useHostPaths(hostId);
   const online = useConnectionStatus(hostId) === 'open';
@@ -161,6 +171,9 @@ export function ScheduleForm({
   const cwd = draft.cwd.trim();
   const cwdIssue = cwd === '' ? null : rules.issue(cwd);
   const dirty = draft !== initial;
+  // Its time is over, its start waits for the end of a limit: no next time to preview.
+  const savedOnce = onceUnchanged(draft) ? onceOf(draft) : null;
+  const onceWaits = savedOnce !== null && onceDueAt(savedOnce, zone).getTime() <= now;
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -188,9 +201,12 @@ export function ScheduleForm({
   };
 
   const submit = async (test: boolean) => {
-    if (pending !== null) return;
+    if (pending !== null || hostGone) return;
     setAttempted(true);
-    const input = profile === null || issues.size > 0 ? null : scheduleInputOf(draft, profile.id, mode, v2);
+    // Paused or resumed in the list meanwhile: the plan stays as it is now.
+    const paused = hostState?.schedules.find((plan) => plan.id === draft.id)?.paused ?? false;
+    const input =
+      profile === null || issues.size > 0 ? null : scheduleInputOf(draft, profile.id, mode, v2, paused);
     if (input === null) {
       // After the render that shows the problems: the first field with one takes the focus.
       requestAnimationFrame(() => {
@@ -223,7 +239,14 @@ export function ScheduleForm({
   };
 
   const busy = pending !== null;
-  const otherHosts = hosts.flatMap((candidate) => (candidate.label === null ? [] : [candidate.label]));
+  const goneLabel = hostGone ? (labels.get(hostId) ?? host?.label ?? null) : null;
+  const otherHosts = [
+    ...hosts.flatMap((candidate) => (candidate.label === null ? [] : [candidate.label])),
+    ...(goneLabel === null ? [] : [goneLabel]),
+  ];
+  // A stored plan lives on its computer; only a new one can go to another.
+  const canPickHost = draft.id === null && hosts.length > 0;
+  const showHosts = hosts.length > 1 || (hostGone && canPickHost);
   const errorDetail = error === null ? null : gitErrorDetail(error);
   const cwdRefused = error !== null && CWD_ERRORS.has(error.code);
 
@@ -272,11 +295,21 @@ export function ScheduleForm({
           ) : null}
         </div>
 
-        {hosts.length > 1 ? (
+        {showHosts ? (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5" data-slot="schedule-host-choice">
             <Label id={ids.host}>{t('form.host')}</Label>
             <HostSelect hosts={otherHosts} value={hostId} labelId={ids.host} onValueChange={chooseHost} />
           </div>
+        ) : null}
+        {hostGone ? (
+          <Alert
+            tone="warning"
+            role="alert"
+            data-slot="schedule-host-gone"
+            title={t('form.hostGone', { name: goneLabel?.name ?? t('dialog.thisComputer') })}
+          >
+            {canPickHost ? t('form.hostGonePick') : t('form.hostGoneWait')}
+          </Alert>
         ) : null}
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
@@ -413,7 +446,7 @@ export function ScheduleForm({
 
         <RecurrenceFields draft={draft} issues={issues} once={once} disabled={busy} onChange={change} />
 
-        {draft.kind === 'once' && once?.issue !== null ? null : (
+        {draft.kind === 'once' && (once?.issue !== null || onceWaits) ? null : (
           <NextRuns
             recurrence={recurrenceOf(draft)}
             once={draft.kind === 'once' ? onceOf(draft) : null}
@@ -448,7 +481,7 @@ export function ScheduleForm({
         <Button
           variant="outline"
           data-action="schedule-save-test"
-          disabled={busy || !online}
+          disabled={busy || !online || hostGone}
           onClick={() => {
             void submit(true);
           }}
@@ -456,7 +489,7 @@ export function ScheduleForm({
           {pending === 'test' ? <Spinner label={t('form.saving')} /> : <FlaskConicalIcon aria-hidden />}
           {t('form.saveAndTest')}
         </Button>
-        <Button type="submit" data-action="schedule-save" disabled={busy || !online}>
+        <Button type="submit" data-action="schedule-save" disabled={busy || !online || hostGone}>
           {pending === 'save' ? <Spinner label={t('form.saving')} /> : <SaveIcon aria-hidden />}
           {t('form.save')}
         </Button>

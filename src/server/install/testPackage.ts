@@ -44,6 +44,8 @@ export interface TestPackageOptions {
    * default on (every real package has them), `false` for a broken package; `files` may replace them.
    */
   rootFiles?: boolean;
+  /** Store schema hashes (default: one store with a fixed hash). */
+  schemas?: ReleaseInfo['schemas'];
   /** Extra or replaced files (`/`-separated path → content). */
   files?: Record<string, string>;
 }
@@ -79,7 +81,7 @@ export async function makeTestPackage(dir: string, options: TestPackageOptions):
     buildId: testBuildId(options.version),
     minNode: options.minNode ?? '26.9.0',
     createdAt: '2026-11-17T09:00:00.000Z',
-    schemas: { 'settings.json': 'b'.repeat(64) },
+    schemas: options.schemas ?? { 'settings.json': 'b'.repeat(64) },
     sdk: TEST_SDK,
     files: await hashFiles(dir, walk.files),
   };

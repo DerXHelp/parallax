@@ -56,12 +56,6 @@ function isPixelCount(value: number): boolean {
 }
 
 /**
- * CR2-07: does the meta of a put (`next`) replace the stored meta of the same content? Only a meta
- * whose type the magic bytes confirm (`verified`) can: it replaces another stored type, and an
- * upload's (pixel size given, ADR-103) a different name or size of that type – the latest upload
- * wins. A put without both (the normalizer) never replaces: otherwise the first meta wins.
- */
-/**
  * The type the magic bytes confirm: an image type of the API, or – Phase 3 (ADR-146) – a PDF
  * (`%PDF-`), so an uploaded PDF replaces e.g. an `application/octet-stream` meta like an image does.
  */
@@ -69,6 +63,12 @@ function verifiedMediaType(bytes: Uint8Array): string | null {
   return sniffImageType(bytes) ?? (isPdf(bytes) ? 'application/pdf' : null);
 }
 
+/**
+ * CR2-07: does the meta of a put (`next`) replace the stored meta of the same content? Only a meta
+ * whose type the magic bytes confirm (`verified`) can: it replaces another stored type, and an
+ * upload's (pixel size given, ADR-103) a different name or size of that type – the latest upload
+ * wins. A put without both (the normalizer) never replaces: otherwise the first meta wins.
+ */
 function replacesMeta(stored: BlobRef, next: BlobRef, verified: string | null): boolean {
   if (verified === null || next.mediaType !== verified) return false;
   if (stored.mediaType !== verified) return true;

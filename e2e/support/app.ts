@@ -159,8 +159,8 @@ export class ParallaxApp {
 
   // ---- WP-160 (scheduled sessions) ----
 
-  /** The sidebar rows titled `title` (the runs of a plan carry its name). */
-  rowsTitled(title: string): Locator {
+  /** The sidebar rows whose title contains `title` (the runs of a plan carry its name); a RegExp for the whole title. */
+  rowsTitled(title: string | RegExp): Locator {
     return this.page
       .locator('[data-session-row]')
       .filter({ has: this.page.locator('[data-slot="row-title"]', { hasText: title }) });

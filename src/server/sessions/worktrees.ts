@@ -15,7 +15,8 @@
  *   start prompt of `session.create` waits (`heldStart`) and goes out after exit 0 – or with "Start
  *   anyway" (`session.resume`/`sendPrompt`, `releaseHeldStart`). WP-151: it is kept in
  *   `Entry.pendingStart`; after a restart it waits again behind `failed` + `interrupted`
- *   (`restoreHeldStart`). `existing` picks a worktree of `worktree.list` (no creation, no setup). SR2:
+ *   (`restoreHeldStart`). WP-167: when the session cannot start, the prompt waits again behind `failed`
+ *   (never lost). `existing` picks a worktree of `worktree.list` (no creation, no setup). SR2:
  *   `.claude`/`.claude/worktrees` must be real folders (no link or junction).
  * - Port block (ADR-251): with `settings.projects[repoRoot].ports` the first free block of 10 from
  *   41000 up to 49990 (no other entry's `portBase`, every port free on 127.0.0.1), kept in
@@ -72,6 +73,7 @@ import {
   stoppedError,
   type EngineCore,
   type EntryState,
+  type HeldStart,
   type StopEpoch,
 } from './entryState';
 import { deliverPrompt, startRuntime } from './runtime';
@@ -577,8 +579,11 @@ export function setupRunning(s: EntryState): boolean {
 /**
  * The setup is done (or "Start anyway"): the state goes, a held start prompt starts the session and
  * goes out. Returns its message uuid (null = none held, or the start failed – shown on the entry).
- * `since`: the stop epoch when the command that releases it arrived (WP-123); `byClientId`: its window
- * (counts for a prompt restored after a restart, which has no sender any more).
+ * WP-167: a start that fails before the CLI took the prompt puts it back (`setup` failed again, "Start
+ * anyway" tries once more). `since`: the stop epoch when the command that releases it arrived (WP-123);
+ * `byClientId`: the window of that command (counts for a prompt restored after a restart, which has no
+ * sender any more) – with it the failure is thrown, so the command answers it and its own prompt never
+ * overtakes the held one.
  */
 export async function releaseHeldStart(
   core: EngineCore,
@@ -592,7 +597,10 @@ export async function releaseHeldStart(
   if (held === null) return null;
   try {
     return await s.lifecycle.run(async () => {
-      if (s.removed || s.entry.archived || isExternal(s)) return null;
+      if (s.removed || s.entry.archived || isExternal(s)) {
+        keepHeldStart(s, held);
+        return null;
+      }
       if (s.runtime === null) await startRuntime(s, core, { byClientId: held.clientId ?? byClientId, since });
       return deliverPrompt(s, core, held.text, 'next', since, {
         attachments: held.attachments,
@@ -600,9 +608,18 @@ export async function releaseHeldStart(
       });
     });
   } catch (error) {
-    core.log.warn({ err: error, entryId: s.id }, 'held start prompt could not be sent');
+    core.log.warn({ err: error, entryId: s.id }, 'held start prompt could not be sent – it waits again');
+    keepHeldStart(s, held);
+    if (byClientId !== null) throw error;
     return null;
   }
+}
+
+/** WP-167: the prompt was not delivered – it waits (and stays in `Entry.pendingStart`) behind `failed`. */
+function keepHeldStart(s: EntryState, held: HeldStart): void {
+  if (s.removed) return;
+  s.setHeldStart(held);
+  s.setWorktreeSetup({ state: 'failed', exitCode: null, terminalId: null, interrupted: false });
 }
 
 /**

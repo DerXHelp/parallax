@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from 'react';
+import type { SessionFocusPlace } from './focus';
 
 /**
- * WP-66 "Quick question…" (sidebar context menu and the row's "…" menu): which session's popover is
+ * WP-66 "Quick question…" (context menu and "…" of the row, "…" of the header): which session's popover is
  * open – window-local and module-level like `remove-session.ts`, so every menu opens the one popover
  * that NavigationLayer mounts (a lazy chunk, `QuickAskPopover.tsx`). `request` counts the openings:
  * a second "Quick question…" on the same session starts a fresh popover.
  */
 export interface QuickAskState {
   sessionKey: string;
+  /** The menu it was opened from: the popover sits there and gives the focus back to it. */
+  place: SessionFocusPlace;
   request: number;
 }
 
@@ -28,8 +31,8 @@ function subscribe(listener: () => void): () => void {
 
 const snapshot = (): QuickAskState | null => state;
 
-export function openQuickAsk(sessionKey: string): void {
-  state = { sessionKey, request: ++requests };
+export function openQuickAsk(sessionKey: string, place: SessionFocusPlace = 'sidebar'): void {
+  state = { sessionKey, place, request: ++requests };
   emit();
 }
 

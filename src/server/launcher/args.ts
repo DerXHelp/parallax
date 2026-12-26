@@ -36,7 +36,7 @@ import { launcherRemoteRequestSchema, type LauncherRemoteRequest } from '@shared
 import { REMOTE_PEER_LEVELS, remotePeerLevelSchema } from '@shared/model';
 import type { ServerConfig } from '../config';
 import { HOST_PATH_RULES } from '../lib/paths';
-import { APPLY_UPDATE_FLAG, RESTORE_FLAG, WAIT_PID_FLAG } from '../update/handoff';
+import { APPLY_UPDATE_FLAG, RESTORE_FLAG, SPARE_FLAG, WAIT_PID_FLAG } from '../update/handoff';
 import { releaseVersionSchema } from './release';
 
 /** `--apply-update` and its companions (WP-87b, docs/wp/WP-87.md §2.2). */
@@ -47,6 +47,8 @@ export interface ApplyUpdateArgs {
   restore: boolean;
   /** `--wait-pid`: PID of the server that hands over. */
   waitPid: number;
+  /** `--spare`: windows of the user (PID, start time) that must survive the old server (WP-167). */
+  spare?: readonly { pid: number; startedAt: Date }[];
 }
 
 /** WP-107: the systemd user service (Linux). */
@@ -141,6 +143,17 @@ const waitPidSchema = z
   .transform(Number)
   .pipe(z.number().int().positive().max(0xffffffff));
 
+/** `<pid>:<start ms>,…` (update/handoff.ts `orchestratorCommand`). */
+const spareSchema = z
+  .string()
+  .regex(/^\d{1,10}:\d{1,15}(?:,\d{1,10}:\d{1,15})*$/u)
+  .transform((text) =>
+    text.split(',').map((item) => {
+      const [pid, startedAt] = item.split(':').map(Number);
+      return { pid: pid ?? 0, startedAt: new Date(startedAt ?? 0) };
+    }),
+  );
+
 /** `--flag=<value>` or `--flag <value>`: the value and how many arguments it took; null = not this flag. */
 function valueOf(
   argv: readonly string[],
@@ -153,14 +166,18 @@ function valueOf(
   return null;
 }
 
+interface ApplyFlags {
+  version: string | null;
+  restore: boolean;
+  waitPid: string | null;
+  spare: string | null;
+}
+
 /** The orchestrator flags (WP-87b) together; null = none given, a string = the problem. */
-function applyUpdateArgs(
-  raw: { version: string | null; restore: boolean; waitPid: string | null },
-  args: LauncherArgs,
-): ApplyUpdateArgs | string | null {
+function applyUpdateArgs(raw: ApplyFlags, args: LauncherArgs): ApplyUpdateArgs | string | null {
   if (raw.version === null) {
-    if (raw.restore || raw.waitPid !== null) {
-      return `${RESTORE_FLAG} and ${WAIT_PID_FLAG} belong to ${APPLY_UPDATE_FLAG}`;
+    if (raw.restore || raw.waitPid !== null || raw.spare !== null) {
+      return `${RESTORE_FLAG}, ${WAIT_PID_FLAG} and ${SPARE_FLAG} belong to ${APPLY_UPDATE_FLAG}`;
     }
     return null;
   }
@@ -174,7 +191,14 @@ function applyUpdateArgs(
   if (args.open !== null || args.autostart || args.printUrl || args.server) {
     return `${APPLY_UPDATE_FLAG} cannot be combined with ${OPEN_FLAG}, --autostart, --print-url or --server`;
   }
-  return { version: version.data, restore: raw.restore, waitPid: waitPid.data };
+  const spare = spareSchema.safeParse(raw.spare ?? '');
+  if (raw.spare !== null && !spare.success) return `${SPARE_FLAG} needs <pid>:<start time>[,...]`;
+  return {
+    version: version.data,
+    restore: raw.restore,
+    waitPid: waitPid.data,
+    ...(spare.success ? { spare: spare.data } : {}),
+  };
 }
 
 const LEVEL_FLAG = '--level';
@@ -417,11 +441,7 @@ export function parseLauncherArgs(argv: readonly string[]): LauncherArgs {
     problem: null,
     serverArgv: [],
   };
-  const apply: { version: string | null; restore: boolean; waitPid: string | null } = {
-    version: null,
-    restore: false,
-    waitPid: null,
-  };
+  const apply: ApplyFlags = { version: null, restore: false, waitPid: null, spare: null };
   // WP-107: a subcommand comes first – after the `--install-root` that start.mjs puts in front.
   const rest = argv.filter((arg) => arg !== '--');
   let start = 0;
@@ -471,6 +491,12 @@ export function parseLauncherArgs(argv: readonly string[]): LauncherArgs {
     if (waitPid !== null) {
       i += waitPid.skip;
       apply.waitPid = waitPid.value ?? '';
+      continue;
+    }
+    const spare = valueOf(argv, i, SPARE_FLAG);
+    if (spare !== null) {
+      i += spare.skip;
+      apply.spare = spare.value ?? '';
       continue;
     }
     if (arg === RESTORE_FLAG) {

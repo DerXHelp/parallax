@@ -9,6 +9,7 @@ import type { PlanBlock } from '@web/lib/plan-blocks';
 import { useFeatureSlots } from '@web/shell/slots';
 import { Button } from '@web/ui/button';
 import { Toggle } from '@web/ui/toggle';
+import { TOOL_LABEL } from '../lib/plan-toolbar';
 import { setHighlightChanges, useHighlightChanges } from '../state/bar-store';
 
 /**
@@ -41,7 +42,7 @@ export function PlanChangeStats({
       <span aria-hidden className="text-destructive font-medium">
         {t('decisions.changes.removed', { count: stats.removed })}
       </span>
-      <span aria-hidden className="text-muted-foreground">
+      <span aria-hidden className={cn('text-muted-foreground', TOOL_LABEL)}>
         {t('decisions.changes.to', { version })}
       </span>
       <span className="sr-only">
@@ -203,7 +204,7 @@ export function HighlightChangesToggle() {
       onPressedChange={setHighlightChanges}
     >
       <HighlighterIcon aria-hidden />
-      {t('decisions.changes.highlight')}
+      <span className={TOOL_LABEL}>{t('decisions.changes.highlight')}</span>
     </Toggle>
   );
 }

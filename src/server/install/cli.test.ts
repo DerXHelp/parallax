@@ -1,10 +1,10 @@
-import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PACKAGE_NODE_FLAGS } from '../launcher/release';
 import { opensslNote, runInstallerCli, type InstallerCliDeps } from './cli';
-import { defaultInstallRoot, readCurrent, START_SCRIPT } from './layout';
+import { defaultInstallRoot, readCurrent, START_SCRIPT, versionDir } from './layout';
 import { fakeProvideSdk, makeTestKey, makeTestPackage, type TestKey } from './testPackage';
 
 const WINDOWS = process.platform === 'win32';
@@ -136,6 +136,41 @@ describe('installer flow (WP-86, WP-83 §8.3)', () => {
     expect(second.out.join('\n')).toMatch(
       /Parallax 1\.0\.0 is installed in .* it checks and installs this package/,
     );
+  });
+
+  it.each<[string, (root: string) => Promise<unknown>]>([
+    ['install.js is missing', (root) => rm(path.join(versionDir(root, '1.0.0'), 'dist', 'install.js'))],
+    ['the version folder is gone', (root) => rm(versionDir(root, '1.0.0'), { recursive: true })],
+    [
+      'release.json is cut off',
+      (root) => writeFile(path.join(versionDir(root, '1.0.0'), 'release.json'), '{"schema'),
+    ],
+    ['start.mjs is empty', (root) => writeFile(path.join(root, START_SCRIPT), '')],
+  ])('WP-167: repairs a damaged installation itself – %s', async (_name, damage) => {
+    const h = await harness();
+    await runInstallerCli([], h.deps);
+    await damage(h.root);
+    h.out.length = 0;
+    expect(await runInstallerCli([], h.deps)).toBe(0);
+    // No hand-over: the installed version could not even start.
+    expect(h.nodeRuns).toEqual([]);
+    expect(h.out.join('\n')).toMatch(/the installed Parallax 1\.0\.0 is damaged/);
+    await access(path.join(versionDir(h.root, '1.0.0'), 'dist', 'install.js'));
+    expect(await readFile(path.join(h.root, START_SCRIPT), 'utf8')).toContain('current.json');
+    // Repaired: the next run hands over again.
+    expect(await runInstallerCli([], h.deps)).toBe(0);
+    expect(h.nodeRuns).toHaveLength(1);
+  });
+
+  it('WP-167: --allow-downgrade reaches install and --use; an older installed version never sees it', async () => {
+    const h = await harness();
+    await runInstallerCli([], h.deps);
+    const newer = await harness('1.1.0');
+    newer.deps.env = h.deps.env;
+    await runInstallerCli(['--allow-downgrade'], newer.deps);
+    expect(newer.nodeRuns[0]).not.toContain('--allow-downgrade');
+    await runInstallerCli(['--use', '1.0.0', '--allow-downgrade'], h.deps);
+    expect(h.nodeRuns[0]).toContain('--allow-downgrade');
   });
 
   it('runs as the installed version with --install-root (no second hand-over)', async () => {

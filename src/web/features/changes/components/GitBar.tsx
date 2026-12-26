@@ -1,5 +1,5 @@
 import { ArrowUpIcon, GitCommitHorizontalIcon } from 'lucide-react';
-import { useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { LIMITS } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { GitStatus } from '@shared/model';
@@ -9,13 +9,22 @@ import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { Label } from '@web/ui/label';
 import { Textarea } from '@web/ui/textarea';
+import { commitPaths, type CommitOffer } from '../lib/commit';
 import { commitChanges, pushBranch } from '../state/git';
+import {
+  clearSelection,
+  commitMessageDone,
+  setCommitMessage,
+  setSelection,
+  useChangesView,
+} from '../state/view';
 import { BranchMenu } from './BranchMenu';
 import { shortSha } from './ChangesHeader';
 
 /**
  * Git bar of the tab "Changes" (WP-113, F4): branch menu and "Push" with the number of commits ahead
- * (`GitActions`), the commit field with "Commit all" or "Commit selected" (`CommitBox`). Results and
+ * (`GitActions`), the commit field with "Commit all" or "Commit selected" (`CommitBox`; WP-167: always the
+ * listed or picked files, locked while a picked file is gone from the list). Results and
  * errors go to the panel (`onDone`/`onError`), which refreshes after every action.
  */
 
@@ -84,39 +93,43 @@ export function GitActions({
 export function CommitBox({
   sessionKey,
   status,
-  selected,
-  onClearSelection,
+  offer,
   onDone,
   onError,
 }: {
   sessionKey: string;
-  status: GitStatus | null;
-  /** Files picked in the list (only those with uncommitted changes); empty = all. */
-  selected: readonly string[];
-  onClearSelection: () => void;
+  status: GitStatus;
+  /** The listed and picked files (`lib/commit.ts`). */
+  offer: CommitOffer;
 } & GitActionResult) {
   const { t } = useI18n();
   const id = useId();
-  const [message, setMessage] = useState('');
+  const { message } = useChangesView(sessionKey);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [committing, setCommitting] = useState(false);
-  const changed = status?.isRepo === true ? status.files.length : 0;
-  const picked = selected.length;
-  const nothing = picked === 0 && changed === 0;
-  const canCommit = message.trim() !== '' && !committing && !nothing;
+  const listed = offer.files.length;
+  const picked = offer.selected.length;
+  const nothing = listed === 0;
+  // A picked file is gone: never fall back to "all" or commit less than picked without a word.
+  const locked = offer.lost > 0;
+  const canCommit = message.trim() !== '' && !committing && !nothing && !locked;
   const label = nothing
     ? t('changes.commit.nothing')
     : picked > 0
       ? t('changes.commit.selected', { count: picked })
-      : t('changes.commit.all', { count: changed });
+      : t(offer.hidden > 0 || offer.partial ? 'changes.commit.shown' : 'changes.commit.all', {
+          count: listed,
+        });
 
   const commit = () => {
     if (!canCommit) return;
     setCommitting(true);
-    commitChanges(sessionKey, message.trim(), picked > 0 ? selected : undefined).then(
+    const paths = commitPaths(picked > 0 ? offer.selected : offer.files, status.files);
+    commitChanges(sessionKey, message.trim(), paths).then(
       (sha) => {
         setCommitting(false);
-        setMessage('');
-        onClearSelection();
+        commitMessageDone(sessionKey, message);
+        clearSelection(sessionKey);
         onDone(t('changes.commit.done', { sha: shortSha(sha) }));
       },
       (failure: unknown) => {
@@ -133,26 +146,72 @@ export function CommitBox({
     }
   };
 
+  const choose = (selected: readonly string[]) => {
+    setSelection(sessionKey, selected);
+    field.current?.focus();
+  };
+
   return (
     <div className="grid gap-1.5 px-3 py-2" data-slot="changes-commit">
       <Label htmlFor={id} className="sr-only">
         {t('changes.commit.label')}
       </Label>
       <Textarea
+        ref={field}
         id={id}
         value={message}
         maxLength={LIMITS.gitCommitMessageChars}
         placeholder={t('changes.commit.placeholder')}
-        disabled={status?.isRepo !== true}
+        disabled={!status.isRepo}
         className="max-h-32 min-h-8 font-mono text-xs"
         onChange={(event) => {
-          setMessage(event.target.value);
+          setCommitMessage(sessionKey, event.target.value);
         }}
         onKeyDown={onKeyDown}
       />
+      {locked ? (
+        <div role="alert" data-slot="changes-selection-lost" className="grid gap-1.5 text-xs">
+          <p className="text-warning">{t('changes.commit.lost', { count: offer.lost })}</p>
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {picked > 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                data-action="keep-selection"
+                onClick={() => {
+                  choose(offer.selected.map((file) => file.path));
+                }}
+              >
+                {t('changes.commit.keepRest', { count: picked })}
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              data-action="take-all"
+              onClick={() => {
+                choose([]);
+              }}
+            >
+              {nothing ? t('changes.commit.clearSelection') : t('changes.commit.takeAll', { count: listed })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {offer.partial && picked === 0 && !nothing && !locked ? (
+        <p data-slot="changes-commit-partial" className="text-warning text-xs">
+          {t('changes.commit.partial')}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {picked > 0 ? (
-          <Button variant="ghost" size="sm" onClick={onClearSelection}>
+        {picked > 0 && !locked ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              choose([]);
+            }}
+          >
             {t('changes.commit.clearSelection')}
           </Button>
         ) : null}

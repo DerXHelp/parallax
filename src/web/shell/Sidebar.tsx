@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 import { useStore } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { PRODUCT_NAME } from '@shared/product';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
@@ -22,10 +23,10 @@ import {
   visibleSidebarOrder,
   type OrderedSession,
 } from '@web/lib/session-order';
-import { knownVersion } from '@web/lib/version';
 import { useNow } from '@web/state/clock';
 import { useFavorites, type HostFavorite } from '@web/state/favorites';
 import {
+  selectAllSummaryEntries,
   useHostState,
   useProfilesByHost,
   useSelectedSession,
@@ -34,13 +35,14 @@ import {
 } from '@web/state/hooks';
 import { useHostPathKey } from '@web/state/host-platform';
 import { useHostLabels } from '@web/state/hosts';
-import { clientStore } from '@web/state/store';
+import { clientStore, type ClientState } from '@web/state/store';
 import { getWalkthrough } from '@web/state/walkthrough';
 import { Badge } from '@web/ui/badge';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
 import { Kbd } from '@web/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
+import { openSession } from './composer-focus';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { FAVORITE_KEYS, FAVORITE_KEYS_DISPLAY } from './favorites/favorite-keys';
 import { FavoritesBar } from './favorites/FavoritesBar';
@@ -67,7 +69,7 @@ import {
 import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting';
 import { PresentationLine, usePresentationShortcut } from './navigation/presentation';
 import { useSidebarLayout } from './navigation/use-sidebar-layout';
-import { openNewSession } from './NewSessionDialog';
+import { NEW_SESSION_KEYS, openNewSession } from './NewSessionDialog';
 import { SettingsMenu } from './SettingsMenu';
 import {
   SidebarFilterBar,
@@ -79,6 +81,13 @@ import { useShortcut } from './shortcuts';
 import { SIDEBAR_TOGGLE_KEYS } from './sidebar-layout';
 import { useFeatureSlots } from './slots';
 import { useWalkthroughDriver, walkthroughNext } from './walkthrough/driver';
+
+/** WP-167: the CLI version each computer's own SDK expects ("too old" is judged there, not by this one). */
+function selectRequiredCli(state: ClientState): Record<string, string | null> {
+  return Object.fromEntries(
+    Object.entries(state.hosts).map(([id, host]) => [id, host.hostState?.sdkClaudeCodeVersion ?? null]),
+  );
+}
 
 type Ordered = OrderedSession<SummaryEntry>;
 
@@ -198,6 +207,8 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>): void {
  * `onCollapse` adds the collapse button, `onChoose` follows a chosen row (the overlay closes).
  * WP-119: the favorites bar under the title row, Alt+Shift+1…9 starts a session in the n-th favorite.
  * WP-160: the line of the plans below it (only with plans), the badge of a run names its plan.
+ * WP-167: a click, Enter or Alt+1…9 also moves the focus into the session (composer-focus.ts); the arrows
+ * only move through the list.
  * WP-164: the presentation mode – its line above the favorites, Alt+Shift+P.
  */
 export function Sidebar({
@@ -231,6 +242,7 @@ export function Sidebar({
   const pathKey = useHostPathKey();
   const favorites = useFavorites();
   const scheduleNames = useScheduleNames();
+  const requiredCli = useStore(clientStore, useShallow(selectRequiredCli));
 
   const archived: Ordered[] = useMemo(() => archivedOrder(entries, new Date(now)), [entries, now]);
   const mainOrder = layout.order;
@@ -252,7 +264,9 @@ export function Sidebar({
   );
   useEffect(() => {
     if (!allLoaded) return;
-    const folders = groupSessions(entries, new Date(now), pathKey).map(folderGroupKey);
+    // WP-167: with the sessions the presentation mode hides – their groups come back as they were.
+    const all = selectAllSummaryEntries(clientStore.getState());
+    const folders = groupSessions(all, new Date(now), pathKey).map(folderGroupKey);
     pruneCollapsedGroups([...hostOrder.map(hostGroupKey), ...folders]);
   }, [allLoaded, entries, hostOrder, now, pathKey]);
 
@@ -281,7 +295,7 @@ export function Sidebar({
     run: (_event, index) => {
       const target = visible[index];
       if (target === undefined) return false;
-      select(target.entry.sessionKey);
+      openSession(target.entry.sessionKey);
       return true;
     },
   });
@@ -341,10 +355,10 @@ export function Sidebar({
     favorites,
     onStartFavorite: startFavoriteHere,
     scheduleNames,
-    requiredCli: knownVersion(hostState?.sdkClaudeCodeVersion ?? null),
+    requiredCli,
     onSelect:
       onChoose === undefined
-        ? select
+        ? openSession
         : (sessionKey) => {
             select(sessionKey);
             onChoose(sessionKey);
@@ -419,7 +433,12 @@ export function Sidebar({
         {/* WP-127: the text filter on demand. */}
         <SidebarFilterToggle />
         {/* "New session" first: it is used far more often than the grouping. */}
-        <IconButton label={t('shell.sidebar.newSession')} data-action="new-session" onClick={openNewSession}>
+        <IconButton
+          label={t('shell.sidebar.newSession')}
+          shortcut={<Kbd>{NEW_SESSION_KEYS}</Kbd>}
+          data-action="new-session"
+          onClick={openNewSession}
+        >
           <SquarePenIcon aria-hidden />
         </IconButton>
         <GroupByControl grouping={grouping} hasRemoteHosts={hasRemoteHosts} />

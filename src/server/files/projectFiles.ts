@@ -1,27 +1,25 @@
 /**
- * File list of a project for the @ picker (`files.project`, ADR-151): `git ls-files` (fsmonitor
- * off – a repository could start programs through it; quotepath off; `-z`) with git resolved to an
- * absolute `.exe` (never the bare name: a planted `git.exe` in the cwd would win, R1-04), no shell,
- * `windowsHide: true`, 5 s, at most 8 MB output. No repository, no git or a failure → a bounded
+ * File list of a project for the @ picker (`files.project`, ADR-151): `git ls-files -z` through the git
+ * runner (`git/runner.ts`, WP-167: absolute `git`, hardened reads, no `GIT_DIR` of the environment), 5 s,
+ * at most 8 MB output. No repository, no git or a failure → a bounded
  * walk (no links/junctions, ignore list, depth ≤ 12, 3 s). At most LIMITS.projectFilesMax paths
- * (`truncated`). Cached per entry for 30 s; a finished Write/Edit drops the cache (files.service).
+ * (`truncated`). Cached per entry for 30 s; a finished Write/Edit drops the cache (files.service) –
+ * also while a listing runs: its answer is given but not kept (WP-167).
  * WP-103: the walk joins with the separator of the host's path rules (`ProjectFilesDeps.rules`); on
  * POSIX a `\` is part of a file name and stays.
  */
 import { LIMITS, type EntryId } from '@shared/common';
 import type { PathRules } from '@shared/paths';
 import type { CommandResult } from '@shared/protocol';
+import { definedEnv } from '../backend/spawn';
+import { createGitRunner } from '../git/runner';
 import { HOST_PATH_RULES, pathModuleOf } from '../lib/paths';
-import { runFile, type RunFileFn } from '../lib/process';
+import type { RunFileFn } from '../lib/process';
 import type { FileFs } from './fileFs';
 
 export type ProjectFileList = CommandResult<'files.project'>;
 
 export const GIT_LS_FILES_ARGS: readonly string[] = [
-  '-c',
-  'core.fsmonitor=false',
-  '-c',
-  'core.quotepath=off',
   'ls-files',
   '-z',
   '--cached',
@@ -138,30 +136,31 @@ async function walk(
 
 export function createProjectFiles(deps: ProjectFilesDeps): ProjectFiles {
   const now = deps.now ?? (() => Date.now());
-  const run = deps.run ?? runFile;
+  const git = createGitRunner({
+    resolve: () => deps.resolveGit(),
+    ...(deps.run === undefined ? {} : { runFile: deps.run }),
+    now,
+  });
   const rules = deps.rules ?? HOST_PATH_RULES;
   const cache = new Map<EntryId, { cwd: string; at: number; list: ProjectFileList }>();
+  /** Counts `invalidate` per entry: a listing that began before it is not cached. */
+  const generations = new Map<EntryId, number>();
 
   const fromGit = async (cwd: string): Promise<{ files: string[]; truncated: boolean } | null> => {
-    let git: string | null;
     try {
-      git = await deps.resolveGit();
-    } catch {
-      return null;
-    }
-    if (git === null) return null;
-    try {
-      const result = await run(git, GIT_LS_FILES_ARGS, {
+      const result = await git.run({
         cwd,
-        env: deps.env,
+        env: deps.env ?? definedEnv(process.env),
+        args: GIT_LS_FILES_ARGS,
+        op: 'status',
+        mode: 'read',
         timeoutMs: GIT_LS_FILES_TIMEOUT_MS,
         maxOutputBytes: GIT_LS_FILES_MAX_OUTPUT_BYTES,
       });
-      if (result.timedOut || result.exitCode !== 0) return null;
-      const cut = Buffer.byteLength(result.stdout, 'utf8') >= GIT_LS_FILES_MAX_OUTPUT_BYTES - 4;
-      return { files: parseLsFiles(result.stdout, rules), truncated: cut };
+      if (result.exitCode !== 0) return null;
+      return { files: parseLsFiles(result.stdout, rules), truncated: result.truncated };
     } catch {
-      return null; // git could not be started (AppLocker, gone)
+      return null; // no git, a timeout, or it could not be started (AppLocker, gone)
     }
   };
 
@@ -171,14 +170,16 @@ export function createProjectFiles(deps: ProjectFilesDeps): ProjectFiles {
       if (cached?.cwd === cwd && now() - cached.at < PROJECT_FILES_CACHE_MS) {
         return cached.list;
       }
-      const git = await fromGit(cwd);
-      const found = git ?? (await walk(deps.fs, cwd, now, rules));
+      const generation = generations.get(entryId) ?? 0;
+      const listed = await fromGit(cwd);
+      const found = listed ?? (await walk(deps.fs, cwd, now, rules));
       const { files, truncated } = limited(found.files, found.truncated);
-      const list: ProjectFileList = { root: cwd, files, truncated, source: git === null ? 'walk' : 'git' };
-      cache.set(entryId, { cwd, at: now(), list });
+      const list: ProjectFileList = { root: cwd, files, truncated, source: listed === null ? 'walk' : 'git' };
+      if ((generations.get(entryId) ?? 0) === generation) cache.set(entryId, { cwd, at: now(), list });
       return list;
     },
     invalidate: (entryId) => {
+      generations.set(entryId, (generations.get(entryId) ?? 0) + 1);
       cache.delete(entryId);
     },
   };

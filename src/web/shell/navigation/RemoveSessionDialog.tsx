@@ -18,7 +18,7 @@ import {
 import { Spinner } from '@web/ui/spinner';
 import { sessionFocusTarget } from './focus';
 import { removeSession } from './remove-session';
-import { hasProcess } from './session-actions';
+import { hasProcess } from './session-commands';
 
 /**
  * "Remove from Parallax…" (WP-63 §1.3): confirmation that the session only leaves Parallax – its

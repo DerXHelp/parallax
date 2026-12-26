@@ -749,7 +749,7 @@ describe('unsaved profile drafts (R4W-01)', () => {
     await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     const confirm = within(dialog)
-      .getByText('Discard the unsaved profile changes?')
+      .getByText('Discard the unsaved changes?')
       .closest('[data-slot="settings-close-confirm"]');
     expect(confirm).not.toBeNull();
     // R4W-24: the harmless choice has the focus.
@@ -778,7 +778,7 @@ describe('unsaved profile drafts (R4W-01)', () => {
     await user.type(draftField(), 'x');
     await user.click(screen.getByRole('tab', { name: 'Server' }));
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
-    expect(within(dialog).getByText('Discard the unsaved profile changes?')).toBeTruthy();
+    expect(within(dialog).getByText('Discard the unsaved changes?')).toBeTruthy();
     // "Keep editing" from another section shows the profile editor again.
     await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
     expect(profilesTab().getAttribute('aria-selected')).toBe('true');
@@ -788,7 +788,7 @@ describe('unsaved profile drafts (R4W-01)', () => {
     const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
     if (overlay === null) throw new Error('no overlay');
     await user.click(overlay);
-    expect(within(dialog).getByText('Discard the unsaved profile changes?')).toBeTruthy();
+    expect(within(dialog).getByText('Discard the unsaved changes?')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -822,6 +822,78 @@ describe('unsaved profile drafts (R4W-01)', () => {
       requestShell({ kind: 'settings' });
     });
     expect(profilesTab().getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('nothing typed is lost (WP-167)', () => {
+  const minutes = () => screen.getByLabelText<HTMLInputElement>('Idle time before sleeping');
+  const idlePatches = (host: FakeHost) => patches(host).map((patch) => patch.idleSleep?.minutes ?? null);
+
+  async function typeMinutes(user: ReturnType<typeof userEvent.setup>) {
+    await user.clear(minutes());
+    await user.type(minutes(), '45');
+  }
+
+  it('Esc saves the field being edited, then closes', async () => {
+    const host = await connect();
+    const user = userEvent.setup();
+    const { onClose } = renderPage('sessions');
+    await typeMinutes(user);
+    expect(patches(host)).toEqual([]);
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(idlePatches(host)).toEqual([45]);
+    });
+  });
+
+  it('a request for another section saves the field too', async () => {
+    const host = await connect();
+    const user = userEvent.setup();
+    renderPage('sessions');
+    await typeMinutes(user);
+    act(() => {
+      requestShell({ kind: 'settings', section: 'about' });
+    });
+    await waitFor(() => {
+      expect(idlePatches(host)).toEqual([45]);
+    });
+  });
+
+  it('the editor form of "Files" survives switching sections and is asked about when closing', async () => {
+    await connect();
+    const user = userEvent.setup();
+    const { onClose, dialog } = renderPage('files');
+    await user.click(screen.getByRole('radio', { name: /^Own program/ }));
+    const path = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Program (.exe)' });
+    await user.type(path(), 'D:');
+    const tab = screen.getByRole('tab', { name: /^Files/ });
+    expect(tab.getAttribute('data-unsaved')).toBe('true');
+    await user.click(screen.getByRole('tab', { name: 'General' }));
+    await user.click(tab);
+    expect(path().value).toBe('D:');
+    path().focus();
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    const question = dialog.querySelector('[data-slot="settings-close-confirm"]');
+    expect(question?.textContent).toContain('Not saved yet: Files.');
+    await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(path());
+    });
+    await user.keyboard('{Escape}');
+    await user.click(within(dialog).getByRole('button', { name: 'Discard and close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('the line under the title says when changes are saved', async () => {
+    await connect();
+    const user = userEvent.setup();
+    const { dialog } = renderPage('general');
+    expect(within(dialog).getByText('Changes are saved right away.')).toBeTruthy();
+    await user.click(profilesTab());
+    expect(within(dialog).queryByText('Changes are saved right away.')).toBeNull();
+    expect(within(dialog).getByText('Changes to a profile are saved with “Save”.')).toBeTruthy();
   });
 });
 
@@ -1079,8 +1151,8 @@ describe('WP-107: the settings of a managed computer (Verwalten-Ansicht, WP-76 �
       if (element === null) throw new Error('no question');
       return element;
     });
-    expect(question.textContent).toContain('Discard the unsaved profile changes?');
-    expect(question.textContent).toContain('Switching to another computer discards them.');
+    expect(question.textContent).toContain('Discard the unsaved changes?');
+    expect(question.textContent).toContain('Switching to another computer discards these changes.');
     // The question takes the focus once the menu closed (R4W-24: the harmless choice).
     await waitFor(() => {
       expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Keep editing' }));

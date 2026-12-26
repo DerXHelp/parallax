@@ -182,3 +182,17 @@ describe('folders, plans and favorites', () => {
     expect(selectFavorites(clientStore.getState())).toBe(index);
   });
 });
+
+describe('lists per store state (WP-167)', () => {
+  it('the same arrays until a computer changes – filtered and unfiltered', () => {
+    for (const active of [false, true]) {
+      setUp({ active, hiddenProjects: [{ hostId: LOCAL_HOST_ID, path: SHOP }] });
+      const first = selectSummaryEntries(clientStore.getState());
+      clientStore.setState({ selectedSession: null });
+      expect(selectSummaryEntries(clientStore.getState())).toBe(first);
+      updateHost(clientStore, LOCAL_HOST_ID, () => ({ phase: 'reconnecting' }));
+      expect(selectSummaryEntries(clientStore.getState())).not.toBe(first);
+      expect(selectSummaryEntries(clientStore.getState())).toEqual(first);
+    }
+  });
+});

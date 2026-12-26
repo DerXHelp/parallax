@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseLauncherArgs } from '../launcher/args';
 import { PACKAGE_NODE_FLAGS } from '../launcher/release';
 import {
   APPLY_TIMEOUTS,
@@ -45,6 +46,19 @@ describe('hand-over to the orchestrator (WP-87 §1.7)', () => {
       own,
     );
     expect(plain.args).not.toContain('--restore');
+    expect(plain.args.some((arg) => arg.startsWith('--spare'))).toBe(false);
+    // WP-167: the console windows of the user, understood by the launcher of the same version.
+    const spare = [
+      { pid: 7, startedAt: new Date(1_000) },
+      { pid: 8, startedAt: new Date(2_000) },
+    ];
+    const sparing = orchestratorCommand(
+      { version: '1.0.1', restore: false, waitPid: 1, installRoot: ROOT, serverArgs: [], spare },
+      own,
+    );
+    expect(sparing.args).toContain('--spare=7:1000,8:2000');
+    const flags = [`--install-root=${process.cwd()}`, ...sparing.args.slice(PACKAGE_NODE_FLAGS.length + 2)];
+    expect(parseLauncherArgs(flags).applyUpdate?.spare).toEqual(spare);
     expect(plain.file).toBe(process.execPath);
   });
 

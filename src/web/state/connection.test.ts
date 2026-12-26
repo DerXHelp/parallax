@@ -10,6 +10,7 @@ import {
   sampleId,
   sampleItems,
   sampleSessionSnapshot,
+  sampleSettings,
   sampleSummary,
   sampleTime,
   sampleUuid,
@@ -24,7 +25,7 @@ import {
   createHostConnection,
   type HostConnectionOptions,
 } from './connection';
-import { createClientStore } from './store';
+import { createClientStore, updateHost } from './store';
 import { createMemoryTransport } from './transport';
 
 const ENTRY = SAMPLE_IDS.entry;
@@ -1027,5 +1028,39 @@ describe('notify.schedule (WP-160, ADR-316)', () => {
     expect(ids).toHaveLength(20);
     expect(ids[0]).toBe('n5');
     expect(ids.at(-1)).toBe('n24');
+  });
+});
+
+describe('presence of a hidden session (WP-167)', () => {
+  it('a session of a project hidden while presenting is not reported as shown', () => {
+    vi.useFakeTimers();
+    try {
+      const { transport, connection, store } = setup();
+      connection.start();
+      transport.serverSend(sampleHello());
+      const summary = sampleSummary();
+      const settings = (active: boolean) =>
+        sampleSettings({
+          presentation: { active, hiddenProjects: [{ hostId: 'local', path: summary.cwd }] },
+        });
+      const show = (active: boolean) => {
+        updateHost(store, 'local', () => ({
+          hostState: sampleHostState({ settings: settings(active) }),
+          summaries: { [summary.entryId]: summary },
+        }));
+      };
+      show(false);
+      store.setState({ selectedSession: KEY });
+      vi.advanceTimersByTime(300);
+      expect(transport.sentOfType('presence').at(-1)?.presence.viewingEntryId).toBe(ENTRY);
+      show(true);
+      vi.advanceTimersByTime(300);
+      expect(transport.sentOfType('presence').at(-1)?.presence.viewingEntryId).toBeNull();
+      show(false);
+      vi.advanceTimersByTime(300);
+      expect(transport.sentOfType('presence').at(-1)?.presence.viewingEntryId).toBe(ENTRY);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

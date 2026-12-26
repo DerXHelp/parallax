@@ -118,8 +118,49 @@ describe('sessionLine (WP-65 §1.1)', () => {
       preview: null,
     });
     // Another status (a decision goes first, working shows the live line): not this line.
-    expect(sessionLine(summary, 'needs-permission')).toMatchObject({ kind: 'summary', attention: true });
+    expect(sessionLine(summary, 'needs-permission')).toMatchObject({ kind: 'decision', attention: true });
     expect(sessionLine({ ...summary, archived: true }, 'needs-text-reply')).toBeNull();
+  });
+
+  it('WP-167: a question, a plan and input for an MCP server say so – never "approval", never an old summary', () => {
+    const waiting = (tool: string, target: string | null, status: Parameters<typeof sessionLine>[1]) =>
+      sessionLine(
+        sampleSummary({ turnSummary, activity: { kind: 'tool', tool, target, awaiting: true } }),
+        status,
+      );
+    expect(waiting('AskUserQuestion', 'Which color?', 'needs-answer')).toEqual({
+      kind: 'decision',
+      what: 'question',
+      target: 'Which color?',
+      attention: true,
+    });
+    expect(waiting('ExitPlanMode', 'Login page', 'needs-review')).toMatchObject({
+      what: 'plan',
+      target: 'Login page',
+    });
+    const facts = sampleStatusFacts();
+    const elicitation = sampleSummary({
+      activity: { kind: 'tool', tool: 'mcp__tickets__create', target: null, awaiting: false },
+      status: { ...facts, decisions: { ...facts.decisions, elicitation: 1, oldestKind: 'elicitation' } },
+    });
+    expect(sessionLine(elicitation, 'needs-answer')).toMatchObject({ what: 'input', target: 'tickets' });
+    // The CLI's sentence does not hide it.
+    expect(
+      sessionLine(sampleSummary({ activity: { kind: 'claude', text: 'Writing tests' } }), 'needs-answer'),
+    ).toMatchObject({ kind: 'decision', what: 'question', target: null });
+  });
+
+  it('WP-167: a failed session gives the reason instead of the older summary', () => {
+    const status = sampleStatusFacts({ runState: 'error', errorCode: 'CLAUDE_BILLING' });
+    expect(sessionLine(sampleSummary({ turnSummary, status }), 'error')).toMatchObject({
+      kind: 'error',
+      error: { code: 'CLAUDE_BILLING' },
+      attention: true,
+    });
+    const lastError = { code: 'CLAUDE_BILLING' as const, params: { reason: 'x' }, at: SAMPLE_TIME };
+    expect(sessionLine(sampleSummary({ turnSummary, status, lastError }), 'error')).toMatchObject({
+      error: { params: { reason: 'x' } },
+    });
   });
 
   it('nothing without activity and summary, for archived and external sessions', () => {

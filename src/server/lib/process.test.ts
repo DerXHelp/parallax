@@ -210,6 +210,17 @@ describe('systemTool / errnoCode', () => {
 });
 
 describe('runFile', { timeout: SPAWN_TEST_TIMEOUT_MS }, () => {
+  it('WP-167: `input` reaches the stdin of the child; one that never reads it still ends', async () => {
+    const input = 'Grüße.md\0'.repeat(20_000);
+    const echo = await runFile(NODE, ['-e', 'process.stdin.pipe(process.stdout)'], {
+      timeoutMs: 20_000,
+      input,
+    });
+    expect(echo.stdout).toBe(input);
+    const deaf = await runFile(NODE, ['-e', 'process.exit(3)'], { timeoutMs: 20_000, input });
+    expect(deaf.exitCode).toBe(3);
+  });
+
   it('returns stdout, stderr and the exit code without throwing on exit ≠ 0', async () => {
     const result = await runFile(
       NODE,

@@ -4,13 +4,14 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Logger } from 'pino';
 import { z } from 'zod';
-import { conversationIdSchema, type ConversationId, type EntryId } from '@shared/common';
+import { conversationIdSchema, LIMITS, type ConversationId, type EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import type { TranscriptItem } from '@shared/model';
 import { isTestRun } from '../config';
 import { logger as rootLogger, shouldLogRepeated } from '../lib/logger';
 import { fsErrorCode } from '../lib/paths';
 import { sliceAround } from '../lib/transcriptWindow';
+import { rangeWithin } from '../sync/lib/payload';
 import { transcriptLogLineSchema, type TranscriptLogLine, type TranscriptStore } from '../sync/ports';
 import { entryDir } from './decisions';
 import { withFsRetry, type StoreWarningSink } from './jsonStore';
@@ -415,7 +416,9 @@ export function createTranscriptStore(options: TranscriptStoreOptions): FileTran
         state.failures = 0;
       })
       .catch((error: unknown) => {
-        // Lines stay queued; the next flush tries again.
+        // Lines stay queued; the next flush tries again. WP-167: a failed append may have written a part
+        // of a line – the file's end is checked again.
+        state.tailChecked = false;
         state.failures += 1;
         log.error(
           { err: error, file: path.basename(state.file), failures: state.failures },
@@ -438,7 +441,10 @@ export function createTranscriptStore(options: TranscriptStoreOptions): FileTran
       clearTimeout(timer);
       timer = null;
     }
-    await Promise.all([...files.values()].map((state) => flushFile(state)));
+    // WP-167: files without unwritten lines only wait for a write that runs (in memory, no file access).
+    await Promise.all(
+      [...files.values()].map((state) => (state.queue.length > 0 ? flushFile(state) : state.chain)),
+    );
   };
 
   const scheduleFlush = () => {
@@ -605,8 +611,20 @@ export function createTranscriptStore(options: TranscriptStoreOptions): FileTran
       const start = Math.max(0, end - Math.max(0, limit));
       return { items: items.slice(start, end), hasEarlier: start > 0 };
     },
-    readAround: async (entryId, conversationId, itemId, n) =>
-      sliceAround(await sortedItems(entryId, conversationId), itemId, n),
+    readAround: async (entryId, conversationId, itemId, n) => {
+      const window = sliceAround(await sortedItems(entryId, conversationId), itemId, n);
+      if (window === null) return null;
+      // WP-167: the window goes out as one command result – within the budget of a snapshot.
+      const { items } = window;
+      const index = items.findIndex((item) => item.id === itemId);
+      const { start, end } = rangeWithin(items, index, LIMITS.snapshotMaxChars);
+      if (start === 0 && end === items.length) return window;
+      return {
+        items: items.slice(start, end),
+        hasEarlier: window.hasEarlier || start > 0,
+        hasLater: window.hasLater || end < items.length,
+      };
+    },
     flush: flushAll,
     stats: () => ({ ...stats }),
     close: flushAll,

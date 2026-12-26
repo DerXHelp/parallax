@@ -230,12 +230,15 @@ export function useScheduledRunTexts(
   };
 }
 
-/** The badge of a run in its sidebar row (the row's tooltip carries the detail). */
+/**
+ * The badge of a run in its sidebar row (the row's tooltip carries the detail). It gives way first, so the
+ * context value stays inside the row (WP-167).
+ */
 export function ScheduleBadge({ text, className }: { text: string; className?: string }) {
   return (
-    <span data-slot="row-scheduled" className={cn('flex shrink-0 items-center gap-0.5', className)}>
+    <span data-slot="row-scheduled" className={cn('flex min-w-4 shrink items-center gap-0.5', className)}>
       <ClockIcon aria-hidden className="size-3 shrink-0" />
-      {text}
+      <span className="truncate">{text}</span>
     </span>
   );
 }
@@ -278,10 +281,10 @@ export function LaterPromptBadge({ texts }: { texts: LaterPromptTexts }) {
     <span
       data-slot="row-later-prompt"
       data-held={texts.held || undefined}
-      className={cn('flex shrink-0 items-center gap-0.5', texts.held && 'text-warning font-medium')}
+      className={cn('flex min-w-4 shrink items-center gap-0.5', texts.held && 'text-warning font-medium')}
     >
       <Icon aria-hidden className="size-3 shrink-0" />
-      {texts.badge}
+      <span className="truncate">{texts.badge}</span>
     </span>
   );
 }

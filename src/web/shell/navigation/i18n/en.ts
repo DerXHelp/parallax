@@ -109,6 +109,19 @@ export const en = {
     toolOnly: 'Using {tool}',
     /** WP-151: the tool waits for a decision (`{target}` = its target, else the tool). */
     awaiting: 'Waiting for approval: {target}',
+    /** WP-167: what an open decision asks for (`{target}` = the question, the plan's title, the MCP server). */
+    decision: {
+      approval: 'Waiting for approval: {target}',
+      question: 'Has a question: {target}',
+      plan: 'Review plan: {target}',
+      input: 'Needs input: {target}',
+    },
+    decisionOnly: {
+      approval: 'Waiting for approval',
+      question: 'Has a question',
+      plan: 'Plan to review',
+      input: 'Needs input',
+    },
     /** WP-159 (ADR-312): questions Parallax found in Claude's answer; `{question}` = the first one. */
     textQuestions: {
       one: '{count} question in text: {question}',
@@ -259,12 +272,16 @@ export const en = {
     placeholder: 'Search sessions…',
     list: 'Sessions',
     empty: 'No matching session.',
+    /** WP-167: offered when no session matches. */
+    newSession: 'New session…',
     hint: 'Enter opens · Shift+Enter opens in a new window · Esc closes',
     waiting: 'Waiting for you',
     /** WP-115: last option – opens the full-text search with the text. */
     searchContents: 'Search in contents: “{text}”',
   },
   shortcuts: {
+    newSession: 'New session',
+    messageField: 'To the message field of the selected session',
     quickSwitcher: 'Quick switcher: search and open a session',
     nextWaiting: 'Next session waiting for you (during a walk-through: the next one of the round)',
     rename: 'Rename the selected session',

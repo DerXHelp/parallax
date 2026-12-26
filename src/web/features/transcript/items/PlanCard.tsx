@@ -4,6 +4,7 @@ import type { ToolCallItem } from '@shared/model';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
 import { shortPath } from '@web/lib/path-display';
+import { useSidePanelTab } from '@web/shell/side-panel/state';
 import { useFeatureSlots } from '@web/shell/slots';
 import { useDecision } from '@web/state/hooks';
 import { Disclosure } from '../components/Disclosure';
@@ -68,6 +69,7 @@ function PlanFinal({ item, sessionKey }: ToolBodyProps) {
   const version = item.decision?.planVersion ?? null;
   const status = planStatus(item, t);
   const cwd = useSessionCwd(sessionKey);
+  const planTabOpen = useSidePanelTab(sessionKey) === 'plan';
   const feedback =
     outcome?.type === 'plan_revised' && item.result !== null
       ? stripToolUseError(resultText(item).text).trim()
@@ -100,7 +102,8 @@ function PlanFinal({ item, sessionKey }: ToolBodyProps) {
       {plan === '' ? null : (
         <Disclosure
           stateKey={expansionKey(sessionKey, item.id, 'plan')}
-          defaultOpen={outcome?.type !== 'plan_revised'}
+          // WP-167: while the plan tab is open the plan stands there – here only the card's head.
+          defaultOpen={outcome?.type !== 'plan_revised' && !planTabOpen}
           header={<span className="text-muted-foreground text-xs">{t('transcript.plan.title')}</span>}
         >
           <div className="mt-1 ml-5 min-w-0">

@@ -1,5 +1,5 @@
 import { HandIcon, TextSearchIcon } from 'lucide-react';
-import { useT } from '@web/i18n';
+import { useI18n, useT } from '@web/i18n';
 import { parseMcpName, type SessionLine } from '@web/lib/activity';
 import { cn } from '@web/lib/cn';
 
@@ -8,12 +8,18 @@ import { cn } from '@web/lib/cn';
  * CLI texts as sent (English), Parallax's live line through `navigation.activity.*`.
  */
 export function useSessionLineText(line: SessionLine | null): string | null {
-  const t = useT();
+  const { t, tError } = useI18n();
   if (line === null) return null;
   switch (line.kind) {
     case 'claude':
     case 'summary':
       return line.text;
+    case 'error':
+      return tError(line.error);
+    case 'decision':
+      return line.target === null
+        ? t(`navigation.activity.decisionOnly.${line.what}`)
+        : t(`navigation.activity.decision.${line.what}`, { target: line.target });
     case 'thinking':
       return t('navigation.activity.thinking');
     case 'text-questions':

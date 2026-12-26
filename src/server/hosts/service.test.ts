@@ -323,6 +323,38 @@ describe('hosts service: status', () => {
     await newer.waitFor(hostId, 'incompatible');
   });
 
+  it('WP-167: the relay itself says another version → stays incompatible, no retry', async () => {
+    const state = { newer: false, relays: 0 };
+    const b = await sharing({
+      wrapHub: (hub) => ({
+        handleRemoteConnection(socket, info) {
+          if (state.newer) {
+            state.relays += 1;
+            // Updated between `health` and this connection: its hello names another version.
+            const send = socket.send.bind(socket);
+            socket.send = (data: string) => {
+              send(data.replace(/"serverVersion":"[^"]*"/u, '"serverVersion":"9.9.9"'));
+            };
+          }
+          hub.handleRemoteConnection(socket, info);
+        },
+        remoteConnections: () => hub.remoteConnections(),
+        closeRemote: (code) => {
+          hub.closeRemote(code);
+        },
+      }),
+    });
+    const a = await control();
+    const hostId = await a.add(b);
+    await a.waitFor(hostId, 'connected');
+    state.newer = true;
+    b.hub.closeRemote(WS_CLOSE.SERVER_SHUTDOWN);
+    await a.waitFor(hostId, 'incompatible');
+    await sleep(800);
+    expect(a.service.list()[0]?.status).toBe('incompatible');
+    expect(state.relays).toBe(1);
+  });
+
   it('a relay the hub drops right after its clientHello never counts as connected and does not loop', async () => {
     const state = { refuse: false, relays: 0 };
     const b = await sharing({
@@ -500,6 +532,53 @@ describe('hosts service: forwarder', () => {
     expect(response.status).toBe(200);
     expect(JSON.parse(Buffer.concat(chunks).toString('utf8'))).toEqual({ blob: blobId });
     expect(b.harness.blobHits).toEqual([blobId]);
+  });
+});
+
+describe('hosts service: HTTP connections per computer (WP-167)', () => {
+  it('many requests at once use at most httpSockets connections; a queued one can be aborted', async () => {
+    const answers: (() => void)[] = [];
+    const sockets = new Set<Socket>();
+    const b = await sharing({
+      registerContent: (app) => {
+        app.get('/remote/v1/blob/:blobId', async (request) => {
+          sockets.add(request.raw.socket);
+          await new Promise<void>((resolve) => answers.push(resolve));
+          return { ok: true };
+        });
+      },
+    });
+    const a = await control();
+    const hostId = await a.add(b);
+    await a.waitFor(hostId, 'connected');
+    const get = async (signal?: AbortSignal): Promise<number> => {
+      const response = await a.service.forwarder.request(hostId, {
+        method: 'GET',
+        path: `/remote/v1/blob/${'b'.repeat(64)}`,
+        query: '',
+        headers: {},
+        ...(signal === undefined ? {} : { signal }),
+      });
+      response.body.resume();
+      await new Promise((resolve) => response.body.once('close', resolve));
+      return response.status;
+    };
+    const all = Array.from({ length: 6 }, () => get());
+    await expect.poll(() => answers.length).toBe(2);
+    await sleep(300);
+    expect(answers).toHaveLength(2);
+    // Waiting behind them: ends at once, not when a connection becomes free.
+    const abort = new AbortController();
+    const queued = forwarderError(get(abort.signal));
+    abort.abort();
+    expect((await queued).error.code).toBe('HOST_UNREACHABLE');
+    for (let done = 0; done < 6; done += 1) {
+      await expect.poll(() => answers.length).toBeGreaterThan(0);
+      answers.shift()?.();
+    }
+    expect(await Promise.all(all)).toEqual([200, 200, 200, 200, 200, 200]);
+    // Kept alive and used again: never more than the limit.
+    expect(sockets.size).toBe(2);
   });
 });
 

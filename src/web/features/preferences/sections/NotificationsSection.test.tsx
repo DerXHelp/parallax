@@ -62,7 +62,7 @@ describe('notifications: the plans (WP-160)', () => {
     });
     await waitFor(() => {
       expect(events.textContent).toContain(
-        'Meldungen zu Plänen (verpasste, ausgelassene oder gescheiterte Termine) folgen der Zeile „Fehler“.',
+        'Meldungen zu Zeitplänen (verpasste, ausgelassene oder gescheiterte Termine) folgen der Zeile „Fehler“.',
       );
     });
   });

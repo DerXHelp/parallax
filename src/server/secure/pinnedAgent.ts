@@ -16,6 +16,9 @@
  *   opening at once must not run into that limit. A connection waits at most `queueTimeoutMs` for
  *   its turn (then 'timeout'); `destroy()` ends every waiting one at once ('destroyed'). Agents of
  *   one coupling share one `HandshakeGate` (HTTP and WebSockets use separate agents).
+ * - `maxSockets` is a real limit only through `requestSlot()` (WP-167): Node counts a socket when the
+ *   asynchronous `createConnection` is done, so requests started together all get their own. A caller
+ *   takes a slot before `https.request` and gives it back when the request has closed.
  *
  * Use: `https.request({agent, host, port, path, headers: remoteVersionHeaders(v)})` and
  * `new WebSocket(url, {agent, ...REMOTE_WS_CLIENT_OPTIONS, headers: remoteVersionHeaders(v)})`.
@@ -177,6 +180,11 @@ export class HandshakeGate {
   }
 }
 
+interface SlotWaiter {
+  grant: () => void;
+  fail: (error: Error) => void;
+}
+
 export class PinnedAgent extends HttpsAgent {
   private readonly context: SecureContext;
   private readonly peerPin: string;
@@ -188,6 +196,9 @@ export class PinnedAgent extends HttpsAgent {
   private readonly gate: HandshakeGate;
   /** Sockets in the handshake or proof – `https.Agent` does not know them yet. */
   private readonly establishing = new Set<TLSSocket>();
+  /** `requestSlot`: requests under way and the ones waiting (first come, first served). */
+  private slotsTaken = 0;
+  private readonly slotWaiters: SlotWaiter[] = [];
 
   constructor(options: PinnedAgentOptions) {
     super({
@@ -230,6 +241,55 @@ export class PinnedAgent extends HttpsAgent {
 
   get isDestroyed(): boolean {
     return this.closed;
+  }
+
+  /**
+   * One of the `maxSockets` slots for a request, waiting for a free one (the caller's `signal` bounds
+   * the wait: a request queued inside Node's agent could not be aborted). Resolves with its release
+   * (idempotent), to be called once the request has closed and its socket is back in the pool.
+   * Rejects with the reason of `signal` or 'destroyed'. Without `maxSockets` at once.
+   */
+  requestSlot(signal?: AbortSignal): Promise<() => void> {
+    if (this.closed) return Promise.reject(new PinnedConnectionError('destroyed'));
+    if (signal?.aborted === true) return Promise.reject(abortError(signal));
+    if (this.slotsTaken < this.maxSockets) {
+      this.slotsTaken += 1;
+      return Promise.resolve(this.slotRelease());
+    }
+    return new Promise((resolve, reject) => {
+      const leave = (): void => {
+        signal?.removeEventListener('abort', onAbort);
+        const index = this.slotWaiters.indexOf(waiter);
+        if (index >= 0) this.slotWaiters.splice(index, 1);
+      };
+      const waiter: SlotWaiter = {
+        grant: () => {
+          leave();
+          resolve(this.slotRelease());
+        },
+        fail: (error) => {
+          leave();
+          reject(error);
+        },
+      };
+      const onAbort = (): void => {
+        waiter.fail(abortError(signal));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.slotWaiters.push(waiter);
+    });
+  }
+
+  /** Hands the slot to the next waiter, or frees it; only the first call counts. */
+  private slotRelease(): () => void {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = this.slotWaiters[0];
+      if (next === undefined) this.slotsTaken -= 1;
+      else next.grant();
+    };
   }
 
   override createConnection(
@@ -395,10 +455,15 @@ export class PinnedAgent extends HttpsAgent {
     this.closed = true;
     this.authKey.fill(0);
     this.gate.failAll(this, new PinnedConnectionError('destroyed'));
+    for (const waiter of [...this.slotWaiters]) waiter.fail(new PinnedConnectionError('destroyed'));
     for (const socket of [...this.establishing]) socket.destroy();
     this.establishing.clear();
     super.destroy();
   }
+}
+
+function abortError(signal: AbortSignal | undefined): Error {
+  return signal?.reason instanceof Error ? signal.reason : new Error('aborted');
 }
 
 /** The agent's callback, called at most once (Node ignores the stream of an error call). */

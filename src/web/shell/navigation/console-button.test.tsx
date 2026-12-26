@@ -287,7 +287,9 @@ describe('terminal button (WP-99, WP-153)', () => {
     await start({ terminal: true, shellWindow: false });
     const user = userEvent.setup();
     const group = screen.getByRole('group', { name: 'Terminal and shells' });
-    expect(within(group).getByRole('button', { name: 'Terminal in panel (Command Prompt (cmd))' })).toBeTruthy();
+    expect(
+      within(group).getByRole('button', { name: 'Terminal in panel (Command Prompt (cmd))' }),
+    ).toBeTruthy();
     await user.click(within(group).getByRole('button', { name: 'Choose shell' }));
     const menu = await screen.findByRole('menu');
     expect(

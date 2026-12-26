@@ -107,12 +107,23 @@ function selectPosixHosts(state: ClientState): string {
     .join('\n');
 }
 
-/** `HostPathKey` from the current host states; a new function only when a host's flavor changes. */
+let lastPathKey: { posix: string; key: HostPathKey } | null = null;
+
+function pathKeyFor(posix: string): HostPathKey {
+  if (posix === '') return WINDOWS_PATH_KEY;
+  if (lastPathKey?.posix === posix) return lastPathKey.key;
+  const hosts = new Set(posix.split('\n'));
+  const key: HostPathKey = (hostId, path) =>
+    (hosts.has(hostId ?? LOCAL_HOST_ID) ? POSIX_PATHS : WIN32_PATHS).key(path);
+  lastPathKey = { posix, key };
+  return key;
+}
+
+/**
+ * `HostPathKey` from the current host states; a new function only when a host's flavor changes (the same
+ * one for every component).
+ */
 export function useHostPathKey(): HostPathKey {
   const posix = useStore(clientStore, selectPosixHosts);
-  return useMemo(() => {
-    if (posix === '') return WINDOWS_PATH_KEY;
-    const hosts = new Set(posix.split('\n'));
-    return (hostId, path) => (hosts.has(hostId ?? LOCAL_HOST_ID) ? POSIX_PATHS : WIN32_PATHS).key(path);
-  }, [posix]);
+  return useMemo(() => pathKeyFor(posix), [posix]);
 }

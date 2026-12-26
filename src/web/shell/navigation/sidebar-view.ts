@@ -24,8 +24,8 @@ import { STORAGE_KEYS, readStorage, storageKey, writeStorage } from '@web/lib/st
  *   "Unread", "All") per window (sessionStorage) and as the default of new windows (localStorage),
  *   like the collapsed groups; the text only per window (a stale text in a new window would hide
  *   sessions without a reason the user remembers).
- * The WP-35 API (`SidebarMode` `flat` | `grouped`, `getSidebarMode`, `setSidebarMode`,
- * `useSidebarMode`) stays: it reads and sets "by folder" and keeps "by computer".
+ * `SidebarMode` (`getSidebarMode`, `setSidebarMode`: WP-35) is left for the playground and tests only: it
+ * reads and sets "by folder" and keeps "by computer".
  */
 export const SIDEBAR_MODES = ['flat', 'grouped'] as const;
 export type SidebarMode = (typeof SIDEBAR_MODES)[number];
@@ -186,10 +186,6 @@ export function setSidebarMode(mode: SidebarMode): void {
   setSidebarGrouping({ byFolder: mode === 'grouped' });
   // Keep the stored value in step even when nothing changed (WP-35 behaviour).
   writeStorage('local', STORAGE_KEYS.sidebarMode, groupingValue(view.grouping));
-}
-
-export function useSidebarMode(): SidebarMode {
-  return useSyncExternalStore(subscribe, getSidebarMode, getSidebarMode);
 }
 
 // ---- collapsed groups ----

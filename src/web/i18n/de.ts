@@ -74,6 +74,7 @@ export const de: typeof en = {
     session: {
       loading: 'Session wird geladen…',
       notFound: 'Diese Session gibt es nicht mehr.',
+      hostUnknown: 'Der Rechner dieser Session ist nicht mehr gekoppelt.',
       backToOverview: 'Zur Übersicht',
       hidden: 'Beim Präsentieren ausgeblendet.',
       unavailable: 'Die Session konnte nicht geladen werden.',
@@ -86,7 +87,6 @@ export const de: typeof en = {
       sessionId: 'Session-ID',
       profile: 'Profil',
       context: 'Kontext',
-      contextTokens: '{used} von {max} Tokens · {source}',
       contextSource: { sdk: 'gemessen', estimate: 'geschätzt' },
       contextUntilCompact:
         '{used} von {threshold} bis Autocompact ({compactPercent}) · Modell {max} ({percent})',
@@ -170,6 +170,12 @@ export const de: typeof en = {
       help: 'Tastenkürzel anzeigen',
       selectSession: 'Session 1–9 in der Seitenleiste wählen',
       empty: 'Keine Kürzel registriert.',
+      sections: {
+        everyday: 'Alltag',
+        decisions: 'Antworten und Plan prüfen',
+        window: 'Session und Fenster',
+        zoom: 'Zoom',
+      },
       zoomWheel: 'Vergrößern oder verkleinern',
       zoomIn: 'Vergrößern',
       zoomOut: 'Verkleinern',
@@ -198,23 +204,23 @@ export const de: typeof en = {
       },
       schedules: {
         missedOne: {
-          one: 'Plan „{name}“ hat {count} Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+          one: 'Zeitplan „{name}“ hat {count} Termin verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
           other:
-            'Plan „{name}“ hat {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+            'Zeitplan „{name}“ hat {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
         },
         missedMany:
-          '{plans} Pläne haben {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
-        skipped: 'Plan „{name}“ ausgelassen',
-        skippedWorking: 'Plan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
-        skippedWaiting: 'Plan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
-        skippedLimit: 'Plan „{name}“ ausgelassen – Limit erreicht bis {until}',
+          '{plans} Zeitpläne haben {count} Termine verpasst – Rechner aus, im Ruhezustand oder Parallax nicht gestartet',
+        skipped: 'Zeitplan „{name}“ ausgelassen',
+        skippedWorking: 'Zeitplan „{name}“ ausgelassen – voriger Lauf läuft noch seit {since}',
+        skippedWaiting: 'Zeitplan „{name}“ ausgelassen – voriger Lauf wartet auf dich seit {since}',
+        skippedLimit: 'Zeitplan „{name}“ ausgelassen – Limit erreicht bis {until}',
         skippedOverage:
-          'Plan „{name}“ ausgelassen – Limit erreicht bis {until}, Extra-Nutzung würde Geld kosten',
-        skippedThreshold: 'Plan „{name}“ ausgelassen – 5-Stunden-Fenster über {percent} % bis {until}',
-        failed: 'Plan „{name}“ konnte nicht starten',
-        stopped: 'Plan „{name}“: Lauf nach {minutes} min gestoppt (höchste Laufzeit)',
-        open: 'Pläne öffnen',
-        toastBody: 'Klicken, um die Pläne zu öffnen.',
+          'Zeitplan „{name}“ ausgelassen – Limit erreicht bis {until}, Extra-Nutzung würde Geld kosten',
+        skippedThreshold: 'Zeitplan „{name}“ ausgelassen – 5-Stunden-Fenster über {percent} % bis {until}',
+        failed: 'Zeitplan „{name}“ konnte nicht starten',
+        stopped: 'Zeitplan „{name}“: Lauf nach {minutes} min gestoppt (höchste Laufzeit)',
+        open: 'Zeitpläne öffnen',
+        toastBody: 'Klicken, um die Zeitpläne zu öffnen.',
       },
       permission: {
         title: 'Benachrichtigen, wenn eine Session dich braucht',

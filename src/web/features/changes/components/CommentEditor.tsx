@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { LIMITS } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { ReviewComment } from '@shared/model';
@@ -7,12 +7,19 @@ import { errorPayloadOf } from '@web/state/connection';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { Textarea } from '@web/ui/textarea';
-import { closeReviewDraft, setReviewDraftText, type ReviewDraft } from '../state/draft';
+import {
+  closeReviewDraft,
+  isDraftDirty,
+  reviewDraftFocused,
+  setReviewDraftText,
+  type ReviewDraft,
+} from '../state/draft';
 import { addReviewComment, updateReviewComment } from '../state/git';
 
 /**
  * The comment editor below a diff line (WP-113): Markdown text, Enter saves, Shift+Enter adds a line,
- * Esc cancels (and stays with the editor – the side panel does not close). A new comment goes to the
+ * Esc cancels (and stays with the editor – the side panel does not close); with unsaved text it asks
+ * first (WP-167). The focus comes only when the user opened the editor or was led back to it. A new comment goes to the
  * server with `review.add`, an edited one with `review.update` (a sent one becomes open again, so it
  * can be sent once more). Errors stay in the editor.
  */
@@ -35,6 +42,15 @@ export function CommentEditor({
   const { t, tError } = useI18n();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ErrorPayload | null>(null);
+  /** Esc with unsaved text: the buttons ask whether to discard it. */
+  const [discarding, setDiscarding] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const wantsFocus = draft.focus;
+  useEffect(() => {
+    if (!wantsFocus) return;
+    field.current?.focus();
+    reviewDraftFocused(sessionKey);
+  }, [wantsFocus, sessionKey]);
   const text = draft.text;
   const canSave = text.trim() !== '' && !saving;
 
@@ -71,7 +87,10 @@ export function CommentEditor({
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      close();
+      if (event.repeat) return;
+      if (discarding) setDiscarding(false);
+      else if (isDraftDirty(draft)) setDiscarding(true);
+      else close();
     } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       save();
@@ -89,13 +108,14 @@ export function CommentEditor({
         </p>
       ) : null}
       <Textarea
-        autoFocus
+        ref={field}
         value={text}
         maxLength={LIMITS.reviewCommentChars}
         aria-label={t('changes.comments.editorLabel', { location })}
         placeholder={t('changes.comments.placeholder')}
         className="bg-background max-h-48 min-h-10"
         onChange={(event) => {
+          setDiscarding(false);
           setReviewDraftText(sessionKey, event.target.value);
         }}
         onKeyDown={onKeyDown}
@@ -105,14 +125,37 @@ export function CommentEditor({
           {tError(error)}
         </Alert>
       )}
-      <div className="flex justify-end gap-1.5">
-        <Button variant="ghost" size="sm" onClick={close}>
-          {t('changes.comments.cancel')}
-        </Button>
-        <Button size="sm" data-action="save-review-comment" disabled={!canSave} onClick={save}>
-          {t('changes.comments.save')}
-        </Button>
-      </div>
+      {discarding ? (
+        <div
+          role="alert"
+          data-slot="review-editor-discard"
+          className="flex flex-wrap items-center justify-end gap-1.5"
+        >
+          <span className="flex-1 text-xs">{t('changes.comments.discard.question')}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDiscarding(false);
+              field.current?.focus();
+            }}
+          >
+            {t('changes.comments.discard.keep')}
+          </Button>
+          <Button variant="destructive" size="sm" data-action="discard-review-comment" onClick={close}>
+            {t('changes.comments.discard.confirm')}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex justify-end gap-1.5">
+          <Button variant="ghost" size="sm" onClick={close}>
+            {t('changes.comments.cancel')}
+          </Button>
+          <Button size="sm" data-action="save-review-comment" disabled={!canSave} onClick={save}>
+            {t('changes.comments.save')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

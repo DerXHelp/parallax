@@ -11,6 +11,10 @@ import { PACKAGE_NODE_FLAGS } from '../launcher/release';
 export const APPLY_UPDATE_FLAG = '--apply-update';
 export const RESTORE_FLAG = '--restore';
 export const WAIT_PID_FLAG = '--wait-pid';
+/** WP-167: `--spare=<pid>:<start ms>,…` – windows of the user among the children of the old server. */
+export const SPARE_FLAG = '--spare';
+/** More windows than this are not named (the command line stays short). */
+export const SPARED_MAX = 200;
 
 /** The orchestrator checked everything it can before the switch: the server may shut down now. */
 export const APPLY_READY_LINE = 'PARALLAX-APPLY-READY';
@@ -47,6 +51,8 @@ export interface ApplyRequest {
   restore: boolean;
   /** PID of the server that hands over (the orchestrator waits for its end). */
   waitPid: number;
+  /** Children of that server the orchestrator never ends (lib/process.ts `runningUserPrograms`). */
+  spare?: readonly { pid: number; startedAt: Date }[];
   installRoot: string;
   /** `serverArgsFor(config)` of the running server: the new version starts alike. */
   serverArgs: readonly string[];
@@ -65,6 +71,9 @@ export function orchestratorCommand(
   ownVersionDir: string,
   nodeExe: string = process.execPath,
 ): OrchestratorCommand {
+  const spare = (request.spare ?? [])
+    .slice(-SPARED_MAX)
+    .map(({ pid, startedAt }) => `${String(pid)}:${String(startedAt.getTime())}`);
   return {
     file: nodeExe,
     args: [
@@ -74,6 +83,7 @@ export function orchestratorCommand(
       `${APPLY_UPDATE_FLAG}=${request.version}`,
       ...(request.restore ? [RESTORE_FLAG] : []),
       `${WAIT_PID_FLAG}=${String(request.waitPid)}`,
+      ...(spare.length === 0 ? [] : [`${SPARE_FLAG}=${spare.join(',')}`]),
       ...request.serverArgs,
     ],
     cwd: request.installRoot,

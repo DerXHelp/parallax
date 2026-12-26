@@ -21,6 +21,8 @@ export interface ShutdownImpact {
   waiting: AffectedSession[];
   /** Further running sessions without work (idle, done, rate limited while idle). */
   idle: number;
+  /** WP-167: running sessions of projects the presentation mode hides – only their number, no names. */
+  hidden: number;
 }
 
 const WORKING: ReadonlySet<DisplayStatusKind> = new Set(['starting', 'working', 'background']);
@@ -29,12 +31,16 @@ const WAITING: ReadonlySet<DisplayStatusKind> = new Set(['needs-permission', 'ne
 export function shutdownImpact(
   entries: readonly { sessionKey: string; summary: SessionSummary }[],
   now: Date,
+  hiddenKeys: ReadonlySet<string> = new Set(),
 ): ShutdownImpact {
-  const impact: ShutdownImpact = { working: [], waiting: [], idle: 0 };
+  const impact: ShutdownImpact = { working: [], waiting: [], idle: 0, hidden: 0 };
   // Archived sessions are included: a running process is stopped no matter where it is listed.
   for (const { entry, status } of orderSessions(entries, now, { includeArchived: true })) {
     const affected = { sessionKey: entry.sessionKey, title: sessionTitle(entry.summary), kind: status.kind };
-    if (WAITING.has(status.kind)) impact.waiting.push(affected);
+    if (hiddenKeys.has(entry.sessionKey)) {
+      if (WAITING.has(status.kind) || WORKING.has(status.kind) || entry.summary.status.runState === 'idle')
+        impact.hidden += 1;
+    } else if (WAITING.has(status.kind)) impact.waiting.push(affected);
     else if (WORKING.has(status.kind)) impact.working.push(affected);
     else if (entry.summary.status.runState === 'idle') impact.idle += 1;
   }

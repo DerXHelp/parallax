@@ -4,6 +4,8 @@ import type { Language } from '@shared/common';
 import type * as I18nModule from '@web/i18n';
 import { getLanguage, setLanguage } from '@web/i18n';
 import { STORAGE_KEYS } from '@web/lib/storage';
+import { useSettings } from './settings';
+import { resetClientStore } from './store';
 import { preloadInitialLanguage, readCachedLanguage, useLanguageController } from './language';
 
 const preload = vi.hoisted(() => ({ calls: [] as string[] }));
@@ -94,13 +96,18 @@ describe('window language (ADR-153)', () => {
     expect(readCachedLanguage()).toBeNull();
   });
 
-  it('the start fetches the dictionary of the language used last, never English, and does not switch', () => {
+  it('the start fetches the dictionary of the language used last, never English, and uses it until host.state', () => {
     preloadInitialLanguage();
     expect(preload.calls).toEqual([]);
     localStorage.setItem(STORAGE_KEYS.language, 'de');
     preloadInitialLanguage();
     expect(preload.calls).toEqual(['de']);
-    // The window stays English until the settings arrive (Plan Punkt 5).
-    expect(getLanguage()).toBe('en');
+    // WP-167: the connecting screen speaks it, too – the default must not switch the window to English.
+    renderHook(() => {
+      useLanguageController(useSettings().language);
+    });
+    expect(getLanguage()).toBe('de');
+    expect(localStorage.getItem(STORAGE_KEYS.language)).toBe('de');
+    resetClientStore();
   });
 });

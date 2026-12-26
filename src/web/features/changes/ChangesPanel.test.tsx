@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeError } from '@shared/errors';
 import {
   sampleGitDiffFile,
+  sampleGitFileChange,
   sampleGitStatus,
   sampleId,
   sampleReviewComment,
@@ -307,7 +308,7 @@ describe('ChangesPanel – review comments (WP-113, ADR-254)', () => {
       if (event.key === 'Escape' && !event.defaultPrevented) leaked = true;
     };
     window.addEventListener('keydown', listener);
-    await user.type(editor, 'draft{Escape}');
+    await user.type(editor, '{Escape}');
     window.removeEventListener('keydown', listener);
     expect(leaked).toBe(false);
     expect(screen.queryByRole('textbox', { name: 'Comment on src/login.ts:11' })).toBeNull();
@@ -548,7 +549,8 @@ describe('ChangesPanel – git bar (WP-113, F4)', () => {
         expect.objectContaining({ message: 'Add the login check' }),
       );
     });
-    expect(host().commands('git.commit')[0]).not.toHaveProperty('paths');
+    // WP-167: "all" is the listed files, never "whatever is changed".
+    expect(host().commands('git.commit')[0]?.paths).toEqual(['src/login.ts']);
     expect(await screen.findByText('Committed 0000000.')).toBeTruthy();
     await waitFor(() => {
       expect(host().commands('git.status').length).toBeGreaterThan(before);
@@ -745,5 +747,268 @@ describe('ChangesPanel – git bar (WP-113, F4)', () => {
     expect(disabled.getAttribute('title')).toBe('No remote to push to – add one with git remote add');
     expect(screen.getByText('No remote')).toBeTruthy();
     expect(host().commands('git.push')).toEqual([]);
+  });
+});
+
+describe('ChangesPanel – what is committed and what is typed (WP-167)', () => {
+  const login = sampleGitDiffFile();
+  const other = sampleGitDiffFile({ path: 'src/other.ts' });
+  const changed = (...paths: string[]) =>
+    sampleGitStatus({ root: CHANGES_ROOT, files: paths.map((path) => sampleGitFileChange({ path })) });
+  const commitButton = () => document.querySelector<HTMLButtonElement>('[data-action="git-commit"]');
+  const refresh = async (user: ReturnType<typeof userEvent.setup>) => {
+    const before = host().commands('git.diff').length;
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(host().commands('git.diff').length).toBe(before + 1);
+    });
+    await settle();
+  };
+
+  it('files the filter hides are neither counted nor committed; "Show all" lists them', async () => {
+    const user = userEvent.setup();
+    start({
+      git: {
+        status: changed('src/login.ts', 'src/other.ts'),
+        files: [login, other],
+        sessionPaths: ['src/login.ts'],
+      },
+    });
+    renderPanel();
+    await ready();
+    expect(screen.getByText('1 more change outside this session.')).toBeTruthy();
+    expect(commitButton()?.textContent).toBe('Commit 1 listed file');
+    await user.type(
+      screen.getByRole('textbox', { name: 'Commit message' }),
+      'Mine{Control>}{Enter}{/Control}',
+    );
+    await waitFor(() => {
+      expect(host().commands('git.commit')[0]?.paths).toEqual(['src/login.ts']);
+    });
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+    await waitFor(() => {
+      expect(commitButton()?.textContent).toBe('Commit all 2 files');
+    });
+    expect(screen.queryByText('1 more change outside this session.')).toBeNull();
+  });
+
+  it('an empty list says that changes are hidden instead of "No uncommitted changes."', async () => {
+    const user = userEvent.setup();
+    start({ git: { status: changed('src/other.ts'), files: [other], sessionPaths: [] } });
+    renderPanel();
+    await screen.findByText('1 more change outside this session.');
+    await user.click(screen.getByRole('radio', { name: 'Uncommitted' }));
+    await settle();
+    expect(screen.getByText('1 more change outside this session.')).toBeTruthy();
+    expect(screen.queryByText('No uncommitted changes.')).toBeNull();
+    expect(commitButton()?.textContent).toBe('Nothing to commit');
+  });
+
+  it('a picked file that is gone locks the commit until the user chooses again', async () => {
+    const user = userEvent.setup();
+    start({ git: { status: changed('src/login.ts', 'src/other.ts'), files: [login, other] } });
+    renderPanel();
+    await ready();
+    await user.click(screen.getByRole('checkbox', { name: 'Commit src/login.ts' }));
+    const message = screen.getByRole('textbox', { name: 'Commit message' });
+    await user.type(message, 'Only login');
+    // Somebody else commits the picked file.
+    host().git.status = changed('src/other.ts');
+    await refresh(user);
+    expect(screen.getByRole('alert').textContent).toContain('1 selected file is no longer in the list.');
+    expect(commitButton()?.disabled).toBe(true);
+    await user.type(message, '{Control>}{Enter}{/Control}');
+    expect(host().commands('git.commit')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Take the 1 listed file' }));
+    expect(document.activeElement).toBe(message);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => {
+      expect(host().commands('git.commit')[0]?.paths).toEqual(['src/other.ts']);
+    });
+  });
+
+  it('a smaller choice locks too; "Keep the remaining" confirms it', async () => {
+    const user = userEvent.setup();
+    start({ git: { status: changed('src/login.ts', 'src/other.ts'), files: [login, other] } });
+    renderPanel();
+    await ready();
+    await user.click(screen.getByRole('checkbox', { name: 'Commit src/login.ts' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Commit src/other.ts' }));
+    await user.type(screen.getByRole('textbox', { name: 'Commit message' }), 'Both');
+    host().git.status = changed('src/other.ts');
+    await refresh(user);
+    expect(commitButton()?.disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Keep the remaining 1' }));
+    expect(commitButton()?.disabled).toBe(false);
+    expect(commitButton()?.textContent).toBe('Commit 1 selected file');
+  });
+
+  it('a typed commit message survives closing the tab', async () => {
+    const user = userEvent.setup();
+    start();
+    const view = renderPanel();
+    await ready();
+    await user.type(screen.getByRole('textbox', { name: 'Commit message' }), 'Half a sentence');
+    view.unmount();
+    renderPanel();
+    await ready();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Commit message' }).value).toBe(
+      'Half a sentence',
+    );
+  });
+
+  it('without changes and comments there is neither a send nor a commit area', async () => {
+    start({ git: { status: changed(), files: [] } });
+    renderPanel();
+    await screen.findByText('No changes since this session started.');
+    expect(document.querySelector('[data-slot="changes-send"]')).toBeNull();
+    expect(document.querySelector('[data-slot="changes-commit"]')).toBeNull();
+  });
+
+  it('a scope change does not touch comments with the diff of the scope before; sent ones stay sent', async () => {
+    const user = userEvent.setup();
+    const comment = (n: number, state: 'open' | 'sent') =>
+      sampleReviewComment({
+        id: sampleId('rc', n),
+        line: 12,
+        endLine: 12,
+        quote: '    submit();',
+        text: `Comment ${String(n)}.`,
+        state,
+        sentAt: state === 'sent' ? sampleTime(40) : null,
+      });
+    const staged = sampleGitDiffFile({ patch: '@@ -1 +1 @@\n-a\n+b\n' });
+    let release: () => void = () => undefined;
+    let slow = false;
+    start({
+      review: [comment(1, 'open'), comment(2, 'sent')],
+      onCommand: (cmd) => {
+        if (cmd.name !== 'git.fileDiff') return undefined;
+        const answer = { ok: true, result: { file: cmd.scope === 'staged' ? staged : login } } as const;
+        if (!slow) return answer;
+        return new Promise((resolve) => {
+          release = () => {
+            slow = false;
+            resolve(answer);
+          };
+        });
+      },
+    });
+    renderPanel();
+    await ready();
+    await user.click(screen.getByRole('radio', { name: 'Staged' }));
+    await waitFor(() => {
+      expect(document.querySelector('[data-diff-row][data-new-line="12"]')).toBeNull();
+    });
+    // Back to "Session": until its patch arrives the staged one is still on the screen.
+    slow = true;
+    await user.click(screen.getByRole('radio', { name: 'Session' }));
+    await settle();
+    expect(host().commands('review.update')).toEqual([]);
+    release();
+    await waitFor(() => {
+      expect(document.querySelector('[data-diff-row][data-new-line="12"]')).not.toBeNull();
+    });
+    await settle();
+    expect(host().commands('review.update')).toEqual([]);
+  });
+
+  it('a sent comment whose lines are gone stays sent', async () => {
+    start({
+      review: [
+        sampleReviewComment({ quote: 'removed()', text: 'Done.', state: 'sent', sentAt: sampleTime(40) }),
+      ],
+    });
+    renderPanel();
+    await ready();
+    await settle();
+    expect(document.querySelectorAll('[data-slot="review-comment-sent"]')).toHaveLength(1);
+    expect(host().commands('review.update')).toEqual([]);
+  });
+
+  it('"+" leads back to an unsaved comment in a closed file: it opens and takes the focus', async () => {
+    const user = userEvent.setup();
+    start({ git: { status: changed('src/login.ts', 'src/other.ts'), files: [login, other] } });
+    renderPanel();
+    const region = await ready();
+    const line = (scope: HTMLElement, n: number) => {
+      const row = scope.querySelector<HTMLElement>(`[data-new-line="${String(n)}"]`);
+      if (row === null) throw new Error('row missing');
+      return within(row).getByRole('button', { name: `Comment on line ${String(n)}` });
+    };
+    await user.click(line(region, 11));
+    await user.type(await screen.findByRole('textbox', { name: 'Comment on src/login.ts:11' }), 'Unsaved');
+    const toggle = document.querySelector<HTMLElement>(
+      '[data-path="src/login.ts"] [data-slot="changes-file-toggle"]',
+    );
+    if (toggle === null) throw new Error('toggle missing');
+    await user.click(toggle);
+    expect(screen.queryByRole('textbox', { name: 'Comment on src/login.ts:11' })).toBeNull();
+    await user.click(line(await screen.findByRole('region', { name: 'Diff of src/other.ts' }), 12));
+    const editor = await screen.findByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Comment on src/login.ts:11',
+    });
+    expect(editor.value).toBe('Unsaved');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(editor);
+    });
+  });
+
+  it('an unsaved comment whose file left the list shows on the panel', async () => {
+    const user = userEvent.setup();
+    start({ git: { status: changed('src/login.ts', 'src/other.ts'), files: [login, other] } });
+    renderPanel();
+    const region = await ready();
+    const row = region.querySelector<HTMLElement>('[data-new-line="11"]');
+    if (row === null) throw new Error('row missing');
+    await user.click(within(row).getByRole('button', { name: 'Comment on line 11' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Comment on src/login.ts:11' }), 'Unsaved');
+    host().git.files = [other];
+    await refresh(user);
+    const section = await screen.findByRole('region', { name: 'Comments on files that are not listed' });
+    expect(
+      within(section).getByRole<HTMLTextAreaElement>('textbox', { name: 'Comment on src/login.ts:11' }).value,
+    ).toBe('Unsaved');
+  });
+
+  it('Esc with unsaved text asks first; Esc again keeps writing, "Discard" closes', async () => {
+    const user = userEvent.setup();
+    start();
+    renderPanel();
+    const region = await ready();
+    const row = region.querySelector<HTMLElement>('[data-new-line="11"]');
+    if (row === null) throw new Error('row missing');
+    await user.click(within(row).getByRole('button', { name: 'Comment on line 11' }));
+    const editor = await screen.findByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Comment on src/login.ts:11',
+    });
+    await user.type(editor, 'draft{Escape}');
+    expect(screen.getByRole('alert').textContent).toContain('Discard this comment?');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(editor.value).toBe('draft');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('textbox', { name: 'Comment on src/login.ts:11' })).toBeNull();
+    expect(host().commands('review.add')).toEqual([]);
+  });
+
+  it('after sending, a new comment brings the count of open comments back', async () => {
+    const user = userEvent.setup();
+    capture('composerText');
+    start({ review: [sampleReviewComment({ line: 11, endLine: 12, quote: QUOTE, text: 'One.' })] });
+    renderPanel();
+    const region = await ready();
+    await user.click(screen.getByRole('button', { name: /Send to Claude/ }));
+    await screen.findByText('1 comment is in the message field.');
+    const row = region.querySelector<HTMLElement>('[data-new-line="10"]');
+    if (row === null) throw new Error('row missing');
+    await user.click(within(row).getByRole('button', { name: 'Comment on line 10' }));
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Comment on src/login.ts:10' }),
+      'Two.{Enter}',
+    );
+    expect(await screen.findByText('1 open comment')).toBeTruthy();
+    expect(screen.queryByText('1 comment is in the message field.')).toBeNull();
   });
 });

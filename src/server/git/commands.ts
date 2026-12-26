@@ -22,12 +22,13 @@
  * `engineGitCommands`). `createGitCommands()` without deps (the scaffolding's call in compose.ts) answers
  * NOT_IMPLEMENTED and is never reached – WP-117 drops it from `hostCommands`.
  */
+import { realpath } from 'node:fs/promises';
 import type { EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
 import type { WorktreeRef } from '@shared/model';
 import type { PathRules } from '@shared/paths';
 import type { CommandOf, CommandResult, HostCommand, HostCommandName } from '@shared/protocol';
-import { HOST_PATH_RULES } from '../lib/paths';
+import { HOST_PATH_RULES, pathModuleOf } from '../lib/paths';
 import { CommandError, type CommandContext, type HostCommandHandler } from '../sync/ports';
 import {
   absoluteIn,
@@ -183,12 +184,21 @@ export function createGitCommands(deps?: GitCommandDeps): HostCommandHandler {
   /** Keeps the files the session touched (absolute paths compared by the host's rules). */
   const sessionFilter = async (
     entryId: EntryId,
+    cwd: string,
     root: string,
     context: CommandContext,
   ): Promise<((path: string, origPath: string | null) => boolean) | null> => {
     const files = await deps.sessionFiles(entryId, context);
     if (files === null) return null;
     const keys = new Set(files.map((file) => rules.key(file)));
+    // WP-167: with a junction or link as `cwd` git names the real folder, the session its own spelling.
+    const real = await realpath(cwd).catch(() => cwd);
+    if (!rules.equal(real, cwd)) {
+      const p = pathModuleOf(rules);
+      for (const file of files) {
+        if (rules.isInside(file, cwd)) keys.add(rules.key(p.join(real, p.relative(cwd, file))));
+      }
+    }
     const touched = (rel: string | null): boolean => {
       if (rel === null) return false;
       const full = absoluteIn(root, rel, rules);
@@ -208,7 +218,7 @@ export function createGitCommands(deps?: GitCommandDeps): HostCommandHandler {
         // CR9: the root once – the list runs in it directly.
         const root = await requireRoot(ctx, entry.cwd);
         const spec = await specOf(cmd.entryId, entry, ctx, cmd.scope);
-        const keep = cmd.onlySessionFiles ? await sessionFilter(cmd.entryId, root, context) : null;
+        const keep = cmd.onlySessionFiles ? await sessionFilter(cmd.entryId, entry.cwd, root, context) : null;
         const list = await diffListAt(ctx, root, spec, keep);
         return {
           root: list.root,

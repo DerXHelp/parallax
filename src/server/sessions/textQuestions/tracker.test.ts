@@ -613,3 +613,37 @@ describe('TextQuestionTracker: notification and setting', () => {
     expect(store.saves).toEqual([]);
   });
 });
+
+describe('TextQuestionTracker: unreadable file (WP-167)', () => {
+  it('stays "not loaded" and writes nothing; the next op reads again and keeps the stored answers', async () => {
+    const first = setup({ items: [user(1), answer(2, 'Which name?')] });
+    await first.tracker.ensureLoaded();
+    const id = first.tracker.list()[0]?.id ?? '';
+    await first.tracker.update(id, { answer: 'Parallax' });
+    const file = first.store.file(ENTRY);
+    if (file === null) throw new Error('no file');
+
+    const { tracker, store, emit, published } = setup({
+      items: [user(1), answer(2, 'Which name?')],
+      stored: file,
+    });
+    const load = store.load.bind(store);
+    store.load = () => Promise.reject(new Error('EACCES'));
+    await tracker.ensureLoaded();
+    expect(tracker.loaded).toBe(false);
+    emit(upsert(answer(3, 'And which colour?')));
+    await tracker.ensureLoaded();
+    await expect(tracker.update(id, { answer: 'x' })).rejects.toMatchObject({
+      error: { code: 'INTERNAL_ERROR' },
+    });
+    expect(store.saves).toEqual([]);
+    expect(published).toEqual([]);
+
+    store.load = load;
+    await tracker.ensureLoaded();
+    expect(tracker.list().map((q) => [q.text, q.answer])).toEqual([
+      ['Which name?', 'Parallax'],
+      ['And which colour?', ''],
+    ]);
+  });
+});

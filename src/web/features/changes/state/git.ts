@@ -50,17 +50,17 @@ export async function fetchFileDiff(
   return file;
 }
 
-/** `paths` undefined = everything (`git commit` of all changes). Resolves to the new commit. */
+/** Commits exactly `paths` (never empty, WP-167). Resolves to the new commit. */
 export async function commitChanges(
   sessionKey: string,
   message: string,
-  paths: readonly string[] | undefined,
+  paths: readonly string[],
 ): Promise<string> {
   const { sha } = await sendCommand(sessionKey, {
     name: 'git.commit',
     entryId: entryOf(sessionKey),
     message,
-    ...(paths === undefined || paths.length === 0 ? {} : { paths: [...paths] }),
+    paths: [...paths],
   });
   return sha;
 }
@@ -229,6 +229,8 @@ export function useChangesData(
 
 export interface FileDiffState {
   file: GitDiffFile | null;
+  /** The scope `file` was loaded for: another one than asked until the new patch arrives (WP-167). */
+  scope: GitDiffScope | null;
   /** When `file` arrived (window clock, ms); null before. Identifies one loaded patch. */
   at: number | null;
   error: ErrorPayload | null;
@@ -248,6 +250,7 @@ export function useFileDiff(
 ): FileDiffState & { retry: () => void } {
   const [state, setState] = useState<Omit<FileDiffState, 'loading'> & { key: string | null }>({
     file: null,
+    scope: null,
     at: null,
     error: null,
     key: null,
@@ -259,7 +262,7 @@ export function useFileDiff(
     let current = true;
     fetchFileDiff(sessionKey, scope, path).then(
       (file) => {
-        if (current) setState({ file, at: Date.now(), error: null, key });
+        if (current) setState({ file, scope, at: Date.now(), error: null, key });
       },
       (error: unknown) => {
         if (current) setState((previous) => ({ ...previous, error: errorPayloadOf(error), key }));
@@ -272,5 +275,6 @@ export function useFileDiff(
   const retry = useCallback(() => {
     setAttempt((count) => count + 1);
   }, []);
-  return { file: state.file, at: state.at, error: state.error, loading: enabled && state.key !== key, retry };
+  const { key: answered, ...shown } = state;
+  return { ...shown, loading: enabled && answered !== key, retry };
 }

@@ -427,6 +427,22 @@ describe('delta coalescing', () => {
     ]);
   });
 
+  it('WP-167: deltas collected before the view was loaded are not applied to it twice', async () => {
+    // Nobody watches; the source's view contains every op published so far.
+    hub.publishOps(ENTRY, [delta(1, 'Hello')]);
+    source.addEntry({ entryId: ENTRY, view: viewWith([textItem(1, 'Hello', true)]) });
+    const socket = connect();
+    socket.receive({ type: 'subscribe', entryId: ENTRY });
+    await tick();
+    expect(socket.ofType('session.snapshot')[0]).toMatchObject({ seq: 1, items: [{ text: 'Hello' }] });
+    vi.advanceTimersByTime(LIMITS.deltaFlushMs * 2);
+    expect(socket.ofType('session.ops')).toHaveLength(0);
+    const other = connect(2);
+    other.receive({ type: 'subscribe', entryId: ENTRY });
+    await tick();
+    expect(other.ofType('session.snapshot')[0]).toMatchObject({ seq: 1, items: [{ text: 'Hello' }] });
+  });
+
   it('flushes pending deltas before any other op of the entry', async () => {
     const socket = connect();
     socket.receive({ type: 'subscribe', entryId: ENTRY });
@@ -1162,6 +1178,110 @@ describe('notify.schedule (WP-160, ADR-316)', () => {
     expect(lenient.stats()).toEqual({ invalidOutgoing: 3 });
     lenient.notifySchedule(sampleId('cl', 1), scheduleNotice());
     expect(conn.ofType('notify.schedule')).toHaveLength(1);
+    lenient.dispose();
+  });
+});
+
+describe('sizes (WP-167)', () => {
+  const subscribed = async (socket: FakeSocket, sinceSeq?: number) => {
+    socket.receive({ type: 'subscribe', entryId: ENTRY, ...(sinceSeq === undefined ? {} : { sinceSeq }) });
+    await tick();
+  };
+  const largest = (socket: FakeSocket) => Math.max(...socket.sent.map((text) => Buffer.byteLength(text)));
+
+  it('a replay above opsMessageBytes is answered with a snapshot', async () => {
+    const socket = connectRemote(1);
+    await subscribed(socket);
+    // 5 × 500 KiB of two-byte characters = 5 MB.
+    for (let n = 3; n <= 7; n += 1) hub.publishOps(ENTRY, [upsert(n, 'ü'.repeat(500 * 1024))]);
+    const other = connectRemote(2);
+    await subscribed(other, 0);
+    expect(other.ofType('session.ops')).toHaveLength(0);
+    const [snapshot] = other.ofType('session.snapshot');
+    expect(snapshot).toMatchObject({ seq: 5, hasEarlier: true });
+    expect(largest(other)).toBeLessThan(LIMITS.wsMaxPayloadBytes);
+    // A short gap is still replayed.
+    const third = connectRemote(3);
+    await subscribed(third, 4);
+    expect(third.ofType('session.ops')[0]?.ops.map((o) => o.seq)).toEqual([5]);
+  });
+
+  it('a large batch of live ops goes out in several messages, in order', async () => {
+    const socket = connectRemote(1);
+    await subscribed(socket);
+    hub.publishOps(
+      ENTRY,
+      [3, 4, 5, 6, 7].map((n) => upsert(n, 'ü'.repeat(500 * 1024))),
+    );
+    const messages = socket.ofType('session.ops');
+    expect(messages.length).toBeGreaterThan(1);
+    expect(messages.flatMap((m) => m.ops.map((o) => o.seq))).toEqual([1, 2, 3, 4, 5]);
+    expect(largest(socket)).toBeLessThan(LIMITS.wsMaxPayloadBytes);
+  });
+
+  it('the snapshot counts bytes, not characters', async () => {
+    const big = 'ü'.repeat(600 * 1024);
+    source.addEntry({ entryId: ENTRY, view: viewWith([1, 2, 3, 4].map((n) => textItem(n, big))) });
+    const socket = connect();
+    await subscribed(socket);
+    expect(socket.ofType('session.snapshot')[0]?.items.map((i) => i.order)).toEqual([4]);
+  });
+
+  it('what is too large for a remote connection is not sent: error ack, unavailable; local gets it', async () => {
+    const huge = 'x'.repeat(LIMITS.wsMaxPayloadBytes);
+    source.setHandler('transcript.loadEarlier', () => ({ items: [textItem(1, huge)], hasEarlier: false }));
+    const load = {
+      name: 'transcript.loadEarlier',
+      entryId: ENTRY,
+      conversationId: SAMPLE_IDS.conversation,
+      beforeOrder: 5,
+      limit: 10,
+    };
+    const socket = connectRemote();
+    socket.receive(cmdMessage(1, load));
+    const local = connect();
+    local.receive(cmdMessage(2, load));
+    await tick();
+    expect(ackOf(socket, 1)).toMatchObject({ ok: false, error: { code: 'PAYLOAD_TOO_LARGE' } });
+    expect(ackOf(local, 2)).toMatchObject({ ok: true });
+
+    source.addEntry({ entryId: ENTRY, view: viewWith([textItem(1, huge)]) });
+    await subscribed(socket);
+    expect(socket.ofType('session.snapshot')).toHaveLength(0);
+    expect(socket.ofType('session.unavailable')).toMatchObject([{ error: { code: 'PAYLOAD_TOO_LARGE' } }]);
+    expect(largest(socket)).toBeLessThan(LIMITS.wsMaxPayloadBytes);
+    expect(hub.inspect(ENTRY)?.subscribers).toBe(0);
+  });
+});
+
+describe('outgoing checks after merging and throttling (WP-167)', () => {
+  it('log mode: a merged delta is checked once, a throttled summary only when it goes out', async () => {
+    const lenient = createSyncHub({
+      source,
+      instance: createServerInstance({ serverVersion: '0' }),
+      validation: 'log',
+      timing: { heartbeatMs: 0 },
+    });
+    const socket = new FakeSocket();
+    lenient.handleConnection(socket);
+    socket.receive(sampleClientHello());
+    socket.receive({ type: 'subscribe', entryId: ENTRY });
+    await tick();
+    const broken = { ...delta(1, 'x'), itemId: '' } as SessionOp;
+    lenient.publishOps(ENTRY, [broken, broken, broken, delta(1, 'ok')]);
+    vi.advanceTimersByTime(LIMITS.deltaFlushMs);
+    expect(lenient.stats()).toEqual({ invalidOutgoing: 1 });
+    expect(socket.ofType('session.ops').flatMap((m) => m.ops.map((o) => o.op))).toEqual([delta(1, 'ok')]);
+    expect(socket.ofType('session.ops')[0]?.ops[0]?.seq).toBe(lenient.inspect(ENTRY)?.seq);
+
+    lenient.publishSummary(sampleSummary(), false);
+    const bad = { ...sampleSummary(), lastActivityAt: 'never' };
+    lenient.publishSummary(bad, false);
+    lenient.publishSummary({ ...bad, lastActivityAt: 'still never' }, false);
+    expect(lenient.stats()).toEqual({ invalidOutgoing: 1 });
+    vi.advanceTimersByTime(LIMITS.summaryThrottleMs);
+    expect(lenient.stats()).toEqual({ invalidOutgoing: 2 });
+    expect(socket.ofType('summary.upsert')).toHaveLength(1);
     lenient.dispose();
   });
 });

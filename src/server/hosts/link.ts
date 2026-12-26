@@ -25,7 +25,7 @@
  * them would come as "new process" at once).
  */
 import { randomBytes } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
+import type { ClientRequest, IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { Readable } from 'node:stream';
 import type { Logger } from 'pino';
@@ -47,6 +47,7 @@ import {
   type ClientHelloMessage,
   type HostRevokedReason,
 } from '@shared/protocol';
+import { toError } from '../lib/async';
 import { shouldLogRepeated } from '../lib/logger';
 import {
   PinnedConnectionError,
@@ -121,7 +122,8 @@ export const HOST_LIMITS: HostLimits = { windows: 12, httpSockets: 2 };
 
 /**
  * The agents of one coupling (security review WP-82): HTTP at most `httpSockets` at a time, the
- * WebSockets (windows, watcher) on their own agent – never queued behind a slow download. Both
+ * WebSockets (windows, watcher) on their own agent – never queued behind a slow download, and with
+ * them the short `health` and unpair requests (one more socket: 12 + 1 + 2 + 1 = 16). Both
  * share one HandshakeGate, so the set-ups stay below the sharing side's per-address limit.
  */
 export interface LinkAgents {
@@ -280,9 +282,9 @@ export function hostTarget(record: Pick<HostRecord, 'address' | 'port'>): { host
  * One HTTPS request to a coupled computer over its agent (all TLS options, pins and the connection
  * proof live there); only the version headers, the process (`instance`), `content-type` and
  * `content-length` are sent. `timeoutMs` bounds the whole request, `idleMs` the longest pause of the
- * socket.
+ * socket. The request waits for one of the agent's `maxSockets` slots (`requestSlot`, WP-167).
  */
-export function upstreamRequest(
+export async function upstreamRequest(
   agent: PinnedAgent,
   target: { host: string; port: number },
   appVersion: string,
@@ -301,32 +303,47 @@ export function upstreamRequest(
   if (options.instance !== undefined) headers[REMOTE_HEADERS.instance] = options.instance;
   if (options.reason !== undefined) headers[REMOTE_HEADERS.reason] = options.reason;
   const signal = signals.length <= 1 ? signals[0] : AbortSignal.any(signals);
+  // A body may break while the request waits: never uncaught, the request below fails then.
+  if (request.body !== undefined && !Buffer.isBuffer(request.body)) request.body.on('error', () => undefined);
+  const releaseSlot = await agent.requestSlot(signal);
   return new Promise<UpstreamResponse>((resolve, reject) => {
-    const req = httpsRequest(
-      {
-        agent,
-        host: target.host,
-        port: target.port,
-        method: request.method,
-        path: request.query === '' ? request.path : `${request.path}?${request.query}`,
-        headers,
-        ...(signal === undefined ? {} : { signal }),
-      },
-      (res) => {
-        // A late error (idle timeout, abort) must never become uncaught; consumers add their own.
-        res.on('error', () => undefined);
-        resolve({ status: res.statusCode ?? 0, headers: flatHeaders(res), body: res });
-      },
-    );
+    let req: ClientRequest;
+    try {
+      req = httpsRequest(
+        {
+          agent,
+          host: target.host,
+          port: target.port,
+          method: request.method,
+          path: request.query === '' ? request.path : `${request.path}?${request.query}`,
+          headers,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        (res) => {
+          // A late error (idle timeout, abort) must never become uncaught; consumers add their own.
+          res.on('error', () => undefined);
+          resolve({ status: res.statusCode ?? 0, headers: flatHeaders(res), body: res });
+        },
+      );
+    } catch (error) {
+      releaseSlot();
+      reject(toError(error));
+      return;
+    }
     if (options.idleMs !== undefined) {
       req.setTimeout(options.idleMs, () => {
         req.destroy(new PinnedConnectionError('timeout'));
       });
     }
     req.on('error', reject);
+    // Node hands the socket back to the pool right after 'close': free the slot after that.
+    req.once('close', () => {
+      process.nextTick(releaseSlot);
+    });
     const body = request.body;
     if (body === undefined) req.end();
     else if (Buffer.isBuffer(body)) req.end(body);
+    else if (body.destroyed) req.destroy(body.errored ?? new PinnedConnectionError('network'));
     else {
       body.on('error', (error: Error) => {
         req.destroy(error);
@@ -641,7 +658,7 @@ export class HostLink {
     if (this.isOver()) return true;
     if (this.agents === null) return false;
     try {
-      const answer = await requestUnpair(this.agents.http, this.target(), this.deps.appVersion, {
+      const answer = await requestUnpair(this.agents.ws, this.target(), this.deps.appVersion, {
         timeoutMs: this.deps.timing.unpairTimeoutMs,
       });
       return answer.confirmed;
@@ -756,6 +773,7 @@ export class HostLink {
       response = await this.send(
         { method: 'GET', path: REMOTE_PATHS.health, query: '', headers: {} },
         { timeoutMs: this.deps.timing.healthTimeoutMs },
+        true,
       );
     } catch (error) {
       return { kind: 'failure', failure: connectionFailure(error) };
@@ -1026,6 +1044,8 @@ export class HostLink {
   }
 
   private setIncompatible(version: string | null, protocol: number | null): void {
+    // The closing relay and a running check belong to the old attempt: they must not retry.
+    this.cycle += 1;
     this.attemptEnded();
     this.clearTimer();
     this.closeRelay();
@@ -1105,14 +1125,18 @@ export class HostLink {
     });
   }
 
-  /** One HTTPS request over the coupling's HTTP agent (version and process headers added). */
+  /**
+   * One HTTPS request over the coupling's HTTP agent (version and process headers added). `aside`:
+   * over the WebSocket agent, whose connections do not wait behind running downloads (`health`).
+   */
   private send(
     request: LinkRequest,
     options: { timeoutMs?: number; idleMs?: number },
+    aside = false,
   ): Promise<UpstreamResponse> {
     const agents = this.agents;
     if (agents === null) return Promise.reject(new PinnedConnectionError('destroyed'));
-    return upstreamRequest(agents.http, this.target(), this.deps.appVersion, request, {
+    return upstreamRequest(aside ? agents.ws : agents.http, this.target(), this.deps.appVersion, request, {
       ...options,
       instance: agents.instance,
     });

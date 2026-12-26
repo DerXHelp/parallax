@@ -199,6 +199,16 @@ function hookTool(item: HookItem): string | null {
   return tool === '' ? null : tool;
 }
 
+/** WP-167: what to do after a crash – nothing special. */
+function CrashHint() {
+  const lt = useLazyTranscriptT();
+  return (
+    <p data-slot="crash-continue" className="text-muted-foreground">
+      {lt('system.crashContinue')}
+    </p>
+  );
+}
+
 /**
  * A hook run (WP-69, setting `hookDisplay` – the list hides what the setting leaves out; nested rows
  * check it here): a failed run as an error notice – "blocked" for exit code 2 (the tool call, the
@@ -599,6 +609,7 @@ export const SystemRow = memo(function SystemRow({
       return (
         <Notice tone="error" title={t('transcript.system.error')}>
           {tError(item.error)}
+          {item.error.code === 'CLAUDE_PROCESS_CRASHED' ? <CrashHint /> : null}
           {SIGN_IN_CODES.has(item.error.code) ? <SignInAction sessionKey={sessionKey} at={item.at} /> : null}
           {termsPage === null ? null : <TermsAction url={termsPage} />}
         </Notice>

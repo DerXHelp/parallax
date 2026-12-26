@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '@shared/common';
-import { sampleGitDiffFile, sampleId, sampleReviewComment, sampleTime } from '@shared/samples';
+import {
+  sampleGitDiffFile,
+  sampleGitFileChange,
+  sampleId,
+  sampleReviewComment,
+  sampleTime,
+} from '@shared/samples';
 import { translate } from '@web/i18n';
 import { anchorOfRows, anchorUpdate, placeComment, placeComments, shownState, sideLines } from './anchor';
 import { canSwitchTo, filterBranches } from './branches';
+import { commitOffer, commitPaths } from './commit';
 import { buildReviewFeedback, commentLocation, FEEDBACK_QUOTE_LINES, sortComments } from './feedback';
 import { patchToRows } from './patch';
 
@@ -132,6 +139,34 @@ describe('anchors and re-anchoring (WP-113, ADR-254)', () => {
     expect(anchorUpdate(open, { line: 11, endLine: 12 })).toBeNull();
     expect(anchorUpdate(open, { line: 20, endLine: 21 })).toEqual({ line: 20, endLine: 21 });
     expect(anchorUpdate(stale, { line: 11, endLine: 12 })).toEqual({ state: 'open' });
+  });
+
+  it('WP-167: a sent comment stays sent when its lines are gone; it still moves with them', () => {
+    const sent = sampleReviewComment({ state: 'sent', sentAt: sampleTime(5), line: 11, endLine: 12 });
+    expect(shownState(sent, null, true)).toBe('sent');
+    expect(anchorUpdate(sent, null)).toBeNull();
+    expect(anchorUpdate(sent, { line: 20, endLine: 21 })).toEqual({ line: 20, endLine: 21 });
+  });
+});
+
+describe('commitOffer (WP-167)', () => {
+  it('counts and commits only listed files; a rename takes the old path along', () => {
+    const renamed = sampleGitDiffFile({ path: 'new.ts', origPath: 'old.ts', kind: 'renamed' });
+    const done = sampleGitDiffFile({ path: 'committed.ts' });
+    // git's status may list the rename as two files.
+    const changed = ['new.ts', 'old.ts', 'hidden.ts'].map((path) => sampleGitFileChange({ path }));
+    const offer = commitOffer(changed, [renamed, done], ['new.ts', 'hidden.ts']);
+    expect(offer).toEqual({ files: [renamed], selected: [renamed], lost: 1, hidden: 1, partial: false });
+    expect(commitPaths(offer.files, changed)).toEqual(['new.ts', 'old.ts']);
+  });
+
+  it('a cut status: listed uncommitted files are offered although the status misses them', () => {
+    const late = sampleGitDiffFile({ path: 'z.ts' });
+    const changed = [sampleGitFileChange({ path: 'a.ts' })];
+    const cut = commitOffer(changed, [late], [], { partial: true, uncommitted: true });
+    expect(cut).toMatchObject({ files: [late], partial: true });
+    expect(commitPaths(cut.files, changed)).toEqual(['z.ts']);
+    expect(commitOffer(changed, [late], [], { partial: true }).files).toEqual([]);
   });
 });
 

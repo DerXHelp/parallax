@@ -46,7 +46,7 @@ export const MODE_ICONS: Readonly<Record<PermissionMode, LucideIcon>> = {
 /** Shift+Tab: the target is sent once the keys rest this long (quick cycling sends one command). */
 export const MODE_CYCLE_SEND_DELAY_MS = 300;
 
-/** A Shift+Tab target, bound to the session it was chosen for (the composer is not keyed by session). */
+/** A Shift+Tab target with its session: a waiting one goes there even when the picker is gone or shows another by then. */
 interface CycleTarget {
   sessionKey: string;
   mode: PermissionMode;
@@ -78,6 +78,7 @@ async function sendMode(sessionKey: string, mode: PermissionMode): Promise<void>
  * like the Claude Code CLI – the picker's order without unavailable modes. The target is named at
  * once (with a spinner; `data-mode` stays the actual mode, `data-target-mode` the target) and sent
  * after `MODE_CYCLE_SEND_DELAY_MS`. Not while a slash/@ menu is open (`cycleBlocked`) or offline.
+ * After a choice in the menu the focus goes to `inputRef` (closing without one: back to the button).
  */
 export const ModePicker = memo(function ModePicker({
   sessionKey,
@@ -115,6 +116,8 @@ export const ModePicker = memo(function ModePicker({
   const pendingRef = useRef<PendingMode | null>(null);
   const targetRef = useRef<CycleTarget | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A mode was chosen in the open menu: the focus goes to the message field. */
+  const pickedRef = useRef(false);
   /** Only the latest send clears the spinner. */
   const sendSeq = useRef(0);
   const mode = summaryMode ?? initMode;
@@ -219,7 +222,12 @@ export const ModePicker = memo(function ModePicker({
 
   return (
     <>
-      <DropdownMenu modal={false}>
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => {
+          if (open) pickedRef.current = false;
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
@@ -238,7 +246,17 @@ export const ModePicker = memo(function ModePicker({
             )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuContent
+          align="start"
+          className="w-72"
+          onCloseAutoFocus={(event) => {
+            const field = pickedRef.current ? inputRef?.current : null;
+            pickedRef.current = false;
+            if (field === null || field === undefined) return;
+            event.preventDefault();
+            field.focus();
+          }}
+        >
           <DropdownMenuLabel>{t('composer.mode.label')}</DropdownMenuLabel>
           {notStarted ? (
             <p className="text-muted-foreground px-2 pb-1 text-2xs">{t('composer.mode.notStartedHint')}</p>
@@ -248,6 +266,7 @@ export const ModePicker = memo(function ModePicker({
             onValueChange={(value) => {
               const next = options.find((option) => option === value);
               if (next === undefined) return;
+              pickedRef.current = true;
               cancelCycle();
               void choose(next);
             }}

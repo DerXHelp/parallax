@@ -15,9 +15,8 @@ import { focusSessionInput } from '@web/shell/NewSessionForm';
 import { useNow } from '@web/state/clock';
 import { useFavorite } from '@web/state/favorites';
 import { useHostPathKey } from '@web/state/host-platform';
-import { selectSessionKeyHidden, useSelectedSession, useSummaries } from '@web/state/hooks';
+import { useSelectedSession, useSummaries } from '@web/state/hooks';
 import { usePresentation } from '@web/state/presentation';
-import { clientStore } from '@web/state/store';
 import { useHostLabels, type HostLabels } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Badge } from '@web/ui/badge';
@@ -43,6 +42,8 @@ import {
  * by time and grouped by session (title, project, time, computer badge), each with its kind and the
  * snippet with the matches marked. The focus stays in the field (combobox): arrows move, Enter or a
  * click opens the session and jumps to the hit (`revealItem`), Esc closes and gives the focus back.
+ * WP-167: Enter while the hits still belong to the old text waits for the new ones and opens the first
+ * (after the arrows: the marked one, if it is still found).
  * Text and switches survive closing (module memory: the next Ctrl+Shift+F continues).
  * WP-151: a project filter ("All projects" or one project of the sessions; the query goes only to its
  * computer, `search.query.projects`) and plan hits open the plan tab at their version (`openPlan`).
@@ -186,13 +187,12 @@ function SearchContent({
     () => new Map(entries.map((entry) => [entry.sessionKey, entry.summary])),
     [entries],
   );
-  // WP-164: no hits in sessions hidden while presenting.
+  // WP-164: no hits in sessions hidden while presenting (`useSummaries` leaves those out).
   const presentation = usePresentation();
   const groups = useMemo(() => {
-    if (!presentation.active) return groupHits(search.hits);
-    const state = clientStore.getState();
-    return groupHits(search.hits.filter((hit) => !selectSessionKeyHidden(state, hit.sessionKey)));
-  }, [search.hits, presentation]);
+    if (!presentation.active || presentation.hiddenProjects.length === 0) return groupHits(search.hits);
+    return groupHits(search.hits.filter((hit) => summaries.has(hit.sessionKey)));
+  }, [search.hits, presentation, summaries]);
   const flat = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
   const activeIndex = flat.length === 0 ? -1 : Math.min(active, flat.length - 1);
 
@@ -203,7 +203,19 @@ function SearchContent({
     if (typeof option?.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
+  /** Enter came before the hits of the current text: the hit the arrows were on (null: the first). */
+  const waiting = useRef<{ marked: HostHit | null } | null>(null);
+  const pending = search.phase === 'loading' && (search.stale || flat.length === 0);
+  useEffect(() => {
+    if (search.phase !== 'done' || waiting.current === null) return;
+    const { marked } = waiting.current;
+    waiting.current = null;
+    const hit = marked === null ? flat[0] : flat.find((candidate) => isSameHit(candidate, marked));
+    if (hit !== undefined) onChoose(hit, summaries.get(hit.sessionKey));
+  }, [search.phase, flat, summaries, onChoose]);
+
   const change = (patch: Partial<SearchQuery>, wait: number) => {
+    waiting.current = null;
     setQuery((previous) => ({ ...previous, ...patch }));
     setDelay(wait);
     setActive(0);
@@ -244,6 +256,11 @@ function SearchContent({
             change({ text: event.target.value }, SEARCH_DEBOUNCE_MS);
           }}
           onKeyDown={(event) => {
+            if (event.key === 'Enter' && pending && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              waiting.current = { marked: active > 0 ? (flat[activeIndex] ?? null) : null };
+              return;
+            }
             handleCommandKey(event, {
               count: flat.length,
               activeIndex,
@@ -399,6 +416,16 @@ function SearchContent({
         {search.truncated ? t('search.truncated', { max: LIMITS.searchHitsMax }) : t('search.hint')}
       </p>
     </>
+  );
+}
+
+/** The same place in two answers (`key` is only the position in its answer). */
+function isSameHit(a: HostHit, b: HostHit): boolean {
+  return (
+    a.sessionKey === b.sessionKey &&
+    a.hit.kind === b.hit.kind &&
+    a.hit.conversationId === b.hit.conversationId &&
+    a.hit.itemId === b.hit.itemId
   );
 }
 

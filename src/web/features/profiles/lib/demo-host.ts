@@ -228,6 +228,14 @@ export class FakeProfileServer {
         const issues = demoProfileIssues(cmd.profile, this.options.rules);
         const count = issues.filter((finding) => finding.level === 'error').length;
         if (count > 0) return { ok: false, error: makeError('PROFILE_INVALID', { count }) };
+        const stored = cmd.profile.id === undefined ? undefined : this.find(cmd.profile.id);
+        if (
+          stored !== undefined &&
+          cmd.expectedUpdatedAt !== undefined &&
+          stored.updatedAt !== cmd.expectedUpdatedAt
+        ) {
+          return { ok: false, error: makeError('PROFILE_CHANGED', { profileId: stored.id }) };
+        }
         const saved = this.save(cmd.profile);
         if (saved === null) return this.notFound(cmd.profile.id ?? STANDARD_PROFILE_ID);
         this.publish(host);
@@ -378,7 +386,7 @@ export interface ProfilesDemoOptions {
   /** Ops are applied right away instead of once per animation frame (tests). */
   immediate?: boolean;
   /** Extra command handling before the profile server (tests: failures). */
-  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | undefined;
+  onCommand?: (cmd: Command, host: FakeHost) => FakeAck | Promise<FakeAck> | undefined;
 }
 
 export interface ProfilesDemo extends NewSessionDemo {

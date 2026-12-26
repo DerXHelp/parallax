@@ -55,7 +55,9 @@ import { IconButton } from '@web/ui/icon-button';
 import { ParallaxBadge } from '@web/ui/parallax-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@web/ui/popover';
 import { Textarea } from '@web/ui/textarea';
-import { sendableAnswerCount } from '../lib/text-question-answers';
+import { expandPrompt } from '../lib/pastes';
+import { buildAnswerBlock, sendableAnswerCount } from '../lib/text-question-answers';
+import { usePastes } from '../state/drafts';
 import {
   blurTextQuestionAnswer,
   editTextQuestionAnswer,
@@ -63,6 +65,7 @@ import {
   focusTextQuestionAnswer,
   releaseTextQuestionFocus,
   setTextQuestionAnswerNow,
+  useTextQuestionEntries,
 } from './state';
 
 /**
@@ -72,7 +75,8 @@ import {
  *
  * - Header: badge, name, progress ("1 of 4 answered"), ⓘ with the explanation, ⋯ (preview, hide all,
  *   hidden ones), collapse. Collapsed it is that one line; it starts collapsed while Claude works or one
- *   of Claude's decisions waits (`autoCollapse`) – a click opens it until that reason changes.
+ *   of Claude's decisions waits (`autoCollapse`) – a click opens it until that reason changes. While the
+ *   focus is in the card it never folds by itself (typing goes on); it follows once the focus leaves.
  * - One line per entry; only the current one is open with its answer field (saved by `state.ts`), "Yes" /
  *   "No" / "Your call" while it is empty and "Next" / "Send" once it is answered. It starts with the
  *   first unanswered entry; a click on a line, a mark in the transcript or Enter changes it.
@@ -80,9 +84,10 @@ import {
  *   answered or skipped it sends, with nothing answered it goes to the message field. Shift+Enter a new
  *   line, Ctrl+Enter sends at once, Escape goes to the message field.
  * - There is no send button of its own: the answers go with the next message (the composer builds it).
- * - Focusing a field scrolls the transcript to its question (shell request `revealItem`) – only when
- *   the item is loaded; the focus stays in the field.
- * - ✕ "No question" (a marked passage is deleted) and "Hide all" can be undone for a while.
+ * - Going to an entry scrolls the transcript to its question (shell request `revealItem`) – only when
+ *   the item is loaded; the focus stays in the field. The same field focused again scrolls nothing.
+ * - ✕ "No question" (a marked passage is deleted) and "Hide all" can be undone for a while; what comes
+ *   back gets the focus.
  * - At most 40 % of the window height; the body scrolls. The focus handler of
  *   `shell/text-question-focus.ts` (marks, send guard, walk-through) opens the card and focuses a field.
  */
@@ -91,16 +96,16 @@ export type AutoCollapse = 'working' | 'decision' | null;
 
 export interface TextQuestionsCardProps {
   sessionKey: string;
-  /** The merged entries (server list + this window's answers and marks). */
-  entries: readonly TextQuestion[];
+  /** The server's list; the card merges this window's answers and marks itself (WP-167: typing draws only it). */
+  questions: readonly TextQuestion[];
   autoCollapse: AutoCollapse;
-  /** Sending the answers: disabled (offline, too long, nothing answered …) and a hint in the card. */
-  send: { disabled: boolean; hint: string | null };
+  /** The text of the message field that goes along as "Also" ('' = it stays there). */
+  free: string;
+  /** Nothing can be sent now (offline, uploads …) – whatever is answered. */
+  sendBlocked: boolean;
   onSend: () => void;
   /** Leaves the card for the message field. */
   onLeave: () => void;
-  /** The exact text that would be sent now (null = nothing answered). */
-  previewText: () => string | null;
 }
 
 type Undo =
@@ -148,6 +153,13 @@ function nextOpen(
   return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find(
     (entry) => needsAnswer(entry) && !skipped.has(entry.id),
   );
+}
+
+/** `soft`: only while the focus is in the card or nowhere (the user may have gone on meanwhile). */
+interface FocusRequest {
+  id: string;
+  n: number;
+  soft: boolean;
 }
 
 interface RowHandlers {
@@ -469,14 +481,16 @@ function useLatest<T>(value: T): RefObject<T> {
 
 export function TextQuestionsCard({
   sessionKey,
-  entries,
+  questions,
   autoCollapse,
-  send,
+  free,
+  sendBlocked,
   onSend,
   onLeave,
-  previewText,
 }: TextQuestionsCardProps) {
   const t = useT();
+  const entries = useTextQuestionEntries(sessionKey, questions);
+  const pastes = usePastes(sessionKey);
   const entryId = parseSessionKey(sessionKey)?.entryId ?? null;
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -486,22 +500,31 @@ export function TextQuestionsCard({
   const undoRef = useRef<HTMLButtonElement>(null);
   const loaded = useSessionSelector(sessionKey, loadedTexts, NO_ITEMS);
 
+  const cardRef = useRef<HTMLElement>(null);
+  /** The entry the transcript was last scrolled to for its field. */
+  const revealedRef = useRef<string | null>(null);
+  const undoingRef = useRef(false);
+
   const reason = autoCollapse ?? 'none';
-  const [manual, setManual] = useState<{ sessionKey: string; reason: string; expanded: boolean } | null>(
-    null,
-  );
+  /** The card holds the focus – `settled` keeps its reason until the focus leaves. */
+  const [held, setHeld] = useState(false);
+  const [settled, setSettled] = useState(reason);
+  if (!held && settled !== reason) setSettled(reason);
+  const shownReason = held ? settled : reason;
+  const [manual, setManual] = useState<{ reason: string; expanded: boolean } | null>(null);
   const expanded =
-    manual !== null && manual.sessionKey === sessionKey && manual.reason === reason
+    manual !== null && manual.reason === shownReason
       ? manual.expanded
-      : autoCollapse === null && entries.some((entry) => !entry.dismissed && editable(entry));
+      : shownReason === 'none' && entries.some((entry) => !entry.dismissed && editable(entry));
   const [current, setCurrent] = useState<string | null>(null);
   /** Skipped entries count as done for "Send" – state, since the button shows it. */
   const [skippedIds, setSkippedIds] = useState<ReadonlySet<string>>(NO_ITEMS);
-  const [undoState, setUndoState] = useState<{ sessionKey: string; undo: Undo } | null>(null);
-  const undo = undoState?.sessionKey === sessionKey ? undoState.undo : null;
+  const [undo, setUndo] = useState<Undo | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
-  const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  /** Undo / "Show again" is accepted: the entry gets the focus once the list has it again. */
+  const [restored, setRestored] = useState<{ id: string; undo: Undo | null } | null>(null);
 
   const visible = useMemo(() => entries.filter((entry) => !entry.dismissed), [entries]);
   const detected = useMemo(
@@ -528,7 +551,17 @@ export function TextQuestionsCard({
   const limitReached =
     entries.filter((entry) => entry.source === 'detected').length >= LIMITS.textQuestionsMax;
 
-  const latestRef = useLatest({ ordered, loaded, onSend, onLeave, send, sendable, skippedIds, reason });
+  /** What would be sent now (null = nothing answered). */
+  const block = useMemo(() => buildAnswerBlock(entries, free, t), [entries, free, t]);
+  const blockText = useMemo(
+    () => (block === null ? null : expandPrompt(block.text, pastes).text),
+    [block, pastes],
+  );
+  const length = blockText?.length ?? 0;
+  const tooLong = length > LIMITS.promptChars;
+  const sendDisabled = sendBlocked || block === null || tooLong;
+
+  const latestRef = useLatest({ ordered, loaded, onSend, onLeave, sendDisabled, sendable, skippedIds });
 
   // A field loses the focus when the card goes (session switch): the waiting answers go now.
   useEffect(
@@ -541,6 +574,11 @@ export function TextQuestionsCard({
 
   useLayoutEffect(() => {
     if (focusRequest === null) return;
+    if (focusRequest.soft) {
+      const active = document.activeElement;
+      const free = active === null || active === document.body || cardRef.current?.contains(active) === true;
+      if (!free) return;
+    }
     const target = fields.current.get(focusRequest.id) ?? numbers.current.get(focusRequest.id);
     target?.focus();
   }, [focusRequest]);
@@ -550,23 +588,49 @@ export function TextQuestionsCard({
   }, [undo]);
 
   useEffect(() => {
-    if (undoState === null) return;
+    if (undo === null) return;
     const timer = setTimeout(() => {
       if (undoRef.current !== null && undoRef.current === document.activeElement) {
         latestRef.current.onLeave();
       }
-      setUndoState(null);
+      setUndo(null);
     }, UNDO_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [undoState, latestRef]);
+  }, [undo, latestRef]);
+
+  // The focused element went without a blur (its entry is gone): the card no longer holds the focus.
+  useEffect(() => {
+    if (!held) return;
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      if (active === null || active === document.body) setHeld(false);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [held, entries]);
 
   /** Opens the entry and puts the focus into its field. */
-  const goTo = useCallback((id: string) => {
+  const goTo = useCallback((id: string, soft = false) => {
     setCurrent(id);
-    setFocusRequest((request) => ({ id, n: (request?.n ?? 0) + 1 }));
+    setFocusRequest((request) => ({ id, n: (request?.n ?? 0) + 1, soft }));
   }, []);
+
+  /** The user opens or folds the card: that holds until the reason changes. */
+  const setExpanded = (next: boolean) => {
+    setSettled(reason);
+    setManual({ reason, expanded: next });
+  };
+
+  if (restored !== null && ordered.some((entry) => entry.id === restored.id)) {
+    const { id, undo: undone } = restored;
+    setRestored(null);
+    if (undone !== null) setUndo((current) => (current === undone ? null : current));
+    setExpanded(true);
+    goTo(id, true);
+  }
 
   useTextQuestionFocusHandler(sessionKey, (id) => {
     const list = latestRef.current.ordered;
@@ -575,7 +639,8 @@ export function TextQuestionsCard({
         ? (list.find((entry) => isUnansweredTextQuestion(entry)) ?? list.find(editable) ?? list[0])
         : list.find((entry) => entry.id === id);
     if (target === undefined) return false;
-    setManual({ sessionKey, reason: latestRef.current.reason, expanded: true });
+    setExpanded(true);
+    revealedRef.current = null;
     goTo(target.id);
     return true;
   });
@@ -598,7 +663,7 @@ export function TextQuestionsCard({
 
   const handlers = useMemo<RowHandlers>(() => {
     const sendNow = () => {
-      if (!latestRef.current.send.disabled) latestRef.current.onSend();
+      if (!latestRef.current.sendDisabled) latestRef.current.onSend();
     };
     const advance = (entry: TextQuestion) => {
       const { ordered: list, sendable: answers, skippedIds: before } = latestRef.current;
@@ -623,14 +688,17 @@ export function TextQuestionsCard({
         else map.set(id, element);
       },
       open(entry) {
+        revealedRef.current = null;
         goTo(entry.id);
       },
       focusField(entry, shown) {
         setCurrent(entry.id);
         focusTextQuestionAnswer(sessionKey, entry, shown);
         // The transcript follows to the question – only a loaded item (earlier ones load on a click
-        // on the number); the focus stays here.
-        if (latestRef.current.loaded.has(entry.itemId)) {
+        // on the number); the focus stays here. Coming back to the same field scrolls nothing.
+        const again = revealedRef.current === entry.id;
+        revealedRef.current = entry.id;
+        if (!again && latestRef.current.loaded.has(entry.itemId)) {
           requestShell({
             kind: 'revealItem',
             sessionKey,
@@ -686,13 +754,11 @@ export function TextQuestionsCard({
           dismissed: true,
         }).then((ok) => {
           if (!ok) return;
-          setUndoState({
-            sessionKey,
-            undo:
-              entry.source === 'passage'
-                ? { kind: 'deleted', entry }
-                : { kind: 'hidden', ids: [entry.id], number: entry.number },
-          });
+          setUndo(
+            entry.source === 'passage'
+              ? { kind: 'deleted', entry }
+              : { kind: 'hidden', ids: [entry.id], number: entry.number },
+          );
         });
       },
     };
@@ -706,36 +772,51 @@ export function TextQuestionsCard({
     if (ids.length === 0) return;
     void run({ name: 'textQuestions.dismissMany', entryId, textQuestionIds: ids, dismissed: true }).then(
       (ok) => {
-        if (ok) setUndoState({ sessionKey, undo: { kind: 'hiddenAll', ids } });
+        if (ok) setUndo({ kind: 'hiddenAll', ids });
       },
     );
   };
 
+  /** The offer stays until the entry is back (then `restored` moves the focus to it) or the undo failed. */
   const runUndo = (current: Undo) => {
-    if (entryId === null) return;
-    setUndoState(null);
-    if (current.kind === 'deleted') {
-      const { entry } = current;
-      void run({
-        name: 'textQuestions.addPassage',
-        entryId,
-        itemId: entry.itemId,
-        quote: entry.quote ?? { quote: entry.text, prefix: '', suffix: '' },
-        answer: entry.answer,
+    if (entryId === null || undoingRef.current) return;
+    undoingRef.current = true;
+    const command: Promise<string | undefined> =
+      current.kind === 'deleted'
+        ? sendCommand(sessionKey, {
+            name: 'textQuestions.addPassage',
+            entryId,
+            itemId: current.entry.itemId,
+            quote: current.entry.quote ?? { quote: current.entry.text, prefix: '', suffix: '' },
+            answer: current.entry.answer,
+          }).then((result) => result.textQuestion.id)
+        : sendCommand(sessionKey, {
+            name: 'textQuestions.dismissMany',
+            entryId,
+            textQuestionIds: [...current.ids],
+            dismissed: false,
+          }).then(() => current.ids[0]);
+    command
+      .then(
+        (id) => {
+          if (id !== undefined) setRestored({ id, undo: current });
+        },
+        (caught: unknown) => {
+          showErrorNotice(errorPayloadOf(caught), { sessionKey, id: `composer.textQuestions.${sessionKey}` });
+        },
+      )
+      .finally(() => {
+        undoingRef.current = false;
       });
-      return;
-    }
-    void run({
-      name: 'textQuestions.dismissMany',
-      entryId,
-      textQuestionIds: [...current.ids],
-      dismissed: false,
-    });
   };
 
   const showAgain = (entry: TextQuestion) => {
     if (entryId === null) return;
-    void run({ name: 'textQuestions.update', entryId, textQuestionId: entry.id, dismissed: false });
+    void run({ name: 'textQuestions.update', entryId, textQuestionId: entry.id, dismissed: false }).then(
+      (ok) => {
+        if (ok) setRestored({ id: entry.id, undo: null });
+      },
+    );
   };
 
   let undoText = '';
@@ -761,7 +842,7 @@ export function TextQuestionsCard({
           fieldId={`${baseId}-answer-${entry.id}`}
           active={entry.id === activeId}
           last={entry.id === activeId && nextOpen(ordered, entry.id, skippedIds) === undefined}
-          sendDisabled={send.disabled}
+          sendDisabled={sendDisabled}
         />
       ))}
     </ol>
@@ -769,10 +850,21 @@ export function TextQuestionsCard({
 
   return (
     <section
+      ref={cardRef}
       data-slot="text-questions-card"
       data-expanded={expanded ? 'true' : 'false'}
       aria-labelledby={titleId}
       className="border-text-questions-border bg-text-questions-surface mb-1.5 flex max-h-[40vh] min-h-0 flex-col rounded-md border border-dashed"
+      onFocus={() => {
+        setHeld(true);
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
+        // Another window took the focus: the field still has it when this one comes back.
+        if (document.activeElement === event.target) return;
+        setHeld(false);
+      }}
     >
       <div className="flex min-w-0 items-center gap-1.5 px-2 py-1">
         <ParallaxBadge />
@@ -807,7 +899,7 @@ export function TextQuestionsCard({
                 data-action="text-questions-preview"
                 disabled={sendable === 0}
                 onSelect={() => {
-                  setPreview(previewText());
+                  setPreview(blockText);
                 }}
               >
                 <EyeIcon aria-hidden />
@@ -826,7 +918,7 @@ export function TextQuestionsCard({
                   data-action="text-questions-hidden"
                   onSelect={() => {
                     setHiddenOpen(!hiddenOpen);
-                    setManual({ sessionKey, reason, expanded: true });
+                    setExpanded(true);
                   }}
                 >
                   <ListIcon aria-hidden />
@@ -845,7 +937,7 @@ export function TextQuestionsCard({
             aria-controls={expanded ? bodyId : undefined}
             className="text-muted-foreground"
             onClick={() => {
-              setManual({ sessionKey, reason, expanded: !expanded });
+              setExpanded(!expanded);
             }}
           >
             {expanded ? <ChevronDownIcon aria-hidden /> : <ChevronUpIcon aria-hidden />}
@@ -912,9 +1004,9 @@ export function TextQuestionsCard({
           </Button>
         </p>
       )}
-      {send.hint === null ? null : (
+      {!tooLong ? null : (
         <p role="alert" data-slot="text-questions-hint" className="text-destructive px-2 pb-1 text-2xs">
-          {send.hint}
+          {t('composer.textQuestions.tooLong', { max: LIMITS.promptChars, length })}
         </p>
       )}
       <PreviewDialog

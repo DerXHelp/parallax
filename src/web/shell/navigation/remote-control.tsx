@@ -30,7 +30,13 @@ export function showsRemoteInHeader(remote: RemoteControlSummary): boolean {
   return remote.state !== 'off' || remote.wanted;
 }
 
-export function RemoteControlIcon({ remote, className }: { remote: RemoteControlSummary; className?: string }) {
+export function RemoteControlIcon({
+  remote,
+  className,
+}: {
+  remote: RemoteControlSummary;
+  className?: string;
+}) {
   return (
     <SmartphoneIcon
       aria-hidden
@@ -41,7 +47,10 @@ export function RemoteControlIcon({ remote, className }: { remote: RemoteControl
 }
 
 /** "Remote Control: connected …" (or "connects when the session starts") and the error text, if any. */
-export function useRemoteControlTexts(remote: RemoteControlSummary): { status: string; error: string | null } {
+export function useRemoteControlTexts(remote: RemoteControlSummary): {
+  status: string;
+  error: string | null;
+} {
   const { t, tError } = useI18n();
   const status =
     remote.state === 'off' && remote.wanted

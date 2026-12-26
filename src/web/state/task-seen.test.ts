@@ -58,3 +58,29 @@ describe('seen tasks go with a removed session (R5W-08, WP-152)', () => {
     expect(localStorage.getItem(STORAGE_KEYS.seenTasks)).toBeNull();
   });
 });
+
+describe('several windows (WP-167)', () => {
+  const stored = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.seenTasks) ?? 'null') as unknown;
+
+  it('writing keeps what another window marked meanwhile', () => {
+    markTasksSeen('local:a', ['t1']);
+    localStorage.setItem(
+      STORAGE_KEYS.seenTasks,
+      JSON.stringify({ 'local:a': ['t1', 't2'], 'local:b': ['t3'] }),
+    );
+    markTasksSeen('local:a', ['t4']);
+    expect(stored()).toEqual({ 'local:b': ['t3'], 'local:a': ['t1', 't2', 't4'] });
+    localStorage.setItem(STORAGE_KEYS.seenTasks, JSON.stringify({ 'local:a': ['t1'], 'local:c': ['t5'] }));
+    SEEN_TASKS_SESSION_STATE.release?.('local:a');
+    expect(stored()).toMatchObject({ 'local:c': ['t5'] });
+  });
+
+  it('a mark of another window shows here at once', () => {
+    const { result } = renderHook(() => useSeenTasks('local:a'));
+    act(() => {
+      localStorage.setItem(STORAGE_KEYS.seenTasks, JSON.stringify({ 'local:a': ['t1'] }));
+      window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.seenTasks }));
+    });
+    expect([...result.current]).toEqual(['t1']);
+  });
+});

@@ -6,6 +6,7 @@ import { dismissNotice, useNotices, type ClientNotice } from '@web/state/notices
 import { TONE_ICON } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
+import { openSession } from './composer-focus';
 
 /** At most this many hints are shown at once (the newest). */
 const MAX_VISIBLE = 4;
@@ -106,7 +107,7 @@ function NoticeCard({
 export function NotificationCenter() {
   const { t } = useI18n();
   const notices = useNotices();
-  const [selected, select] = useSelectedSession();
+  const [selected] = useSelectedSession();
   return (
     <section
       aria-label={t('shell.notifications.region')}
@@ -122,7 +123,7 @@ export function NotificationCenter() {
           key={notice.id}
           notice={notice}
           shown={notice.sessionKey !== null && notice.sessionKey === selected}
-          onShow={select}
+          onShow={openSession}
         />
       ))}
     </section>

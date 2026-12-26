@@ -132,6 +132,54 @@ describe('side mode (WP-66 §1.2)', () => {
     expect(clientStore.getState().notices.map((notice) => notice.tone)).toEqual(['error']);
   });
 
+  it('WP-167: refused while a message is begun: both texts stay, the field is no side question', async () => {
+    const h = await start('idle');
+    const user = userEvent.setup();
+    const transport = h.host.transport;
+    const deliver = transport.serverSendRaw.bind(transport);
+    const held: string[] = [];
+    transport.serverSendRaw = (text) => held.push(text);
+    h.host.failNext('session.askSideQuestion', makeError('SESSION_ARCHIVED'));
+    await user.click(toggle());
+    await user.type(textbox(), 'Why?{Enter}');
+    await user.type(textbox(), 'go on');
+    await waitFor(() => {
+      expect(h.commands('session.askSideQuestion')).toHaveLength(1);
+    });
+    transport.serverSendRaw = deliver;
+    act(() => {
+      for (const text of held.splice(0)) deliver(text);
+    });
+    await waitFor(() => {
+      expect(textbox().value).toBe('Why?\n\ngo on');
+    });
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('WP-167: a message refused while a side question is begun: it comes back as a message', async () => {
+    const h = await start('idle');
+    const user = userEvent.setup();
+    const transport = h.host.transport;
+    const deliver = transport.serverSendRaw.bind(transport);
+    const held: string[] = [];
+    transport.serverSendRaw = (text) => held.push(text);
+    h.host.failNext('session.sendPrompt', makeError('SESSION_ARCHIVED'));
+    await user.type(textbox(), 'Why?{Enter}');
+    await user.click(toggle());
+    await user.type(textbox(), 'go on');
+    await waitFor(() => {
+      expect(h.commands('session.sendPrompt')).toHaveLength(1);
+    });
+    transport.serverSendRaw = deliver;
+    act(() => {
+      for (const text of held.splice(0)) deliver(text);
+    });
+    await waitFor(() => {
+      expect(textbox().value).toBe('Why?\n\ngo on');
+    });
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('German texts', async () => {
     await start();
     act(() => {

@@ -33,6 +33,7 @@ function FileEntry({
   expanded,
   committable,
   picked,
+  onPick,
 }: {
   sessionKey: string;
   root: string;
@@ -43,6 +44,7 @@ function FileEntry({
   expanded: boolean;
   committable: boolean;
   picked: boolean;
+  onPick: (picked: boolean) => void;
 }) {
   const { t } = useI18n();
   const rules = useSessionPaths(sessionKey);
@@ -58,7 +60,7 @@ function FileEntry({
             aria-label={t('changes.files.select', { name: file.path })}
             data-slot="changes-file-select"
             onCheckedChange={(checked) => {
-              setFileSelected(sessionKey, file.path, checked === true);
+              onPick(checked === true);
             }}
           />
         ) : (
@@ -160,7 +162,7 @@ export function FileList({
   scope: GitDiffScope;
   generation: number;
   comments: readonly ReviewComment[];
-  /** Paths with uncommitted changes (`git.status` files) – only those can be picked for a commit. */
+  /** Listed files with uncommitted changes (`CommitOffer.files`) – only those can be picked. */
   committable: ReadonlySet<string>;
 }) {
   const { t } = useI18n();
@@ -184,6 +186,9 @@ export function FileList({
           expanded={isFileExpanded(view, file.path, files.length)}
           committable={committable.has(file.path)}
           picked={view.selected.includes(file.path)}
+          onPick={(picked) => {
+            setFileSelected(sessionKey, file.path, picked, committable);
+          }}
         />
       ))}
     </ul>

@@ -10,11 +10,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntryId } from '@shared/common';
 import { makeError } from '@shared/errors';
+import type { ReviewComment } from '@shared/model';
 import {
   SAMPLE_TIME,
   sampleEntry,
   sampleId,
   sampleProjectSettings,
+  sampleReviewComment,
   sampleSessionFile,
 } from '@shared/samples';
 import type { SessionOp } from '@shared/protocol';
@@ -23,10 +25,19 @@ import type { TerminalScriptSpec } from '../terminal/ports';
 import { headCommit } from '../git/repo';
 import { createTestRepo, type TestRepo } from '../git/testRepo';
 import { makeTempHome } from '../http/testServer';
-import type { ClientPresence, HostCommandHandler } from '../sync/ports';
+import type { ClientPresence, HostCommandHandler, ReviewStore } from '../sync/ports';
+import { createMemoryCatalogStore } from './catalogStore';
+import { createMemoryCommandCatalogStore } from './commandCatalog';
 import type { EngineTerminal } from './entryState';
 import { gitHeadWatchCount } from './lib/gitBranch';
-import { createEngineHarness, type EngineHarness, type EngineHarnessOptions } from './testing/harness';
+import { createMemoryProcessStore } from './processStore';
+import {
+  createEngineHarness,
+  type EngineHarness,
+  type EngineHarnessOptions,
+  type HarnessStores,
+} from './testing/harness';
+import { createMemoryStores } from './testing/memoryStores';
 import { WORKTREE_PORTS } from './worktrees';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -236,6 +247,49 @@ describe('review comments (WP-111, ADR-254)', () => {
   });
 });
 
+describe('review comments that cannot be read (WP-167)', () => {
+  it('shown as none, no command changes them; readable again they appear in the open view', async () => {
+    const stored = sampleReviewComment();
+    const saves: (readonly ReviewComment[])[] = [];
+    let readable = false;
+    const review: ReviewStore = {
+      load: () => (readable ? Promise.resolve([stored]) : Promise.reject(new Error('EACCES'))),
+      save: (_entryId, comments) => {
+        saves.push(comments);
+      },
+      remove: () => Promise.resolve(),
+      flush: () => Promise.resolve(),
+    };
+    const stores: HarnessStores & { review: ReviewStore } = {
+      ...createMemoryStores({}, { now: () => new Date(SAMPLE_TIME) }),
+      processes: createMemoryProcessStore(),
+      catalogs: createMemoryCatalogStore(),
+      commandCatalogs: createMemoryCommandCatalogStore(),
+      review,
+    };
+    const h = await setup({ stores });
+    const entryId = await h.create(null);
+    expect((await h.manager.loadView(entryId))?.detail.review).toEqual([]);
+    const add = {
+      name: 'review.add' as const,
+      entryId,
+      path: 'src/a.ts',
+      side: 'new' as const,
+      line: 1,
+      endLine: 1,
+      quote: 'x',
+      text: 'New',
+    };
+    expect(await h.cmdError(add)).toMatchObject({ code: 'INTERNAL_ERROR' });
+    expect(saves).toEqual([]);
+
+    readable = true;
+    const { comment } = await h.cmd(add);
+    expect(saves).toEqual([[stored, comment]]);
+    expect((await h.manager.loadView(entryId))?.detail.review).toEqual([stored, comment]);
+  });
+});
+
 describe('session.create with a worktree (WP-111, ADR-250/251)', () => {
   it('creates the worktree, runs the setup with the port, then sends the held prompt', async () => {
     const repo = await createTestRepo();
@@ -318,6 +372,39 @@ describe('session.create with a worktree (WP-111, ADR-250/251)', () => {
     expect(h.summary(entryId).worktreeSetup).toBeNull();
     const prompts = (await h.manager.loadView(entryId))?.items.filter((i) => i.kind === 'user_message') ?? [];
     expect(prompts).toHaveLength(1);
+  });
+
+  it('WP-167: a start that fails after the setup keeps the prompt; "Start anyway" sends it later', async () => {
+    const repo = await createTestRepo();
+    const { terminal, runs } = scriptTerminal();
+    const h = await setup({ terminal });
+    await useProject(h, repo, { setup: 'pnpm install', ports: false });
+    const { entryId } = await h.cmd({
+      name: 'session.create',
+      cwd: repo.root,
+      prompt: { text: 'Do not lose me' },
+      worktree: { mode: 'new', branch: 'kept' },
+    });
+    await h.waitFor(() => runs.length === 1, 20_000);
+    h.claude.setLaunchError(makeError('CLAUDE_NOT_FOUND'));
+    runs[0]?.finish(0);
+    await h.waitFor(() => h.summary(entryId).worktreeSetup?.state === 'failed', 20_000);
+    expect(h.stores.registry.get(entryId)?.pendingStart?.text).toBe('Do not lose me');
+
+    // Still broken: the command answers the error, its own prompt does not overtake the held one.
+    expect(
+      await h.cmdError({ name: 'session.sendPrompt', entryId, prompt: { text: 'Second' } }),
+    ).toMatchObject({ code: 'CLAUDE_NOT_FOUND' });
+    expect((await h.cmdError({ name: 'session.resume', entryId })).code).toBe('CLAUDE_NOT_FOUND');
+    expect(h.stores.registry.get(entryId)?.pendingStart?.text).toBe('Do not lose me');
+
+    h.claude.setLaunchError(null);
+    await h.cmd({ name: 'session.resume', entryId });
+    await h.settle();
+    expect(h.summary(entryId).worktreeSetup).toBeNull();
+    expect(h.stores.registry.get(entryId)?.pendingStart).toBeNull();
+    const prompts = (await h.manager.loadView(entryId))?.items.filter((i) => i.kind === 'user_message') ?? [];
+    expect(prompts.map((i) => i.text.text)).toEqual(['Do not lose me']);
   });
 
   it('WP-151: a restart during the setup keeps the held prompt; "Start anyway" sends it with its attachments', async () => {

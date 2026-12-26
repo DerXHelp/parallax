@@ -57,6 +57,7 @@ import {
   type SessionOp,
 } from '@shared/protocol';
 import { isGitCommand } from '../git/commands';
+import { newestWithin } from '../sync/lib/payload';
 import { CommandError, type CommandContext, type HostCommandHandler } from '../sync/ports';
 import { checkAttachments, checkPastes, materializeAttachments, type PromptAttachments } from './attachments';
 import { applyModelSettings, claudeModelOf, updateClaudeModel } from './claudeSettings';
@@ -631,9 +632,11 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
         cmd.beforeOrder,
         cmd.limit,
       );
+      // WP-167: the answer fits into one message, also to a controlling computer; the rest is one more page.
+      const items = newestWithin(page.items, LIMITS.snapshotMaxChars);
       return {
-        items: page.items,
-        hasEarlier: page.hasEarlier,
+        items,
+        hasEarlier: page.hasEarlier || items.length < page.items.length,
       } satisfies CommandResult<'transcript.loadEarlier'>;
     }
     case 'session.getContext':
@@ -759,13 +762,22 @@ async function entryCommand(engine: CommandEngine, cmd: EntryCommand, ctx: Comma
  * `LIMITS.draftTotalChars` (text + pastes) → DRAFT_TOO_LARGE; every paste stands verbatim in the
  * text (like `PromptInput.pastes`, VALIDATION_FAILED `paste_not_in_text`). `rev` = old rev + 1
  * (`EntryState.nextDraftRev`), `clientId` = the writing window; null clears (result `rev: null`).
+ * WP-167: while the stored draft cannot be read, the command fails – it is never overwritten unseen.
  */
-function setDraft(
+async function setDraft(
   core: EngineCore,
   s: EntryState,
   cmd: CommandOf<'session.setDraft'>,
   clientId: ClientId,
-): CommandResult<'session.setDraft'> {
+): Promise<CommandResult<'session.setDraft'>> {
+  if (!s.draftKnown) {
+    try {
+      await s.loadDraft();
+    } catch (error) {
+      core.log.warn({ err: error, entryId: s.id }, 'draft refused: the stored one is unreadable');
+      throw commandError('INTERNAL_ERROR', { reason: 'draft_unreadable' });
+    }
+  }
   const current = s.draft?.rev ?? null;
   if (cmd.baseRev !== current) {
     core.log.debug({ entryId: s.id, baseRev: cmd.baseRev, rev: current }, 'draft written over another state');
@@ -954,7 +966,7 @@ async function sendPrompt(
   const pastes = checkPastes(text, cmd.prompt.pastes);
   // WP-77 (ADR-210): the draft the prompt was sent from – cleared once the prompt went out, unless a
   // window wrote a new one meanwhile (typing on while a dormant session starts).
-  const draftAtSend = s.draft;
+  const draftAtSend = s.draftKnown ? s.draft : 'unread';
   const messageUuid = await s.lifecycle.run(async () => {
     // R4-01: handed off or archived while this prompt waited for the lock.
     assertEntryGate(s, cmd.name);
@@ -978,7 +990,7 @@ async function sendPrompt(
     s.textQuestions.markPending(cmd.textQuestionIds ?? [], sent);
     return sent;
   });
-  if (draftAtSend !== null && s.draft === draftAtSend) s.setDraft(null);
+  s.draftSent(draftAtSend, text);
   return { messageUuid };
 }
 

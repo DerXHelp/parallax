@@ -8,7 +8,7 @@ import { STORAGE_KEYS, readStorage } from '@web/lib/storage';
 import { NAVIGATION_ENTRIES, NAVIGATION_SESSION_KEYS } from '@web/playground/navigation-scenario';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import { getSelectedSession } from '@web/state/selection';
-import { clientStore, resetClientStore } from '@web/state/store';
+import { clientStore, resetClientStore, updateHost } from '@web/state/store';
 import { AppShell } from '../AppShell';
 import {
   DEMO_HOST_KEYS,
@@ -326,5 +326,44 @@ describe('stored grouping', () => {
     single = startScenario('navigation');
     render(<AppShell />);
     expect(nav().dataset.view).toBe('grouped');
+  });
+
+  it('WP-167: "CLI too old" goes by the SDK of the session\'s own computer', async () => {
+    const running = await startWithHosts();
+    const versions = (local: string, remote: string) => {
+      act(() => {
+        const { hosts } = clientStore.getState();
+        const own = hosts[LOCAL_HOST_ID]?.hostState;
+        const other = hosts[DEMO_HOSTS.b]?.hostState;
+        if (own === null || own === undefined || other === null || other === undefined)
+          throw new Error('state');
+        updateHost(clientStore, LOCAL_HOST_ID, () => ({
+          hostState: { ...own, sdkClaudeCodeVersion: local },
+        }));
+        updateHost(clientStore, DEMO_HOSTS.b, (host) => ({
+          hostState: { ...other, sdkClaudeCodeVersion: remote },
+          summaries: Object.fromEntries(
+            Object.entries(host.summaries).map(([id, summary]) => [
+              id,
+              { ...summary, cliVersion: '2.1.300' },
+            ]),
+          ),
+        }));
+      });
+    };
+    expect(running).toBeTruthy();
+    const user = userEvent.setup();
+    versions('2.1.999', '2.1.300');
+    await user.hover(row(DEMO_HOST_KEYS.pipeline));
+    const detail = await waitFor(() => {
+      const element = document.querySelector('[data-slot="row-cli-version"]');
+      if (element === null) throw new Error('version missing');
+      return element;
+    });
+    expect(detail.textContent).not.toContain('2.1.999');
+    versions('2.1.300', '2.1.888');
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="row-cli-version"]')?.textContent).toContain('2.1.888');
+    });
   });
 });

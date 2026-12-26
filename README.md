@@ -77,7 +77,7 @@ der archivierten. Ein Treffer öffnet die Session an genau dieser Stelle.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/schedules-dark.png">
-  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Pläne“: ein Lighthouse-Check werktags um 14:00, dessen Lauf auf eine Freigabe wartet, ein einmaliger Plan „Release 2.4 vorbereiten“ für morgen 07:30 mit neuem Worktree je Lauf und ein Wochenbericht mit einem verpassten Termin; je Plan der Rhythmus, der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (5) · nächster Fr 07:30“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
+  <img src="docs/screenshots/schedules-light.png" alt="Dialog „Zeitpläne“: ein Lighthouse-Check werktags um 14:00, dessen Lauf auf eine Freigabe wartet, ein einmaliger Zeitplan „Release 2.4 vorbereiten“ für morgen 07:30 mit neuem Worktree je Lauf und ein Wochenbericht mit einem verpassten Termin; je Zeitplan der Rhythmus, der nächste Termin und der letzte Lauf mit Link zur Session und ihrem Status; in der Seitenleiste die Zeile „Geplant (5) · nächster Fr 07:30“ und Sessions mit dem Abzeichen „Geplant · 14:00“">
 </picture>
 
 **Später und regelmäßig.** Ein Plan startet zu festen Zeiten eine neue Session, etwa werktags um 14:00 einen
@@ -92,10 +92,11 @@ Limit-Reset.
 
 ### Sessions im Blick
 - **Seitenleiste** nach Projekt gruppiert oder als flache Liste. Je Session: Zustand, was sie gerade tut („Führt aus:
-  Tests ausführen“, „Wartet auf Freigabe: …“) oder das Fazit des letzten Turns, Branch und Modell; rechts der Kontext in Prozent bis zum
+  Tests ausführen“, „Wartet auf Freigabe: …“, „Hat eine Frage: …“) oder das Fazit des letzten Turns, Branch und Modell; rechts der Kontext in Prozent bis zum
   Autocompact, darunter sein Füllstand als feine Linie. Die Zahl wartender Sessions steht auch im Fenstertitel.
 - **„Wartet“** über der Liste zählt die Sessions, die eine Antwort brauchen; jeder Klick führt zur nächsten (auch mit
   Alt+N). Alt+1…9 wählt die Sessions der Reihe nach, Strg+K sucht eine Session nach Titel, Ordner oder Branch.
+  Danach steht der Cursor gleich im Eingabefeld oder auf der offenen Entscheidung.
 - **Durchgehen** (Knopf neben „Wartet“ oder Alt+Umschalt+N): eine Runde durch alles, was auf dich wartet – die am
   längsten wartende Session zuerst, danach die ungelesenen. Die Leiste oben zeigt „2 von 5“, Zurück und Weiter (Alt+N).
   Nach deiner Antwort, einer gesendeten Nachricht oder `/exit` geht es von selbst zur nächsten; beim Ankommen steht der
@@ -115,7 +116,7 @@ Limit-Reset.
   „Benachrichtigungen stummschalten“ (Rechtsklick auf den Projektkopf).
 - **Präsentationsmodus** für geteilte Bildschirme: Projekte per Rechtsklick auf den Projektkopf „Beim Präsentieren
   ausblenden“ markieren. Ist der Modus an (Zahnrad-Menü oder Alt+Umschalt+P), verschwinden ihre Sessions, Favoriten,
-  Pläne und Suchtreffer, und ihre Benachrichtigungen bleiben aus; eine Zeile oben in der Seitenleiste sagt, dass er an
+  Zeitpläne und Suchtreffer, und ihre Benachrichtigungen bleiben aus; eine Zeile oben in der Seitenleiste sagt, dass er an
   ist, und zählt ausgeblendete Sessions, die warten – ohne Namen.
 - **Fertig mit einer Aufgabe:** `/exit` (oder `/quit`) im Eingabefeld archiviert die Session und wechselt zur nächsten
   in der Seitenleiste.
@@ -202,7 +203,7 @@ Limit-Reset.
 - **Zeilenkommentare:** „+“ am Rand oder Zeilen markieren und C drücken; „An Claude senden“ legt alle offenen
   Kommentare als einen Block ins Eingabefeld, wo du ergänzt und sendest. Verschiebt sich der Code, wandern die
   Kommentare mit.
-- **Git-Leiste:** committen (alles oder ausgewählte Dateien), Branch anlegen oder aus der Liste der Branches wechseln
+- **Git-Leiste:** committen (alle Dateien, die die Liste zeigt, oder ausgewählte), Branch anlegen oder aus der Liste der Branches wechseln
   (Tippen filtert; ein Branch, der in einem anderen Worktree ausgecheckt ist, bleibt gesperrt), pushen mit der Zahl der
   offenen Commits. Fehlt Git eine Anmeldung, bietet Parallax „Im Terminal pushen“ an.
 
@@ -251,13 +252,13 @@ Limit-Reset.
   suchen“ für den eingegebenen Text an.
 
 ### Geplante Sessions
-- **Pläne** starten zu festen Zeiten eine neue Session in einem Ordner: einmalig an einem Datum zu einer Uhrzeit, an
+- **Zeitpläne** starten zu festen Zeiten eine neue Session in einem Ordner: einmalig an einem Datum zu einer Uhrzeit, an
   gewählten Wochentagen zu ein bis vier Uhrzeiten (mindestens eine Stunde auseinander) oder alle 1–12 Stunden in einem
   Zeitfenster desselben Tages, etwa „alle 2 Stunden von 08:00 bis 18:00, werktags“. Die Zeiten gelten in der Zeitzone
-  des Rechners, der den Plan ausführt.
-- **Anlegen:** Zahnrad → „Pläne…“ → „Neuer Plan“, im Dialog „Neue Session“ über „Später oder regelmäßig starten…“ (mit
+  des Rechners, der den Zeitplan ausführt.
+- **Anlegen:** Zahnrad → „Zeitpläne…“ → „Neuer Zeitplan“, im Dialog „Neue Session“ über „Später oder regelmäßig starten…“ (mit
   Ordner, Profil und Worktree-Wahl des Dialogs; vorgewählt ist „Einmalig“ in einer Stunde) oder im Menü eines
-  Favoriten. Je Plan wählst du Name, Ordner, Profil, Prompt, Modell und Modus; auf Wunsch startet jeder Lauf in einem
+  Favoriten. Je Zeitplan wählst du Name, Ordner, Profil, Prompt, Modell und Modus; auf Wunsch startet jeder Lauf in einem
   neuen Worktree auf dem Branch `scheduled/<name>-<datum>-<uhrzeit>`. Für einmalige Termine gibt es die Kurzwahl „In
   1 h“, „Morgen 9:00“ und, wenn das Limit des Profils erreicht ist, „Nach dem Limit-Reset (≈ 17:42)“. Das Formular zeigt
   die nächsten Termine. „Speichern und jetzt testen“ startet sofort einen Lauf.
@@ -268,15 +269,15 @@ Limit-Reset.
   `/loop`, der nie endet: Ist die Zeit um, beendet Parallax seine Arbeit wie der Notaus für diese eine Session; sie
   bleibt stehen, zeigt „Von Parallax gestoppt“ und lässt sich fortsetzen. Hast du in den Lauf eingegriffen (Antwort,
   eigener Prompt, Freigabe), stoppt Parallax ihn nie.
-- **Läufe** sind normale Sessions mit dem Namen des Plans als Titel und dem Abzeichen „Geplant · 09:00“ (an einem
+- **Läufe** sind normale Sessions mit dem Namen des Zeitplans als Titel und dem Abzeichen „Geplant · 09:00“ (an einem
   anderen Tag „Geplant · Mo 09:00“). Sie zählen bei „Wartet“, „Ungelesen“ und im Durchgehen mit; archiviert wird von
   Hand. Oben in der Seitenleiste zeigt die Zeile „Geplant (3) · nächster 09:00“ den nächsten Termin und Probleme seit
-  dem letzten Ansehen („1 verpasst“); ein Klick öffnet die Pläne.
-- **Dialog „Pläne“:** je Plan Rhythmus, nächster Termin, letzter Lauf mit Link zur Session und ihrem Status, dazu
+  dem letzten Ansehen („1 verpasst“); ein Klick öffnet die Zeitpläne.
+- **Dialog „Zeitpläne“:** je Zeitplan Rhythmus, nächster Termin, letzter Lauf mit Link zur Session und ihrem Status, dazu
   „Jetzt ausführen“, Pausieren, Bearbeiten, Löschen (die Sessions bleiben) und der Verlauf der letzten 50 Termine.
-  „Alle pausieren“ hält alle Pläne an. Ein einmaliger Plan heißt nach seinem Termin „Erledigt“ (bzw. „Verpasst“),
+  „Alle pausieren“ hält alle an. Ein einmaliger Zeitplan heißt nach seinem Termin „Erledigt“ (bzw. „Verpasst“),
   zählt nicht mehr mit und lässt sich mit „Erneut planen“ für einen neuen Termin verwenden. Laufen die Läufe eines
-  Plans in eigenen Worktrees, zeigt seine Zeile „3 Worktrees von Läufen“; „Aufräumen…“ prüft jeden (gemergt, geänderte
+  Zeitplans in eigenen Worktrees, zeigt seine Zeile „3 Worktrees von Läufen“; „Aufräumen…“ prüft jeden (gemergt, geänderte
   Dateien, nicht gepushte Commits), wählt die gemergten, sauberen und beendeten vor, entfernt Worktree und Branch nach
   den üblichen Regeln und archiviert die Session.
 - **Nur solange Parallax läuft und der Rechner wach ist.** Parallax weckt den Rechner nicht und holt nichts nach: Ein
@@ -285,7 +286,7 @@ Limit-Reset.
 - **Nichts stapelt sich, nichts kostet extra:** Arbeitet der vorige Lauf noch oder wartet er auf dich, lässt Parallax
   den Termin aus und meldet das einmal. Ist ein Limit des Abos bekannt erreicht – auch wenn die Extra-Nutzung weiter
   arbeiten ließe –, verschiebt es den Start bis kurz nach dem Reset, wenn das vor dem nächsten Termin liegt, sonst lässt
-  es ihn aus; einmalige Termine werden immer verschoben. Auf Wunsch startet ein Plan nur, wenn das 5-Stunden-Fenster
+  es ihn aus; einmalige Termine werden immer verschoben. Auf Wunsch startet ein Zeitplan nur, wenn das 5-Stunden-Fenster
   unter einer Schwelle liegt (50–95 %). Gerät ein Lauf ins Limit, setzt Parallax ihn nach dem Reset von selbst fort
   (höchstens dreimal, nicht bei mehr als 24 Stunden bis zum Reset); ein eigener Prompt beendet das.
 - **Nachricht später senden:** Der Pfeil neben „Senden“ bietet „Später senden…“ mit Datum und Uhrzeit, „In 1 h“,
@@ -295,9 +296,9 @@ Limit-Reset.
   „Senden“ und weckt eine schlafende Session. War Parallax aus, geht sie bis zu einer Stunde später noch raus; danach,
   nach dem Notaus oder wenn das Senden scheitert, wartet sie angehalten auf dich und Parallax meldet das.
 - **Meldungen** zu verpassten, ausgelassenen, gescheiterten oder gestoppten Läufen folgen der Benachrichtigung „Fehler“
-  (Ton, Ein/Aus, „Nicht stören“); ein Klick auf die Windows- bzw. Desktop-Benachrichtigung öffnet die Pläne.
-  „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Pläne; fortgesetzt werden sie nur von Hand. Das
-  Profil-Fenster zeigt, welche Pläne ein Profil nutzen.
+  (Ton, Ein/Aus, „Nicht stören“); ein Klick auf die Windows- bzw. Desktop-Benachrichtigung öffnet die Zeitpläne.
+  „Laufende Claude-Arbeit auf diesem Rechner beenden“ pausiert alle Zeitpläne; fortgesetzt werden sie nur von Hand. Das
+  Profil-Fenster zeigt, welche Zeitpläne ein Profil nutzen.
 - **Mehrere Rechner:** Ein Plan läuft auf dem Rechner seines Ordners, auch wenn der steuernde Rechner aus ist. Ansehen
   und „Jetzt ausführen“ gehen mit der Stufe „Steuern“, Anlegen, Ändern und Pausieren brauchen „Verwalten“ – ebenso eine
   Nachricht für später planen.
@@ -330,6 +331,8 @@ Limit-Reset.
 | Alt+Umschalt+N | Alles Wartende durchgehen |
 | Alt+1 … Alt+9 | Session 1–9 der Seitenleiste |
 | Alt+Umschalt+1 … Alt+Umschalt+9 | Neue Session im 1.–9. Favoriten |
+| Alt+C | Neue Session |
+| Alt+I | Zum Eingabefeld der Session |
 | Strg+K | Session suchen und öffnen, in einem Favoriten starten |
 | Strg+Umschalt+F | In den Inhalten aller Sessions suchen |
 | Strg+Enter | In der Entscheidungsleiste antworten |
@@ -546,7 +549,8 @@ Danach bleiben nur die Schritte, die eine Person braucht: einmal `claude` anmeld
   `%LOCALAPPDATA%\Parallax\backups\<alt>-zu-<neu>-<zeit>\`; die drei jüngsten Sicherungen bleiben.
 - **Zurück:** Die vorige Version bleibt installiert: Einstellungen → „Updates“ → „Zurück zu <version>“. Speichert die
   ältere Version Daten anders, spielt Parallax nach Rückfrage die Sicherung vom Wechsel ein. Ohne die App:
-  `parallax.cmd --use <version>`.
+  `parallax.cmd --use <version>`; speichert sie Daten anders, verlangt das zusätzlich `--allow-downgrade`.
+- **Beschädigte Installation:** Den Installer einfach noch einmal ausführen, er repariert sie.
 
 ## Einstellungen
 Zahnrad → „Einstellungen…“ öffnet die Einstellungen in diesen Bereichen:

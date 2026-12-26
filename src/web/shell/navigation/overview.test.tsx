@@ -91,7 +91,9 @@ describe('session line in the sidebar row (WP-65 §1.1)', () => {
     await waitFor(() => {
       expect(rowLine(key)?.textContent).toBe('Running: pnpm test');
     });
-    patch(scenario, { activity: { kind: 'tool', tool: 'mcp__github__search', target: null, awaiting: false } });
+    patch(scenario, {
+      activity: { kind: 'tool', tool: 'mcp__github__search', target: null, awaiting: false },
+    });
     await waitFor(() => {
       expect(rowLine(key)?.textContent).toBe('Using search · MCP github');
     });
@@ -138,7 +140,10 @@ describe('session line in the sidebar row (WP-65 §1.1)', () => {
     const menu = await screen.findByRole('menu');
     await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Generate title again' }));
     await waitFor(() => {
-      expect(scenario.host.commands).toContainEqual({ name: 'session.regenerateTitle', entryId: NAVIGATION_ENTRIES.auth });
+      expect(scenario.host.commands).toContainEqual({
+        name: 'session.regenerateTitle',
+        entryId: NAVIGATION_ENTRIES.auth,
+      });
     });
   });
 });
@@ -190,7 +195,10 @@ describe('limit panel (WP-163, replaces the tooltip of WP-65 §1.4)', () => {
               [profile.id]: sampleRateLimitInfo({
                 windows: {
                   five_hour: { utilization: 0.08, resetsAt },
-                  seven_day: { utilization: 0.4, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
+                  seven_day: {
+                    utilization: 0.4,
+                    resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+                  },
                 },
                 rateLimitType: null,
                 utilization: null,

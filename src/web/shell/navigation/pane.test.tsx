@@ -57,21 +57,25 @@ describe('header (WP-35 §8)', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
     ).toEqual([
+      // WP-167: the same entries in the same order as the menu of the sidebar row.
+      'Quick question…',
+      'RenameF2',
+      'Generate title again',
+      'Pin',
       'Earlier conversations…',
       'Session info…',
       // WP-70.
       'Output style…',
-      'RenameF2',
-      'Generate title again',
       'Open in new window',
       'Open folder in Explorer',
       // WP-97: a submenu with the shells (WP-153: "as window").
       'Open shell as window',
+      'New session in this project…',
+      'Put to sleep',
       'Open in external console',
       'Copy console command',
       // WP-64 (no link yet: neither open nor copy).
       'Turn on Remote Control',
-      'Put to sleep',
       'Archive',
       'Remove from Parallax…',
     ]);
@@ -243,7 +247,10 @@ describe('subscription limits (WP-35 §10, WP-163)', () => {
     const standard = within(limits).getByRole('group', { name: 'Standard' });
     // WP-163: the fullest window only (5 h 42 %, week 78 %); the panel shows both.
     const meter = within(standard).getByRole('meter');
-    expect([meter.getAttribute('aria-label'), meter.getAttribute('aria-valuenow')]).toEqual(['Weekly limit', '78']);
+    expect([meter.getAttribute('aria-label'), meter.getAttribute('aria-valuenow')]).toEqual([
+      'Weekly limit',
+      '78',
+    ]);
     expect(meter.getAttribute('aria-valuetext')).toMatch(/^78% · Resets on /);
     expect(standard.textContent).toContain('Week');
     const work = within(limits).getByRole('group', { name: 'Work' });

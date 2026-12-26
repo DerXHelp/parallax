@@ -42,7 +42,7 @@ import { folderStamp } from '../install/versions';
 import { settleWithin } from '../lib/async';
 import { acquireDirectoryLock } from '../lib/homeLock';
 import { logger as rootLogger } from '../lib/logger';
-import { killProcessTree, runFile, type RunFileFn } from '../lib/process';
+import { killProcessTree, runFile, runningUserPrograms, type RunFileFn } from '../lib/process';
 import type { ReleaseInfo } from '../launcher/release';
 import { CommandError } from '../sync/ports';
 import { handOver, spawnOrchestrator, type SpawnOrchestrator } from './apply';
@@ -455,6 +455,8 @@ export async function createUpdateService(
         version,
         restore,
         waitPid: seams.pid ?? process.pid,
+        // Asked late: the windows open right now, with their start times.
+        spare: await runningUserPrograms().catch(() => []),
         installRoot: found.root,
         serverArgs: options.serverArgs,
       },

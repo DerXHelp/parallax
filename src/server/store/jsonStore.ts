@@ -54,6 +54,12 @@ export type StoreFs = FsOps;
 export const nodeStoreFs: StoreFs = nodeFsOps;
 export { DEFAULT_RETRY_DELAYS_MS, withFsRetry, writeFileAtomic };
 
+/**
+ * WP-167: the stores with one file per session (drafts, review, laterPrompts, textQuestions) keep a value
+ * whose file cannot be read (locked, no access) and try again after this delay.
+ */
+export const READ_RETRY_MS = 5_000;
+
 /** `20261015T080000123Z` – a timestamp that is a valid Windows file name part. */
 export function fileTimestamp(date: Date): string {
   return date.toISOString().replace(/[-:.]/g, '');
@@ -119,8 +125,16 @@ export interface JsonStoreOptions<T extends Versioned> {
   /** Content when the file does not exist (or nothing usable is left after quarantine). */
   defaults: () => T;
   migrations?: Migrations;
-  /** Max delay between `set()` and the write (default 200 ms). */
+  /** Delay between `set()` and the write (default 200 ms); without `maxWaitMs` also the longest one. */
   debounceMs?: number;
+  /**
+   * WP-167: every further `set()` starts `debounceMs` again, but the write comes at the latest this long
+   * after the first unsaved change (a file that changes all the time is not written every 200 ms). Absent: the
+   * first change starts the delay, later ones do not move it.
+   */
+  maxWaitMs?: number;
+  /** WP-167: write without indentation (large files that change often). Reading takes both. */
+  compact?: boolean;
   /**
    * Copy the previous version to `<file>.bak` before each write (default true). False for secrets
    * whose old value must not come back from a backup (auth secret after a rotation, R1-11).
@@ -182,6 +196,8 @@ export class JsonStore<T extends Versioned> {
   /** The last write failed: wait for the next set()/flush() instead of retrying in a loop. */
   private failed = false;
   private timer: NodeJS.Timeout | null = null;
+  /** `maxWaitMs`: when the oldest unsaved change must be written at the latest (ms); null = none waits. */
+  private writeBy: number | null = null;
   private writing: Promise<void> | null = null;
   private closed = false;
 
@@ -240,10 +256,19 @@ export class JsonStore<T extends Versioned> {
   set(value: T): T {
     if (this.closed) throw new Error(`JsonStore ${this.options.file} is closed`);
     if (this.blockedBy !== null) throw this.blockedBy;
-    const parsed = this.options.schema.parse(value);
-    this.value = parsed;
+    return this.setTrusted(this.options.schema.parse(value));
+  }
+
+  /**
+   * WP-167: `set` without the schema check of the whole file, for an owner that checked the changed part
+   * itself (the registry: one entry of many).
+   */
+  setTrusted(value: T): T {
+    if (this.closed) throw new Error(`JsonStore ${this.options.file} is closed`);
+    if (this.blockedBy !== null) throw this.blockedBy;
+    this.value = value;
     this.markDirty();
-    return parsed;
+    return value;
   }
 
   update(fn: (current: T) => T): T {
@@ -285,6 +310,7 @@ export class JsonStore<T extends Versioned> {
     this.blockedBy = error;
     this.readState = 'blocked';
     this.clearTimer();
+    this.writeBy = null;
     this.dirty = false;
     this.value = null;
     this.log.error(
@@ -301,11 +327,19 @@ export class JsonStore<T extends Versioned> {
   }
 
   private scheduleWrite(): void {
-    if (this.timer !== null || this.writing !== null) return;
+    const { debounceMs = 200, maxWaitMs } = this.options;
+    if (maxWaitMs !== undefined) this.writeBy ??= performance.now() + maxWaitMs;
+    if (this.writing !== null) return;
+    let delay = debounceMs;
+    if (this.writeBy !== null) {
+      delay = Math.max(0, Math.min(debounceMs, this.writeBy - performance.now()));
+      this.clearTimer();
+    }
+    if (this.timer !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       this.startWrite();
-    }, this.options.debounceMs ?? 200);
+    }, delay);
     this.timer.unref();
   }
 
@@ -318,7 +352,8 @@ export class JsonStore<T extends Versioned> {
       return;
     }
     this.dirty = false;
-    const data = `${JSON.stringify(value, null, 2)}\n`;
+    this.writeBy = null;
+    const data = `${JSON.stringify(value, null, this.options.compact === true ? undefined : 2)}\n`;
     this.writing = writeFileAtomic(this.options.file, data, {
       fs: this.fs,
       backup: this.options.backup ?? true,

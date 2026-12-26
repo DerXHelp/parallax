@@ -14,12 +14,12 @@ import {
   elicitationUrlTarget,
   fieldKeyOfError,
   initialElicitationDraft,
-  type ElicitationDraft,
   type ElicitationDraftValue,
   type ElicitationIssue,
   type ElicitationUrlTarget,
 } from '../lib/elicitation';
 import { respondInCard, respondToDecision } from '../lib/respond';
+import { useDecisionDraft } from '../state/decision-drafts';
 import { DecisionAction, DecisionCardShell } from './card-shell';
 import { ElicitationFields } from './ElicitationFields';
 import { ElicitationServerLabel } from './RequesterLabel';
@@ -140,7 +140,6 @@ function UrlCard({ target, ...props }: CardProps & { target: ElicitationUrlTarge
           <DecisionAction variant={opened ? 'default' : 'outline'} data-action="done" onAnswer={done}>
             {t('decisions.elicitation.done')}
           </DecisionAction>
-          <span className="flex-1" />
           <DecisionAction
             variant="ghost"
             data-action="cancel"
@@ -197,7 +196,10 @@ function FormCard(props: CardProps) {
   const { fields } = decision;
   const idBase = useId();
   const formRef = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState<ElicitationDraft>(() => initialElicitationDraft(fields));
+  // WP-167: kept per decision while another session or decision is shown (in memory only: may be a secret).
+  const [initial] = useState(() => initialElicitationDraft(fields));
+  const [stored, setStored] = useDecisionDraft(sessionKey, decision.id, 'elicitation');
+  const draft = stored ?? initial;
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const [badInput, setBadInput] = useState<ReadonlySet<string>>(() => new Set());
   const [attempted, setAttempted] = useState(false);
@@ -268,7 +270,6 @@ function FormCard(props: CardProps) {
           >
             {t('decisions.elicitation.decline')}
           </DecisionAction>
-          <span className="flex-1" />
           <DecisionAction
             variant="ghost"
             data-action="cancel"
@@ -288,7 +289,7 @@ function FormCard(props: CardProps) {
           draft={draft}
           issueOf={issueOf}
           onChange={(key: string, value: ElicitationDraftValue) => {
-            setDraft((current) => new Map(current).set(key, value));
+            setStored((current) => new Map(current ?? initial).set(key, value));
             if (rejected === key) setRejected(null);
             if (badInput.has(key)) {
               setBadInput((current) => {

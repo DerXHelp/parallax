@@ -53,6 +53,15 @@ export const en = {
       staged: 'Nothing staged.',
     },
     truncated: 'Only the first {count} files are listed.',
+    hiddenFilter: {
+      one: '{count} more change outside this session.',
+      other: '{count} more changes outside this session.',
+    },
+    hiddenView: {
+      one: '{count} more uncommitted change is not in this view.',
+      other: '{count} more uncommitted changes are not in this view.',
+    },
+    showAll: 'Show all',
     additions: { one: '{count} line added', other: '{count} lines added' },
     deletions: { one: '{count} line removed', other: '{count} lines removed' },
     open: 'Open {name}',
@@ -104,6 +113,11 @@ export const en = {
     old: '(old version)',
     unplaced: 'Comments without a line in this diff',
     others: 'Comments on files that are not listed',
+    discard: {
+      question: 'Discard this comment?',
+      keep: 'Keep writing',
+      confirm: 'Discard',
+    },
   },
   send: {
     button: 'Send to Claude',
@@ -128,6 +142,15 @@ export const en = {
     label: 'Commit message',
     placeholder: 'Commit message – Ctrl+Enter commits',
     all: { one: 'Commit {count} file', other: 'Commit all {count} files' },
+    /** Files are hidden: only the listed ones are committed. */
+    shown: { one: 'Commit {count} listed file', other: 'Commit {count} listed files' },
+    partial: 'More files are changed than the list shows. They are left for the next commit.',
+    lost: {
+      one: '{count} selected file is no longer in the list. Select again or choose:',
+      other: '{count} selected files are no longer in the list. Select again or choose:',
+    },
+    keepRest: 'Keep the remaining {count}',
+    takeAll: { one: 'Take the {count} listed file', other: 'Take all {count} listed files' },
     selected: { one: 'Commit {count} selected file', other: 'Commit {count} selected files' },
     nothing: 'Nothing to commit',
     clearSelection: 'Clear selection',

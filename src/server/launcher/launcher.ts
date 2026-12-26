@@ -147,11 +147,16 @@ export interface LauncherDeps {
   out(line: string): void;
 }
 
-/** Outcome of `LauncherDeps.backupBeforeStart`. */
-export type BackupStep =
+/**
+ * Outcome of `LauncherDeps.backupBeforeStart`. `note`: an interrupted restore was ended first
+ * (restoreJournal.ts); `blocked`: it could not be, the data may be a mix of two versions.
+ */
+export type BackupStep = (
   | { kind: 'unchanged' }
   | { kind: 'saved'; dir: string; from: string | null; to: string }
-  | { kind: 'failed'; reason: string };
+  | { kind: 'failed'; reason: string }
+  | { kind: 'blocked'; reason: string }
+) & { note?: string };
 
 export interface LauncherOptions {
   /** Absolute PARALLAX_HOME (loadConfig). */
@@ -273,6 +278,14 @@ export async function launchLocked(options: LauncherOptions, deps: LauncherDeps)
     deps.backupBeforeStart === undefined
       ? { kind: 'unchanged' }
       : await deps.backupBeforeStart(options.home, builtId ?? (await deps.expectedBuildId()));
+  if (backup.note !== undefined) deps.out(`Note: ${backup.note}`);
+  if (backup.kind === 'blocked') {
+    throw new LauncherError(
+      'server_start_failed',
+      `An interrupted restore of the data in ${options.home} could not be ended (${backup.reason}). ` +
+        'Parallax does not start on it - close programs that use the folder and start Parallax again.',
+    );
+  }
   if (backup.kind === 'saved') {
     deps.out(`New Parallax version (build ${backup.to}) - saved a backup of the data in ${backup.dir}.`);
   } else if (backup.kind === 'failed') {

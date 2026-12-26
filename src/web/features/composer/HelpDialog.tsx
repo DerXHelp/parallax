@@ -2,16 +2,26 @@ import { KeyboardIcon } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { useT } from '@web/i18n';
 import { HELP_KEYS, openShortcutHelp } from '@web/shell/ShortcutHelp';
+import { shortcutKeyLabels } from '@web/shell/shortcuts';
 import { Button } from '@web/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@web/ui/dialog';
-import { Kbd } from '@web/ui/kbd';
+import { Kbd, KbdGroup } from '@web/ui/kbd';
 import type { MenuEntry, MenuKind } from './lib/slash';
+
+/** The keys of the card "Questions in text" (they belong to its fields, so `?` does not list them). */
+const TEXT_QUESTION_KEYS = [
+  { action: 'open', combo: 'Up' },
+  { action: 'next', combo: 'Enter' },
+  { action: 'send', combo: 'Mod+Enter' },
+  { action: 'leave', combo: 'Escape' },
+] as const;
 
 const GROUPS: readonly MenuKind[] = ['native', 'builtin', 'custom', 'mcp', 'plain'];
 
 /**
  * `/help` (WP-37 §2): the native commands and the catalog of Claude Code, grouped by origin, with
- * argument hints and aliases; the terminal-only commands as one line; a link to the keyboard
+ * argument hints and aliases; the terminal-only commands as one line; with "Questions in text" on the
+ * keys of its card; a link to the keyboard
  * shortcuts (`?`, ShortcutHelp of the shell). Opened only by the user. Without a trigger (it opens
  * from the composer) it gives the focus back itself (V3-04): to the element focused when it opened,
  * else `returnFocus` (the message field) – not when it hands over to the shortcut help.
@@ -22,6 +32,7 @@ export function HelpDialog({
   entries,
   terminal,
   hasCatalog,
+  textQuestions,
   returnFocus,
 }: {
   open: boolean;
@@ -29,6 +40,8 @@ export function HelpDialog({
   entries: readonly MenuEntry[];
   terminal: readonly string[];
   hasCatalog: boolean;
+  /** "Questions in text" is on: its keys are listed. */
+  textQuestions: boolean;
   /** Focus target after closing when the element that had the focus is gone. */
   returnFocus: () => void;
 }) {
@@ -104,6 +117,23 @@ export function HelpDialog({
               {t('composer.help.terminal', { commands: terminal.map((name) => `/${name}`).join(', ') })}
             </p>
           )}
+          {textQuestions ? (
+            <section data-slot="text-question-keys" className="grid gap-1">
+              <h3 className="text-muted-foreground text-2xs font-medium tracking-wide uppercase">
+                {t('composer.help.textQuestionKeys.title')}
+              </h3>
+              <dl className="divide-border grid divide-y text-xs">
+                {TEXT_QUESTION_KEYS.map(({ action, combo }) => (
+                  <div key={action} className="flex items-center justify-between gap-4 py-1">
+                    <dt>{t(`composer.help.textQuestionKeys.${action}`)}</dt>
+                    <dd>
+                      <KbdGroup keys={shortcutKeyLabels(combo, t)} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
         </div>
         <div className="flex justify-end">
           <Button

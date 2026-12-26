@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { groupKeysOfEntry, nextWaiting, type SidebarLayout } from '@web/lib/session-order';
 import { useSelectedSession, type SummaryEntry } from '@web/state/hooks';
+import { openSession } from '../composer-focus';
 import { clearSidebarFilter, expandGroups, setArchiveView } from './sidebar-view';
 
 /** Shortcut of "next waiting session" (sidebar, rail tooltip). */
@@ -9,7 +10,7 @@ export const NEXT_WAITING_KEYS = 'Alt+N';
 export interface NextWaiting {
   /** Sessions that need the user (every session of the layout, collapsed groups too). */
   count: number;
-  /** Selects the next one after the current; false without one. */
+  /** Opens the next one after the current (with the focus, WP-167); false without one. */
   goToNext: () => boolean;
 }
 
@@ -21,7 +22,7 @@ export interface NextWaiting {
  * reset (like the archive view is left).
  */
 export function useNextWaiting(layout: SidebarLayout<SummaryEntry>): NextWaiting {
-  const [selected, select] = useSelectedSession();
+  const [selected] = useSelectedSession();
   const full = layout.unfiltered ?? layout;
   const count = useMemo(() => full.order.filter((item) => item.status.needsAttention).length, [full]);
   const goToNext = (): boolean => {
@@ -30,7 +31,7 @@ export function useNextWaiting(layout: SidebarLayout<SummaryEntry>): NextWaiting
     setArchiveView(false);
     if (!layout.order.some((item) => item.entry === target)) clearSidebarFilter();
     expandGroups(groupKeysOfEntry(full, target));
-    select(target.sessionKey);
+    openSession(target.sessionKey);
     return true;
   };
   return { count, goToNext };

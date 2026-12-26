@@ -9,7 +9,8 @@
  *   buffer). The file of the current conversation is the base; the window's items are then replayed
  *   from the mirror, else the log (also when the window's start is no longer in the mirror), so items
  *   that reached the log without an op (history import) are detected too. Nothing is written before
- *   the load is done – a list is never overwritten with an empty one.
+ *   the load is done – a list is never overwritten with an empty one. WP-167: while the file cannot be
+ *   read the list stays "not loaded" (ops go on waiting); the next op, view or command reads again.
  * - **Detect** incrementally: every finished, counting `assistant_text` after the window start is
  *   detected on its own (`detectTextQuestions`); entries of the same id keep number, answer, dismissal
  *   and `pendingPrompt`; new ones get `nextNumber` (never reused in the window); duplicates (§4.8) go to
@@ -343,10 +344,14 @@ export class TextQuestionTracker {
     this.marks = [];
   }
 
-  /** The loaded window; null while off (commands then see no entries). */
+  /** The loaded window; null while off (commands then see no entries). Throws while it is unreadable. */
   private async loadedWindow(): Promise<Window | null> {
     await this.ensureLoaded();
-    return this.host.enabled() ? this.window : null;
+    if (!this.host.enabled()) return null;
+    if (this.window === null) {
+      throw new CommandError(makeError('INTERNAL_ERROR', { reason: 'text_questions_unreadable' }));
+    }
+    return this.window;
   }
 
   private isGenerated(item: UserMessageItem, scanned: boolean): boolean {
@@ -356,11 +361,12 @@ export class TextQuestionTracker {
   private async load(generation: number): Promise<void> {
     const { entryId, log } = this.host;
     try {
-      let file: TextQuestionsFile | null = null;
+      let file: TextQuestionsFile | null;
       try {
         file = (await this.host.store?.load(entryId)) ?? null;
       } catch (error) {
-        log.warn({ err: error, entryId }, 'text questions file unreadable – detecting anew');
+        log.warn({ err: error, entryId }, 'text questions file unreadable – tried again later');
+        return;
       }
       if (generation !== this.generation) return;
       const conversation = this.host.conversation();

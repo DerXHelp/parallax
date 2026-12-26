@@ -18,6 +18,7 @@ import { Kbd } from '@web/ui/kbd';
 import { Splitter } from '@web/ui/splitter';
 import { StatusIcon } from '@web/ui/status-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@web/ui/tooltip';
+import { focusSession, openSession } from './composer-focus';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { FavoriteIcon } from './favorites/FavoriteIcon';
 import { FavoritesBar } from './favorites/FavoritesBar';
@@ -27,8 +28,7 @@ import { SchedulesRailButton } from './navigation/schedules';
 import { RailFilterIndicator } from './navigation/SidebarFilter';
 import { NEXT_WAITING_KEYS, useNextWaiting } from './navigation/use-next-waiting';
 import { useSidebarLayout } from './navigation/use-sidebar-layout';
-import { openNewSession } from './NewSessionDialog';
-import { focusSessionInput } from './NewSessionForm';
+import { NEW_SESSION_KEYS, openNewSession } from './NewSessionDialog';
 import { SettingsMenu } from './SettingsMenu';
 import { useEscapeHandler, useShortcut } from './shortcuts';
 import { Sidebar, SidebarUpdateNotice } from './Sidebar';
@@ -94,7 +94,7 @@ const SidebarRail = memo(function SidebarRail({
   const t = useT();
   const entries = useSummaries();
   const now = useNow(30_000);
-  const [selected, select] = useSelectedSession();
+  const [selected] = useSelectedSession();
   const hosts = useHostLabels();
   // Same order as the sidebar: flat with pinned first, by project, or (WP-80) by computer – every
   // session, also those of collapsed groups.
@@ -123,6 +123,7 @@ const SidebarRail = memo(function SidebarRail({
       </IconButton>
       <IconButton
         label={t('shell.sidebar.newSession')}
+        shortcut={<Kbd>{NEW_SESSION_KEYS}</Kbd>}
         tooltipSide="right"
         size="icon"
         data-action="rail-new-session"
@@ -196,7 +197,7 @@ const SidebarRail = memo(function SidebarRail({
                       current && 'bg-sidebar-accent',
                     )}
                     onClick={() => {
-                      select(entry.sessionKey);
+                      openSession(entry.sessionKey);
                     }}
                   >
                     <StatusIcon kind={status.kind} calm iconClassName="size-3.5" />
@@ -315,7 +316,7 @@ export function SidebarFrame({
   const onChoose = (sessionKey: string) => {
     openerRef.current = null;
     setOverlayOpen(false);
-    focusSessionInput(sessionKey);
+    focusSession(sessionKey);
   };
 
   useEscapeHandler(() => {

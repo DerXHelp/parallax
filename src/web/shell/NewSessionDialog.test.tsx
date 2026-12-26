@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STANDARD_PROFILE_ID } from '@shared/common';
 import { makeError } from '@shared/errors';
+import { WIN32_PATHS } from '@shared/paths';
 import {
   sampleHostState,
   sampleId,
@@ -43,7 +44,12 @@ function summaries() {
   return [
     sampleSummary({ entryId: sampleId('en', 1), cwd: 'D:\\work\\parallax', lastActivityAt: at(1) }),
     sampleSummary({ entryId: sampleId('en', 2), cwd: 'd:\\WORK\\Parallax', lastActivityAt: at(5) }),
-    sampleSummary({ entryId: sampleId('en', 3), cwd: 'D:\\old\\archived', lastActivityAt: at(2), archived: true }),
+    sampleSummary({
+      entryId: sampleId('en', 3),
+      cwd: 'D:\\old\\archived',
+      lastActivityAt: at(2),
+      archived: true,
+    }),
     sampleSummary({ entryId: sampleId('en', 4), cwd: 'D:\\work\\api', lastActivityAt: at(10) }),
   ];
 }
@@ -148,9 +154,11 @@ describe('"New session" dialog (WP-36)', () => {
     const broken = within(menu).getByRole('menuitemradio', { name: /Broken/ });
     expect(broken.getAttribute('aria-disabled')).toBe('true');
     expect(within(broken).getByText('1 error – cannot be used')).toBeTruthy();
-    expect(within(menu).getByRole('menuitemradio', { name: /Standard.*Default/ }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
+    expect(
+      within(menu)
+        .getByRole('menuitemradio', { name: /Standard.*Default/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
     await user.click(within(menu).getByRole('menuitemradio', { name: /Work/ }));
     expect(profileTrigger().getAttribute('data-profile-id')).toBe(WORK);
     await user.click(within(view).getByRole('button', { name: 'Create session' }));
@@ -168,7 +176,9 @@ describe('"New session" dialog (WP-36)', () => {
     });
     const view = await dialog();
     expect(profileTrigger().getAttribute('aria-invalid')).toBe('true');
-    const alert = within(view).getByText('This profile cannot start sessions:').closest('[data-slot="profile-unusable"]');
+    const alert = within(view)
+      .getByText('This profile cannot start sessions:')
+      .closest('[data-slot="profile-unusable"]');
     expect(alert?.getAttribute('role')).toBe('alert');
     expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain('The profile contains an argument that Parallax controls itself.');
@@ -306,5 +316,25 @@ describe('"New session" dialog (WP-36)', () => {
     expect(within(view).getByText('Mit diesem Profil lassen sich keine Sessions starten:')).toBeTruthy();
     expect(within(view).getByRole('button', { name: 'Session anlegen' })).toBeTruthy();
     expect(within(view).getByRole('button', { name: 'Durchsuchen…' })).toBeTruthy();
+  });
+
+  it('WP-167: "Browse…" with an empty field starts next to the project used last; the form fills the dialog', async () => {
+    const running = await mount();
+    const last = [...running.host.summaries.values()].sort((a, b) =>
+      b.lastActivityAt.localeCompare(a.lastActivityAt),
+    )[0]?.cwd;
+    const user = userEvent.setup();
+    act(() => {
+      openNewSession();
+    });
+    const view = await dialog();
+    expect(within(view).getByRole('form').className).not.toContain('max-w-md');
+    await user.click(within(view).getByRole('button', { name: 'Browse…' }));
+    const browser = await screen.findByRole('dialog', { name: 'Choose a folder' });
+    await waitFor(() => {
+      expect(within(browser).getByRole('listbox').getAttribute('data-path')).toBe(
+        WIN32_PATHS.resolve(last ?? '', '..'),
+      );
+    });
   });
 });

@@ -166,14 +166,15 @@ export function placeComments(rows: readonly DiffRow[], comments: readonly Revie
 
 /**
  * What the window shows for a comment: with an `authoritative` diff (the complete session diff) a
- * comment not found is stale and a stale one found again is open; otherwise its stored state.
+ * comment not found is stale and a stale one found again is open; otherwise its stored state. A sent
+ * comment stays sent (WP-167): Claude has it, going stale and coming back would send it twice.
  */
 export function shownState(
   comment: ReviewComment,
   placement: Placement | null | undefined,
   authoritative: boolean,
 ): ReviewComment['state'] {
-  if (!authoritative || placement === undefined) return comment.state;
+  if (!authoritative || placement === undefined || comment.state === 'sent') return comment.state;
   if (placement === null) return 'stale';
   return comment.state === 'stale' ? 'open' : comment.state;
 }
@@ -186,7 +187,7 @@ export function anchorUpdate(
   comment: ReviewComment,
   placement: Placement | null,
 ): { line?: number; endLine?: number; state?: 'open' | 'stale' } | null {
-  if (placement === null) return comment.state === 'stale' ? null : { state: 'stale' };
+  if (placement === null) return comment.state === 'open' ? { state: 'stale' } : null;
   const moved = placement.line !== comment.line || placement.endLine !== comment.endLine;
   const revived = comment.state === 'stale';
   if (!moved && !revived) return null;

@@ -55,7 +55,7 @@ export function SettingField({
       .join(' ') || undefined;
   const ids: FieldControlProps = { id, labelId, describedBy };
   return (
-    <div data-setting={name} className="grid gap-2.5 py-3.5 first:pt-0 last:pb-0">
+    <div data-setting={name} className="grid grid-cols-[minmax(0,1fr)] gap-2.5 py-3.5 first:pt-0 last:pb-0">
       <div className="flex items-start justify-between gap-6">
         <div className="grid min-w-0 gap-1">
           <Label
@@ -91,5 +91,5 @@ export function SettingField({
 
 /** Settings of one section, separated by lines. */
 export function SettingList({ children }: { children: ReactNode }) {
-  return <div className="divide-border grid divide-y">{children}</div>;
+  return <div className="divide-border grid grid-cols-[minmax(0,1fr)] divide-y">{children}</div>;
 }

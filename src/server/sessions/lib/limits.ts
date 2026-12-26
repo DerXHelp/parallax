@@ -16,8 +16,17 @@
  */
 import type { RateLimitInfo } from '@shared/model';
 import type { ScheduleLimitKind } from '@shared/schedules';
-import { getEnvVar } from '../lib/windows';
-import type { ProfileLimitFacts } from '../sessions/manager';
+import { getEnvVar } from '../../lib/windows';
+
+/** WP-160: what the planner knows of a profile's limit (§4.4 step 4). */
+export interface ProfileLimitFacts {
+  /** The profile's account limits (ADR-114); null = none known. */
+  limit: RateLimitInfo | null;
+  /** `apiKeySource` of the profile's most recent entry that reported one; null = none did. */
+  apiKeySource: string | null;
+  /** The profile's own env; null = the profile does not exist. */
+  env: Readonly<Record<string, string>> | null;
+}
 
 /** A deferred start waits until the reset plus this margin. */
 export const LIMIT_DEFER_MARGIN_MS = 120_000;

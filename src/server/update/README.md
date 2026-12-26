@@ -17,6 +17,9 @@ ein Update im Hintergrund vor und übergibt den Wechsel an den Orchestrator der 
 | `routes.ts` | `POST /api/update/package`, `GET /api/changelog`, `GET /api/notices` | WP-87a |
 | `testing.ts` / `testRelease.ts` | Fake-Dienst; Test-Hilfen (Release-Server, Archive je Plattform: `archiveFolders`, `archivePath`) – nur für Tests | WP-87a, WP-108 |
 
+Mit der Übergabe nennt der Dienst dem Orchestrator die vom Nutzer geöffneten Konsolenfenster (`--spare`, PID +
+Startzeit, höchstens `SPARED_MAX`), damit sie das Ende des alten Servers überleben (WP-167).
+
 Formate über Versionsgrenzen (`current.json`, `release.json`, `update-result.json`, Flags und Handschlag) ändern sich
 nur additiv; ein Bruch braucht eine MAJOR-Version (WP-87 §1.7).
 

@@ -12,11 +12,12 @@ import {
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { LOCAL_HOST_ID, type HostId } from '@shared/common';
 import type { HostState, RemoteHost } from '@shared/model';
 import { useI18n, useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
+import { focusedElement, useReturnFocus } from '@web/lib/return-focus';
 import { SETTINGS_SECTIONS, useShellRequestHandler, type SettingsSection } from '@web/shell/requests';
 import { DEFAULT_FEATURE_SLOTS, useFeatureSlots, type SettingsPageSlotProps } from '@web/shell/slots';
 import { useHostState } from '@web/state/hooks';
@@ -24,6 +25,7 @@ import { useManagedHosts } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@web/ui/dialog';
+import { DiscardConfirm } from '@web/ui/discard-confirm';
 import { Label } from '@web/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@web/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@web/ui/tabs';
@@ -80,16 +82,30 @@ function isSection(value: string): value is PageSection {
 }
 
 /**
- * The inline question while the profile editor holds unsaved changes (R4W-01): before the page
- * closes, or (WP-149) before it shows another computer – `section` is where the page goes then.
+ * Sections with a form of their own ("Save"): they stay mounted once opened, report unsaved changes
+ * and the page asks before it closes over them (R4W-01; WP-167: the editor form of "Files" too).
+ */
+const FORM_SECTIONS = ['files', 'profiles'] as const satisfies readonly PageSection[];
+type FormSection = (typeof FORM_SECTIONS)[number];
+
+function isFormSection(section: PageSection): section is FormSection {
+  return FORM_SECTIONS.some((candidate) => candidate === section);
+}
+
+const NOTHING_UNSAVED: Readonly<Record<FormSection, boolean>> = { files: false, profiles: false };
+
+/** What the line under the title says: when changes of the section are saved (WP-167). */
+function descriptionKey(section: PageSection) {
+  if (section === 'files' || section === 'profiles') return `preferences.descriptions.${section}` as const;
+  if (section === 'updates' || section === 'about') return 'preferences.descriptions.info';
+  return 'preferences.descriptions.immediate';
+}
+
+/**
+ * The inline question while a form holds unsaved changes (R4W-01): before the page closes, or
+ * (WP-149) before it shows another computer – `section` is where the page goes then.
  */
 type DiscardQuestion = { kind: 'close' } | { kind: 'host'; hostId: HostId; section: PageSection | null };
-
-function focusedElement(): HTMLElement | null {
-  return document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-    ? document.activeElement
-    : null;
-}
 
 /**
  * Section "Profiles": the profile list and editor of WP-36 (slot `ProfilesSettings`). WP-149: of the
@@ -125,12 +141,14 @@ function SectionContent({
   editor,
   hostId,
   hostState,
+  onFilesDirtyChange,
   onProfilesDirtyChange,
 }: {
   section: PageSection;
   editor: SettingsEditor;
   hostId: HostId;
   hostState: HostState | null;
+  onFilesDirtyChange: (dirty: boolean) => void;
   onProfilesDirtyChange: (dirty: boolean) => void;
 }) {
   switch (section) {
@@ -142,7 +160,7 @@ function SectionContent({
       return <SessionsSection editor={editor} hostState={hostState} />;
     case 'files':
       // Phase 3 (WP-58): the editor for "Open in editor" (settings.editor, ADR-144).
-      return <FilesSection editor={editor} hostState={hostState} />;
+      return <FilesSection editor={editor} hostState={hostState} onDirtyChange={onFilesDirtyChange} />;
     case 'console':
       // WP-97: "Open shell in folder" (settings.console, ADR-238).
       return <ConsoleSection editor={editor} hostState={hostState} />;
@@ -231,27 +249,29 @@ function HostChoice({
  * change is saved at once (`settings.update` with the whole top-level field, rollback + hint on
  * failure – state/settings-editor.ts).
  *
- * Unsaved profile drafts (R4W-01): the section "Profiles" stays mounted once opened (hidden while
- * another section shows), so a draft survives switching sections; closing (Esc, X, click outside)
- * while the profile editor reports unsaved changes asks inline first; a `settings` request while
- * the page is open only switches the section – the page is never mounted anew.
+ * Unsaved drafts (R4W-01, WP-167): the sections "Profiles" and "Files" stay mounted once opened
+ * (hidden while another section shows), so a draft survives switching sections; closing (Esc, X,
+ * click outside) while one of them reports unsaved changes asks inline first; a `settings` request
+ * while the page is open only switches the section – the page is never mounted anew. A field that
+ * saves when it loses the focus is left first (`commitField`), so closing or switching never drops
+ * what was typed.
  *
  * WP-107 (Verwalten-Ansicht): with a computer at the level "Manage" the page can edit that
  * computer's settings instead (`settings.update` over its connection); a section it does not offer
  * there brings the page back to this computer. WP-149: also its profiles and updates; switching the
- * computer while the profile editor holds unsaved changes asks inline first, like closing.
+ * computer while a form holds unsaved changes asks inline first, like closing.
  */
 export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
-  const { t, tError } = useI18n();
+  const { t, tError, format } = useI18n();
   const [current, setCurrent] = useState<PageSection>(section ?? 'general');
-  // The profile editor is mounted on its first visit and then kept (forceMount + hidden).
-  const [profilesKept, setProfilesKept] = useState(current === 'profiles');
-  const [profilesDirty, setProfilesDirty] = useState(false);
+  // A section with a form is mounted on its first visit and then kept (forceMount + hidden).
+  const [kept, setKept] = useState<readonly PageSection[]>(() => (isFormSection(current) ? [current] : []));
+  const [unsaved, setUnsaved] = useState(NOTHING_UNSAVED);
+  const unsavedSections = FORM_SECTIONS.filter((value) => unsaved[value]);
   const [question, setQuestion] = useState<DiscardQuestion | null>(null);
   const [refocus, setRefocus] = useState(0);
   const askedFrom = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const profilesPanelRef = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
   const managed = useManagedHosts();
   const [target, setTarget] = useState<HostId>(LOCAL_HOST_ID);
@@ -262,33 +282,49 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
   const hostState = useHostState(hostId);
   // The section shown: another computer offers only some of them.
   const shown = sections.includes(current) ? current : (sections[0] ?? 'general');
-  // Radix gives the focus back only to a DialogTrigger; the page is opened by a request (menu,
-  // `/settings` …), so it returns the focus to where it was when the page opened.
-  const [returnFocus] = useState(focusedElement);
+  // The page is opened by a request (menu, `/settings` …): the focus goes back to where it was.
+  const onCloseAutoFocus = useReturnFocus(true);
+
+  const onFilesDirtyChange = useCallback((dirty: boolean) => {
+    setUnsaved((state) => (state.files === dirty ? state : { ...state, files: dirty }));
+  }, []);
+  const onProfilesDirtyChange = useCallback((dirty: boolean) => {
+    setUnsaved((state) => (state.profiles === dirty ? state : { ...state, profiles: dirty }));
+  }, []);
+
+  /**
+   * Leaves the field being edited: what it saves on blur is saved before its section goes away
+   * (React reports no blur for a field that is unmounted). A tab keeps the focus (arrow keys).
+   */
+  const commitField = () => {
+    const active = focusedElement();
+    const panel = active?.closest('[role="tabpanel"]') ?? null;
+    if (panel !== null && contentRef.current?.contains(panel) === true) active?.blur();
+  };
 
   const openSection = (next: PageSection) => {
     setCurrent(next);
-    if (next === 'profiles') setProfilesKept(true);
+    if (isFormSection(next)) setKept((state) => (state.includes(next) ? state : [...state, next]));
   };
 
-  /** Shows another computer (and a section there); its profile editor starts fresh. */
+  /** Shows another computer (and a section there); its forms start fresh. */
   const switchHost = (next: HostId, nextSection: PageSection | null) => {
     setQuestion(null);
-    if (next !== hostId) setProfilesDirty(false);
+    if (next !== hostId) setUnsaved(NOTHING_UNSAVED);
     setTarget(next);
     if (nextSection !== null) openSection(nextSection);
   };
 
   /**
-   * WP-149: another computer – at once, or after asking while the profile editor holds unsaved
-   * changes (its draft belongs to the computer shown now). True = the page asks first.
+   * WP-149: another computer – at once, or after asking while a form holds unsaved changes (its
+   * draft belongs to the computer shown now). True = the page asks first.
    */
   const changeHost = (next: HostId, nextSection: PageSection | null): boolean => {
     if (next === hostId) {
       if (nextSection !== null) openSection(nextSection);
       return false;
     }
-    if (profilesDirty) {
+    if (unsavedSections.length > 0) {
       setQuestion({ kind: 'host', hostId: next, section: nextSection });
       return true;
     }
@@ -314,23 +350,29 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
   // While open, the page takes `settings` requests itself (the newest handler wins): it shows the
   // requested section – also the same one again – and keeps everything else.
   useShellRequestHandler('settings', (request) => {
-    if (request.section !== undefined) showSection(request.section);
+    if (request.section !== undefined) {
+      commitField();
+      showSection(request.section);
+    }
     return true;
   });
 
   const requestClose = () => {
-    if (!profilesDirty) {
+    const from = focusedElement();
+    commitField();
+    if (unsavedSections.length === 0) {
       onClose();
       return;
     }
-    askedFrom.current = focusedElement();
+    askedFrom.current = from;
     setQuestion({ kind: 'close' });
   };
 
-  /** "Keep editing": back to the profile editor – to the field the user left, else its tab. */
+  /** "Keep editing": back to the unsaved form – to the field the user left, else its tab. */
   const keepEditing = () => {
     setQuestion(null);
-    openSection('profiles');
+    const [first] = unsavedSections;
+    if (first !== undefined && !unsavedSections.some((value) => value === shown)) openSection(first);
     setRefocus((value) => value + 1);
   };
 
@@ -338,12 +380,15 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
     if (refocus === 0) return;
     const target = askedFrom.current;
     askedFrom.current = null;
-    if (target?.isConnected === true && profilesPanelRef.current?.contains(target) === true) {
+    const panel = target?.closest('[role="tabpanel"]') ?? null;
+    if (target?.isConnected === true && panel !== null && !panel.hasAttribute('hidden')) {
       target.focus();
       return;
     }
-    contentRef.current?.querySelector<HTMLElement>('[role="tab"][data-section="profiles"]')?.focus();
+    contentRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [refocus]);
+
+  const unsavedNames = format.list(unsavedSections.map((value) => t(`preferences.sections.${value}`)));
 
   return (
     <Dialog
@@ -362,15 +407,11 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
           event.preventDefault();
           keepEditing();
         }}
-        onCloseAutoFocus={(event) => {
-          if (!returnFocus?.isConnected) return;
-          event.preventDefault();
-          returnFocus.focus();
-        }}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="border-b px-5 py-3.5">
           <DialogTitle className="text-base">{t('preferences.title')}</DialogTitle>
-          <DialogDescription>{t('preferences.description')}</DialogDescription>
+          <DialogDescription>{t(descriptionKey(shown))}</DialogDescription>
         </DialogHeader>
         {managed.length === 0 ? null : (
           <HostChoice
@@ -378,6 +419,7 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
             managed={managed}
             onChange={(next) => {
               askedFrom.current = focusedElement();
+              commitField();
               return changeHost(next, null);
             }}
             onAsked={() => {
@@ -387,46 +429,31 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
         )}
         {question === null ? null : (
           <div className="border-b px-5 py-2.5">
-            <Alert
-              tone="warning"
-              data-slot={question.kind === 'close' ? 'settings-close-confirm' : 'settings-switch-confirm'}
+            <DiscardConfirm
+              slot={question.kind === 'close' ? 'settings-close-confirm' : 'settings-switch-confirm'}
               title={t('preferences.closeConfirm.title')}
-              actions={
-                <>
-                  <Button
-                    ref={keepRef}
-                    size="sm"
-                    variant="outline"
-                    data-action="settings-keep-editing"
-                    // R4W-24: the harmless choice takes the focus (a repeated Enter discards nothing).
-                    autoFocus
-                    onClick={keepEditing}
-                  >
-                    {t('preferences.closeConfirm.keep')}
-                  </Button>
-                  {question.kind === 'close' ? (
-                    <Button size="sm" variant="ghost" data-action="settings-discard-close" onClick={onClose}>
-                      {t('preferences.closeConfirm.discard')}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      data-action="settings-discard-switch"
-                      onClick={() => {
-                        switchHost(question.hostId, question.section);
-                      }}
-                    >
-                      {t('preferences.closeConfirm.discardSwitch')}
-                    </Button>
-                  )}
-                </>
+              keepLabel={t('preferences.closeConfirm.keep')}
+              discardLabel={
+                question.kind === 'close'
+                  ? t('preferences.closeConfirm.discard')
+                  : t('preferences.closeConfirm.discardSwitch')
               }
+              keepAction="settings-keep-editing"
+              discardAction={question.kind === 'close' ? 'settings-discard-close' : 'settings-discard-switch'}
+              keepRef={keepRef}
+              onKeep={keepEditing}
+              onDiscard={() => {
+                if (question.kind === 'close') onClose();
+                else switchHost(question.hostId, question.section);
+              }}
             >
-              {question.kind === 'close'
-                ? t('preferences.closeConfirm.description')
-                : t('preferences.closeConfirm.switchDescription')}
-            </Alert>
+              {t(
+                question.kind === 'close'
+                  ? 'preferences.closeConfirm.description'
+                  : 'preferences.closeConfirm.switchDescription',
+                { sections: unsavedNames },
+              )}
+            </DiscardConfirm>
           </div>
         )}
         {editor.error === null ? null : (
@@ -453,7 +480,9 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
           orientation="vertical"
           value={shown}
           onValueChange={(value) => {
-            if (isSection(value)) showSection(value);
+            if (!isSection(value)) return;
+            commitField();
+            showSection(value);
           }}
           className="flex min-h-0 flex-1 flex-row gap-0"
         >
@@ -463,18 +492,18 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
           >
             {sections.map((value) => {
               const Icon = SECTION_ICONS[value];
-              const unsaved = value === 'profiles' && profilesDirty;
+              const marked = isFormSection(value) && unsaved[value];
               return (
                 <TabsTrigger
                   key={value}
                   value={value}
                   data-section={value}
-                  data-unsaved={unsaved ? 'true' : undefined}
+                  data-unsaved={marked ? 'true' : undefined}
                   className="hover:bg-accent/60 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground mb-0 h-7 justify-start gap-2 rounded-md border-b-0 px-2 font-normal data-[state=active]:font-medium"
                 >
                   <Icon aria-hidden />
                   {t(`preferences.sections.${value}`)}
-                  {unsaved ? (
+                  {marked ? (
                     <>
                       <span aria-hidden className="bg-warning ml-auto size-1.5 shrink-0 rounded-full" />
                       <span className="sr-only">{t('preferences.sections.unsaved')}</span>
@@ -485,13 +514,12 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
             })}
           </TabsList>
           {PAGE_SECTIONS.map((value) => {
-            const kept = value === 'profiles' && profilesKept;
+            const mounted = kept.includes(value) && sections.includes(value);
             return (
               <TabsContent
                 key={value}
                 value={value}
-                ref={value === 'profiles' ? profilesPanelRef : undefined}
-                {...(kept ? { forceMount: true, hidden: shown !== value } : {})}
+                {...(mounted ? { forceMount: true, hidden: shown !== value } : {})}
                 // The sticky action bar of the profile editor ends at the panel's bottom edge (V3-06).
                 className={cn('min-h-0 overflow-y-auto px-6 pt-5', value === 'profiles' ? 'pb-0' : 'pb-5')}
               >
@@ -501,7 +529,8 @@ export function SettingsPage({ section, onClose }: SettingsPageSlotProps) {
                   editor={editor}
                   hostId={hostId}
                   hostState={hostState}
-                  onProfilesDirtyChange={setProfilesDirty}
+                  onFilesDirtyChange={onFilesDirtyChange}
+                  onProfilesDirtyChange={onProfilesDirtyChange}
                 />
               </TabsContent>
             );

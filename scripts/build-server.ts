@@ -85,7 +85,7 @@ try {
       bundle: true,
       platform: 'node',
       format: 'esm',
-      target: 'node24',
+      target: 'node26',
       packages: 'external',
       // Only @shared is an alias for the server; @web must never be reachable from here.
       alias: { '@shared': sharedDir },

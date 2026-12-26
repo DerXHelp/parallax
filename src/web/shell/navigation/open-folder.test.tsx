@@ -4,14 +4,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_HOST_ID, makeSessionKey } from '@shared/common';
 import { makeError } from '@shared/errors';
 import type { HostCapabilities } from '@shared/model';
-import { SAMPLE_IDS, sampleFileInfo, sampleHostState, sampleSummary } from '@shared/samples';
+import {
+  SAMPLE_IDS,
+  sampleFileInfo,
+  sampleHostState,
+  sampleSummary,
+  sampleWorktreeRef,
+} from '@shared/samples';
 import { NAVIGATION_ENTRIES, NAVIGATION_SESSION_KEYS } from '@web/playground/navigation-scenario';
 import { startScenario, type RunningScenario } from '@web/playground/PlaygroundScenario';
 import { clientStore, resetClientStore, updateHost } from '@web/state/store';
 import { AppShell } from '../AppShell';
+import { registerShellRequestHandler } from '../requests';
 import { installShortcutListener } from '../shortcuts';
 import { resetRename } from './rename';
-import { HEADER_ACTIONS, openFolderInExplorer, SIDEBAR_ACTIONS, sessionActions } from './session-actions';
+import { SESSION_ACTIONS, openFolderInExplorer, sessionActions } from './session-actions';
 import { resetSidebarView } from './sidebar-view';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -68,7 +75,7 @@ const LINUX_SERVER: HostCapabilities = {
 
 describe('session actions by the platform of the session host (WP-104)', () => {
   const key = makeSessionKey(LOCAL_HOST_ID, SAMPLE_IDS.entry);
-  const actions = () => sessionActions(HEADER_ACTIONS, key, sampleSummary(), 'header');
+  const actions = () => sessionActions(SESSION_ACTIONS, key, sampleSummary(), 'header');
   const action = (id: string) => actions().find((item) => item?.id === id) ?? null;
 
   it('Windows host: Explorer, the Windows shells and the external console', () => {
@@ -115,7 +122,7 @@ describe('"Open folder in Explorer" (WP-58, ADR-144)', () => {
     const summary = sampleSummary();
     const local = makeSessionKey(LOCAL_HOST_ID, SAMPLE_IDS.entry);
     const remote = makeSessionKey('pc-2', SAMPLE_IDS.entry);
-    for (const slots of [HEADER_ACTIONS, SIDEBAR_ACTIONS]) {
+    for (const slots of [SESSION_ACTIONS]) {
       const ids = sessionActions(slots, local, summary, 'header').map((action) => action?.id ?? null);
       expect(ids.indexOf('openFolder')).toBe(ids.indexOf('openWindow') + 1);
       const remoteIds = sessionActions(slots, remote, summary, 'header').map((action) => action?.id ?? null);
@@ -194,5 +201,19 @@ describe('"Open folder in Explorer" (WP-58, ADR-144)', () => {
     await waitFor(() => {
       expect(scenario.host.fileOpens.map((cmd) => cmd.path)).toEqual([AUTH_CWD]);
     });
+  });
+});
+
+describe('"New session in this project…" (WP-167)', () => {
+  it('of a worktree session: the project, not the worktree', () => {
+    const seen = vi.fn(() => true);
+    const remove = registerShellRequestHandler('newSession', seen);
+    const worktree = sampleWorktreeRef();
+    const summary = sampleSummary({ cwd: worktree.path, worktree });
+    sessionActions(SESSION_ACTIONS, makeSessionKey(LOCAL_HOST_ID, summary.entryId), summary, 'header')
+      .find((action) => action?.id === 'newSessionHere')
+      ?.run();
+    remove();
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ cwd: worktree.repoRoot }));
   });
 });

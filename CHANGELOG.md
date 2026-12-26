@@ -11,9 +11,33 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   bestätigst Ordner und erste Nachricht, und die neue Session steht sofort in Parallax und in der Claude-App (WP-165).
 
 ### Geändert
+- Nach der Wahl einer Session, einer Antwort oder einem Wechsel von Modus und Modell steht der Cursor gleich auf der
+  nächsten offenen Entscheidung, sonst im Eingabefeld. Neu: Alt+C öffnet „Neue Session“, Alt+I springt ins Eingabefeld
+  (WP-167).
+- Seitenleiste und Kopfzeile sagen, worauf Claude wartet („Hat eine Frage: …“, „Plan prüfen: …“), und nennen bei Fehlern
+  den Grund (WP-167).
+- Ein Commit im Tab „Änderungen“ umfasst genau die gezeigten oder ausgewählten Dateien; ausgeblendete Änderungen anderer
+  Sessions nennt der Tab (WP-167).
+- Geplante Sessions heißen in der Oberfläche „Zeitpläne“; „Plan“ meint nur noch Claudes Plan (WP-167).
+- Der Plan-Tab ist kompakter, Freigabe- und Fragekarten sind so breit wie das Transkript (WP-167).
+- Der Installer wechselt nur noch mit `--allow-downgrade` auf eine ältere Version, die deine Daten nicht lesen kann
+  (WP-167).
 - „Fragen im Text“ geht flüssiger: Die Karte zeigt eine Zeile je Frage, nur die aktuelle ist offen. Enter führt von Frage
   zu Frage und schickt am Ende ab, ↑ im leeren Eingabefeld springt in die Karte. Wer lieber etwas anderes schreibt, muss
   das nicht mehr bestätigen; schon geschriebene Antworten gehen mit der Nachricht mit (WP-166).
+
+### Behoben
+- Angefangene Antworten, Notizen und Plan-Kommentare überleben den Wechsel der Session; scheitert das Senden, kommt der
+  Text zurück, auch wenn du schon weitergeschrieben hast (WP-167).
+- „Seit du zuletzt hier warst“ zählt nur, was vor dem Öffnen geschah, und verdeckt keinen Text mehr (WP-167).
+- Commits mit gelöschten, umbenannten oder sehr vielen Dateien gelingen; große neue Dateien halten Parallax nicht mehr an
+  (WP-167).
+- Schon gesendete Review-Kommentare gehen nach einem Wechsel der Ansicht nicht noch einmal mit (WP-167).
+- Wird ein Profil gleichzeitig an anderer Stelle geändert, fragt Parallax nach, statt es zu überschreiben (WP-167).
+- Eine unterbrochene Rückkehr zu einer älteren Version führt der nächste Start zu Ende; der Installer repariert eine
+  beschädigte Installation (WP-167).
+- Geöffnete Konsolenfenster bleiben beim Beenden des Servers offen (WP-167).
+- Lange Verläufe über gekoppelte Rechner führen nicht mehr zu ständigem Neuverbinden (WP-167).
 
 ## [2.6.0] – 2026-12-19
 

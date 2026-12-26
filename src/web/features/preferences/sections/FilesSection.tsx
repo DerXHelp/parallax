@@ -196,12 +196,15 @@ export function FilesSection({
   editor,
   hostState,
   initialDraft,
+  onDirtyChange,
 }: {
   editor: SettingsEditor;
   /** The computer whose settings these are (WP-104: its path rules and desktop). */
   hostState?: HostState | null;
   /** Playground: start with this (unsaved) form. */
   initialDraft?: EditorDraft;
+  /** The form differs from the stored editor (WP-167: the page asks before it closes). */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const t = useT();
   const { rules, capabilities } = settingsHostOf(hostState);
@@ -214,6 +217,8 @@ export function FilesSection({
   );
   const [baseline, setBaseline] = useState(stored);
   const [attempted, setAttempted] = useState(false);
+  /** The user chose an editor here (a missing one then shows as chosen, with its path field). */
+  const [picked, setPicked] = useState(initialDraft !== undefined);
   const pathRef = useRef<HTMLInputElement | null>(null);
   const argsRef = useRef<HTMLTextAreaElement | null>(null);
   const detection = useDetection(stored);
@@ -224,6 +229,19 @@ export function FilesSection({
   const applied = editorOfDraft(draftOfForm(formOf(stored, rules.flavor)));
   const dirty = !sameEditor(value, applied);
   const issues = editorIssues(draft, rules);
+  // The stored editor is not installed and has no own path: "Open in editor" would fail, so nothing
+  // counts as chosen until the user picks (WP-167).
+  const missing =
+    !picked &&
+    !dirty &&
+    (form.preset === 'notepadpp' || form.preset === 'vscode') &&
+    value.executable === null &&
+    detection.status === 'done' &&
+    detection.result[form.preset] === null;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   // The stored editor changed (ack, rollback, another window): take it over unless the form holds
   // own unsaved changes.
@@ -238,6 +256,7 @@ export function FilesSection({
   }
 
   const choose = (preset: EditorPreset) => {
+    setPicked(true);
     const next: EditorForm = { ...form, preset };
     setForm(next);
     setAttempted(false);
@@ -303,7 +322,7 @@ export function FilesSection({
             <RadioGroup
               aria-labelledby={labelId}
               aria-describedby={describedBy}
-              value={form.preset}
+              value={missing ? '' : form.preset}
               onValueChange={(next) => {
                 const preset = editorPresetSchema.safeParse(next);
                 if (preset.success) choose(preset.data);
@@ -338,7 +357,11 @@ export function FilesSection({
               })}
             </RadioGroup>
 
-            {form.preset === 'system' ? (
+            {missing ? (
+              <p data-slot="editor-missing" className="text-warning text-2xs leading-relaxed">
+                {t('preferences.files.missing')}
+              </p>
+            ) : form.preset === 'system' ? (
               <p data-slot="editor-system-hint" className="text-muted-foreground text-2xs leading-relaxed">
                 {t(posix ? 'preferences.files.posix.systemHint' : 'preferences.files.systemHint', {
                   extensions: format.list(DEFAULT_PROGRAM_EXTENSIONS),

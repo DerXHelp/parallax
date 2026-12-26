@@ -34,6 +34,9 @@ Protokoll-Handler; `notify.clear` entfernt den Toast, ein entfernter Rechner bzw
   Fehlt die Datei, gilt einmalig der Stand von B (Warnung, nie Missbrauch); ist sie neuer oder unlesbar, wird nicht verbunden.
 - **Entfernen (§B.15.4):** Bestätigt der andere Rechner nicht, steht es als offenes Entfernen **vor** dem Streichen in
   `hosts-security.json`; Ende durch Bestätigung, 3 Abweisungen über 24 h, 90 Tage oder `hosts.dropPending`.
+- **Verbindungen (WP-167):** Jede HTTP-Anfrage nimmt einen Platz des `PinnedAgent` (`requestSlot`, höchstens
+  `httpSockets` je Rechner, der Rest wartet und ist abbrechbar). `health` und das Entkoppeln laufen über den Agenten der
+  WebSockets und warten nie hinter Downloads.
 - **`seal()`** beendet jede Verbindung synchron und für immer; die Komposition ruft es unmittelbar vor dem Freigeben der
   Home-Sperre. Ein neuer Prozess dieses Homes kann so nie wie eine Kopie aussehen.
 - **Status:** `connecting` → `connected` (Wächter-`hello` mit gleicher Version) bzw. `unreachable` (Backoff),

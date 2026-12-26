@@ -1,3 +1,4 @@
+import { makeError, type ErrorPayload } from '@shared/errors';
 import type { SessionSummary } from '@shared/model';
 import type { DisplayStatusKind } from '@shared/status';
 
@@ -47,9 +48,19 @@ export function activityVerb(toolName: string): ActivityVerb {
   return VERBS[toolName] ?? 'tool';
 }
 
+export type DecisionWhat = 'approval' | 'question' | 'plan' | 'input';
+
 export type SessionLine =
   | { kind: 'claude'; text: string; attention: boolean }
   | { kind: 'tool'; verb: ActivityVerb; tool: string; target: string | null; attention: boolean }
+  /**
+   * WP-167: what the user has to do for an open decision – a question of Claude, a plan to review, input for
+   * an MCP server, an approval whose tool is not known (a subagent's). `target`: the question, the plan's
+   * title, the server; null = unknown.
+   */
+  | { kind: 'decision'; what: DecisionWhat; target: string | null; attention: true }
+  /** WP-167: why the session failed – never the summary of an older turn. */
+  | { kind: 'error'; error: ErrorPayload; attention: true }
   | { kind: 'thinking'; attention: boolean }
   | { kind: 'summary'; text: string; attention: boolean }
   /**
@@ -68,17 +79,71 @@ const ATTENTION: ReadonlySet<DisplayStatusKind> = new Set<DisplayStatusKind>([
   'error',
 ]);
 
+type LineSummary = Pick<
+  SessionSummary,
+  'activity' | 'turnSummary' | 'archived' | 'textQuestionPreview' | 'lastError'
+> & {
+  status: Pick<SessionSummary['status'], 'openTextQuestions' | 'decisions' | 'errorCode'>;
+};
+
+/** The tools whose waiting call IS the question or the plan (their target names it). */
+const QUESTION_TOOL = 'AskUserQuestion';
+const PLAN_TOOL = 'ExitPlanMode';
+
+/** The line of the open decision that waits for the user; null = none by this status. */
+function decisionLine({ activity, status }: LineSummary, kind: DisplayStatusKind): SessionLine | null {
+  const tool = activity?.kind === 'tool' ? activity : null;
+  const targetOf = (name: string) => (tool?.awaiting === true && tool.tool === name ? tool.target : null);
+  const line = (what: DecisionWhat, target: string | null): SessionLine => ({
+    kind: 'decision',
+    what,
+    target,
+    attention: true,
+  });
+  switch (kind) {
+    case 'needs-answer':
+      if (status.decisions.oldestKind === 'elicitation')
+        return line('input', tool === null ? null : (parseMcpName(tool.tool)?.server ?? null));
+      return line('question', targetOf(QUESTION_TOOL));
+    case 'needs-review':
+      return line('plan', targetOf(PLAN_TOOL));
+    case 'needs-permission':
+      return tool?.awaiting === true && tool.tool !== QUESTION_TOOL && tool.tool !== PLAN_TOOL
+        ? approvalLine(tool)
+        : line('approval', null);
+    default:
+      // The waiting call is known a moment before the status.
+      if (tool?.awaiting !== true) return null;
+      if (tool.tool === QUESTION_TOOL) return line('question', tool.target);
+      if (tool.tool === PLAN_TOOL) return line('plan', tool.target);
+      return approvalLine(tool);
+  }
+}
+
+/** WP-151: "Waiting for approval: <target>" – without a target the tool names itself (MCP: its tool part). */
+function approvalLine({ tool, target }: { tool: string; target: string | null }): SessionLine {
+  return {
+    kind: 'tool',
+    verb: 'awaiting',
+    tool,
+    target: target ?? parseMcpName(tool)?.tool ?? tool,
+    attention: true,
+  };
+}
+
+/** The reason of a failed session; null when the server sent none. */
+function errorOf({ lastError, status }: LineSummary): ErrorPayload | null {
+  if (status.errorCode === null || lastError?.code === status.errorCode) return lastError;
+  return makeError(status.errorCode);
+}
+
 /**
  * The line for a summary and its display status, or null (nothing to say: never ran, archived,
  * external). The live line only while the turn runs; the summary stays until the next turn. WP-159:
- * `needs-text-reply` shows "questions in text" instead of the summary.
+ * `needs-text-reply` shows "questions in text" instead of the summary. WP-167: an open decision says what the
+ * user has to do (answer, review the plan, approve), an error its reason.
  */
-export function sessionLine(
-  summary: Pick<SessionSummary, 'activity' | 'turnSummary' | 'archived' | 'textQuestionPreview'> & {
-    status: Pick<SessionSummary['status'], 'openTextQuestions'>;
-  },
-  status: DisplayStatusKind,
-): SessionLine | null {
+export function sessionLine(summary: LineSummary, status: DisplayStatusKind): SessionLine | null {
   if (summary.archived || status === 'external') return null;
   // WP-159: the turn ended with questions in text – they replace the turn summary until answered.
   if (status === 'needs-text-reply' && summary.status.openTextQuestions > 0) {
@@ -86,16 +151,18 @@ export function sessionLine(
     const preview = summary.textQuestionPreview?.trim() ?? '';
     return { kind: 'text-questions', count, preview: preview === '' ? null : preview, attention: true };
   }
+  // WP-167: an open decision and a failure go before the live sentence and the last turn's summary.
+  if (status === 'error') {
+    const error = errorOf(summary);
+    if (error !== null) return { kind: 'error', error, attention: true };
+  }
+  const decision = decisionLine(summary, status);
+  if (decision !== null) return decision;
   const attention = ATTENTION.has(status);
   const activity = summary.activity;
   if (activity !== null) {
     if (activity.kind === 'claude') return { kind: 'claude', text: activity.text, attention };
     if (activity.kind === 'thinking') return { kind: 'thinking', attention };
-    if (activity.awaiting) {
-      // WP-151: "Waiting for approval: <target>" – without a target the tool names itself (MCP: its tool part).
-      const target = activity.target ?? parseMcpName(activity.tool)?.tool ?? activity.tool;
-      return { kind: 'tool', verb: 'awaiting', tool: activity.tool, target, attention };
-    }
     return {
       kind: 'tool',
       verb: activityVerb(activity.tool),

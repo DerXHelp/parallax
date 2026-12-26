@@ -38,6 +38,22 @@ describe('store schema list', () => {
     for (const name of used) expect(listSource, name).toContain(name);
   });
 
+  it('lists every file per session, also of the stores without JsonStore (WP-167)', () => {
+    const files = new Set<string>();
+    for (const file of sourceFiles(serverDir)) {
+      const text = readFileSync(file, 'utf8');
+      // `path.join(entryDir(home, entryId), X_FILE)` – the constant stands in the same file.
+      for (const match of text.matchAll(/entryDir\([^)]*\),\s*(\w+_FILE)\b/g)) {
+        const value = new RegExp(`const ${match[1] ?? ''} = '([^']+)'`).exec(text)?.[1];
+        expect(value, `${file}: ${match[1] ?? ''}`).toBeDefined();
+        files.add(`entries/*/${value ?? ''}`);
+      }
+    }
+    expect(files.size).toBeGreaterThanOrEqual(7);
+    const listed = STORE_SCHEMAS.filter((store) => store.scope === 'entry' && store.kind === 'json');
+    expect([...files].sort()).toEqual(listed.map((store) => store.id).sort());
+  });
+
   it('leaves processes.json, auth-secret.json and the files of several computers out of the backup', () => {
     const excluded = STORE_SCHEMAS.filter((store) => !store.backup).map((store) => store.id);
     expect(excluded).toEqual([

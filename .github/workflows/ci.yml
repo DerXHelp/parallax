@@ -57,13 +57,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Test image (Ubuntu 26.04, official Node, Google Chrome)
-        run: docker build -t parallax-linux:26.04 --build-arg UBUNTU=26.04 scripts/linux
+        run: bash scripts/linux/image.sh -t parallax-linux:26.04 --build-arg UBUNTU=26.04
       # Like scripts/linux/run.sh: the tracked files go into the container (no bind mount: other user id).
+      # No --rm: the next steps copy the results out of the stopped container.
       - name: Install, check, build, E2E
         run: |
           set -euo pipefail
           git ls-files -z --cached | tar --null -T - -cf - \
-            | docker run --rm -i --init -e CI=1 parallax-linux:26.04 bash -lc '
+            | docker run --name e2e -i --init -e CI=1 parallax-linux:26.04 bash -lc '
                 set -euo pipefail
                 mkdir -p "$HOME/work" && cd "$HOME/work"
                 tar -xf -
@@ -71,6 +72,17 @@ jobs:
                 pnpm check
                 pnpm build
                 pnpm e2e'
+      - name: Copy the E2E results out of the container (only on failure; none before the E2E step)
+        if: failure()
+        run: docker cp e2e:/home/ubuntu/work/test-results test-results || true
+      - name: E2E results (only on failure; server log, WS frames, trace, screenshot per failed test)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-ubuntu-26.04
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
   systemd-creds:
     runs-on: ubuntu-24.04
@@ -82,7 +94,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Image with systemd (Ubuntu 26.04)
-        run: docker build -t parallax-linux:26.04-systemd --target systemd --build-arg CHROME=0 --build-arg UBUNTU=26.04 scripts/linux
+        run: bash scripts/linux/image.sh -t parallax-linux:26.04-systemd --target systemd --build-arg CHROME=0 --build-arg UBUNTU=26.04
       - name: Key store against systemd-creds --user (user ubuntu)
         run: |
           set -euo pipefail

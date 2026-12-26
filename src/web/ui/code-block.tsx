@@ -108,7 +108,9 @@ export const CodeBlock = memo(function CodeBlock({
         {startLine === null ? null : (
           <div
             aria-hidden
-            className="text-muted-foreground/70 sticky left-0 shrink-0 border-r bg-inherit py-2 pr-2 pl-2.5 text-right font-mono text-2xs leading-5 select-none"
+            data-slot="code-line-numbers"
+            // Opaque: long lines scroll beneath it (WP-167); full muted text = at least 4.5:1 on it.
+            className="text-muted-foreground bg-muted sticky left-0 shrink-0 border-r py-2 pr-2 pl-2.5 text-right font-mono text-2xs leading-5 select-none"
           >
             {Array.from({ length: lineCount }, (_, index) => (
               <span key={index} className="block">

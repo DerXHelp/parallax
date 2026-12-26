@@ -1,5 +1,6 @@
 import { PlusIcon } from 'lucide-react';
 import {
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -192,7 +193,8 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
   const rows = useMemo(() => (patch === null ? [] : patchToRows(patch)), [patch]);
   const lineRows = useMemo(() => rows.flatMap((row, index) => (isLineRow(row) ? [index] : [])), [rows]);
   const placed = useMemo(() => placeComments(rows, comments), [rows, comments]);
-  const authoritative = scope === 'session' && loaded.file !== null && patch !== null && !truncated;
+  // The patch of the scope before stays visible while the next one loads: it decides nothing (WP-167).
+  const authoritative = scope === 'session' && loaded.scope === scope && patch !== null && !truncated;
   useReanchor(sessionKey, comments, placed.placements, authoritative, loaded.at);
 
   const draft = useReviewDraft(sessionKey);
@@ -202,6 +204,15 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
     const { anchor } = draftHere.target;
     return rowIndexBySideLine(rows).get(`${anchor.side}:${String(anchor.endLine)}`) ?? null;
   }, [draftHere, rows]);
+
+  /** The row the draft's editor stands below (a new comment, or the edited one). */
+  const editorRow = useMemo(() => {
+    const target = draftHere?.target;
+    if (target?.kind !== 'edit') return draftRow;
+    for (const [row, list] of placed.byRow)
+      if (list.some((entry) => entry.id === target.commentId)) return row;
+    return null;
+  }, [draftHere, draftRow, placed]);
 
   const keysId = useId();
   const regionRef = useRef<HTMLDivElement>(null);
@@ -218,22 +229,25 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
     return widest + 1.5;
   }, [rows]);
 
+  // The editor that wants the focus may lie outside the rendered rows: it takes it when it appears.
+  const wantsFocus = draftHere?.focus === true;
+  useEffect(() => {
+    if (!virtual || !wantsFocus || editorRow === null) return;
+    if (regionRef.current?.querySelector('[data-slot="review-editor"]') === null) {
+      handle.current?.scrollToIndex(editorRow, { align: 'center' });
+    }
+  }, [virtual, wantsFocus, editorRow]);
+
   const focusRegion = () => {
     regionRef.current?.focus({ preventScroll: true });
   };
 
-  /** Opens the editor for `anchor`; another editor with unsaved text keeps the focus instead. */
+  /** Opens the editor for `anchor`; another editor with unsaved text gets the focus instead. */
   const comment = (anchor: LineAnchor | null) => {
     if (anchor === null) return;
-    if (!openReviewDraft(sessionKey, { kind: 'new', path: file.path, anchor })) {
-      document
-        .querySelector<HTMLTextAreaElement>(
-          `[data-changes-panel="${sessionKey}"] [data-slot="review-editor"] textarea`,
-        )
-        ?.focus();
-      return;
+    if (openReviewDraft(sessionKey, { kind: 'new', path: file.path, anchor })) {
+      window.getSelection()?.removeAllRanges();
     }
-    window.getSelection()?.removeAllRanges();
   };
 
   const moveTo = (next: number, extend: boolean) => {
@@ -299,39 +313,6 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
     }
   };
 
-  if (binary) {
-    return (
-      <p className="text-muted-foreground px-3 py-2 text-xs" data-slot="changes-diff-binary">
-        {t('changes.diff.binary')}
-      </p>
-    );
-  }
-  if (loaded.file === null) {
-    if (loaded.error !== null) {
-      return (
-        <div className="px-3 py-2">
-          <Alert
-            tone="error"
-            title={t('changes.diff.error')}
-            actions={
-              <Button variant="outline" size="sm" onClick={loaded.retry}>
-                {t('changes.panel.retry')}
-              </Button>
-            }
-          >
-            {tError(loaded.error)}
-          </Alert>
-        </div>
-      );
-    }
-    return (
-      <p className="text-muted-foreground flex items-center gap-2 px-3 py-2 text-xs" role="status">
-        <Spinner aria-hidden className="size-3.5" />
-        {t('changes.diff.loading')}
-      </p>
-    );
-  }
-
   const rangeFrom = cursor === null ? null : Math.min(rangeStart ?? cursor, cursor);
   const rangeTo = cursor === null ? null : Math.max(rangeStart ?? cursor, cursor);
 
@@ -369,23 +350,67 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
           location={location}
           showQuote={showQuote}
           onEdit={() => {
-            if (
-              !openReviewDraft(
-                sessionKey,
-                { kind: 'edit', path: entry.path, commentId: entry.id },
-                entry.text,
-              )
-            ) {
-              document
-                .querySelector<HTMLTextAreaElement>(
-                  `[data-changes-panel="${sessionKey}"] [data-slot="review-editor"] textarea`,
-                )
-                ?.focus();
-            }
+            openReviewDraft(sessionKey, { kind: 'edit', path: entry.path, commentId: entry.id }, entry.text);
           }}
         />
       );
     });
+
+  const unplaced =
+    placed.unplaced.length > 0 ? (
+      <section
+        data-slot="changes-unplaced"
+        aria-label={t('changes.comments.unplaced')}
+        className="border-b py-1"
+      >
+        <h4 className="text-muted-foreground px-3 text-2xs font-medium">{t('changes.comments.unplaced')}</h4>
+        {notesOf(placed.unplaced, true)}
+      </section>
+    ) : null;
+  /** The editor of a new comment whose line is not in this diff. */
+  const looseEditor =
+    draftHere?.target.kind === 'new' && draftRow === null
+      ? editorFor(draftHere, null, commentLocation({ path: file.path, ...draftHere.target.anchor }))
+      : null;
+
+  if (binary) {
+    return (
+      <>
+        <p className="text-muted-foreground px-3 py-2 text-xs" data-slot="changes-diff-binary">
+          {t('changes.diff.binary')}
+        </p>
+        {unplaced}
+        {looseEditor}
+      </>
+    );
+  }
+  if (loaded.file === null) {
+    if (loaded.error !== null) {
+      return (
+        <div className="px-3 py-2">
+          <Alert
+            tone="error"
+            title={t('changes.diff.error')}
+            actions={
+              <Button variant="outline" size="sm" onClick={loaded.retry}>
+                {t('changes.panel.retry')}
+              </Button>
+            }
+          >
+            {tError(loaded.error)}
+          </Alert>
+          {unplaced}
+          {looseEditor}
+        </div>
+      );
+    }
+    return (
+      <p className="text-muted-foreground flex items-center gap-2 px-3 py-2 text-xs" role="status">
+        <Spinner aria-hidden className="size-3.5" />
+        {t('changes.diff.loading')}
+      </p>
+    );
+  }
 
   const renderRow = (row: DiffRow, index: number) => {
     const notes = placed.byRow.get(index);
@@ -427,18 +452,7 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
           {t('changes.diff.truncated')}
         </p>
       ) : null}
-      {placed.unplaced.length > 0 ? (
-        <section
-          data-slot="changes-unplaced"
-          aria-label={t('changes.comments.unplaced')}
-          className="border-b py-1"
-        >
-          <h4 className="text-muted-foreground px-3 text-2xs font-medium">
-            {t('changes.comments.unplaced')}
-          </h4>
-          {notesOf(placed.unplaced, true)}
-        </section>
-      ) : null}
+      {unplaced}
       {rows.length === 0 ? (
         <p className="text-muted-foreground px-3 py-2 text-xs" data-slot="changes-diff-empty">
           {t('changes.diff.empty')}
@@ -481,9 +495,7 @@ export function FileDiff({ sessionKey, file, scope, generation, comments }: File
       <span aria-live="polite" className="sr-only" data-slot="changes-diff-announce">
         {spoken}
       </span>
-      {draftHere?.target.kind === 'new' && draftRow === null
-        ? editorFor(draftHere, null, commentLocation({ path: file.path, ...draftHere.target.anchor }))
-        : null}
+      {looseEditor}
     </div>
   );
 }

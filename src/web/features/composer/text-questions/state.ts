@@ -17,8 +17,9 @@ import { sendCommand } from '@web/state/hooks';
  * - **"sent (queued)"** right after "Send as message", before the server marks the entries
  *   (`pendingPrompt`); dropped once the server confirms, the entry is gone, the send failed, or the
  *   server changes the entry after the ack without marking it.
- * The composer reads the merged list (`useTextQuestionEntries`, `getTextQuestionEntries`) – the card
- * shows it, the answer block and the send guard are built from it.
+ * The card subscribes the merged list (`useTextQuestionEntries`); the composer only the facts it needs
+ * (`useTextQuestionFact`, WP-167) – the answer block and the send guard read it when something is sent
+ * (`getTextQuestionEntries`).
  */
 
 export const ANSWER_SAVE_DELAY_MS = 400;
@@ -348,6 +349,33 @@ export function useTextQuestionEntries(
 ): readonly TextQuestion[] {
   const state = useStore(store, (current) => current.sessions[sessionKey] ?? EMPTY_LOCAL);
   return useMemo(() => mergeTextQuestions(questions, state), [questions, state]);
+}
+
+/** Derives `T` from the merged list, once per change of this window's state. */
+function factSelector<T>(
+  sessionKey: string,
+  questions: readonly TextQuestion[],
+  derive: (entries: readonly TextQuestion[]) => T,
+): (state: AnswersState) => T {
+  let last: { state: SessionLocal; value: T } | null = null;
+  return (current) => {
+    const state = current.sessions[sessionKey] ?? EMPTY_LOCAL;
+    if (last?.state !== state) last = { state, value: derive(mergeTextQuestions(questions, state)) };
+    return last.value;
+  };
+}
+
+/**
+ * One fact about the merged list (a count, a flag): renders again only when the fact changes, not with every
+ * key stroke in an answer field (WP-167). `derive` must be stable (`useCallback` or a module function).
+ */
+export function useTextQuestionFact<T extends string | number | boolean | null>(
+  sessionKey: string,
+  questions: readonly TextQuestion[],
+  derive: (entries: readonly TextQuestion[]) => T,
+): T {
+  const select = useMemo(() => factSelector(sessionKey, questions, derive), [sessionKey, questions, derive]);
+  return useStore(store, select);
 }
 
 /** The merged list right now (event handlers: the answer block, the send guard). */

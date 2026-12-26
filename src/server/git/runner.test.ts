@@ -1,4 +1,6 @@
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { makeTempHome } from '../http/testServer';
 import type { RunFileFn, RunFileResult } from '../lib/process';
 import { CommandError } from '../sync/ports';
 import {
@@ -87,7 +89,13 @@ describe('git runner (WP-111, ADR-252)', () => {
       resolve: () => Promise.resolve(GIT),
       runFile: () => Promise.reject(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })),
     });
-    expect((await errorOf(gone.run(call()))).error.code).toBe('GIT_NOT_FOUND');
+    expect((await errorOf(gone.run(call({ cwd: process.cwd() })))).error.code).toBe('GIT_NOT_FOUND');
+    // WP-167: the same spawn error with a folder that is gone names the folder, not git.
+    const cwd = path.join(await makeTempHome('gone-'), 'missing');
+    expect((await errorOf(gone.run(call({ cwd })))).error).toEqual({
+      code: 'CWD_NOT_FOUND',
+      params: { path: cwd },
+    });
 
     const busy = createGitRunner({
       resolve: () => Promise.resolve(GIT),

@@ -92,7 +92,10 @@ export const en = {
     label: 'Model',
     trigger: 'Model: {model}',
     default: 'Default model',
-    defaultActual: '{label} · {model}',
+    /** The trigger while "Default" is chosen: the running model first. */
+    defaultActual: '{model} · Default',
+    /** Claude's settings name the model (e.g. "Opus Plan") and another one runs. */
+    followsActual: '{label} · {model}',
     actual: 'Currently running on {model}',
     loading: 'Loading models…',
     unavailable: 'The model list is available while the session runs.',
@@ -230,6 +233,14 @@ export const en = {
     aliases: 'also {aliases}',
     terminal: 'Only in the terminal: {commands}',
     shortcuts: 'Keyboard shortcuts',
+    /** Keys of the card "Questions in text". */
+    textQuestionKeys: {
+      title: 'Questions in text',
+      open: 'From the empty message field to the questions',
+      next: 'Next question – sends after the last one',
+      send: 'Send the answers right away',
+      leave: 'Back to the message field',
+    },
   },
   /** Images, PDFs and other files (ADR-103, ADR-146). */
   attachments: {

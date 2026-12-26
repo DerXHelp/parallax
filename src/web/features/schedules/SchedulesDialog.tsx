@@ -4,7 +4,7 @@ import { LOCAL_HOST_ID, makeSessionKey, type HostId } from '@shared/common';
 import type { ErrorPayload } from '@shared/errors';
 import type { ScheduleId, ScheduleOnce, ScheduleSummary } from '@shared/schedules';
 import { useI18n, useT } from '@web/i18n';
-import { focusedElement } from '@web/lib/return-focus';
+import { focusedElement, focusElement, useReturnFocus } from '@web/lib/return-focus';
 import { setArchiveView } from '@web/shell/navigation/sidebar-view';
 import { focusSessionInput } from '@web/shell/NewSessionForm';
 import type { SchedulesSlotProps } from '@web/shell/slots';
@@ -14,6 +14,7 @@ import { sendHostCommand } from '@web/state/hosts';
 import { Alert } from '@web/ui/alert';
 import { Button } from '@web/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@web/ui/dialog';
+import { DiscardConfirm } from '@web/ui/discard-confirm';
 import { Spinner } from '@web/ui/spinner';
 import { HostSchedules, PauseAllButton, planKey } from './components/HostSchedules';
 import { RunCleanup } from './components/RunCleanup';
@@ -175,7 +176,9 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
   const contentRef = useRef<HTMLDivElement>(null);
   // Opened by a request (menu, sidebar line …): the focus goes back to where it was – unless a run's
   // session was opened, then its message field takes it (like a search hit).
-  const [returnFocus] = useState(focusedElement);
+  const returnFocus = useReturnFocus(true);
+  /** Where the user typed when the question on unsaved changes came up. */
+  const askedFrom = useRef<HTMLElement | null>(null);
   const openedSession = useRef<string | null>(null);
 
   // A new plan's form asked for before any computer is known (still connecting): opens once one is.
@@ -233,10 +236,22 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
   const requestClose = () => {
     if (closeLocked) return;
     if (view.kind !== 'list' && dirty) {
+      askedFrom.current = focusedElement();
       setAskDiscard(true);
       return;
     }
     onClose();
+  };
+
+  /** Back to the field the user left; else (× or a click outside) to the form's first field. */
+  const keepEditing = () => {
+    const form = contentRef.current?.querySelector('[data-slot="schedule-form"]') ?? null;
+    const from = askedFrom.current;
+    askedFrom.current = null;
+    if (from === null || form?.contains(from) !== true || !focusElement(from)) {
+      focusElement(form?.querySelector<HTMLElement>('input') ?? null);
+    }
+    setAskDiscard(false);
   };
 
   const openSession = useCallback(
@@ -292,7 +307,7 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
           // Esc while asking = "Keep editing".
           if (!askDiscard) return;
           event.preventDefault();
-          setAskDiscard(false);
+          keepEditing();
         }}
         onCloseAutoFocus={(event) => {
           const opened = openedSession.current;
@@ -302,9 +317,7 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
             focusSessionInput(opened);
             return;
           }
-          if (!returnFocus?.isConnected) return;
-          event.preventDefault();
-          returnFocus.focus();
+          returnFocus(event);
         }}
       >
         <DialogHeader className="border-b px-5 py-3.5">
@@ -314,31 +327,18 @@ export default function SchedulesDialog({ request, seq, onClose }: SchedulesSlot
 
         {askDiscard ? (
           <div className="border-b px-5 py-2.5">
-            <Alert
-              tone="warning"
-              data-slot="schedules-discard-confirm"
+            <DiscardConfirm
+              slot="schedules-discard-confirm"
               title={t('dialog.discardTitle')}
-              actions={
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    autoFocus
-                    data-action="schedules-keep-editing"
-                    onClick={() => {
-                      setAskDiscard(false);
-                    }}
-                  >
-                    {t('dialog.keepEditing')}
-                  </Button>
-                  <Button size="sm" variant="ghost" data-action="schedules-discard" onClick={onClose}>
-                    {t('dialog.discard')}
-                  </Button>
-                </>
-              }
+              keepLabel={t('dialog.keepEditing')}
+              discardLabel={t('dialog.discard')}
+              keepAction="schedules-keep-editing"
+              discardAction="schedules-discard"
+              onKeep={keepEditing}
+              onDiscard={onClose}
             >
               {t('dialog.discardText')}
-            </Alert>
+            </DiscardConfirm>
           </div>
         ) : null}
 

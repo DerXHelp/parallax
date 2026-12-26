@@ -143,10 +143,22 @@ export interface SummaryEntry {
 const entryCache = new WeakMap<SessionSummary, SummaryEntry>();
 
 /**
+ * WP-167: the lists per `state.hosts` object (replaced with every change of a host): a store change
+ * elsewhere (a text delta, the selection) builds no list, and every component gets the same array.
+ */
+const allEntriesCache = new WeakMap<ClientState['hosts'], SummaryEntry[]>();
+const shownEntriesCache = new WeakMap<
+  ClientState['hosts'],
+  { settings: ClientState['localSettings']; entries: SummaryEntry[] }
+>();
+
+/**
  * All summaries of all hosts, also those hidden by the presentation mode (WP-164) – only for what must
  * count them (the hint "hidden sessions are waiting"); every list takes `selectSummaryEntries`.
  */
 export function selectAllSummaryEntries(state: ClientState): SummaryEntry[] {
+  const cached = allEntriesCache.get(state.hosts);
+  if (cached !== undefined) return cached;
   const result: SummaryEntry[] = [];
   for (const host of Object.values(state.hosts)) {
     for (const summary of Object.values(host.summaries)) {
@@ -158,6 +170,7 @@ export function selectAllSummaryEntries(state: ClientState): SummaryEntry[] {
       result.push(entry);
     }
   }
+  allEntriesCache.set(state.hosts, result);
   return result;
 }
 
@@ -169,7 +182,12 @@ export function selectAllSummaryEntries(state: ClientState): SummaryEntry[] {
 export function selectSummaryEntries(state: ClientState): SummaryEntry[] {
   const all = selectAllSummaryEntries(state);
   if (!selectPresentationFilters(state)) return all;
-  return all.filter((entry) => !selectSessionHidden(state, entry.hostId, entry.summary));
+  const cached = shownEntriesCache.get(state.hosts);
+  // `localSettings` decides only while this computer's state is missing.
+  if (cached?.settings === state.localSettings) return cached.entries;
+  const entries = all.filter((entry) => !selectSessionHidden(state, entry.hostId, entry.summary));
+  shownEntriesCache.set(state.hosts, { settings: state.localSettings, entries });
+  return entries;
 }
 
 /** All summaries of all hosts (unsorted; archived included – filter in the view). */

@@ -6,7 +6,8 @@ import { getSessionCapabilities } from '@web/state/host-platform';
 import { selectTerminalAvailable, sessionAllows } from '@web/state/hosts';
 import { selectEditableHosts } from '@web/state/favorites';
 import { clientStore } from '@web/state/store';
-import { focusSessionInput } from '../NewSessionForm';
+import { focusSession } from '../composer-focus';
+import { NEW_SESSION_KEYS, openNewSession } from '../NewSessionDialog';
 import { useShellRequestHandler, type ShellRequestOf } from '../requests';
 import { useShortcut } from '../shortcuts';
 import { SlotBoundary } from '../SlotBoundary';
@@ -14,14 +15,13 @@ import { useQuickAsk } from './quick-ask';
 import { QuickSwitcher } from './QuickSwitcher';
 import { closeRemoveDialog, useRemoveDialog } from './remove-session';
 import { renamePlaceFor, startRename } from './rename';
+import { OPEN_SHELL_KEYS, openShellIn } from './session-shells';
 import {
   NEW_TERMINAL_KEYS,
-  OPEN_SHELL_KEYS,
   OPEN_TERMINAL_KEYS,
   openNewTerminal,
-  openShellIn,
   openTerminalPanel,
-} from './session-actions';
+} from './session-terminal';
 
 /*
  * The dialogs behind a menu entry open rarely: lazy chunks, not part of the start chunk (WP-63,
@@ -135,6 +135,29 @@ export function NavigationLayer() {
     return true;
   });
 
+  // WP-167: "New session" and "To the message field" by key, from anywhere.
+  useShortcut({
+    id: 'navigation.newSession',
+    keys: NEW_SESSION_KEYS,
+    description: 'navigation.shortcuts.newSession',
+    allowInInputs: true,
+    run: () => {
+      openNewSession();
+      return true;
+    },
+  });
+  useShortcut({
+    id: 'navigation.messageField',
+    keys: 'Alt+I',
+    description: 'navigation.shortcuts.messageField',
+    allowInInputs: true,
+    run: () => {
+      const key = getSelectedSession();
+      if (key === null || !sessionExists(key)) return false;
+      focusSession(key, { input: true });
+      return true;
+    },
+  });
   useShortcut({
     id: 'navigation.quickSwitcher',
     keys: 'Mod+K',
@@ -188,7 +211,7 @@ export function NavigationLayer() {
       const key = row?.getAttribute('data-session-row') ?? getSelectedSession();
       if (key === null || !selectTerminalAvailable(clientStore.getState(), key)) return false;
       if (target !== null && target.closest('[data-slot="terminal-panel"]') !== null) {
-        focusSessionInput(key);
+        focusSession(key, { input: true });
         return true;
       }
       openTerminalPanel(key);
@@ -284,7 +307,7 @@ export function NavigationLayer() {
       )}
       {quickAsk === null || !sessionExists(quickAsk.sessionKey) ? null : (
         <LazyDialog resetKey={quickAsk.request}>
-          <QuickAskPopover key={quickAsk.request} sessionKey={quickAsk.sessionKey} />
+          <QuickAskPopover key={quickAsk.request} sessionKey={quickAsk.sessionKey} place={quickAsk.place} />
         </LazyDialog>
       )}
     </>

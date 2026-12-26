@@ -2,7 +2,7 @@
  * The one list of persisted stores in PARALLAX_HOME (WP-85, docs/wp/WP-83.md §8.4/§9.4): id, scope
  * and zod schema. `scripts/release-pack.ts` hashes the schemas into `release.json`; the backup on a
  * version change (WP-86, store/backup.ts) saves exactly these files (`backup: true`). A new store is
- * added here (pinned by schemas.test.ts, which scans for `new JsonStore`).
+ * added here (pinned by schemas.test.ts, which scans for `new JsonStore` and for the files per session).
  *
  * The hash covers the JSON Schema of the INPUT side (what a version can read), without
  * `description`/`title` texts: it changes with a new field or value, not with a comment.
@@ -15,12 +15,14 @@ import {
   hostsFileSchema,
   hostsSecurityFileSchema,
   keyFileSchema,
+  laterPromptsFileSchema,
   multiHostFileSchema,
   profilesFileSchema,
   registryFileSchema,
   remoteEventsFileSchema,
   remotePeerFileSchema,
   remoteSecurityFileSchema,
+  reviewFileSchema,
   sessionFilesFileSchema,
   settingsFileSchema,
 } from '@shared/model';
@@ -40,7 +42,9 @@ import { PROCESSES_FILE, processesFileSchema } from '../sessions/processStore';
 import { transcriptLogLineSchema } from '../sync/ports';
 import { DECISIONS_FILE } from './decisions';
 import { DRAFT_FILE } from './drafts';
+import { LATER_PROMPTS_FILE } from './laterPrompts';
 import { REGISTRY_FILE } from './registry';
+import { REVIEW_FILE } from './review';
 import { SETTINGS_FILE } from './settings';
 import { TEXT_QUESTIONS_FILE } from './textQuestions';
 import { TRANSCRIPT_SUFFIX } from './transcripts';
@@ -61,6 +65,13 @@ export interface StoreSchema {
    * a revoked coupling or a role the user left). Not part of the schema hash.
    */
   backup: boolean;
+  /**
+   * Backed up only since a version after 2.6.0 (default false). Versions up to 2.6.0 reject a manifest
+   * whose `files` names a store they do not know, so these files are listed in `addedFiles`
+   * (store/backup.ts). EVERY store that joins the backup from now on is listed this way. Not part of
+   * the schema hash.
+   */
+  backupAdded: boolean;
 }
 
 const home = (file: string, schema: z.ZodType, options: { backup?: boolean } = {}): StoreSchema => ({
@@ -69,13 +80,20 @@ const home = (file: string, schema: z.ZodType, options: { backup?: boolean } = {
   kind: 'json',
   schema,
   backup: options.backup ?? true,
+  backupAdded: false,
 });
-const entry = (file: string, schema: z.ZodType, kind: StoreSchema['kind'] = 'json'): StoreSchema => ({
+const entry = (
+  file: string,
+  schema: z.ZodType,
+  kind: StoreSchema['kind'] = 'json',
+  options: { backupAdded?: boolean } = {},
+): StoreSchema => ({
   id: `entries/*/${file}`,
   scope: 'entry',
   kind,
   schema,
   backup: true,
+  backupAdded: options.backupAdded ?? false,
 });
 
 export const STORE_SCHEMAS: readonly StoreSchema[] = [
@@ -105,6 +123,10 @@ export const STORE_SCHEMAS: readonly StoreSchema[] = [
   entry(DRAFT_FILE, draftFileSchema),
   // WP-159: the "questions in text" of the current window (store/textQuestions.ts).
   entry(TEXT_QUESTIONS_FILE, textQuestionsFileSchema),
+  // WP-111/WP-161, listed since WP-167: review comments and messages scheduled for later. A restored
+  // message whose time is over is held, never sent unasked (sessions/laterPrompts.ts).
+  entry(REVIEW_FILE, reviewFileSchema, 'json', { backupAdded: true }),
+  entry(LATER_PROMPTS_FILE, laterPromptsFileSchema, 'json', { backupAdded: true }),
   entry(`*${TRANSCRIPT_SUFFIX}`, transcriptLogLineSchema, 'jsonl'),
 ];
 

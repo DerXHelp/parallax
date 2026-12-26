@@ -44,6 +44,7 @@ export const errorsDe: Record<ErrorCode, string> = {
   SESSION_HELD_ELSEWHERE:
     'Die Unterhaltung läuft woanders (zum Beispiel im Hintergrund eines anderen Claude Code).',
   MODE_NOT_ALLOWED: 'Dieser Berechtigungsmodus ist für das Profil nicht erlaubt.',
+  PROFILE_CHANGED: 'Das Profil wurde inzwischen an anderer Stelle geändert.',
   PROFILE_IN_USE: 'Das Profil wird noch von Sessions verwendet.',
   SERVER_SHUTTING_DOWN: 'Der Server wird beendet.',
   SESSION_ARCHIVED: 'Diese Session ist archiviert – stelle sie zuerst wieder her.',
@@ -88,8 +89,8 @@ export const errorsDe: Record<ErrorCode, string> = {
   SHELL_OPEN_FAILED: 'Die Shell konnte nicht geöffnet werden.',
   TERMINAL_UNAVAILABLE: 'Das Terminal ist auf diesem Rechner nicht verfügbar.',
   TERMINAL_LIMIT_REACHED: 'Es sind zu viele Terminals offen. Schließe zuerst eines.',
-  SCHEDULE_NOT_FOUND: 'Diesen Plan gibt es nicht mehr.',
-  SCHEDULE_LIMIT_REACHED: 'Dieser Rechner hat schon so viele Pläne wie erlaubt. Lösche zuerst einen.',
+  SCHEDULE_NOT_FOUND: 'Diesen Zeitplan gibt es nicht mehr.',
+  SCHEDULE_LIMIT_REACHED: 'Dieser Rechner hat schon so viele Zeitpläne wie erlaubt. Lösche zuerst einen.',
   TERMINAL_NOT_FOUND: 'Dieses Terminal gibt es nicht mehr.',
   TERMINAL_START_FAILED: 'Das Terminal konnte nicht gestartet werden.',
   OPEN_FAILED: 'Das Programm konnte nicht gestartet werden.',

@@ -10,7 +10,7 @@ import { setSelectedSession } from '@web/state/selection';
 import { resetClientStore } from '@web/state/store';
 import { AppShell } from '../AppShell';
 import { installShortcutListener } from '../shortcuts';
-import { resetSidebarView, setSidebarMode } from './sidebar-view';
+import { getCollapsedGroups, resetSidebarView, setGroupCollapsed, setSidebarMode } from './sidebar-view';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -92,6 +92,11 @@ describe('presentation mode (WP-164)', () => {
     act(() => {
       setSelectedSession(MIGRATION);
     });
+    // WP-167: collapsed before – and still collapsed after the mode was on.
+    const groupKey = header.dataset.groupToggle ?? '';
+    act(() => {
+      setGroupCollapsed(groupKey, true);
+    });
 
     fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', altKey: true, shiftKey: true });
     await waitFor(() => {
@@ -120,6 +125,7 @@ describe('presentation mode (WP-164)', () => {
     });
     expect(updates(scenario).at(-1)?.patch.presentation?.active).toBe(false);
     expect(await within(nav()).findByRole('group', { name: `Project ${PROJECT}` })).toBeTruthy();
+    expect(getCollapsedGroups().has(groupKey)).toBe(true);
   });
 
   it('the settings menu turns it on and shows the shortcut; without marks the line says so', async () => {

@@ -151,7 +151,6 @@ export const de: typeof en = {
   },
   transcript: {
     goTo: 'Zur Entscheidung',
-    waiting: 'Wartet auf deine Entscheidung in der Leiste über dem Eingabefeld.',
     expired: 'Abgelaufen – fortsetzen in der Leiste über dem Eingabefeld.',
     showMore: 'Ganzen Plan zeigen',
     showLess: 'Weniger zeigen',
@@ -325,6 +324,7 @@ export const de: typeof en = {
       one: '{count} Anmerkung ist noch nicht gesendet',
       other: '{count} Anmerkungen sind noch nicht gesendet',
     },
+    openComment: 'Ein angefangener Kommentar im Plan ist noch nicht gesendet',
     draft: 'Dein Text im Nachrichtenfeld ist noch nicht gesendet',
     keepPlanning: {
       one: 'Weiter planen mit {count} Anmerkung',

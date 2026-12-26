@@ -590,3 +590,23 @@ describe('quick switcher (WP-35 §5)', () => {
     });
   });
 });
+
+describe('nothing found in the quick switcher (WP-167)', () => {
+  it('offers "New session…", which opens the dialog; not while a session matches', async () => {
+    await start();
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}k{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Switch session' });
+    const input = within(dialog).getByRole('combobox');
+    await user.type(input, 'scraper');
+    expect(within(dialog).queryByRole('option', { name: /New session…/ })).toBeNull();
+    await user.clear(input);
+    await user.type(input, 'zzzqqq');
+    await user.click(within(dialog).getByRole('option', { name: /New session….*No matching session/ }));
+    expect(await screen.findByRole('dialog', { name: 'New session' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Switch session' })).toBeNull();
+    act(() => {
+      closeNewSession();
+    });
+  });
+});

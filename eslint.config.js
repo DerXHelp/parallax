@@ -133,7 +133,7 @@ const webBase = [noServerInWeb, serverOnlyPackages, nodeBuiltinsInWeb];
 /** @param {object[]} patterns */
 const restrictImports = (patterns) => ({ 'no-restricted-imports': ['error', { patterns }] });
 
-/** Feature folders (Phase 2: + profiles, preferences – WP-30 §4.14 C; Phase 3: + files, tasks – WP-50). */
+/** Every folder of src/web/features (Phase 2: + profiles, preferences – WP-30 §4.14 C; Phase 3: + files, tasks – WP-50). */
 const FEATURES = [
   'transcript',
   'decisions',
@@ -152,8 +152,25 @@ const FEATURES = [
   // WP-160: scheduled sessions (dialog "Schedules").
   'schedules',
 ];
-/** Every feature except the given ones (a feature group may import its own members). */
-const otherFeatures = (/** @type {string[]} */ own) => FEATURES.filter((f) => !own.includes(f));
+/** Features that may import each other: decisions ↔ composer both belong to WP-16. */
+const FEATURE_GROUPS = [['decisions', 'composer']];
+/** The group of a feature (at least itself). */
+const groupOf = (/** @type {string} */ feature) =>
+  FEATURE_GROUPS.find((group) => group.includes(feature)) ?? [feature];
+/**
+ * One block per entry of FEATURES (WP-167): a new feature gets its boundaries with its entry there.
+ * The blocks of the tests come after those of the code and leave out `noStoreWriters`.
+ */
+const featureBoundaries = (/** @type {boolean} */ tests) =>
+  FEATURES.map((feature) => ({
+    files: [`src/web/features/${feature}/**/*${tests ? '.test' : ''}.{ts,tsx}`],
+    rules: restrictImports([
+      ...webBase,
+      radixOnlyInUi,
+      ...(tests ? [] : [noStoreWriters]),
+      featureBoundary(FEATURES.filter((other) => !groupOf(feature).includes(other))),
+    ]),
+  }));
 
 export default defineConfig([
   globalIgnores([
@@ -226,119 +243,9 @@ export default defineConfig([
     files: ['src/web/i18n/**/*.{ts,tsx}'],
     rules: restrictImports([...webBase, radixOnlyInUi, onlyFeatureDictionaries]),
   },
-  {
-    files: ['src/web/features/transcript/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['transcript'])),
-    ]),
-  },
-  {
-    // decisions ↔ composer both belong to WP-16.
-    files: ['src/web/features/{decisions,composer}/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['decisions', 'composer'])),
-    ]),
-  },
-  {
-    // Phase 2 features (WP-36, WP-38).
-    files: ['src/web/features/profiles/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['profiles'])),
-    ]),
-  },
-  {
-    files: ['src/web/features/preferences/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['preferences'])),
-    ]),
-  },
-  {
-    // Phase 3 features (WP-54, WP-55); the side panel host (shell/side-panel) is core code.
-    files: ['src/web/features/files/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['files'])),
-    ]),
-  },
-  {
-    files: ['src/web/features/tasks/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['tasks'])),
-    ]),
-  },
-  {
-    files: ['src/web/features/terminal/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['terminal'])),
-    ]),
-  },
-  {
-    // WP-160: scheduled sessions.
-    files: ['src/web/features/schedules/**/*.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      noStoreWriters,
-      featureBoundary(otherFeatures(['schedules'])),
-    ]),
-  },
-  {
-    // Feature tests may reset/inspect the store (resetClientStore in afterEach).
-    files: ['src/web/features/transcript/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['transcript']))]),
-  },
-  {
-    files: ['src/web/features/{decisions,composer}/**/*.test.{ts,tsx}'],
-    rules: restrictImports([
-      ...webBase,
-      radixOnlyInUi,
-      featureBoundary(otherFeatures(['decisions', 'composer'])),
-    ]),
-  },
-  {
-    files: ['src/web/features/profiles/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['profiles']))]),
-  },
-  {
-    files: ['src/web/features/preferences/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['preferences']))]),
-  },
-  {
-    files: ['src/web/features/files/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['files']))]),
-  },
-  {
-    files: ['src/web/features/tasks/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['tasks']))]),
-  },
-  {
-    files: ['src/web/features/terminal/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['terminal']))]),
-  },
-  {
-    files: ['src/web/features/schedules/**/*.test.{ts,tsx}'],
-    rules: restrictImports([...webBase, radixOnlyInUi, featureBoundary(otherFeatures(['schedules']))]),
-  },
+  ...featureBoundaries(false),
+  // Feature tests may reset/inspect the store (resetClientStore in afterEach).
+  ...featureBoundaries(true),
   {
     files: ['src/server/**/*.ts'],
     rules: restrictImports([noWebInServer, webOnlyPackages]),

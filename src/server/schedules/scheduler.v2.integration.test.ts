@@ -193,6 +193,28 @@ describe('one-off plans (§2 A)', () => {
     expect(runs(s)).toHaveLength(1);
   });
 
+  it('WP-167: a deferred plan keeps its start when only its name or prompt changes', async () => {
+    const reset = sampleTime(3600 + 7_200);
+    const s = await setup({
+      stores: limitStores(rejected(reset)),
+      schedules: { schedules: [oncePlan()] },
+    });
+    await passAt(s, sampleTime(3600));
+    const deferred = scheduleOf(s)?.deferred;
+    expect(deferred).toMatchObject({ dueAt: sampleTime(3600) });
+    await s.advance(HOUR);
+    await s.h.cmd({
+      name: 'schedule.save',
+      schedule: input({ id: PLAN_ID, name: 'Renamed', prompt: 'New prompt', once: ONCE }),
+    });
+    await s.advance(SCHEDULE_TICK_MS);
+    expect(scheduleOf(s)).toMatchObject({ name: 'Renamed', completedAt: null, deferred });
+    expect(runs(s).map((r) => r.outcome)).toEqual(['deferred']);
+    await passAt(s, sampleTime(3600 + 7_200 + 120));
+    expect(runs(s).map((r) => r.outcome)).toEqual(['deferred', 'started']);
+    expect(JSON.stringify(s.h.session(onlyEntry(s)).sent)).toContain('New prompt');
+  });
+
   it('a limit defers it again and again (never skipped); after the last reset it runs and is done', async () => {
     // The reset lies beyond the fallback recurrence's next time: a recurring plan would skip.
     const s = await setup({

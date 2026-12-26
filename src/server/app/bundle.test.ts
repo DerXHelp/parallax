@@ -26,7 +26,7 @@ async function bundle(input: { entry: string } | { contents: string }, updateTes
     bundle: true,
     platform: 'node',
     format: 'esm',
-    target: 'node24',
+    target: 'node26',
     packages: 'external',
     alias: { '@shared': path.join(repoRoot, 'src', 'shared') },
     tsconfig: 'src/server/tsconfig.json',

@@ -91,6 +91,8 @@ export const en = {
     session: {
       loading: 'Loading session…',
       notFound: 'This session no longer exists.',
+      /** WP-167: the session's computer is no longer coupled (e.g. an old link or a reloaded window). */
+      hostUnknown: 'The computer of this session is no longer coupled.',
       backToOverview: 'Back to overview',
       /** WP-164: a session of a project the presentation mode hides (no name). */
       hidden: 'Hidden while presenting.',
@@ -104,7 +106,6 @@ export const en = {
       sessionId: 'Session ID',
       profile: 'Profile',
       context: 'Context',
-      contextTokens: '{used} of {max} tokens · {source}',
       contextSource: { sdk: 'measured', estimate: 'estimated' },
       /** WP-63 §1.4: the bar runs up to the autocompact; the color is the share of the model window. */
       contextUntilCompact:
@@ -193,6 +194,12 @@ export const en = {
       help: 'Show keyboard shortcuts',
       selectSession: 'Select session 1–9 in the sidebar',
       empty: 'No shortcuts registered.',
+      sections: {
+        everyday: 'Everyday',
+        decisions: 'Answers and plan review',
+        window: 'Session and window',
+        zoom: 'Zoom',
+      },
       zoomWheel: 'Zoom in or out',
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',

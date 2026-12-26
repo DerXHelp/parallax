@@ -79,14 +79,14 @@ export const DiffView = memo(function DiffView({
                   <>
                     {showOldLines ? (
                       <td
-                        className="text-muted-foreground/70 w-px border-r px-1.5 text-right text-2xs select-none"
+                        className="text-muted-foreground w-px border-r px-1.5 text-right text-2xs select-none"
                         title={row.oldLine === null ? undefined : labels.oldLine(row.oldLine)}
                       >
                         {row.oldLine}
                       </td>
                     ) : null}
                     <td
-                      className="text-muted-foreground/70 w-px border-r px-1.5 text-right text-2xs select-none"
+                      className="text-muted-foreground w-px border-r px-1.5 text-right text-2xs select-none"
                       title={row.newLine === null ? undefined : labels.newLine(row.newLine)}
                     >
                       {row.newLine}

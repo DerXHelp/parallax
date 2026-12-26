@@ -2,10 +2,10 @@ import { sessionAfterLeaving, type OrderedSession } from '@web/lib/session-order
 import { selectSummary, type SummaryEntry } from '@web/state/hooks';
 import { getSelectedSession, setSelectedSession } from '@web/state/selection';
 import { clientStore } from '@web/state/store';
-import { focusSessionInput } from '../NewSessionForm';
+import { focusSession } from '../composer-focus';
 import { useShellRequestHandler } from '../requests';
 import { walkthroughAfterExit } from '../walkthrough/driver';
-import { archiveSession } from './session-actions';
+import { archiveSession } from './session-archive';
 
 /**
  * WP-142: `/exit` of the composer (shell request `session.exit`) – the session is done. It is
@@ -37,5 +37,5 @@ function moveOn(leaving: string, next: string | null): void {
   const summary = selectSummary(clientStore.getState(), next);
   const target = summary !== null && !summary.archived ? next : null;
   setSelectedSession(target);
-  if (target !== null) focusSessionInput(target);
+  if (target !== null) focusSession(target);
 }

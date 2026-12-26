@@ -139,7 +139,7 @@ describe('"Schedules…" in the settings menu', () => {
     act(() => {
       setLanguage('de');
     });
-    expect(within(menu).queryByRole('menuitem', { name: 'Pläne…' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Zeitpläne…' })).toBeNull();
   });
 
   it('German', async () => {
@@ -148,7 +148,7 @@ describe('"Schedules…" in the settings menu', () => {
     act(() => {
       setLanguage('de');
     });
-    expect(within(menu).getByRole('menuitem', { name: 'Pläne…' })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Zeitpläne…' })).toBeTruthy();
   });
 });
 

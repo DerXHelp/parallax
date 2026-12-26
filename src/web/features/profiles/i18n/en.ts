@@ -29,6 +29,10 @@ export const en = {
     save: 'Save',
     saving: 'Saving…',
     saveBlocked: 'A profile with errors cannot be saved – fix them first.',
+    /** WP-167: the profile was changed elsewhere since the editor loaded it. */
+    changedHint: 'Reload shows the new state and drops your changes. Save anyway replaces it with yours.',
+    reload: 'Reload',
+    saveAnyway: 'Save anyway',
     discardNew: 'Discard',
     setDefault: 'Make default',
     isDefault: 'Default profile',

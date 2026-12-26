@@ -512,7 +512,15 @@ export const commandSchema = z.discriminatedUnion('name', [
   /** enabled: send "continue" at rateLimitedUntil (now if past); false: cancel (ADR-112). */
   z.object({ name: z.literal('session.continueAfterLimit'), entryId: entryIdSchema, enabled: z.boolean() }),
   z.object({ name: z.literal('profile.get'), profileId: profileIdSchema }),
-  z.object({ name: z.literal('profile.save'), profile: profileInputSchema }),
+  /**
+   * WP-167: `expectedUpdatedAt` = `updatedAt` of the profile the editor started from; another state on the
+   * server answers PROFILE_CHANGED and writes nothing. Without it the save always wins.
+   */
+  z.object({
+    name: z.literal('profile.save'),
+    profile: profileInputSchema,
+    expectedUpdatedAt: isoDateTimeSchema.optional(),
+  }),
   z.object({ name: z.literal('profile.delete'), profileId: profileIdSchema }),
   z.object({ name: z.literal('profile.setDefault'), profileId: profileIdSchema }),
   z.object({ name: z.literal('profile.test'), profileId: profileIdSchema }),

@@ -1,16 +1,16 @@
 import { ArrowUpIcon, XIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
-import type { SessionSummary, TranscriptItem, TurnSummary } from '@shared/model';
+import type { TranscriptItem, TurnSummary } from '@shared/model';
 import type { SessionViewState } from '@shared/sync';
 import { useI18n } from '@web/i18n';
 import { shortPath } from '@web/lib/path-display';
 import { useShellRequestHandler } from '@web/shell/requests';
 import { useSessionPaths } from '@web/state/host-platform';
-import { useSessionSelector, useSummarySelector } from '@web/state/hooks';
+import { useSessionSelector } from '@web/state/hooks';
 import { Button } from '@web/ui/button';
 import { IconButton } from '@web/ui/icon-button';
 import { useTranscriptSettings } from '../context';
-import { sinceFacts } from '../lib/since';
+import { sinceFacts, type SinceOpened } from '../lib/since';
 import { useSessionCwd } from '../state/tasks';
 import { ToolFileLink } from './ToolFileLink';
 
@@ -19,7 +19,6 @@ const FILES_SHOWN = 5;
 
 const EMPTY_ITEMS: readonly TranscriptItem[] = Object.freeze([]);
 const selectItems = (view: SessionViewState): readonly TranscriptItem[] => view.items;
-const selectTurnSummary = (summary: SessionSummary): TurnSummary | null => summary.turnSummary;
 
 /**
  * WP-159 (walk-through, §3.7 "Ankommen"): the shell request `transcript.revealSinceLastVisit` of this
@@ -69,26 +68,32 @@ export function useRevealSinceLastVisit({
  * one turn happened after `since` (the session's `lastSeenAt` when the transcript opened) – turns,
  * changed files (file links, at most 5 + "and n more"), answered and open decisions, the cost of
  * those turns (API-key profiles only, like the turn footer), the last turn summary and "To the first
- * new message". Computed from the loaded items (`lib/since.ts`).
+ * new message". Computed from the loaded items (`lib/since.ts`). WP-167: only what was there when the
+ * transcript opened (`opened`, `turnSummary` held by the view); the card stands above the list and takes
+ * its own place, so it never covers text.
  */
 export function SinceLastVisit({
   sessionKey,
   since,
+  opened,
+  turnSummary,
   onJump,
   onClose,
 }: {
   sessionKey: string;
   since: string;
+  opened: SinceOpened;
+  /** The last turn's summary when the transcript opened. */
+  turnSummary: TurnSummary | null;
   onJump: (itemId: string) => void;
   onClose: () => void;
 }) {
   const { t, format } = useI18n();
   const items = useSessionSelector(sessionKey, selectItems, EMPTY_ITEMS);
-  const turnSummary = useSummarySelector(sessionKey, selectTurnSummary, null);
   const cwd = useSessionCwd(sessionKey);
   const settings = useTranscriptSettings();
   const rules = useSessionPaths(sessionKey);
-  const facts = useMemo(() => sinceFacts(items, since, rules), [items, since, rules]);
+  const facts = useMemo(() => sinceFacts(items, since, rules, opened), [items, since, rules, opened]);
   if (facts === null) return null;
   const summary =
     turnSummary !== null && Date.parse(turnSummary.at) > Date.parse(since) ? turnSummary.text : null;
@@ -100,7 +105,7 @@ export function SinceLastVisit({
       aria-labelledby={`since-${sessionKey}`}
       // WP-159: the walk-through focuses the card when it has no jump.
       tabIndex={-1}
-      className="bg-card focus-visible:ring-ring/60 absolute inset-x-4 top-2 z-10 mx-auto grid max-w-3xl gap-1.5 rounded-md border px-3 py-2 text-xs shadow-md outline-none focus-visible:ring-2"
+      className="bg-card focus-visible:ring-ring/60 mx-auto mt-2 mb-1 grid max-h-[50%] w-[calc(100%-2rem)] max-w-[54rem] shrink-0 gap-1.5 overflow-y-auto rounded-md border px-3 py-2 text-xs outline-none focus-visible:ring-2"
     >
       <div className="flex items-center gap-2">
         <h2 id={`since-${sessionKey}`} className="font-semibold">

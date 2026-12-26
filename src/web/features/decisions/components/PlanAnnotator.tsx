@@ -10,7 +10,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { LIMITS } from '@shared/common';
+import { createPortal } from 'react-dom';
+import { LIMITS, type DecisionId } from '@shared/common';
 import type { PlanAnnotation, PlanAnnotationKind } from '@shared/model';
 import { useT } from '@web/i18n';
 import { cn } from '@web/lib/cn';
@@ -31,21 +32,23 @@ import { useSidePanelWide } from '@web/shell/side-panel/state';
 import { useFeatureSlots } from '@web/shell/slots';
 import { useSessionFeature } from '@web/state/hosts';
 import { Button } from '@web/ui/button';
+import {
+  applyAnnotationDraft,
+  canSaveDraft,
+  isDraftDirty,
+  type AnnotationDraft,
+} from '../lib/annotation-draft';
 import { setHighlights, supportsHighlights, type HighlightRanges } from '../lib/highlights';
 import { usePlanChanges, type PlanReveal } from '../lib/plan-changes';
 import type { PlanLabel } from '../lib/plan-labels';
 import { usePlanNavigation } from '../lib/plan-navigation';
 import type { FindingMark } from '../lib/plan-review';
 import { PLAN_KEYS, PlanShortcutScope } from '../lib/plan-shortcuts';
+import { PlanToolbarPlace, TOOL_LABEL } from '../lib/plan-toolbar';
 import { useHighlightChanges } from '../state/bar-store';
+import { useDecisionDraft } from '../state/decision-drafts';
 import { BlockMenu, SelectionToolbar } from './annotation-menus';
-import {
-  AnnotationEditor,
-  AnnotationNote,
-  canSaveDraft,
-  isDraftDirty,
-  type AnnotationDraft,
-} from './annotation-parts';
+import { AnnotationEditor, AnnotationNote } from './annotation-parts';
 import { ChangeMark, HighlightChangesToggle, RemovedPassages, RemovedWords } from './plan-changes';
 import { PlanCheckpointsBlock } from './plan-checkpoints';
 import { FoldedSection, PlanOutlineNav, SectionFoldButton } from './plan-outline';
@@ -157,6 +160,8 @@ function anchorOf(anchor: Anchor): Anchor {
 
 export interface PlanAnnotatorProps {
   sessionKey: string;
+  /** WP-167: the open decision – its open editor survives the view (state/decision-drafts.ts); null = read-only. */
+  decisionId?: DecisionId | null;
   text: string;
   annotations: readonly PlanAnnotation[];
   /** null = read-only. */
@@ -164,7 +169,7 @@ export interface PlanAnnotatorProps {
   /** Right side of the bar (the plan tab's "Keep planning"). */
   actions?: ReactNode;
   /** Shown in the bar when there are no annotations (editable: how to make one). */
-  emptyHint?: ReactNode;
+  emptyHint?: string;
   /** The bar sticks to the top of the scrolling panel. */
   stickyBar?: boolean;
   /** WP-140 §2: the previous version (bars, removed passages, "Highlight changes"); null = none. */
@@ -181,6 +186,7 @@ export interface PlanAnnotatorProps {
 
 export function PlanAnnotator({
   sessionKey,
+  decisionId = null,
   text,
   annotations,
   onChange,
@@ -202,10 +208,13 @@ export function PlanAnnotator({
   const highlightChanges = useHighlightChanges() && changes !== null;
   const blocks = useMemo(() => changes?.newBlocks ?? splitPlanBlocks(text), [changes, text]);
   const sorted = useMemo(() => sortAnnotations(text, annotations, blocks), [annotations, blocks, text]);
-  const [draft, setDraft] = useState<AnnotationDraft | null>(null);
+  const [draft, setDraft] = useDecisionDraft(sessionKey, decisionId, 'planComment');
+  /** The user opened an editor in this view: it takes the focus (one that only shows again does not). */
+  const focusNewEditor = useRef(false);
   const [selected, setSelected] = useState<Selected | null>(null);
   // WP-140 §4: the passage the label menu of the toolbar was opened for (kept while it is open).
   const [labelFor, setLabelFor] = useState<Selected | null>(null);
+  const toolbarPlace = useContext(PlanToolbarPlace);
   const [active, setActive] = useState<string | null>(null);
   const editable = onChange !== null;
   const full = annotations.length >= LIMITS.planAnnotations;
@@ -431,10 +440,11 @@ export function PlanAnnotator({
         focusEditor();
         return false;
       }
+      focusNewEditor.current = true;
       setDraft(next);
       return true;
     },
-    [draft, focusEditor],
+    [draft, focusEditor, setDraft],
   );
 
   /**
@@ -505,30 +515,9 @@ export function PlanAnnotator({
 
   const saveDraft = () => {
     if (draft === null || onChange === null || !canSaveDraft(draft)) return;
-    const comment = draft.text.trim();
-    const replacement = draft.kind === 'replace' ? draft.replacement.trim() : '';
-    if (draft.id === null) {
-      const annotation: PlanAnnotation = {
-        id: newAnnotationId(),
-        kind: draft.kind,
-        block: draft.block,
-        quote: draft.quote,
-        prefix: draft.prefix,
-        suffix: draft.suffix,
-        comment,
-        replacement,
-        createdAt: new Date().toISOString(),
-      };
-      onChange([...annotations, annotation]);
-      setActive(annotation.id);
-    } else {
-      const id = draft.id;
-      onChange(
-        annotations.map((annotation) =>
-          annotation.id === id ? { ...annotation, comment, replacement } : annotation,
-        ),
-      );
-    }
+    const saved = applyAnnotationDraft(annotations, draft);
+    onChange(saved.annotations);
+    if (draft.id === null) setActive(saved.id);
     closeDraft(draft.block);
   };
 
@@ -688,6 +677,7 @@ export function PlanAnnotator({
       // A new draft is a new editor (it focuses its field when it opens).
       key={`${open.id ?? 'new'}|${open.kind}|${open.quote}|${open.initial.text}`}
       draft={open}
+      focusRequestRef={focusNewEditor}
       onChange={setDraft}
       onSave={saveDraft}
       onCancel={() => {
@@ -698,76 +688,99 @@ export function PlanAnnotator({
   // The toolbar stays while its label menu is open (the click there may end the selection).
   const toolbarFor = selected ?? labelFor;
 
+  const bar = showBar ? (
+    <div
+      data-slot="plan-annotation-bar"
+      className={cn(
+        'flex min-h-8 min-w-0 flex-1 items-center gap-x-2',
+        toolbarPlace === undefined && 'flex-wrap gap-y-1',
+      )}
+    >
+      {count > 0 ? (
+        <>
+          <span
+            // In the plan tab the number stands on "Keep planning", too.
+            className={cn('shrink-0 text-xs font-medium', toolbarPlace !== undefined && TOOL_LABEL)}
+            data-slot="plan-annotation-count"
+          >
+            {t('decisions.annotations.count', { count })}
+          </span>
+          <span className={cn('inline-flex', toolbarPlace !== undefined && '@max-md/planhead:hidden')}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6"
+              aria-label={t('decisions.annotations.previous')}
+              title={
+                withShortcuts
+                  ? t('decisions.annotations.withKey', {
+                      label: t('decisions.annotations.previous'),
+                      key: PLAN_KEYS.previous,
+                    })
+                  : t('decisions.annotations.previous')
+              }
+              onClick={() => {
+                jump(-1);
+              }}
+            >
+              <ChevronUpIcon aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6"
+              aria-label={t('decisions.annotations.next')}
+              title={
+                withShortcuts
+                  ? t('decisions.annotations.withKey', {
+                      label: t('decisions.annotations.next'),
+                      key: PLAN_KEYS.next,
+                    })
+                  : t('decisions.annotations.next')
+              }
+              onClick={() => {
+                jump(1);
+              }}
+            >
+              <ChevronDownIcon aria-hidden />
+            </Button>
+          </span>
+        </>
+      ) : (
+        // Wraps the buttons to the next line rather than squeezing into a narrow column.
+        <span
+          className={cn(
+            'text-muted-foreground flex-1 text-xs',
+            toolbarPlace === undefined ? 'min-w-48' : 'min-w-0 truncate',
+          )}
+          title={toolbarPlace === undefined ? undefined : emptyHint}
+        >
+          {emptyHint}
+        </span>
+      )}
+      {count > 0 || emptyHint === undefined ? <span className="flex-1" /> : null}
+      {changes === null ? null : <HighlightChangesToggle />}
+      {actions}
+    </div>
+  ) : null;
+  // WP-167: in the plan tab the bar goes into the header's row of tools, only the outline stays here.
+  const inlineBar = showBar && toolbarPlace === undefined;
+
   const main = (
     <div className="min-w-0">
-      {showBar || hasOutline ? (
+      {toolbarPlace === null || toolbarPlace === undefined ? null : createPortal(bar, toolbarPlace)}
+      {inlineBar || hasOutline ? (
         <div
           data-slot="plan-annotator-top"
           className={cn(
             'mb-3 grid gap-1.5 border-b pb-2',
-            stickyBar && 'bg-background/95 sticky top-0 z-10 -mx-4 -mt-3 px-4 pt-2 backdrop-blur',
+            // -top-3: the scroll container's padding counts for `sticky`.
+            stickyBar && 'bg-background/95 sticky -top-3 z-10 -mx-4 -mt-3 px-4 pt-2 backdrop-blur',
+            // Wide tab: the outline is the column at the left.
+            !inlineBar && sidebar && '@2xl/plan:hidden',
           )}
         >
-          {showBar ? (
-            <div
-              data-slot="plan-annotation-bar"
-              className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1"
-            >
-              {count > 0 ? (
-                <>
-                  <span className="text-xs font-medium" data-slot="plan-annotation-count">
-                    {t('decisions.annotations.count', { count })}
-                  </span>
-                  <span className="inline-flex">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-6"
-                      aria-label={t('decisions.annotations.previous')}
-                      title={
-                        withShortcuts
-                          ? t('decisions.annotations.withKey', {
-                              label: t('decisions.annotations.previous'),
-                              key: PLAN_KEYS.previous,
-                            })
-                          : t('decisions.annotations.previous')
-                      }
-                      onClick={() => {
-                        jump(-1);
-                      }}
-                    >
-                      <ChevronUpIcon aria-hidden />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-6"
-                      aria-label={t('decisions.annotations.next')}
-                      title={
-                        withShortcuts
-                          ? t('decisions.annotations.withKey', {
-                              label: t('decisions.annotations.next'),
-                              key: PLAN_KEYS.next,
-                            })
-                          : t('decisions.annotations.next')
-                      }
-                      onClick={() => {
-                        jump(1);
-                      }}
-                    >
-                      <ChevronDownIcon aria-hidden />
-                    </Button>
-                  </span>
-                </>
-              ) : (
-                // Wraps the buttons to the next line rather than squeezing into a narrow column.
-                <span className="text-muted-foreground min-w-48 flex-1 text-xs">{emptyHint}</span>
-              )}
-              {count > 0 || emptyHint === undefined ? <span className="flex-1" /> : null}
-              {changes === null ? null : <HighlightChangesToggle />}
-              {actions}
-            </div>
-          ) : null}
+          {toolbarPlace === undefined ? bar : null}
           {outline !== null && hasOutline ? (
             <PlanOutlineNav
               outline={outline}

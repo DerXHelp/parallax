@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ErrorPayload } from '@shared/errors';
 import { liveWorktree, type ReviewComment } from '@shared/model';
 import { useI18n } from '@web/i18n';
@@ -14,11 +14,12 @@ import { FileList } from './components/FileList';
 import { CommitBox, GitActions } from './components/GitBar';
 import { GitError } from './components/GitError';
 import { SendBar } from './components/SendBar';
+import { commitOffer, NO_OFFER } from './lib/commit';
 import { commentLocation } from './lib/feedback';
-import { openReviewDraft, useReviewDraft } from './state/draft';
+import { openReviewDraft, useReviewDraft, type ReviewDraft } from './state/draft';
 import { useChangesData } from './state/git';
 import { useReviewComments } from './state/review';
-import { clearSelection, setChangesScope, setOnlySessionFiles, useChangesView } from './state/view';
+import { setChangesScope, setOnlySessionFiles, useChangesView } from './state/view';
 
 /**
  * Slot `ChangesPanel` (WP-113; WP-110 §3.4/§3.5, ADR-252…254): the side panel tab "Changes" of a
@@ -34,11 +35,25 @@ interface Outcome {
   error?: ErrorPayload;
 }
 
-/** Comments on files the list does not show (another scope, the filter, or a file without changes now). */
-function OtherComments({ sessionKey, comments }: { sessionKey: string; comments: readonly ReviewComment[] }) {
+/**
+ * Comments on files the list does not show (another scope, the filter, or a file without changes now),
+ * and the open editor when its place is gone (`orphan`, WP-167).
+ */
+function OtherComments({
+  sessionKey,
+  comments,
+  draft,
+  orphan,
+  onClosed,
+}: {
+  sessionKey: string;
+  comments: readonly ReviewComment[];
+  draft: ReviewDraft | null;
+  orphan: ReviewDraft | null;
+  onClosed: () => void;
+}) {
   const { t } = useI18n();
-  const draft = useReviewDraft(sessionKey);
-  if (comments.length === 0) return null;
+  if (comments.length === 0 && orphan === null) return null;
   return (
     <section data-slot="changes-other-comments" aria-label={t('changes.comments.others')} className="py-2">
       <h3 className="text-muted-foreground px-3 text-2xs font-medium">{t('changes.comments.others')}</h3>
@@ -50,7 +65,7 @@ function OtherComments({ sessionKey, comments }: { sessionKey: string; comments:
             draft={draft}
             comment={comment}
             location={commentLocation(comment)}
-            onClosed={() => undefined}
+            onClosed={onClosed}
           />
         ) : (
           <CommentNote
@@ -70,7 +85,55 @@ function OtherComments({ sessionKey, comments }: { sessionKey: string; comments:
           />
         ),
       )}
+      {orphan === null ? null : (
+        <CommentEditor
+          key="orphan"
+          sessionKey={sessionKey}
+          draft={orphan}
+          comment={null}
+          location={
+            orphan.target.kind === 'new'
+              ? commentLocation({ path: orphan.target.path, ...orphan.target.anchor })
+              : orphan.target.path
+          }
+          onClosed={onClosed}
+        />
+      )}
     </section>
+  );
+}
+
+/** Uncommitted files the list leaves out, with the way to them (WP-167). */
+function HiddenChanges({
+  count,
+  filtered,
+  onShowAll,
+}: {
+  count: number;
+  /** The filter "only files of this session" hides them (else the compared scope does). */
+  filtered: boolean;
+  /** null = this view already shows everything it can. */
+  onShowAll: (() => void) | null;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      className="text-muted-foreground flex flex-wrap items-center gap-x-2 px-3 py-1.5 text-xs"
+      data-slot="changes-hidden"
+    >
+      <span>{t(filtered ? 'changes.files.hiddenFilter' : 'changes.files.hiddenView', { count })}</span>
+      {onShowAll === null ? null : (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          data-action="changes-show-all"
+          onClick={onShowAll}
+        >
+          {t('changes.files.showAll')}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -88,20 +151,53 @@ function ChangesContent({ sessionKey }: { sessionKey: string }) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const { status, diff, refresh } = data;
 
-  const committable = useMemo(
-    () => new Set(status?.isRepo === true ? status.files.map((file) => file.path) : []),
-    [status],
+  const scroll = useRef<HTMLDivElement>(null);
+  const focusList = () => {
+    scroll.current?.focus({ preventScroll: true });
+  };
+
+  const offer = useMemo(
+    () =>
+      status?.isRepo === true && diff !== null
+        ? commitOffer(status.files, diff.files, view.selected, {
+            partial: status.truncated || diff.truncated,
+            uncommitted: view.scope === 'uncommitted',
+          })
+        : NO_OFFER,
+    [status, diff, view.selected, view.scope],
   );
-  // Only files that can still be committed stay picked (after a commit or a refresh).
-  const selected = useMemo(
-    () => view.selected.filter((path) => committable.has(path)),
-    [view.selected, committable],
-  );
+  const committable = useMemo(() => new Set(offer.files.map((file) => file.path)), [offer.files]);
   const listed = useMemo(() => new Set(diff?.files.map((file) => file.path) ?? []), [diff]);
   const others = useMemo(
     () => (diff === null ? [] : comments.filter((comment) => !listed.has(comment.path))),
     [comments, diff, listed],
   );
+
+  const draft = useReviewDraft(sessionKey);
+  // The place of the open editor is gone: its file is not listed, or the edited comment was deleted.
+  const orphaned =
+    draft !== null &&
+    (draft.target.kind === 'new'
+      ? !listed.has(draft.target.path)
+      : !comments.some((comment) => draft.target.kind === 'edit' && comment.id === draft.target.commentId));
+
+  const showAll =
+    onlySessionFiles || view.scope !== 'uncommitted'
+      ? () => {
+          setOnlySessionFiles(sessionKey, false);
+          // Without the filter in the way, the scope hides them.
+          if (!onlySessionFiles || view.scope === 'staged') setChangesScope(sessionKey, 'uncommitted');
+          focusList();
+        }
+      : null;
+  const hiddenChanges =
+    offer.hidden === 0 ? null : (
+      <HiddenChanges
+        count={offer.hidden}
+        filtered={onlySessionFiles && view.scope !== 'staged'}
+        onShowAll={showAll}
+      />
+    );
 
   const result = {
     onDone: (message: string) => {
@@ -151,7 +247,12 @@ function ChangesContent({ sessionKey }: { sessionKey: string }) {
           </>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto" data-slot="changes-scroll">
+      <div
+        ref={scroll}
+        tabIndex={-1}
+        className="min-h-0 flex-1 overflow-auto outline-none"
+        data-slot="changes-scroll"
+      >
         <div className="grid gap-2 px-3 pt-2 empty:hidden">
           {outcome?.kind === 'error' && outcome.error !== undefined ? (
             <GitError
@@ -220,9 +321,15 @@ function ChangesContent({ sessionKey }: { sessionKey: string }) {
         {diff === null || notRepo ? null : (
           <>
             {diff.files.length === 0 ? (
-              <p className="text-muted-foreground p-3 text-sm" data-slot="changes-empty">
-                {t(`changes.files.empty.${view.scope}`)}
-              </p>
+              <div data-slot="changes-empty">
+                {/* "Everything is committed" would be wrong while the filter hides changes. */}
+                {hiddenChanges === null || view.scope === 'staged' ? (
+                  <p className="text-muted-foreground p-3 text-sm">
+                    {t(`changes.files.empty.${view.scope}`)}
+                  </p>
+                ) : null}
+                {hiddenChanges}
+              </div>
             ) : (
               <>
                 <p className="text-muted-foreground px-3 pt-2 pb-1 text-2xs" data-slot="changes-count">
@@ -237,6 +344,7 @@ function ChangesContent({ sessionKey }: { sessionKey: string }) {
                   comments={comments}
                   committable={committable}
                 />
+                {hiddenChanges}
               </>
             )}
             {diff.truncated ? (
@@ -244,23 +352,22 @@ function ChangesContent({ sessionKey }: { sessionKey: string }) {
                 {t('changes.files.truncated', { count: diff.files.length })}
               </p>
             ) : null}
-            <OtherComments sessionKey={sessionKey} comments={others} />
+            <OtherComments
+              sessionKey={sessionKey}
+              comments={others}
+              draft={draft}
+              orphan={orphaned ? draft : null}
+              onClosed={focusList}
+            />
           </>
         )}
       </div>
-      {notRepo || status === null ? null : (
+      {/* Nothing to send and nothing to commit: no empty controls (WP-167). */}
+      {notRepo || status === null || (status.files.length === 0 && comments.length === 0) ? null : (
         <div className="shrink-0">
           <SendBar sessionKey={sessionKey} comments={comments} />
           <div className="border-t">
-            <CommitBox
-              sessionKey={sessionKey}
-              status={status}
-              selected={selected}
-              onClearSelection={() => {
-                clearSelection(sessionKey);
-              }}
-              {...result}
-            />
+            <CommitBox sessionKey={sessionKey} status={status} offer={offer} {...result} />
           </div>
         </div>
       )}

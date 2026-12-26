@@ -6,7 +6,9 @@
  *    with them – install.cmd passes none, so an old Node can still print which version it needs.
  * 2. Started from a package (no `--install-root`) with an installation in the root: hand-over to
  *    the installed version (`<root>\start.mjs --install <this package>`), which checks the package
- *    with its own code and keys (§7). Only the first installation trusts the downloaded installer.
+ *    with its own code and keys (§7). Only the first installation trusts the downloaded installer –
+ *    and the repair of a damaged one (WP-167): an installed version whose files or start.mjs do not
+ *    match its release.json cannot take over, so this package installs itself.
  * 3. One installer per root at a time (pipe lock `install`), then install, `--use` or `--uninstall`.
  *
  * Exit codes: 0 = done, 2 = bad option, else 1. Messages are English like the launcher's.
@@ -25,6 +27,7 @@ import { isOnPath } from './command';
 import {
   checkNodeVersion,
   installPackage,
+  installedProblem,
   useVersion,
   type InstallDeps,
   type InstallResult,
@@ -169,6 +172,7 @@ async function act(args: InstallerArgs, root: string, deps: InstallerCliDeps): P
           root,
           ...(args.sdkTarball === null ? {} : { sdkTarball: args.sdkTarball }),
           ...(args.registry === null ? {} : { registry: args.registry }),
+          allowDowngrade: args.allowDowngrade,
           ...(deps.keys === undefined ? {} : { keys: deps.keys }),
           ...(deps.nodeVersion === undefined ? {} : { nodeVersion: deps.nodeVersion }),
         },
@@ -178,7 +182,9 @@ async function act(args: InstallerArgs, root: string, deps: InstallerCliDeps): P
       return 0;
     }
     case 'use': {
-      const result = await useVersion(root, args.action.version, steps);
+      const result = await useVersion(root, args.action.version, steps, {
+        allowDowngrade: args.allowDowngrade,
+      });
       deps.out(
         result.unchanged
           ? `Parallax ${result.version} is the current version already.`
@@ -261,12 +267,22 @@ export async function runInstallerCli(argv: readonly string[], deps: InstallerCl
       } catch (error) {
         deps.out(`Note: ${toError(error).message} - this package repairs the installation.`);
       }
-      const start = path.join(root, START_SCRIPT);
-      if (installed !== null && (await exists(start))) {
+      const problem = installed === null ? null : await installedProblem(root, installed);
+      if (installed !== null && problem === null) {
         deps.out(`Parallax ${installed} is installed in ${root} - it checks and installs this package.`);
-        return await deps.runNode([...PACKAGE_NODE_FLAGS, start, ...handOverArgs(args, deps.ownDir)]);
+        // An installed version as new as this one knows the flag; an older one checks no downgrade.
+        const knowsDowngrade = (compareVersions(installed, own.version) ?? -1) >= 0;
+        const start = path.join(root, START_SCRIPT);
+        return await deps.runNode([
+          ...PACKAGE_NODE_FLAGS,
+          start,
+          ...handOverArgs(args, deps.ownDir, knowsDowngrade),
+        ]);
       }
-      if (args.action.kind !== 'install') {
+      if (installed !== null) {
+        deps.out(`Note: the installed Parallax ${installed} is damaged - this package does the work itself.`);
+        deps.out(`  ${problem ?? ''}`);
+      } else if (args.action.kind !== 'install') {
         deps.fail(`There is no Parallax installation in ${root}.`);
         return 1;
       }

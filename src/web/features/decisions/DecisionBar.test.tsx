@@ -165,7 +165,7 @@ describe('DecisionBar', () => {
     expect(notices()).toEqual([{ text: 'decisions.notices.withdrawn.signal_aborted' }]);
   });
 
-  it('an answer of this window produces no "elsewhere" notice and keeps the focus in the bar', async () => {
+  it('an answer of this window produces no "elsewhere" notice and moves the focus to the next card', async () => {
     const h = renderWithHost((key) => <DecisionBar sessionKey={key('queue')} />, { entries: ['queue'] });
     harness = h;
     const user = userEvent.setup();
@@ -174,7 +174,8 @@ describe('DecisionBar', () => {
       expect(shownCard()?.dataset.decisionKind).toBe('question');
     });
     expect(notices()).toEqual([]);
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Decisions' }));
+    // WP-167: the card itself, never one of its buttons.
+    expect(document.activeElement).toBe(shownCard());
     expect(h.commands('decision.respond')).toHaveLength(1);
   });
 

@@ -17,7 +17,8 @@ import { itemIndex } from './item-index';
  * another conversation (or still not loaded) comes as an excerpt instead: the items around it from
  * `transcript.loadAround`, shown above the list. `itemId: null` (title, plan, turn summary) = only the
  * session, nothing to scroll. With `textQuestionId` (WP-166) the list shows and marks that question itself
- * (`state/show-question.ts`), the row stays unmarked.
+ * (`state/show-question.ts`), the row stays unmarked – unless the question
+ * has no mark to show (WP-167: `markRow`).
  */
 
 export const REVEAL_MARK_MS = 2000;
@@ -90,8 +91,11 @@ export function useReveal({
   hasView: boolean;
   /** The view's current conversation. */
   conversationId: string | null;
-  /** Scrolls the row holding this top-level item (or the question in it) into view. */
-  scrollTo: (itemId: string, textQuestionId: string | null) => void;
+  /**
+   * Scrolls the row holding this top-level item (or the question in it) into view; `markRow` marks the
+   * row after all (a question without a mark).
+   */
+  scrollTo: (itemId: string, textQuestionId: string | null, markRow: () => void) => void;
 }): RevealHandle {
   const [pending, setPending] = useState<Pending | null>(null);
   const [excerpt, setExcerpt] = useState<RevealExcerpt | null>(null);
@@ -129,8 +133,10 @@ export function useReveal({
   );
   const location = useSessionSelector(sessionKey, select, IDLE);
 
-  const scroll = useEffectEvent((itemId: string, textQuestionId: string | null) => {
-    scrollTo(itemId, textQuestionId);
+  const scroll = useEffectEvent((itemId: string, textQuestionId: string | null, n: number) => {
+    scrollTo(itemId, textQuestionId, () => {
+      setPending((current) => (current?.n === n ? { ...current, textQuestionId: null } : current));
+    });
   });
 
   /** Ends request `n` (unless a newer one replaced it). */
@@ -170,7 +176,7 @@ export function useReveal({
     if (location.status === 'found') {
       if (scrolled.current !== n) {
         scrolled.current = n;
-        scroll(location.anchor, pending.textQuestionId);
+        scroll(location.anchor, pending.textQuestionId, n);
       }
       const timer = setTimeout(() => {
         finish(n);

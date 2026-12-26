@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@shared/common';
 import type { HostState } from '@shared/model';
-import { sampleItems, sampleTextQuestion, sampleTime, sampleUuid } from '@shared/samples';
+import { sampleItems, sampleSummary, sampleTextQuestion, sampleTime, sampleUuid } from '@shared/samples';
 import { textQuestionIdOf, type TextQuestion } from '@shared/text-questions';
 import { subscribeOwnActions, type OwnAction } from '@web/shell/own-actions';
 import { registerShellRequestHandler } from '@web/shell/requests';
@@ -504,6 +504,95 @@ describe('card "Questions in text" (WP-159 §3.3)', () => {
     // The number loads earlier items: always asked.
     await user.click(within(region).getByRole('button', { name: 'Show question 2 in the transcript' }));
     expect(revealed).toEqual([ITEM, 'it_not_loaded']);
+  });
+
+  it('WP-167: the same field focused again scrolls nothing; its line, a mark or ↑ does', async () => {
+    let revealed = 0;
+    removers.push(
+      registerShellRequestHandler('revealItem', () => {
+        revealed += 1;
+        return true;
+      }),
+    );
+    await start('idle', [question(1), question(2)]);
+    await card();
+    const user = userEvent.setup();
+    await user.click(field(1));
+    expect(revealed).toBe(1);
+    // Like coming back from another window or program.
+    act(() => {
+      field(1).blur();
+    });
+    await user.click(field(1));
+    expect(revealed).toBe(1);
+    await user.click(line(2));
+    expect(revealed).toBe(2);
+    await user.click(textbox());
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(field(1));
+    expect(revealed).toBe(3);
+  });
+
+  it('WP-167: never folds while the focus is in it – only after the focus left', async () => {
+    const h = await start('idle', [question(1), question(2)]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(field(1));
+    await user.keyboard('half a sen');
+    act(() => {
+      h.host.patchSummary(DEMO_ENTRIES.idle, {
+        status: { ...sampleSummary().status, runState: 'working' },
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    });
+    expect(region.getAttribute('data-expanded')).toBe('true');
+    await user.keyboard('tence{Enter}');
+    expect(document.activeElement).toBe(field(2));
+    expect(region.getAttribute('data-expanded')).toBe('true');
+    await user.click(textbox());
+    expect(region.getAttribute('data-expanded')).toBe('false');
+  });
+
+  it('WP-167: a held Escape from the card does not stop Claude; a fresh one does', async () => {
+    const h = await start('working', [question(1)]);
+    const user = userEvent.setup();
+    await card();
+    act(() => {
+      focusTextQuestion(h.key('working'), null);
+    });
+    expect(document.activeElement).toBe(field(1));
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(textbox());
+    fireEvent.keyDown(textbox(), { key: 'Escape', repeat: true });
+    expect(h.commands('session.interrupt')).toEqual([]);
+    fireEvent.keyDown(textbox(), { key: 'Escape' });
+    expect(h.commands('session.interrupt')).toHaveLength(1);
+  });
+
+  it('WP-167: "Undo" and "Show again" put the focus into the entry that is back', async () => {
+    await start('idle', [question(1), question(2), passage(3)]);
+    const region = await card();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole('button', { name: 'No question – hide question 2' }));
+    await user.click(await within(region).findByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field(2));
+    });
+    expect(within(region).queryByRole('button', { name: 'Undo' })).toBeNull();
+    await user.click(within(region).getByRole('button', { name: 'Delete passage 3' }));
+    await user.click(await within(region).findByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('aria-label')).toMatch(/: Passage 3\.$/);
+    });
+    await user.click(within(region).getByRole('button', { name: 'No question – hide question 1' }));
+    await within(region).findByText('Question 1 hidden.');
+    await user.click(within(await openMenu(user, region)).getByRole('menuitem', { name: 'Hidden (1)' }));
+    await user.click(within(region).getByRole('button', { name: 'Show again' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field(1));
+    });
   });
 
   it('the focus handler opens a collapsed card and focuses the field', async () => {

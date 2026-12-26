@@ -21,7 +21,6 @@ import {
   findBackup,
   pruneBackups,
   readLastBuildId,
-  restoreBackup,
   writeLastBuildId,
   type BackupInfo,
 } from '../store/backup';
@@ -35,6 +34,7 @@ import {
 import {
   PRE_HANDSHAKE_BUDGET_MS,
   UPDATE_LOGS_KEPT,
+  endOldServer,
   failureNotification,
   openUpdateLog,
   restartFailedReason,
@@ -45,6 +45,7 @@ import {
 } from './applyUpdate';
 import { LauncherError, type LauncherErrorReason, type LauncherOptions } from './launcher';
 import type { ReleaseInfo } from './release';
+import { restoreData, restoreJournalSchema } from './restoreJournal';
 
 const ROOT = 'D:\\px-apply\\root';
 const HOME = 'D:\\px-apply\\home';
@@ -274,6 +275,22 @@ function world(w: WorldOptions = {}): World {
       out.state.data = saved;
       return Promise.resolve();
     },
+    journal: {
+      currentStamp: () => Promise.resolve(1),
+      saveTails: (_home, undoDir, restoreDir) => {
+        out.calls.push(`tails ${undoDir} <- ${restoreDir}`);
+        return Promise.resolve();
+      },
+      write: (_home, journal) => {
+        const { stage, undo, restore } = restoreJournalSchema.parse(journal);
+        out.calls.push(`journal ${stage} ${undo} ${String(restore)}`);
+        return Promise.resolve();
+      },
+      clear: () => {
+        out.calls.push('journal clear');
+        return Promise.resolve();
+      },
+    },
     writeLastBuildId: (_home, buildId) => {
       out.calls.push(`last ${buildId}`);
       out.state.lastBuildId = buildId;
@@ -484,10 +501,18 @@ describe('runApplyUpdate – the orchestrator of a version switch (WP-87 §2.2)'
     const w = world();
     expect(await runApplyUpdate(request({ restore: true }), w.deps)).toBe(0);
     const backup = w.calls.indexOf(`backup ${OWN.buildId} -> ${TARGET.buildId}`);
-    expect(w.calls.slice(backup, backup + 3)).toEqual([
+    // WP-167: the journal before the first change, `restored` after the last one, gone after the switch.
+    expect(w.calls.slice(backup, backup + 10)).toEqual([
       `backup ${OWN.buildId} -> ${TARGET.buildId}`,
+      `tails ${HOME}\\backups\\b1 <- ${HOME}\\backups\\found`,
+      'journal restoring b1 found',
       `restore ${HOME}\\backups\\found`,
+      'journal restored b1 found',
       `last ${TARGET.buildId}`,
+      'prune',
+      'marker pending',
+      'switch 1.0.1 (previous 1.0.0)',
+      'journal clear',
     ]);
   });
 
@@ -593,9 +618,11 @@ describe('runApplyUpdate – the orchestrator of a version switch (WP-87 §2.2)'
         'start 1.0.1',
         ...killed,
         'marker failed',
+        'journal restoring b1 null',
+        'restore current 1.0.0',
         `restore ${HOME}\\backups\\b1`,
         `last ${OWN.buildId}`,
-        'restore current 1.0.0',
+        'journal clear',
         'start 1.0.0',
         ...RELEASE_CALLS,
       ]);
@@ -611,6 +638,16 @@ describe('runApplyUpdate – the orchestrator of a version switch (WP-87 §2.2)'
       expect(w.toasts).toEqual([]);
     },
   );
+
+  it('WP-167: the journal cannot be removed after the way back → no server, notification', async () => {
+    const w = world({ starts: [{ fail: 'server_exited', server: 'exited' }] });
+    w.deps.journal.clear = () => Promise.reject(new Error('EBUSY'));
+    expect(await runApplyUpdate(request(), w.deps)).toBe(1);
+    // A server would write data that the next start (journal still there) restores over.
+    expect(w.calls).not.toContain('start 1.0.0');
+    expect(w.calls.slice(-3)).toEqual(['notify', ...RELEASE_CALLS]);
+    expect(w.state.data).toBe('original');
+  });
 
   it('another server of a foreign build answers instead of the new version → way back (port)', async () => {
     const w = world({ starts: [{ existing: '0.8.0+foreign' }] });
@@ -728,7 +765,7 @@ describe('runApplyUpdate with the real backup and switch functions (temp folders
         writeLastBuildId: (dir, buildId) => writeLastBuildId(dir, buildId),
         createBackup: async (dir, change) => (await createBackup(dir, change)).dir,
         restoreBackup: async (dir, backup) => {
-          await restoreBackup(dir, backup);
+          await restoreData(dir, backup);
         },
         pruneBackups: async (dir) => {
           await pruneBackups(dir);
@@ -753,6 +790,44 @@ describe('runApplyUpdate with the real backup and switch functions (temp folders
     expect(marker.backupDir).not.toBeNull();
     // The data of the failed version is kept below the backup (`newer\`).
     expect(await readdir(path.join(marker.backupDir ?? '', 'newer', 'entries'))).toEqual(['en_two']);
+  });
+});
+
+describe('endOldServer (WP-167)', () => {
+  it('ends the children of the hanging server, but not the windows of the user', async () => {
+    const child = (pid: number, name: string, startedAt: Date) => ({ pid, name, parentPid: 4242, startedAt });
+    const killed: string[] = [];
+    const lines: string[] = [];
+    await endOldServer(
+      SERVER_PID,
+      BEFORE_LOCK,
+      [
+        { pid: 11, startedAt: AFTER_LOCK },
+        { pid: 12, startedAt: BEFORE_LOCK },
+      ],
+      (line) => lines.push(line),
+      {
+        children: () =>
+          Promise.resolve({
+            kind: 'ok',
+            processes: [
+              child(10, 'claude.exe', AFTER_LOCK),
+              child(11, 'claude.exe', AFTER_LOCK),
+              // The window with PID 12 ended; this is another process.
+              child(12, 'claude.exe', AFTER_LOCK),
+              child(process.pid, 'node.exe', AFTER_LOCK),
+            ],
+          }),
+        killTree: (pid) => {
+          killed.push(`tree ${String(pid)}`);
+          return Promise.resolve();
+        },
+        startTime: () => Promise.resolve(BEFORE_LOCK),
+        kill: (pid) => killed.push(`process ${String(pid)}`),
+      },
+    );
+    expect(killed).toEqual(['tree 10', 'tree 12', `process ${String(SERVER_PID)}`]);
+    expect(lines.join('\n')).toMatch(/PID 11\) is a window of the user/);
   });
 });
 

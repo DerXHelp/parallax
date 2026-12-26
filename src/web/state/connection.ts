@@ -28,6 +28,7 @@ import { DEFAULT_BACKOFF, backoffDelay, type BackoffOptions } from '@web/lib/bac
 import { newCmdId } from '@web/lib/ids';
 import type { AuthCheckResult } from './auth';
 import { RELOAD_GUARD_MS, getWindowClientId, sessionReloadGuard, type ReloadGuard } from './client-id';
+import { selectSessionHidden } from './presentation';
 import {
   clientStore,
   removeSessions,
@@ -219,14 +220,24 @@ function statusOf(phase: HostPhase, everConnected: boolean): ConnectionStatus {
   return everConnected ? 'reconnecting' : 'connecting';
 }
 
-function presenceOf(state: ClientState, hostId: HostId): PresenceState {
+/**
+ * The session of this computer the window shows. WP-167: not one the presentation mode hides – the pane
+ * shows nothing of it, so the server must not take it for read or keep its notifications back.
+ */
+function viewedEntry(state: ClientState, hostId: HostId): EntryId | null {
   const selected = state.selectedSession === null ? null : parseSessionKey(state.selectedSession);
+  if (selected?.hostId !== hostId) return null;
+  const summary = state.hosts[hostId]?.summaries[selected.entryId];
+  return summary !== undefined && selectSessionHidden(state, hostId, summary) ? null : selected.entryId;
+}
+
+function presenceOf(state: ClientState, hostId: HostId): PresenceState {
   const systemNotifications = state.presence.systemNotifications;
   return {
     focused: state.presence.focused,
     visible: state.presence.visible,
     typing: state.presence.typing,
-    viewingEntryId: selected !== null && selected.hostId === hostId ? selected.entryId : null,
+    viewingEntryId: viewedEntry(state, hostId),
     // WP22-03 (optional field): only when the window reports it.
     ...(systemNotifications === undefined ? {} : { systemNotifications }),
   };
@@ -991,7 +1002,12 @@ export function createHostConnection(options: HostConnectionOptions): ManagedHos
   }
 
   function onStoreChange(state: ClientState, previous: ClientState): void {
-    if (state.presence !== previous.presence || state.selectedSession !== previous.selectedSession) {
+    if (
+      state.presence !== previous.presence ||
+      state.selectedSession !== previous.selectedSession ||
+      // The presentation mode was turned on or off, or the project marked.
+      (state.hosts !== previous.hosts && viewedEntry(state, hostId) !== viewedEntry(previous, hostId))
+    ) {
       schedulePresence();
     }
   }
@@ -1038,7 +1054,7 @@ export function createHostConnection(options: HostConnectionOptions): ManagedHos
 }
 
 // ---------------------------------------------------------------------------------------------
-// Connection manager (n hosts; Phase 1 only 'local')
+// Connection manager: this computer ('local') and the coupled ones (state/remote-hosts.ts)
 // ---------------------------------------------------------------------------------------------
 
 const connections = new Map<HostId, ManagedHostConnection>();

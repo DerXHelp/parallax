@@ -122,7 +122,6 @@ describe('App shell over the memory transport', () => {
     expect(within(nav).getAllByRole('button')).toHaveLength(14);
     for (const label of [
       'Needs permission',
-      'Has a question',
       'Plan ready for review',
       'Waiting to resume',
       'Error',
@@ -130,6 +129,8 @@ describe('App shell over the memory transport', () => {
     ]) {
       expect(within(nav).getByText(label)).toBeTruthy();
     }
+    // The status and the line under the name (WP-167: "Has a question: …").
+    expect(within(nav).getAllByText(/^Has a question/).length).toBeGreaterThan(0);
     // WP-127: the "Waiting" filter button counts them (it replaced "Waiting for you (n)").
     expect(document.querySelector('[data-filter="waiting"]')?.textContent).toBe('Waiting4');
     expect(document.title).toBe('(4) Parallax');

@@ -32,7 +32,7 @@ import {
 } from '@web/state/walkthrough';
 import { focusDecisionWhenReady } from '../decision-focus';
 import { clearSidebarFilter, expandGroups, setArchiveView } from '../navigation/sidebar-view';
-import { focusSessionInput } from '../NewSessionForm';
+import { focusSession } from '../composer-focus';
 import { useOwnActions, type OwnAction } from '../own-actions';
 import { requestShell } from '../requests';
 import { isEditable, useShortcut } from '../shortcuts';
@@ -161,7 +161,7 @@ function arrive(sessionKey: string, reason: WalkthroughReason | null): void {
       );
       return;
     case null:
-      focusSessionInput(sessionKey);
+      focusSession(sessionKey);
   }
 }
 

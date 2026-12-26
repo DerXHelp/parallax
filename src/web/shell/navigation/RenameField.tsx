@@ -6,7 +6,7 @@ import { cn } from '@web/lib/cn';
 import { sessionTitle } from '@web/lib/session-title';
 import { Input } from '@web/ui/input';
 import { finishRename } from './rename';
-import { runSessionCommand } from './session-actions';
+import { runSessionCommand } from './session-commands';
 
 /**
  * The inline title field (sidebar row or header): Enter saves (`session.rename`; empty = `null`,
