@@ -1,6 +1,6 @@
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
-import type { ComponentProps } from 'react';
+import { createContext, useContext, useMemo, useRef, type ComponentProps } from 'react';
 import { cn } from '@web/lib/cn';
 
 const itemClasses =
@@ -9,29 +9,75 @@ const itemClasses =
 const contentClasses =
   'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-lg';
 
+/** The last press with which this menu's own trigger toggled it. */
+interface TriggerPress {
+  record(event: PointerEvent): void;
+  is(event: PointerEvent): boolean;
+}
+
+const TriggerPressContext = createContext<TriggerPress | null>(null);
+
 export function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  const last = useRef<PointerEvent | null>(null);
+  const press = useMemo<TriggerPress>(
+    () => ({
+      record: (event) => {
+        last.current = event;
+      },
+      is: (event) => last.current === event,
+    }),
+    [],
+  );
+  return (
+    <TriggerPressContext value={press}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+    </TriggerPressContext>
+  );
 }
 
 export function DropdownMenuPortal(props: ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />;
 }
 
-export function DropdownMenuTrigger(props: ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+export function DropdownMenuTrigger({
+  onPointerDown,
+  ...props
+}: ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+  const press = useContext(TriggerPressContext);
+  return (
+    <DropdownMenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      onPointerDown={(event) => {
+        onPointerDown?.(event);
+        // The same presses Radix toggles on.
+        if (event.button === 0 && !event.ctrlKey) press?.record(event.nativeEvent);
+      }}
+      {...props}
+    />
+  );
 }
 
+/**
+ * A closed menu stays mounted for its exit animation and still listens for presses outside. The press
+ * on its own trigger that opens it again must not count as one, or the menu closes right away.
+ */
 export function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onPointerDownOutside,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const press = useContext(TriggerPressContext);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(contentClasses, className)}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          if (press?.is(event.detail.originalEvent) === true) event.preventDefault();
+        }}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>

@@ -70,3 +70,23 @@ test('language en/de and theme dark/light (screenshots)', async ({ page }, testI
   await expect(app.session(session.key).card).toContainText('Claude hat eine Frage');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 });
+
+test('a menu opens again while its exit animation still runs (WP-168)', async ({ app }) => {
+  const { page } = app;
+  // Slow the exit animation down, so the second click always meets the closing menu (adopted sheets pass the CSP).
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-duration: 3s !important; }',
+    );
+    document.adoptedStyleSheets.push(sheet);
+  });
+  const menu = page.locator('[data-slot="dropdown-menu-content"]');
+  await app.openSettings();
+  await menu.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await expect(menu).toHaveAttribute('data-state', 'closed');
+  await app.settingsButton().click();
+  await expect(menu).toHaveAttribute('data-state', 'open');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+});

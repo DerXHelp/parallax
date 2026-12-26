@@ -160,8 +160,9 @@ export function parseContextWindow(text: string): number | null {
 export function buildInput(
   draft: ProfileDraft,
   id: ProfileId | null,
-  options: { allowsBypass: boolean },
+  options: { allowsBypass: boolean; rules?: PathRules },
 ): BuiltInput {
+  const windows = (options.rules ?? WIN32_PATHS).flavor === 'win32';
   const problems: DraftProblem[] = [];
   const name = draft.name.trim();
   if (name === '') problems.push({ field: 'name', key: 'profiles.problems.nameRequired' });
@@ -171,7 +172,10 @@ export function buildInput(
 
   const executablePath = draft.executablePath.trim();
   if (draft.executableKind === 'path' && executablePath === '') {
-    problems.push({ field: 'executable', key: 'profiles.problems.executableRequired' });
+    problems.push({
+      field: 'executable',
+      key: windows ? 'profiles.problems.executableRequired' : 'profiles.problems.executableRequiredPosix',
+    });
   }
 
   const configDir = draft.configDir.trim();
@@ -205,12 +209,16 @@ export function buildInput(
       continue;
     }
     // Windows env names are case-insensitive (PATH = Path): one of them would win at the start.
-    const upper = row.key.toUpperCase();
-    if (seen.has(upper)) {
-      problems.push({ field, key: 'profiles.problems.envKeyDuplicate' });
+    // Linux compares exactly (http_proxy and HTTP_PROXY are two variables).
+    const nameKey = windows ? row.key.toUpperCase() : row.key;
+    if (seen.has(nameKey)) {
+      problems.push({
+        field,
+        key: windows ? 'profiles.problems.envKeyDuplicate' : 'profiles.problems.envKeyDuplicatePosix',
+      });
       continue;
     }
-    seen.set(upper, row.id);
+    seen.set(nameKey, row.id);
     env[row.key] = row.value;
   }
 

@@ -147,10 +147,13 @@ export const en = {
     nameRequired: 'Enter a name.',
     tooLong: 'At most {max} characters.',
     executableRequired: 'Enter the path of claude.exe.',
+    /** The same for a profile of a Linux computer. */
+    executableRequiredPosix: 'Enter the path of claude.',
     envTooMany: 'At most {max} variables.',
     envKeyRequired: 'Enter a name for this value.',
     envKeyInvalid: 'Names cannot contain “=” or start with a space.',
     envKeyDuplicate: 'This name is used twice (Windows ignores upper and lower case).',
+    envKeyDuplicatePosix: 'This name is used twice.',
     argsTooMany: 'At most {max} arguments.',
     contextWindow: 'Enter a whole number from {min} to {max}, or leave the field empty.',
     model: 'A model name starts with a letter or digit and has no spaces.',

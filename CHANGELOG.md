@@ -38,6 +38,9 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
   beschädigte Installation (WP-167).
 - Geöffnete Konsolenfenster bleiben beim Beenden des Servers offen (WP-167).
 - Lange Verläufe über gekoppelte Rechner führen nicht mehr zu ständigem Neuverbinden (WP-167).
+- Ein Menü öffnet sich auch dann, wenn du direkt nach dem Schließen wieder auf seinen Knopf klickst (WP-168).
+- Der Profil-Editor prüft Profile eines Linux-Rechners nach dessen Regeln: `http_proxy` und `HTTP_PROXY` dürfen
+  nebeneinander stehen (WP-168).
 
 ## [2.6.0] – 2026-12-19
 

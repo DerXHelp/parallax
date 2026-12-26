@@ -139,11 +139,13 @@ export const de: typeof en = {
     nameRequired: 'Gib einen Namen ein.',
     tooLong: 'Höchstens {max} Zeichen.',
     executableRequired: 'Gib den Pfad zu claude.exe ein.',
+    executableRequiredPosix: 'Gib den Pfad zu claude ein.',
     envTooMany: 'Höchstens {max} Variablen.',
     envKeyRequired: 'Gib einen Namen für diesen Wert ein.',
     envKeyInvalid: 'Namen dürfen kein „=“ enthalten und nicht mit einem Leerzeichen beginnen.',
     envKeyDuplicate:
       'Dieser Name kommt doppelt vor (Windows unterscheidet nicht nach Groß- und Kleinschreibung).',
+    envKeyDuplicatePosix: 'Dieser Name kommt doppelt vor.',
     argsTooMany: 'Höchstens {max} Argumente.',
     contextWindow: 'Gib eine ganze Zahl von {min} bis {max} ein oder lass das Feld leer.',
     model: 'Ein Modellname beginnt mit einem Buchstaben oder einer Ziffer und enthält keine Leerzeichen.',
