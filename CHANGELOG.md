@@ -42,6 +42,14 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 - Der Profil-Editor prüft Profile eines Linux-Rechners nach dessen Regeln: `http_proxy` und `HTTP_PROXY` dürfen
   nebeneinander stehen (WP-168).
 
+### Sicherheit
+- Drei bekannte Lücken in mitgelieferten Paketen sind geschlossen: Über zwei in `ws` konnte eine Gegenstelle den Server
+  überlasten, eine in `hono` war niedrig eingestuft (DEPS-2026-12 §7).
+
+### Hinweise zum Update
+- Parallax nutzt jetzt das Agent SDK 0.3.355 und erwartet Claude Code 2.1.355 oder neuer; ein älteres `claude`
+  meldet Parallax als „zu alt“ – vorher `claude update` ausführen (SDK-0.3.355).
+
 ## [2.6.0] – 2026-12-19
 
 ### Neu

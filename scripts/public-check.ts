@@ -42,7 +42,7 @@ function parseArgs(argv: readonly string[]): Args {
       throw new Error(`public-check: unknown argument "${arg}"`);
     }
   }
-  if (range !== null && range.length === 0)
+  if (range?.length === 0)
     throw new Error('public-check: --refs needs a range (e.g. origin/main..HEAD)');
   return argsSchema.parse({ repo, list, range });
 }

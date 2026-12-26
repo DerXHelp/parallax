@@ -1,8 +1,8 @@
 # SDK-Findings (WP-01: Spike gegen das echte `claude`)
 
-**Stand:** 13.12.2026 · **CLI** 2.1.346 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.341
-(`claudeCodeVersion` 2.1.341) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
-„Nachtrag 13.12.2026 (SDK-0.3.341)“ am Ende; davor „Nachtrag 07.12.2026 (SDK-0.3.335)“, „Nachtrag 02.12.2026
+**Stand:** 26.12.2026 · **CLI** 2.1.358 · **SDK** `@anthropic-ai/claude-agent-sdk` 0.3.355
+(`claudeCodeVersion` 2.1.355) · Fixtures neu aufgezeichnet (außer `interrupt-requesting`), siehe
+„Nachtrag 26.12.2026 (SDK-0.3.355)“ am Ende; davor „Nachtrag 13.12.2026 (SDK-0.3.341)“, „Nachtrag 07.12.2026 (SDK-0.3.335)“, „Nachtrag 02.12.2026
 (SDK-0.3.327)“ und „Nachtrag 11.11.2026 (SDK-0.3.322)“.
 Ursprünglicher Spike: 15.10.2026 · **CLI** 2.1.300 (`C:\Users\<USER>\.local\bin\claude.exe`, Abo-Login
 „Claude Max“) · **SDK** 0.3.296 (`claudeCodeVersion` im SDK-Manifest: 2.1.296) · **Modell** `haiku`
@@ -23,7 +23,7 @@ und **untypisierte Zusatzfelder** (siehe unten).
 
 **Belege:** `szenario#seq` = Datei `test/fixtures/sdk/<szenario>.jsonl`, Event mit dieser `seq`.
 Belege in den Punkten 1–17 (und in Code-Kommentaren, die sie zitieren) meinen die Aufnahme mit CLI
-2.1.300; seit dem 13.12.2026 liegen in `test/fixtures/sdk/` die Aufnahmen mit 2.1.346 (andere `seq`/IDs).
+2.1.300; seit dem 26.12.2026 liegen in `test/fixtures/sdk/` die Aufnahmen mit 2.1.358 (andere `seq`/IDs).
 Frühere Fassungen der Fixtures finden sich in der Git-Historie (2.1.300: `git show 61a7d37:test/fixtures/sdk/<szenario>.jsonl`,
 2.1.322: `git show 32ef790:test/fixtures/sdk/<szenario>.jsonl`, 2.1.337: `git show 56be96f:test/fixtures/sdk/<szenario>.jsonl`).
 Befehlsausgaben sind mit `$` markiert (E-Mail/Org geschwärzt). Aufgezeichnet mit `pnpm record`
@@ -941,3 +941,9 @@ SDK 0.3.335 → **0.3.341**, CLI 2.1.346, Haiku, Abo-Login (`apiKeySource: none`
 | Live-Smoke `live.spec.ts` (6/6) | 1 | – | 0,0093 |
 | Live-Smoke `worktree-findings.spec.ts` (1/1) | 1 | – | 0,0068 |
 | **Summe** | **12** | | **0,2180** |
+
+## Nachtrag 26.12.2026 (SDK-0.3.355)
+
+SDK 0.3.341 → **0.3.355**, CLI 2.1.358, Haiku, Abo-Login. Kein neuer Message-Typ, `unknownCounts` leer; neue Felder,
+Verhalten und Kosten: `docs/wp/SDK-0.3.355.md` §3–5. Ein in der laufenden Session nachgereichter In-Process-MCP-Server
+(`setMcpServers`) ist sofort nutzbar, und `permission_policy: 'always_ask'` fragt auch im Auto-Modus nach.

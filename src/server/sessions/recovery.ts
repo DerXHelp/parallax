@@ -54,7 +54,7 @@ export function interruptedToolCalls(items: readonly TranscriptItem[]): ToolCall
       ...item,
       status: 'interrupted',
       decision:
-        item.decision !== null && item.decision.outcome === null
+        item.decision?.outcome === null
           ? { ...item.decision, outcome: { type: 'expired' } }
           : item.decision,
     });

@@ -52,8 +52,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-13T15:28:03.390Z",
-      "durationMs": 3370
+      "endedAt": "2026-12-26T15:46:24.398Z",
+      "durationMs": 3395
     },
     "errorCode": null,
     "openTextQuestions": 0

@@ -140,7 +140,7 @@ async function decodeWithWasm(
   const size = format === 'jpeg' ? jpeg : format === 'webp' ? webpSize(bytes) : avifSize(bytes);
   if (size === null || size.width === 0 || size.height === 0) return { kind: 'damaged', reason: 'header' };
   if (!fits(size, limits)) return { kind: 'too_large', width: size.width, height: size.height };
-  if (jpeg !== null && jpeg.components === 4) return { kind: 'unsupported', reason: 'cmyk_jpeg' };
+  if (jpeg?.components === 4) return { kind: 'unsupported', reason: 'cmyk_jpeg' };
   const animation = format === 'webp' ? webpFirstFrame(bytes) : null;
   if (animation === null && format === 'webp' && isAnimatedWebp(bytes))
     return { kind: 'damaged', reason: 'animation' };

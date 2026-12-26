@@ -144,19 +144,21 @@ describe('key files (§B.4/B.5)', () => {
     const { home, keyStore, store } = await setup();
     const old = await store.create('identity');
     // The load is slow (DPAPI ~260 ms) and finishes after the renewal.
+    const created = Promise.withResolvers<undefined>();
     const other = createIdentityStore({
       home,
       keyStore: {
         available: () => keyStore.available(),
         protect: (purpose, data) => keyStore.protect(purpose, data),
         unprotect: async (purpose, data) => {
-          await new Promise((resolve) => setTimeout(resolve, 100));
+          await created.promise;
           return keyStore.unprotect(purpose, data);
         },
       },
     });
     const pending = other.load('identity');
     const renewed = await other.create('identity');
+    created.resolve(undefined);
     expect(renewed.pin).not.toBe(old.pin);
     expect((await pending)?.pin).toBe(renewed.pin);
     expect((await other.load('identity'))?.pin).toBe(renewed.pin);

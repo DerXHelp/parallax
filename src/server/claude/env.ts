@@ -343,7 +343,7 @@ export function buildEnvReport(input: BuildEnvInput): BuildEnvReport {
     if (reason !== null) {
       reasons.set(key, reason);
       const overridable = reason === 'machine_overridable' || reason === 'tool_shell';
-      if (overridable && persistent !== null && persistent.get(upper) === value) {
+      if (overridable && persistent?.get(upper) === value) {
         keptPersistent.push(key);
         env[key] = value;
       } else {

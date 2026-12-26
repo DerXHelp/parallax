@@ -24,7 +24,7 @@ export function useConfigure(actual: MultiHostConfig): ConfigureState {
   const [pending, setPending] = useState<MultiHostChange | null>(null);
   const [acked, setAcked] = useState<{ config: MultiHostConfig; basis: string } | null>(null);
   const basis = JSON.stringify(actual);
-  const known = acked !== null && acked.basis === basis ? acked.config : actual;
+  const known = acked?.basis === basis ? acked.config : actual;
   const config = pending === null ? known : { ...known, ...pending };
 
   const configure = (change: MultiHostChange, onError: (error: ErrorPayload) => void) => {

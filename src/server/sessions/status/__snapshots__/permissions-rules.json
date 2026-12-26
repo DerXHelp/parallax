@@ -47,72 +47,72 @@
       "display": "working+unread"
     },
     {
-      "seq": 63,
-      "event": "decisions_changed",
-      "display": "needs-permission+unread"
-    },
-    {
       "seq": 64,
       "event": "decisions_changed",
+      "display": "needs-permission+unread"
+    },
+    {
+      "seq": 65,
+      "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 195,
+      "seq": 189,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 197,
+      "seq": 191,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 198,
+      "seq": 192,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 218,
+      "seq": 213,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 219,
+      "seq": 214,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 232,
+      "seq": 227,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 234,
+      "seq": 229,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 235,
+      "seq": 230,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 254,
+      "seq": 248,
       "event": "decisions_changed",
       "display": "needs-permission+unread"
     },
     {
-      "seq": 255,
+      "seq": 249,
       "event": "decisions_changed",
       "display": "working+unread"
     },
     {
-      "seq": 331,
+      "seq": 323,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 335,
+      "seq": 327,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -137,8 +137,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-13T15:28:58.357Z",
-      "durationMs": 3165
+      "endedAt": "2026-12-26T15:47:26.592Z",
+      "durationMs": 4385
     },
     "errorCode": null,
     "openTextQuestions": 0

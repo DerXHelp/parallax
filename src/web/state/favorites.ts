@@ -159,14 +159,13 @@ export function selectFavorites(state: ClientState): FavoriteIndex {
     );
   const previous = memo;
   if (
-    previous !== null &&
-    previous.refs.length === refs.length &&
+    previous?.refs.length === refs.length &&
     refs.every((ref, index) => Object.is(ref, previous.refs[index]))
   ) {
     return shownFavorites(state, previous.index);
   }
   const hosts = new Map<HostId, HostItems>();
-  let same = previous !== null && previous.hosts.size === hostIds.length;
+  let same = previous?.hosts.size === hostIds.length;
   for (const hostId of hostIds) {
     const favorites = favoritesOf(state, hostId);
     const folderIcons = folderIconsOf(state, hostId);

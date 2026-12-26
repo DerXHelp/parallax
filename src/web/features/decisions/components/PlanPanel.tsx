@@ -648,7 +648,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
         : { view: shownKey, text };
     });
   };
-  const copyText = !live && shown !== null && shown.view === shownKey ? shown.text : null;
+  const copyText = !live && shown?.view === shownKey ? shown.text : null;
   // WP-140 §2: "+N −M to v(n−1)" of a version (always to the version before it) and its length.
   const priorText = usePlanText(
     sessionKey,
@@ -663,7 +663,7 @@ const PlanPanel = memo(function PlanPanel({ sessionKey }: { sessionKey: string }
     setMode('plan');
     setReveal((current) => ({ ...target, token: (current?.token ?? 0) + 1, view: shownKey }));
   };
-  const shownReveal = reveal !== null && reveal.view === shownKey ? reveal : null;
+  const shownReveal = reveal?.view === shownKey ? reveal : null;
 
   // WP-140 §4: D switches "Plan" / "Changes"; the focus stays in the tab when its element goes away.
   useShortcut(

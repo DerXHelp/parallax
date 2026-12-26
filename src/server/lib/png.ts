@@ -196,7 +196,7 @@ function expand(
         case 0: {
           const v = sample(row, first);
           r = g = b = to8(v);
-          if (key !== null && v === key[0]) a = 0;
+          if (v === key?.[0]) a = 0;
           break;
         }
         case 2: {
@@ -206,7 +206,7 @@ function expand(
           r = to8(rv);
           g = to8(gv);
           b = to8(bv);
-          if (key !== null && rv === key[0] && gv === key[1] && bv === key[2]) a = 0;
+          if (rv === key?.[0] && gv === key[1] && bv === key[2]) a = 0;
           break;
         }
         case 3: {

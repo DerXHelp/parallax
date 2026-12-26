@@ -556,7 +556,7 @@ describe('interactive scenario', () => {
     h.send('one');
     await h.turnDone(1);
     expect(h.signals.find((s) => s.type === 'init')).toMatchObject({
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       permissionMode: 'plan',
       sessionId: '5e550000-0000-4000-8000-0000000000cc',
     });

@@ -1,7 +1,7 @@
 /**
  * Default answers of the FakeBackend's read-only calls (WP-13 §3.3) when the scenario did not
  * record one: `getContextUsage` grows per turn (categories with the stable SDK `id`, WP-52),
- * `supportedModels` like auth-probe#24 (CLI 2.1.346; as a constant, no runtime dependency on
+ * `supportedModels` like auth-probe#24 (CLI 2.1.358; as a constant, no runtime dependency on
  * fixture files), a short `supportedCommands` list.
  */
 
@@ -11,7 +11,7 @@
  * the SDK expects" warning. integration.test.ts checks it against the SDK, so an SDK upgrade
  * (docs/sdk-upgrade.md) flags it.
  */
-export const FAKE_CLAUDE_VERSION = '2.1.341';
+export const FAKE_CLAUDE_VERSION = '2.1.355';
 
 /** Context window of the fake answers. */
 export const FAKE_CONTEXT_WINDOW = 200_000;
@@ -90,16 +90,19 @@ const HARDEST = 'For your toughest challenges';
 const SIMPLER = 'Most efficient for simpler tasks';
 
 /**
- * `supportedModels()` like auth-probe#24 (CLI 2.1.346 as 2.1.322, 14 rows incl. `fable`; SDK-0.3.322.md §5.8);
+ * `supportedModels()` like auth-probe#24 (CLI 2.1.358, 15 rows incl. `fable`; SDK-0.3.322.md §5.8);
  * since CLI 2.1.337 the rows after the first five (the picker's own) carry `overflow: true` (SDK-0.3.335.md);
- * since CLI 2.1.346 the full-id rows share the descriptions of the alias rows (SDK-0.3.341.md).
+ * since CLI 2.1.346 the full-id rows share the descriptions of the alias rows (SDK-0.3.341.md);
+ * since CLI 2.1.358 `opus`/`sonnet` are 5.6, their 5.5 rows follow the first five, Sonnet 4.6 is gone (SDK-0.3.355.md).
  */
 export const FAKE_MODELS: readonly Record<string, unknown>[] = [
-  model('default', 'claude-opus-5-5', 'Default (recommended)', `Opus 5.5 · ${EVERYDAY}`, { fast: true, thinkingOff: false }),
-  model('opus', 'claude-opus-5-5', 'Opus 5.5', EVERYDAY, { fast: true, thinkingOff: false }),
+  model('default', 'claude-opus-5-6', 'Default (recommended)', `Opus 5.6 · ${EVERYDAY}`, { thinkingOff: false }),
+  model('opus', 'claude-opus-5-6', 'Opus 5.6', EVERYDAY, { thinkingOff: false }),
   model('fable', 'claude-fable-5-2', 'Fable 5.2', HARDEST, { fast: true, thinkingOff: false }),
-  model('sonnet', 'claude-sonnet-5-5', 'Sonnet 5.5', SIMPLER, { thinkingOff: false }),
+  model('sonnet', 'claude-sonnet-5-6', 'Sonnet 5.6', SIMPLER, { thinkingOff: false }),
   model('haiku', 'claude-haiku-5-5', 'Haiku 5.5', 'Fastest for quick answers', { thinkingOff: false }),
+  model('claude-opus-5-5', 'claude-opus-5-5', 'Opus 5.5', EVERYDAY, { fast: true, thinkingOff: false, overflow: true }),
+  model('claude-sonnet-5-5', 'claude-sonnet-5-5', 'Sonnet 5.5', SIMPLER, { thinkingOff: false, overflow: true }),
   model('claude-fable-5-1', 'claude-fable-5-1', 'Fable 5.1', HARDEST, { thinkingOff: false, overflow: true }),
   {
     value: 'claude-haiku-4-5-20251001',
@@ -115,7 +118,6 @@ export const FAKE_MODELS: readonly Record<string, unknown>[] = [
   model('claude-opus-4-8', 'claude-opus-4-8', 'Opus 4.8', EVERYDAY, { fast: true, thinkingOff: true, overflow: true }),
   model('claude-opus-4-7', 'claude-opus-4-7', 'Opus 4.7', EVERYDAY, { thinkingOff: true, overflow: true }),
   model('claude-opus-4-6', 'claude-opus-4-6', 'Opus 4.6', EVERYDAY, { thinkingOff: true, efforts: NO_XHIGH, overflow: true }),
-  model('claude-sonnet-4-6', 'claude-sonnet-4-6', 'Sonnet 4.6', SIMPLER, { thinkingOff: true, efforts: NO_XHIGH, overflow: true }),
 ];
 
 /** Short `supportedCommands()` list (auth-probe#23 entries). */

@@ -92,7 +92,7 @@ export function LoginDialog({
     void run({ name: 'profile.login', profileId });
   }, [profileId, run]);
 
-  const awaiting = baseline !== null && login.state === baseline.state && login.at === baseline.at;
+  const awaiting = login.state === baseline?.state && login.at === baseline.at;
   const phase = awaiting ? 'starting' : login.state;
   const url = login.url;
   const copyUrl = login.manualUrl ?? url;

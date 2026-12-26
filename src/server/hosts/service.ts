@@ -906,6 +906,8 @@ export function createHostsService(options: HostsServiceOptions): Hosts {
     requireActive();
     findRecord(hostId);
     requireWritable();
+    // A report that was just confirmed is still being finished (file first, then the link): the link knows after it.
+    await serial(() => Promise.resolve());
     // §B.8: 1. ask the other computer to drop the coupling …
     const peerNotified = (await links.get(hostId)?.unpairRemote()) ?? false;
     return serial(async () => {

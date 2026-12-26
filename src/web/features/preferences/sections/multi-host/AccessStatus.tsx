@@ -80,7 +80,7 @@ export function AccessStatus({ state, config }: { state: RemoteAccessState; conf
   /** The ack's checks, shown until the host state brings other ones. */
   const [fresh, setFresh] = useState<{ checks: RemoteAccessCheck[]; basis: string } | null>(null);
   const basis = JSON.stringify(state.checks);
-  const checks = orderedChecks(fresh !== null && fresh.basis === basis ? fresh.checks : state.checks);
+  const checks = orderedChecks(fresh?.basis === basis ? fresh.checks : state.checks);
   const port = state.port ?? config.port;
   const reason = state.error === null ? null : failedReason(state.error);
 

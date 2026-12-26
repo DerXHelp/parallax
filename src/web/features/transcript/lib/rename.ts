@@ -38,7 +38,7 @@ export function isRenameReply(item: TranscriptItem, previous: TranscriptItem | n
   const afterEcho = previous !== null && renameEchoTitle(previous) !== null;
   if (item.kind === 'assistant_text') {
     const command = item.localCommand;
-    return command !== null && command.command === 'rename' && (afterEcho || command.args.trim() !== '');
+    return command?.command === 'rename' && (afterEcho || command.args.trim() !== '');
   }
   return item.kind === 'system' && item.event === 'local_command_output' && afterEcho;
 }

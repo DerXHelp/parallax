@@ -134,7 +134,7 @@ export const PlanCard = memo(function PlanCard({ item, sessionKey }: ToolBodyPro
   const { DecisionCard } = useFeatureSlots();
   const ref = item.decision;
   const decision = useDecision(sessionKey, ref?.decisionId ?? NO_DECISION);
-  if (ref !== null && ref.outcome === null && decision !== null) {
+  if (ref?.outcome === null && decision !== null) {
     return (
       <div
         data-item-kind="tool_call"

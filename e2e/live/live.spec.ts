@@ -121,6 +121,11 @@ async function allowIfAsked(session: SessionView): Promise<void> {
   }
 }
 
+/** The turn is over. Haiku may end it with a question in its text (WP-159) – that is over as well. */
+async function expectTurnOver(session: SessionView): Promise<void> {
+  await expect(session.header).toHaveAttribute('data-status', /^(idle|needs-text-reply)$/, { timeout: TURN_MS });
+}
+
 test('the displayed claude version equals `claude --version`', async ({ page, live }) => {
   const app = await openApp(page, live);
   const menu = await app.openSettings();
@@ -161,7 +166,7 @@ test('permission "Allow once" writes the real file; subscription login + Haiku',
   const card = await armedCard(session, 'permission');
   await expect(card).toContainText('test.txt');
   expect(await allowUntilIdle(session)).toBeGreaterThanOrEqual(1);
-  await session.expectStatus('idle', TURN_MS);
+  await expectTurnOver(session);
   expect((await readFile(path.join(cwd, 'test.txt'), 'utf8')).trim()).toBe('hallo');
 
   // Guard before any further prompt: subscription (apiKeySource none) and Haiku, else STOP.
@@ -197,7 +202,7 @@ test('an AskUserQuestion card can be answered', async ({ page, live }) => {
   const answer = card.locator('[data-action="answer"]');
   await expect(answer).toBeEnabled();
   await answer.click();
-  await session.expectStatus('idle', TURN_MS);
+  await expectTurnOver(session);
   await expect(session.toolCall('AskUserQuestion').last()).toContainText('Answered');
   const word = /Blau|Rot|Blue|Red/i.exec(label)?.[0];
   if (word !== undefined) await expect(session.assistantText(new RegExp(word, 'i')).last()).toBeVisible();
@@ -243,7 +248,7 @@ test('a reload keeps the open card; it can be answered afterwards', async ({ pag
   expect(await restored.getAttribute('data-decision-id')).toBe(decisionId);
   await restored.locator('[data-action="deny"]').click();
   await expect(again.card).toHaveCount(0);
-  await again.expectStatus('idle', TURN_MS);
+  await expectTurnOver(again);
 });
 
 test('real SDK data: no contract slip in the server log; usage within the budget', async ({ live }) => {

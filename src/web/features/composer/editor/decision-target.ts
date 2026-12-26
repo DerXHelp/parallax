@@ -19,7 +19,7 @@ function monotonicNow(): number {
 
 /** WP-110: the open decision the composer may answer (never an elicitation – that is a form). */
 function composerTarget(decision: Decision | null): ComposerDecision | null {
-  return decision !== null && decision.state === 'open' && decision.kind !== 'elicitation' ? decision : null;
+  return decision?.state === 'open' && decision.kind !== 'elicitation' ? decision : null;
 }
 
 export function targetKind(decision: ComposerDecision): TargetKind {

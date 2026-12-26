@@ -163,8 +163,7 @@ export class DetailTracker {
 
   private samePlanFile(ref: PlanFileRef): boolean {
     return (
-      this.planFile !== null &&
-      this.planFile.toolUseId === ref.toolUseId &&
+      this.planFile?.toolUseId === ref.toolUseId &&
       HOST_PATH_RULES.equal(this.planFile.path, ref.path)
     );
   }

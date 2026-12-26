@@ -17,57 +17,57 @@
       "display": "working"
     },
     {
-      "seq": 31,
+      "seq": 28,
       "event": "decisions_changed",
       "display": "needs-permission"
     },
     {
-      "seq": 32,
+      "seq": 29,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 42,
+      "seq": 39,
       "event": "session_state:idle",
       "display": "idle"
     },
     {
-      "seq": 44,
+      "seq": 41,
       "event": "queue_changed",
       "display": "background"
     },
     {
-      "seq": 45,
+      "seq": 42,
       "event": "session_state:running",
       "display": "working"
     },
     {
-      "seq": 94,
+      "seq": 54,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 96,
+      "seq": 56,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 97,
+      "seq": 57,
       "event": "queue_changed",
       "display": "background+unread"
     },
     {
-      "seq": 98,
+      "seq": 58,
       "event": "session_state:running",
       "display": "working+unread"
     },
     {
-      "seq": 181,
+      "seq": 152,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 184,
+      "seq": 155,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -92,8 +92,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "interrupted",
-      "endedAt": "2026-12-13T15:30:34.381Z",
-      "durationMs": 4477
+      "endedAt": "2026-12-26T15:49:04.631Z",
+      "durationMs": 4942
     },
     "errorCode": null,
     "openTextQuestions": 0

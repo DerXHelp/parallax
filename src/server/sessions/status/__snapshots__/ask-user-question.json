@@ -17,27 +17,27 @@
       "display": "working"
     },
     {
-      "seq": 39,
+      "seq": 49,
       "event": "decisions_changed",
       "display": "needs-answer"
     },
     {
-      "seq": 40,
+      "seq": 50,
       "event": "decisions_changed",
       "display": "working"
     },
     {
-      "seq": 144,
+      "seq": 147,
       "event": "turn_result",
       "display": "working+unread"
     },
     {
-      "seq": 146,
+      "seq": 149,
       "event": "session_state:idle",
       "display": "done+unread"
     },
     {
-      "seq": 149,
+      "seq": 152,
       "event": "process_exit",
       "display": "sleeping+unread"
     }
@@ -62,8 +62,8 @@
     "wakeupAt": null,
     "lastTurn": {
       "outcome": "success",
-      "endedAt": "2026-12-13T15:29:10.020Z",
-      "durationMs": 6925
+      "endedAt": "2026-12-26T15:47:38.762Z",
+      "durationMs": 7363
     },
     "errorCode": null,
     "openTextQuestions": 0
