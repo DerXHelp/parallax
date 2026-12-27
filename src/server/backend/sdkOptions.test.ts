@@ -129,10 +129,16 @@ describe('buildQueryOptions – fixed rows', () => {
     expect(options.extraArgs).toEqual({ 'replay-user-messages': null });
   });
 
-  it('passes launch.env unchanged, as a copy (the SDK mutates it)', () => {
-    expect(options.env).toEqual(req.launch.env);
+  it('passes launch.env as a copy (the SDK mutates it), with Artifacts on (WP-169)', () => {
+    expect(options.env).toEqual({ ...req.launch.env, CLAUDE_CODE_ARTIFACT: '1' });
     expect(options.env).not.toBe(req.launch.env);
+    expect(req.launch.env).not.toHaveProperty('CLAUDE_CODE_ARTIFACT');
     expect(options.settingSources).not.toBe(SETTING_SOURCES);
+  });
+
+  it('a value of the profile or the computer for Artifacts wins (WP-169)', () => {
+    const launch = { ...req.launch, env: { CLAUDE_CODE_ARTIFACT: '0' } };
+    expect(buildQueryOptions(request({ launch }), hooks).env).toEqual({ CLAUDE_CODE_ARTIFACT: '0' });
   });
 
   it('keeps cwd byte-identical (drive letter spelling is part of the CLI project dir, F.15)', () => {

@@ -211,6 +211,19 @@ describe('recordsOfItem: what Claude hands to the user (WP-129, ADR-272)', () =>
     expect(recordsOfItem(tool('Artifact', { action: 'list' }))).toEqual([]);
   });
 
+  it('publish_files of the claude-artifacts server: every local file, broken entries skipped', () => {
+    const files = [
+      { as: 'index.html', path: 'D:\\work\\index.html' },
+      { as: 'x', path: '' },
+      { as: 'a.css', path: 'D:\\work\\a.css' },
+    ];
+    expect(recordsOfItem(tool('mcp__claude-artifacts__publish_files', { files }))).toEqual([
+      expect.objectContaining({ op: 'sent', path: 'D:\\work\\index.html' }),
+      expect.objectContaining({ op: 'sent', path: 'D:\\work\\a.css' }),
+    ]);
+    expect(recordsOfItem(tool('mcp__claude-artifacts__read_file', { path: 'D:\\work\\a.css' }))).toEqual([]);
+  });
+
   it('a tool name from the prototype is no rule', () => {
     expect(recordsOfItem(tool('constructor', { file_path: 'D:\\work\\a.ts' }))).toEqual([]);
   });

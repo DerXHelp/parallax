@@ -29,7 +29,9 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 import { LIMITS, type ConversationId, type EntryId } from '@shared/common';
 import {
+  ARTIFACT_PUBLISH_FILES_TOOL,
   SESSION_FILES_SCHEMA_VERSION,
+  artifactFilePaths,
   sentFileResultPaths,
   sessionFilesFileSchema,
   type SessionFile,
@@ -140,6 +142,8 @@ const TOOL_RULES: Readonly<Record<string, ToolInputRule>> = {
       return action === 'publish' ? [parsed.data.file_path] : [];
     },
   },
+  // WP-169: the same for the `claude-artifacts` server.
+  [ARTIFACT_PUBLISH_FILES_TOOL]: { op: 'sent', read: (item) => artifactFilePaths(item.input) },
 };
 
 /** Absolute, safe and not absurdly long (commands accept at most LIMITS.pathChars). */

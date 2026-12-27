@@ -47,9 +47,9 @@ Set-Location .worktrees/cli-<version>
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'; pnpm cli-check *> <scratchpad>\cli-check.log
 ```
 
-- Dauer etwa 2–4 Minuten (beim ersten Mal baut Playwright `dist/`). Vorher sicherstellen, dass kein
+- Dauer etwa 3–5 Minuten (beim ersten Mal baut Playwright `dist/`). Vorher sicherstellen, dass kein
   anderer schwerer Lauf aktiv ist.
-- Ablauf: Vorprüfung ohne Kosten → Probe (eine Haiku-Runde) → Live-Smoke `e2e/live/live.spec.ts` → Vergleich mit dem
+- Ablauf: Vorprüfung ohne Kosten → Probe (eine Haiku-Runde) → Live-Smoke `e2e/live/live.spec.ts` → Parität mit der Konsole (WP-169) → Vergleich mit dem
   Profil → Bericht `test-results/cli-check/<zeitstempel>.md` → automatischer Rückbau eigener Daten.
 - **Exit 0** = grün → Schritt 3. **Exit 1** = Abweichungen → Schritt 4.
 - **Exit 2** = Abbruch. Bericht lesen („Stopped“):
@@ -98,6 +98,17 @@ und weiter wie Schritt 3:
 - neue/entfallene Kontext-Kategorien oder Modelle – Profil, ggf. Fake-Antwort/`FAKE_MODELS`, Doku;
 - `unknownCounts` > 0 für Nachrichten ohne sichtbare Bedeutung – tolerant ignorieren (Normalizer), Test;
 - eine zuletzt eingeschaltete Option, die die neue CLI nicht mehr kennt – zurücknehmen.
+
+**Lücke zur Konsole** (`parity with the console …`, WP-169, ADR-331): Parallax soll die Konsole ersetzen, eine Lücke wird
+nie einfach akzeptiert (`--accept` verweigert sie). Der Reihe nach:
+1. Gibt es einen Schalter (Einstellung, Variable, SDK-Option; Doku, dann die CLI selbst)? → in `backend/sdkOptions.ts`
+   setzen, Abschalter des Nutzers gelten weiter, Test.
+2. Ein Befehl → `src/shared/consoleCommands.ts`: `parallax`, wenn Parallax dafür eine eigene Stelle hat (dann auch als
+   nativer Befehl im Composer), sonst `terminal` (erscheint im Slash-Menü und führt ins Terminal).
+3. Wirklich kein Schalter → `KNOWN_GAPS` in `scripts/cli-check/parity.ts` mit Begründung, Tabelle in `docs/wp/WP-169.md`
+   §1 ergänzen und **dem Nutzer nennen**.
+Danach `pnpm cli-check --last`. „NOT checked“ heißt: Der Vergleich kam nicht zustande (Menü oder Transkript-Format
+geändert) → `paritySessions.ts` anpassen, nicht übergehen. Fehlt nur ein Server, der sonst da ist: einmal wiederholen.
 
 **Größer** → dem Nutzer zeigen (Bericht, Einschätzung, Vorschlag), **nichts nach `main`**, Profil
 nicht übernehmen (der Hinweis in Parallax bleibt dann sichtbar):

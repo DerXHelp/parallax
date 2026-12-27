@@ -132,14 +132,14 @@ function handle(kind: ShellRequestKind) {
 const ok = (result: unknown = {}) => ({ ok: true as const, result });
 
 describe('slash menu (WP-37 §1)', () => {
-  it('opens on "/" in the first word: native commands first, terminal-only ones hidden', async () => {
+  it('opens on "/" in the first word: native commands first, the ones of the console last', async () => {
     await start();
     const user = userEvent.setup();
     await user.type(textbox(), '/');
     // WP-66: the menu is a lazy chunk (loaded on the first opening).
     await screen.findByRole('listbox', { name: 'Commands' });
     const names = menuNames();
-    expect(names.slice(0, 10)).toEqual([
+    expect(names.slice(0, 13)).toEqual([
       'model',
       'effort',
       'fast',
@@ -150,13 +150,18 @@ describe('slash menu (WP-37 §1)', () => {
       'resume',
       'btw',
       'exit',
+      'diff',
+      'tasks',
+      'theme',
     ]);
+    // WP-169: nothing the console has is missing from the menu.
+    expect(names.slice(-1)).toEqual(['workflows']);
     expect(names).toEqual(expect.arrayContaining(['clear', 'compact', 'review-pr']));
-    expect(names).not.toContain('vim');
+    expect(names.indexOf('vim')).toBeGreaterThan(names.indexOf('review-pr'));
     // The catalog's `model` is the native one (once, marked Parallax).
     expect(names.filter((name) => name === 'model')).toHaveLength(1);
     const listbox = screen.getByRole('listbox', { name: 'Commands' });
-    expect(within(listbox).getAllByText('Parallax')).toHaveLength(10);
+    expect(within(listbox).getAllByText('Parallax')).toHaveLength(13);
     expect(within(listbox).getAllByText('Claude Code').length).toBeGreaterThan(0);
     expect(within(listbox).getByText('Skill/command')).toBeTruthy();
     expect(textbox().getAttribute('aria-controls')).toBe(listbox.id);
@@ -194,11 +199,22 @@ describe('slash menu (WP-37 §1)', () => {
     expect(h.commands('session.sendPrompt')).toEqual([]);
   });
 
+  it('WP-169: taking a command of the console offers the terminal and sends nothing', async () => {
+    await start();
+    const user = userEvent.setup();
+    await user.type(textbox(), '/expor');
+    await screen.findByRole('listbox', { name: 'Commands' });
+    expect(menuNames()).toEqual(['export']);
+    await user.keyboard('{Enter}');
+    await screen.findByText(/\/export only works in the terminal/);
+  });
+
   it('V3-02: names before descriptions; short words search names only', async () => {
     await start();
     const user = userEvent.setup();
     await user.type(textbox(), '/mo');
-    expect(menuNames()).toEqual(['model']);
+    // Then only commands of the console (WP-169).
+    expect(menuNames().slice(0, 3)).toEqual(['model', 'mobile', 'memory']);
     await user.clear(textbox());
     // Only through its description ("… keep a summary in context").
     await user.type(textbox(), '/summ');

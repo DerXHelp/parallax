@@ -5,6 +5,15 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Artifacts gibt es jetzt auch in Parallax-Sessions, wie in der Konsole: Claude kann Seiten auf claude.ai speichern, das
+  Transkript zeigt sie mit Link und Dateien. Abschalten mit `"enableArtifact": false` in Claudes Einstellungen (WP-169).
+- `CLAUDE_CODE_DISABLE_ARTIFACT` und `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` als Variablen des Rechners gelten auch in
+  Parallax-Sessions (WP-169).
+- Das `/`-Menü zeigt jetzt auch die Befehle, die nur die Konsole hat, etwa `/export` oder `/rewind`. Sie bieten an, die
+  Session im Terminal fortzusetzen; bisher fehlten sie im Menü und endeten getippt oft mit einer Fehlermeldung (WP-169).
+- `/diff`, `/tasks` und `/theme` öffnen Änderungen, Aufgaben und Darstellung in Parallax (WP-169).
+
 ## [2.7.0] – 2026-12-27
 
 ### Neu

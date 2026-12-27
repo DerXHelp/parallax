@@ -1895,7 +1895,7 @@ defekte Zeilen überspringen und zählen.
   `POST /api/launcher/code` mit Launcher-Token. Details und Tabelle: §5.1. Strikte CSP (C.10;
   `style-src 'unsafe-inline'` siehe ADR-026).
 - **Env (C.2, ADR-021):** jeder `claude`-Start über `buildEnv()`: Session-Marker der aufrufenden
-  Claude-Session (`CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_AGENT_SDK_*`, `CLAUDE_PID`, `CLAUDE_EFFORT`,
+  Claude-Session (`CLAUDECODE`, `CLAUDE_CODE_*` außer `CLAUDE_CODE_ENV_ALLOWLIST`, `CLAUDE_AGENT_SDK_*`, `CLAUDE_PID`, `CLAUDE_EFFORT`,
   `AI_AGENT`, Hook-/Plugin-Kontext), **jedes geerbte `PARALLAX`/`PARALLAX_*`** (ADR-083) und
   `pnpm run`-Laufzustand immer entfernt; übrige `npm_*`/`PNPM_*`/`NODE_OPTIONS`/`NODE_ENV` nur
   behalten, wenn dauerhaft in HKCU/HKLM `Environment` mit gleichem Wert gesetzt (Nexus); danach

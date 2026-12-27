@@ -43,7 +43,7 @@ describe('formatReport / formatSummary', () => {
     const text = formatReport({ record, profile, profilePath: 'cli-profile.json', evaluation, mode: 'live' });
     expect(text).toContain('**Result: DEVIATIONS (2)** (exit 1)');
     expect(text).toContain('claude: 2.1.322 (profile: 2.1.300)');
-    expect(text).toContain('Cost: probe 0.0030 USD + smoke 0.0055 USD = 0.0085 USD (budget 0.0500 USD)');
+    expect(text).toContain('Cost: probe 0.0030 USD + smoke 0.0055 USD + parity 0.0100 USD = 0.0185 USD (budget 0.0500 USD)');
     expect(text).toContain('### task tools no longer offered: TodoWrite');
     expect(text).toContain('Affected: ADR-156');
     expect(text).toContain('- claude version: 2.1.300 → 2.1.322');
@@ -53,7 +53,7 @@ describe('formatReport / formatSummary', () => {
     expect(text).not.toMatch(/@|example\.com/);
 
     const summary = formatSummary(evaluation, record, 'test-results/cli-check/x.md');
-    expect(summary.split('\n')[0]).toBe('cli-check: DEVIATIONS (2) – claude 2.1.322, cost 0.0085 USD of 0.0500 USD');
+    expect(summary.split('\n')[0]).toBe('cli-check: DEVIATIONS (2) – claude 2.1.322, cost 0.0185 USD of 0.0500 USD');
     expect(summary).toContain('  DEVIATION task tools no longer offered: TodoWrite');
     expect(summary).toContain('  report: test-results/cli-check/x.md');
   });
@@ -83,7 +83,7 @@ describe('formatReport / formatSummary', () => {
 
 describe('protocol (docs/cli-updates.md)', () => {
   it('appends a German row; a new file gets the header', () => {
-    const record = sampleRecord({ cliVersion: '2.1.330', cost: { probeUsd: 0.003, smokeUsd: 0.006, totalUsd: 0.009, budgetUsd: 0.05 } });
+    const record = sampleRecord({ cliVersion: '2.1.330', cost: { probeUsd: 0.003, smokeUsd: 0.005, parityUsd: 0.001, totalUsd: 0.009, budgetUsd: 0.05 } });
     const green = protocolRow({
       date: new Date('2026-11-12T15:02:00.000Z'),
       previous: '2.1.322',

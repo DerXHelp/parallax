@@ -108,6 +108,25 @@ export function sentFileResultPaths(text: string): string[] {
   return paths;
 }
 
+/**
+ * WP-169: the tool of Claude Code's `claude-artifacts` server that saves an artifact from local files
+ * (`files: [{ as, path }]`). The session index (`sent`) and the card in the transcript read it alike.
+ */
+export const ARTIFACT_PUBLISH_FILES_TOOL = 'mcp__claude-artifacts__publish_files';
+
+const artifactFilesInput = z.object({ files: z.array(z.unknown()) });
+const artifactFile = z.object({ path: z.string().min(1) });
+
+/** The local paths of a `publish_files` input, in its order; broken entries are skipped. */
+export function artifactFilePaths(input: unknown): string[] {
+  const parsed = artifactFilesInput.safeParse(input);
+  if (!parsed.success) return [];
+  return parsed.data.files.flatMap((value) => {
+    const file = artifactFile.safeParse(value);
+    return file.success ? [file.data.path] : [];
+  });
+}
+
 export const sessionFileSchema = z.object({
   path: z.string(),
   /** Distinct, in first-seen order. */

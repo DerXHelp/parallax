@@ -145,7 +145,9 @@ export const de: typeof en = {
       builtin: 'Claude Code',
       custom: 'Skill/Befehl',
       mcp: 'MCP',
+      terminal: 'Terminal',
     },
+    terminalEntry: 'Setzt die Session im Terminal fort',
     native: {
       model: 'Modell wechseln – ohne Namen öffnet sich die Modellauswahl',
       effort: 'Aufwand setzen – ohne Stufe öffnet sich das Aufwand-Menü',
@@ -157,6 +159,9 @@ export const de: typeof en = {
       resume: 'Frühere Unterhaltungen dieser Session',
       btw: 'Seitenfrage – aus der Unterhaltung beantwortet, nicht Teil davon',
       exit: 'Fertig mit der Session – sie kommt ins Archiv',
+      diff: 'Nicht committete Änderungen im Seitenpanel',
+      tasks: 'Hintergrundarbeit und Subagenten im Seitenpanel',
+      theme: 'Darstellung von Parallax in den Einstellungen',
     },
     nativeArguments: {
       model: '[Modell]',

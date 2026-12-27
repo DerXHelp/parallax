@@ -194,6 +194,12 @@ export async function runNativeCommand(
       }
       return (await sendSideQuestion(sessionKey, entryId, question)) ? OK : { ok: false, error: null };
     }
+    case 'diff':
+      return shell(requestShell({ kind: 'sidePanel', sessionKey, tab: 'changes' }), command);
+    case 'tasks':
+      return shell(requestShell({ kind: 'sidePanel', sessionKey, tab: 'tasks' }), command);
+    case 'theme':
+      return shell(requestShell({ kind: 'settings', section: 'general' }), command);
     case 'exit':
       // The shell archives the session (a worktree session asks its cleanup dialog first) and moves
       // the selection on – the field goes with the session.

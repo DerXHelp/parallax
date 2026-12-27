@@ -4394,3 +4394,24 @@ Phase 1; ADR-095 … 099 bleiben für Phase-1-Nachträge frei).
   Commit nahm Dateien anderer Sessions mit.
 - **Folgen:** Neue Stores je Session brauchen `backupAdded: true` in `STORE_SCHEMAS`, damit ältere Versionen die Sicherung
   weiter lesen.
+
+## ADR-330 – Artifacts in Sessions eingeschaltet, kein Ausgeben als Terminal
+- **Datum/WP:** 27.12.2026, WP-169 (Nutzerbefund).
+- **Entscheidung:** Parallax setzt für Sessions `CLAUDE_CODE_ARTIFACT=1`, wenn weder Profil noch Rechner einen Wert
+  vorgeben. Die Abschalter des Nutzers reicht `buildEnv` durch. `CLAUDE_CODE_ENTRYPOINT` bleibt, wie das SDK es setzt.
+- **Begründung:** Claude Code lässt Artifacts in SDK-Sessions weg; Parallax ist aber eine Oberfläche für interaktive
+  Arbeit. Die Variable nennt die CLI selbst. Sich als Terminal auszugeben, würde eine bewusste Unterscheidung umgehen.
+- **Folgen:** Die Variable steht nicht in der offiziellen Doku und kann sich ändern: bei CLI-Upgrades prüfen
+  (`docs/sdk-upgrade.md`). Funktionen ohne Schalter fehlen weiter (`docs/wp/WP-169.md` §1).
+
+## ADR-331 – Die Konsole ist der Maßstab: jede Lücke fällt beim CLI-Check auf
+- **Datum/WP:** 27.12.2026, WP-169 (Vorgabe des Nutzers: Parallax ersetzt das Konsolenfenster).
+- **Entscheidung:** `pnpm cli-check` startet zusätzlich eine echte Konsolen-Session und vergleicht Befehle, Werkzeuge,
+  Server, Agents und Skills mit einer Parallax-Session. Eine Lücke ohne begründeten Eintrag (`CONSOLE_COMMANDS`,
+  `KNOWN_GAPS`) lässt den Check scheitern, `--accept` übernimmt sie nicht; auch ein ausgefallener Vergleich zählt als
+  Abweichung. Konsolenbefehle blendet das Slash-Menü nicht mehr aus, sie führen ins Terminal.
+- **Begründung:** Bisher verglich der Check Parallax nur mit dem eigenen früheren Stand, isoliert von Einstellungen und
+  Servern des Nutzers. Was nur die Konsole hat, konnte so nie auffallen; die Liste der Terminal-Befehle war von Hand
+  gepflegt und unvollständig.
+- **Folgen:** Der Check kostet etwa 0,01–0,02 USD mehr und liest Menü und Transkript der CLI, deren Format sich ändern
+  kann. Er läuft bei `claude`-Updates, nicht dauernd in der App.

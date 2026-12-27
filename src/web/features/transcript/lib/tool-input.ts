@@ -235,6 +235,12 @@ export const artifactInputSchema = z.object({
 });
 export type ArtifactInput = z.infer<typeof artifactInputSchema>;
 
+/** WP-169: the saving tools of the `claude-artifacts` server; the files: `artifactFilePaths`. */
+export const artifactSaveInputSchema = z.object({
+  title: z.string().optional(),
+  artifact_title: z.string().optional(),
+});
+
 /** Live result of an Artifact publish (absent in history, A.3). */
 export const artifactResultSchema = z.object({ url: z.string(), title: z.string().optional() });
 
@@ -281,6 +287,7 @@ export const readWebSearchInput = reader(webSearchInputSchema);
 export const readTodoInput = reader(todoInputSchema);
 export const readSendUserFileInput = reader(sendUserFileInputSchema);
 export const readArtifactInput = reader(artifactInputSchema);
+export const readArtifactSaveInput = reader(artifactSaveInputSchema);
 export const readArtifactResult = reader(artifactResultSchema);
 export const readMessageInput = reader(messageInputSchema);
 export const readTaskCreateInput = reader(taskCreateInputSchema);

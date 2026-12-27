@@ -187,6 +187,46 @@ describe('Artifact', () => {
   });
 });
 
+describe('claude-artifacts server (WP-169)', () => {
+  const PUBLISH = 'mcp__claude-artifacts__publish_files';
+  const input = { title: 'Castle', files: [{ as: 'index.html', path: 'D:\\work\\sample\\index.html' }] };
+
+  it('a save is a card with files, title and link from the JSON answer; never "published"', () => {
+    const answer = JSON.stringify({
+      title: 'Castle 3D',
+      url: 'https://claude.ai/artifact/xyz',
+      read: 'owner',
+    });
+    const { container } = renderRow(tool({ toolName: PUBLISH, input, result: result(answer) }));
+    expect(container.querySelector(`[data-tool="${PUBLISH}"]`)?.getAttribute('data-delivery')).toBe('sent');
+    expect(screen.getByText('Artifact saved')).toBeTruthy();
+    expect(screen.getByText('Castle 3D')).toBeTruthy();
+    expect(links()).toEqual([{ path: 'D:\\work\\sample\\index.html', variant: 'chip' }]);
+    expect(screen.getByRole('link', { name: 'Open the artifact' }).getAttribute('href')).toBe(
+      'https://claude.ai/artifact/xyz',
+    );
+  });
+
+  it('a failed save shows the reason, no link', () => {
+    renderRow(
+      tool({
+        toolName: PUBLISH,
+        input,
+        result: result('publish_files failed, see https://claude.ai/help', { isError: true }),
+      }),
+    );
+    expect(screen.getByText('The artifact could not be saved')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(links()).toEqual([]);
+  });
+
+  it('only the saving tools are visible; reads and the guide stay steps', () => {
+    expect(classifyItem(tool({ toolName: PUBLISH, input: {}, status: 'streaming_input' }))).toBe('v');
+    expect(classifyItem(tool({ toolName: 'mcp__claude-artifacts__edit_version', input: {} }))).toBe('v');
+    expect(classifyItem(tool({ toolName: 'mcp__claude-artifacts__guide', input: {} }))).toBe('s');
+  });
+});
+
 describe('PushNotification and smaller CLI tools', () => {
   it('PushNotification: the message as a quiet line', () => {
     const { container } = renderRow(
@@ -270,7 +310,7 @@ describe('lib/delivery', () => {
       result: result('Published', { structured: { url: 'https://claude.ai/artifact/live', title: 'Live' } }),
     });
     expect(publishedPage(live)).toEqual({
-      filePath: 'p.html',
+      filePaths: ['p.html'],
       url: 'https://claude.ai/artifact/live',
       title: 'Live',
     });

@@ -554,6 +554,14 @@ const ComposerEditor = memo(function ComposerEditor({ sessionKey }: { sessionKey
       runNative(entry.native, '');
       return;
     }
+    // WP-169: a command that needs the console offers the terminal, like a typed one.
+    if (entry.kind === 'terminal') {
+      const typed = applyMenuEntry(getDraftInput(sessionKey), entry.name);
+      changeText(typed.text, typed.caret);
+      setTerminalHint(entry.name);
+      focusField();
+      return;
+    }
     const next = applyMenuEntry(getDraftInput(sessionKey), entry.name);
     changeText(next.text, next.caret);
     focusField();

@@ -1,8 +1,14 @@
-import { isHttpUrl, sentFileResultPaths, type ToolCallItem } from '@shared/model';
+import { artifactFilePaths, isHttpUrl, sentFileResultPaths, type ToolCallItem } from '@shared/model';
 import { WIN32_PATHS, type PathRules } from '@shared/paths';
 import { resolveFilePath } from '@web/lib/file-refs';
 import { VIEWER_IMAGE_EXTENSIONS } from '@web/lib/media-types';
-import { readArtifactInput, readArtifactResult, readSendUserFileInput } from './tool-input';
+import {
+  artifactResultSchema,
+  readArtifactInput,
+  readArtifactResult,
+  readArtifactSaveInput,
+  readSendUserFileInput,
+} from './tool-input';
 import { resultText } from './text';
 
 /**
@@ -66,6 +72,21 @@ export function isImagePath(path: string, rules: PathRules = WIN32_PATHS): boole
 }
 
 /**
+ * WP-169: tools of Claude Code's `claude-artifacts` server that save an artifact. They replace the
+ * built-in Artifact tool; the server's other tools (guide, reads, comments …) stay ordinary steps.
+ */
+export const ARTIFACT_SAVE_TOOLS = [
+  'mcp__claude-artifacts__publish_files',
+  'mcp__claude-artifacts__publish_version',
+  'mcp__claude-artifacts__edit_version',
+  'mcp__claude-artifacts__create_from_type',
+] as const;
+
+export function isArtifactSave(item: ToolCallItem): boolean {
+  return (ARTIFACT_SAVE_TOOLS as readonly string[]).includes(item.toolName);
+}
+
+/**
  * An Artifact call that publishes a page (the default action) – only once its input names the file,
  * like the server's index rule: while the input streams in, every Artifact call looks like `{}`.
  */
@@ -87,14 +108,40 @@ function firstUrl(text: string): string | null {
   return isHttpUrl(url) ? url : null;
 }
 
-/** What an Artifact publish produced: the page (local file) and the published URL, when known. */
+/** What a publish produced: the page (its local files) and the published URL, when known. */
 export interface PublishedPage {
-  filePath: string | null;
+  filePaths: string[];
   url: string | null;
   title: string | null;
 }
 
+/** The JSON answer (`url`, `title`) of an artifact save: the first text part that reads as one. */
+function savedArtifact(item: ToolCallItem): { url: string; title?: string | undefined } | null {
+  for (const part of item.result?.content ?? []) {
+    if (part.type !== 'text') continue;
+    try {
+      const parsed = artifactResultSchema.safeParse(JSON.parse(part.text.text));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // Not JSON (a note of the server, a shortened text): the next part.
+    }
+  }
+  return null;
+}
+
+function savedPage(item: ToolCallItem): PublishedPage {
+  const input = readArtifactSaveInput(item.input);
+  const saved = item.result?.isError === true ? null : savedArtifact(item);
+  const title = (saved?.title ?? input?.title ?? input?.artifact_title ?? '').trim();
+  return {
+    filePaths: [...new Set(artifactFilePaths(item.input))],
+    url: saved !== null && isHttpUrl(saved.url) ? saved.url : null,
+    title: title === '' ? null : title,
+  };
+}
+
 export function publishedPage(item: ToolCallItem): PublishedPage | null {
+  if (isArtifactSave(item)) return savedPage(item);
   const input = readArtifactInput(item.input);
   if (input === null || (input.action ?? 'publish') !== 'publish') return null;
   const live = readArtifactResult(item.result?.structured ?? null);
@@ -106,7 +153,7 @@ export function publishedPage(item: ToolCallItem): PublishedPage | null {
       : firstUrl(resultText(item).text);
   const title = live?.title ?? input.title ?? null;
   return {
-    filePath: input.file_path === undefined || input.file_path === '' ? null : input.file_path,
+    filePaths: input.file_path === undefined || input.file_path === '' ? [] : [input.file_path],
     url,
     title: title === null || title.trim() === '' ? null : title.trim(),
   };

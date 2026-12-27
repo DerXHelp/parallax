@@ -17,12 +17,15 @@
  * method once, the actions only present – scripts/cli-check/sessionInfo.ts; WP-70: the login methods
  * only present, the output style round trip in a second session without a prompt –
  * scripts/cli-check/outputStyle.ts); 3. live smoke `e2e/live/live.spec.ts`
- * with the remaining budget; 4. comparison with the profile (compare.ts); 5. report under
- * test-results/cli-check/ + console summary; 6. budget guard (probe + smoke ≤ 0.05 USD); 7. cleanup
+ * with the remaining budget; 4. parity with a real console (WP-169: parity.ts, paritySessions.ts) and
+ * comparison with the profile (compare.ts); 5. report under
+ * test-results/cli-check/ + console summary; 6. budget guard (all live steps ≤ 0.05 USD); 7. cleanup
  * of own data outside the repo (cleanup.ts). Exit: 0 = green, 1 = deviations, 2 = error/abort;
- * with `--accept` 0 once the profile is written (the deviations are accepted on purpose).
+ * with `--accept` 0 once the profile is written (the deviations are accepted on purpose; a gap to the
+ * console never is: exit 1, no profile).
  * Heavy run (Playwright): below-normal priority, never parallel to another heavy run (ADR-154).
  */
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,6 +41,8 @@ import { newId } from '../src/server/lib/ids';
 import { getEnvVar } from '../src/server/lib/windows';
 import { cleanupOwnData } from './cli-check/cleanup';
 import { profileFromObservation, profileJson } from './cli-check/observation';
+import { parityBlocksAccept } from './cli-check/parity';
+import { runParity } from './cli-check/paritySessions';
 import { precheckProblems } from './cli-check/precheck';
 import { ProbeStop, runProbe, type ProbeTrace } from './cli-check/probe';
 import {
@@ -136,7 +141,8 @@ async function liveRun(started: Date): Promise<RunRecord> {
     observation: null,
     probe: null,
     smoke: null,
-    cost: { probeUsd: 0, smokeUsd: 0, totalUsd: 0, budgetUsd: CHECK_BUDGET_USD },
+    parity: null,
+    cost: { probeUsd: 0, smokeUsd: 0, parityUsd: 0, totalUsd: 0, budgetUsd: CHECK_BUDGET_USD },
     cleanup: null,
     error: null,
   };
@@ -231,6 +237,36 @@ async function liveRun(started: Date): Promise<RunRecord> {
     record.smoke = smoke;
     if (smoke.root !== null) roots.push(smoke.root);
     record.cost.smokeUsd = smoke.costUsd ?? 0;
+
+    // 4. Parity with a real console (WP-169): a failure is a finding, it never stops the check.
+    const parityCwd = path.join(scratch, 'parity');
+    await mkdir(parityCwd);
+    const consoleLaunch = await integration.consoleLaunchFor({
+      profileId: STANDARD_PROFILE_ID,
+      entryId: newId('en'),
+      cwd: parityCwd,
+      resumeSessionId: randomUUID(),
+      model: null,
+      permissionMode: null,
+    });
+    // A console the user opens knows nothing of Parallax.
+    const consoleEnv = Object.fromEntries(
+      Object.entries(consoleLaunch.env).filter(([key]) => !/^(PARALLAX|CLAUDE_AGENT_SDK)/i.test(key)),
+    );
+    record.parity = await runParity(
+      {
+        launch,
+        consoleEnv,
+        cwd: parityCwd,
+        configDir,
+        entryId,
+        budgetUsd: Math.max(0, remaining - record.cost.smokeUsd),
+        repoRoot: REPO_ROOT,
+        log: out,
+      },
+      trace,
+    );
+    record.cost.parityUsd = record.parity.costUsd;
   } catch (error) {
     record.cost.probeUsd = Math.max(record.cost.probeUsd, trace.costUsd);
     record.error =
@@ -249,7 +285,7 @@ async function liveRun(started: Date): Promise<RunRecord> {
       since: started,
     });
   }
-  record.cost.totalUsd = record.cost.probeUsd + record.cost.smokeUsd;
+  record.cost.totalUsd = record.cost.probeUsd + record.cost.smokeUsd + record.cost.parityUsd;
   if (record.error === null && record.cost.totalUsd > CHECK_BUDGET_USD) {
     record.error = `budget exceeded: ${record.cost.totalUsd.toFixed(4)} USD > ${CHECK_BUDGET_USD.toFixed(2)} USD`;
   }
@@ -305,6 +341,10 @@ async function main(argv: readonly string[]): Promise<number> {
     if (evaluation.exitCode === 2 || record.observation === null) {
       err('cli-check: --accept refused – the run did not finish (exit 2).');
       return 2;
+    }
+    if (parityBlocksAccept(evaluation.findings)) {
+      err('cli-check: --accept refused – a gap to the console is closed or explained, not accepted (WP-169).');
+      return 1;
     }
     const next = profileFromObservation(record.observation, new Date(record.finishedAt));
     await writeFileAtomic(profilePath, profileJson(next));

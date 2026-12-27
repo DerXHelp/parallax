@@ -34,7 +34,8 @@ Profil-/Neue-Session-Status einen dezenten Hinweis („neuer als die mit Paralla
   `supportedModels()`, `getContextUsage()`, danach Remote Control ein/aus ohne Modell-Turn, WP-64, und
   ein Sitzungstitel, die Nutzungsabfrage und `backgroundTasks` vorhanden, WP-65, eine Seitenfrage und
   `cancelAsyncMessage` vorhanden, WP-66, jede Lese-Methode der Session-Info einmal, Aktionen nur
-  vorhanden, WP-67) → Live-Smoke `e2e/live/live.spec.ts` (Schritt 7 unten) → Vergleich mit dem
+  vorhanden, WP-67) → Live-Smoke `e2e/live/live.spec.ts` (Schritt 7 unten) → **Parität mit der
+  Konsole** (WP-169, ADR-331: was hat eine echte Konsolen-Session, das eine Parallax-Session nicht hat?) → Vergleich mit dem
   Profil → Bericht `test-results/cli-check/<zeit>.md` → Rückbau eigener Daten (Scratch, CLI-Transkripte,
   CLI-Task-Ordner; Plan-Dateien und `~/.claude.json` nur gemeldet). Exit 0 = grün, 1 = Abweichungen,
   2 = Abbruch (Auth-/Billing-Stopp nie wiederholen).
@@ -44,7 +45,7 @@ Profil-/Neue-Session-Status einen dezenten Hinweis („neuer als die mit Paralla
   `set_model` ohne Modell (eingebautes Default). Bei CLI-Upgrades im Binary oder mit dem Fixture-Recorder
   nachsehen; Abweichungen treffen `backend/claudeSettings.ts`, `sessions/models.ts` `withClaudeSettings` und
   `fake/claudeSettings.ts`.
-- **Kosten/Dauer:** ≈ 0,01 USD (Probe ≈ 0,002–0,005, Smoke ≈ 0,005), ≈ 1,5–3 min.
+- **Kosten/Dauer:** ≈ 0,02–0,03 USD (Probe ≈ 0,002–0,005, Smoke ≈ 0,005, Parität ≈ 0,01–0,02), ≈ 3–5 min.
 - **Protokoll:** `docs/cli-updates.md` (eine Zeile je `--accept`).
 - **Was Stufe 1 nicht abdeckt:** Snapshot-Diff der Fixtures, neue Szenarien, Verhalten im Detail (z. B.
   die Punkte unter „Nach WP-61 bei jedem CLI-Upgrade prüfen“ – `@`-Regel, frischer Kontext). Werkzeuge
@@ -196,6 +197,8 @@ $env:PARALLAX_LIVE='1'; pnpm e2e e2e/live      # ≈ 1,5 min, ≈ 0,01 USD (Haik
 
 ## Nach WP-61 bei jedem CLI-Upgrade prüfen (ADR-155, ADR-156)
 
+- **Artifacts (ADR-330):** `CLAUDE_CODE_ARTIFACT=1` wirkt noch (`claude-artifacts` in `init.mcp_servers`), und ob es für
+  die übrigen Lücken der SDK-Sessions (`docs/wp/WP-169.md` §1) jetzt einen Schalter gibt.
 - `init.tools` (auch deferred) auf `TodoWrite`/`TaskCreate`: tauchen sie auf, `todoFeatureEnabled` wieder
   erwägen (ADR-156) und die Aufgabenleiste live prüfen (WP-61 B7/B25). Seit WP-62 meldet `pnpm cli-check`
   das automatisch (Abweichung „task tools offered again“).

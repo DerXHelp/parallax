@@ -148,7 +148,8 @@ Limit-Reset.
   Karten für Subagenten mit Fortschritt und ihrem Verlauf. Laufende Befehle und Subagenten schickt
   „In den Hintergrund“ (Strg+B) weg, damit Claude weiterarbeitet.
 - **Eingabefeld:** Nachrichten einreihen, während Claude arbeitet („Einreihen“, „Jetzt senden“); Bilder, PDFs und
-  Dateien anhängen oder hineinziehen; lange eingefügte Texte als Chips; `@` für Projektdateien, `/` für Befehle;
+  Dateien anhängen oder hineinziehen; lange eingefügte Texte als Chips; `@` für Projektdateien, `/` für alle Befehle der
+  Konsole (was nur dort geht, führt ins Terminal);
   Umschalt+Tab wechselt den Berechtigungsmodus; Modell, Aufwand und eine Kontextanzeige mit „Jetzt komprimieren“.
   Entwürfe bleiben je Session erhalten, auch in anderen Fenstern.
 - **Seitenfragen** („Kurz fragen…“ in der Seitenleiste oder `/btw`): Claude antwortet aus der Unterhaltung, ohne dass
