@@ -5,6 +5,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+## [2.7.0] – 2026-12-27
+
 ### Neu
 - Neue Sessions von unterwegs: In einer Session mit Remote Control startet Claude auf Wunsch eine eigenständige
   Session in einem neuen oder vorhandenen Ordner. Claude schlägt den Ordner anhand deiner bisherigen Projekte vor, du
