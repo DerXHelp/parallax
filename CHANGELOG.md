@@ -5,6 +5,8 @@ Pflege und Release-Ablauf stehen in `docs/wp/WP-83.md` §4.
 
 ## [Unveröffentlicht]
 
+## [2.7.1] – 2026-12-27
+
 ### Behoben
 - Artifacts gibt es jetzt auch in Parallax-Sessions, wie in der Konsole: Claude kann Seiten auf claude.ai speichern, das
   Transkript zeigt sie mit Link und Dateien. Abschalten mit `"enableArtifact": false` in Claudes Einstellungen (WP-169).
