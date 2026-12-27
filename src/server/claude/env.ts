@@ -76,6 +76,10 @@ export const CLAUDE_CODE_ENV_ALLOWLIST: readonly string[] = [
   'CLAUDE_CODE_CLIENT_CERT',
   'CLAUDE_CODE_CLIENT_KEY',
   'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',
+  // WP-169: the user's switches for Artifacts and for traffic beyond the model – off must stay off.
+  'CLAUDE_CODE_ARTIFACT',
+  'CLAUDE_CODE_DISABLE_ARTIFACT',
+  'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
 ];
 
 const ALLOWLIST: ReadonlySet<string> = new Set(CLAUDE_CODE_ENV_ALLOWLIST);

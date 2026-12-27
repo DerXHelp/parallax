@@ -9,6 +9,7 @@ import {
   slashQuery,
   takesArgument,
   terminalCommands,
+  terminalEntries,
   type MenuEntry,
   type NativeCommand,
   type SlashCatalog,
@@ -60,7 +61,22 @@ export function useSlashMenu({
     const catalog: SlashCatalog = { commands, slashCommands, terminalSlashCommands };
     return buildMenuEntries(catalog, describeNative);
   }, [commands, slashCommands, terminalSlashCommands, describeNative]);
-  const terminal = useMemo(() => terminalCommands(terminalSlashCommands), [terminalSlashCommands]);
+  const terminal = useMemo(
+    () => terminalCommands(terminalSlashCommands, commands),
+    [terminalSlashCommands, commands],
+  );
+  /** WP-169: the menu also lists what needs the console (last); the help dialog has its own line. */
+  const menuEntries = useMemo(
+    () => [
+      ...entries,
+      ...terminalEntries(
+        terminal,
+        [...terminalSlashCommands, ...(commands ?? []).map((info) => info.name)],
+        t('composer.slash.terminalEntry'),
+      ),
+    ],
+    [entries, terminal, terminalSlashCommands, commands, t],
+  );
   const query = enabled ? slashQuery(text, caret) : null;
   if (query !== menuQuery) {
     // A new command word: the menu opens again with its first match active.
@@ -70,8 +86,8 @@ export function useSlashMenu({
   }
   // A fully typed terminal-only command closes the menu: Enter shows its hint (V3-02).
   const matches = useMemo(
-    () => (query === null ? [] : menuMatches(entries, query, terminal)),
-    [entries, query, terminal],
+    () => (query === null ? [] : menuMatches(menuEntries, query, terminal)),
+    [menuEntries, query, terminal],
   );
   const menuOpen = query !== null && !menuDismissed && matches.length > 0;
   const menuIndex = Math.min(activeIndex, matches.length - 1);

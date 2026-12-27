@@ -1,7 +1,7 @@
 import type { SideQuestionItem, SystemItem, ToolCallItem, TranscriptItem } from '@shared/model';
 import type { HookDisplay } from '@web/state/hook-display';
 import type { TranscriptViewMode } from '@web/state/transcript-view';
-import { isArtifactPublish } from './delivery';
+import { isArtifactPublish, isArtifactSave } from './delivery';
 import { isRenameReply } from './rename';
 
 /**
@@ -63,7 +63,11 @@ const VISIBLE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 function isVisibleTool(item: ToolCallItem): boolean {
-  return VISIBLE_TOOLS.has(item.toolName) || (item.toolName === 'Artifact' && isArtifactPublish(item));
+  return (
+    VISIBLE_TOOLS.has(item.toolName) ||
+    isArtifactSave(item) ||
+    (item.toolName === 'Artifact' && isArtifactPublish(item))
+  );
 }
 
 /**

@@ -205,6 +205,11 @@ die Web-UI (Chrome im App-Modus) zeigt Status, Context, Chat und nicht-modale En
   npm-Registry (`src/server/update/**`, `src/server/install/sdk.ts`) – signiert bzw. per Hash geprüft; die Web-UI nie.
 - Lokale Imports in Root-Configs (`*.config.ts`) mit `.ts`-Endung (Vite-Config-Loader).
 
+## Maßstab Konsole (WP-169, ADR-331)
+Parallax ersetzt das Konsolenfenster: Was `claude` in der Konsole kann, gibt es in Parallax oder es führt sichtbar ins
+Terminal. `pnpm cli-check` vergleicht dafür mit einer echten Konsole; eine Lücke wird geschlossen oder mit Grund in
+`CONSOLE_COMMANDS` bzw. `KNOWN_GAPS` eingetragen und dem Nutzer genannt, nie still übergangen.
+
 ## Tests
 - `*.test.ts(x)` liegen **neben dem Code**; Web-Tests laufen in happy-dom mit Testing Library.
 - `test/setup` (Vitest, auch `e2e/global-setup.ts`) nimmt **immer** ein eigenes Temp-`PARALLAX_HOME`

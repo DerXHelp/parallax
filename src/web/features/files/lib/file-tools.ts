@@ -1,5 +1,5 @@
 import type { JsonValue } from '@shared/common';
-import type { ToolCallItem, TranscriptItem } from '@shared/model';
+import { ARTIFACT_PUBLISH_FILES_TOOL, type ToolCallItem, type TranscriptItem } from '@shared/model';
 import { WIN32_PATHS, fromGitBashPath, type PathFlavor, type PathRules } from '@shared/paths';
 
 /**
@@ -29,7 +29,7 @@ export const FILE_TOOLS: ReadonlySet<string> = new Set(Object.keys(PATH_KEYS));
  * WP-129 (ADR-272): tools that hand files to the user – the server's index records them as `sent`
  * (SendUserFile with several files, an Artifact publish), so their finished calls refresh the list too.
  */
-const SENT_TOOLS: ReadonlySet<string> = new Set(['SendUserFile', 'Artifact']);
+const SENT_TOOLS: ReadonlySet<string> = new Set(['SendUserFile', 'Artifact', ARTIFACT_PUBLISH_FILES_TOOL]);
 
 function inputString(input: JsonValue, key: string): string | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
@@ -101,7 +101,10 @@ export function fileToolIndex(
     const at = finishedAt(item);
     if (at > (writes.get(key) ?? -1)) writes.set(key, at);
   }
-  const index: FileToolIndex = { writes, signature: `${String(finished)}:${last}:${String(outputs)}:${String(sent)}` };
+  const index: FileToolIndex = {
+    writes,
+    signature: `${String(finished)}:${last}:${String(outputs)}:${String(sent)}`,
+  };
   cache.set(items, index);
   return index;
 }

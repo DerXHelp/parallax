@@ -33,6 +33,8 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   „Zurückholen“, Seitenfrage während eines Werkzeugs, MCP-Aktionen (WP-69…71), Modell in der Fußzeile (WP-74),
   Übersetzungen von `peer_message_hold` an echten Daten (WP-95); stiller Wächter-Toast mit zwei echten Rechnern
   (WP-150), Profile und Updates eines verwalteten Rechners (WP-149).
+- **Artifact aus Parallax speichern** (WP-169 §3): Claude um eine kleine Seite bitten; Karte „Artifact gespeichert“, Link
+  und Datei prüfen. Offen auch: ob und wie Claude Code vor dem Speichern fragt.
 - **Startfehler mit Grund** (WP-156 §4): einmal live, ohne Modellaufruf, eine Session mit unbekannter Session-ID
   fortsetzen → `CLAUDE_RESUME_NOT_FOUND` statt „Prozess unerwartet beendet“.
 - **Optional:** Elicitation mit einem echten MCP-Server, Formular und URL (WP-112 §4, WP-117); fremder
@@ -91,6 +93,9 @@ Geschichte stehen, gelten aber nicht mehr als offen.
   nach dem ersten Zugriff – mögliche falsch grüne Tests in `SidePanelHost.test.tsx`, `SidebarFrame.test.tsx`
   (FIX-R5-F4).
 - `processInfo`/`childProcesses` mit 20 s Default: unter Last als „kein Prozess“ gelesen (FLAKES, WP-11).
+- Flake `hosts/coupling.test.ts` „a report that does not get through is repeated“: einmal im vollen Lauf (27.12.2026), danach
+  dreimal allein und einmal voll grün. Der Test trennt die Verbindung erst bei `revoked`; kommt die Meldung vorher durch,
+  steht nichts mehr aus.
 - Flake E2E `wp159-rueckfragen.spec.ts:85`: Nach dem Klick auf die Nummer einer Markierung hatte das Antwortfeld der
   Karte einmal nicht den Fokus. Das war auf `ubuntu-26` am 13.12.2026; die Wiederholung war grün, lokal 15/15 grün. Tritt
   es wieder auf, den Fokusweg härten: `TranscriptView` → `focusTextQuestion` → Layout-Effekt in `TextQuestionsCard`

@@ -137,6 +137,14 @@ export const en = {
       stopped: 'Publishing stopped',
       open: 'Open the published page',
     },
+    /** WP-169: an artifact saved through the claude-artifacts server (private until shared). */
+    artifact: {
+      sending: 'Saving an artifact…',
+      sent: 'Artifact saved',
+      failed: 'The artifact could not be saved',
+      stopped: 'Saving stopped',
+      open: 'Open the artifact',
+    },
     /** Before the text of a PushNotification. */
     push: 'Notification to you:',
   },

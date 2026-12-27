@@ -2,9 +2,11 @@ import { BotIcon, ClipboardListIcon } from 'lucide-react';
 import { AgentCard } from '../items/AgentCard';
 import { PlanCard } from '../items/PlanCard';
 import { readAgentInput } from '../lib/tool-input';
+import { ARTIFACT_SAVE_TOOLS } from '../lib/delivery';
 import { editRenderer, writeRenderer } from './edit';
 import {
   artifactRenderer,
+  artifactSaveRenderer,
   pushNotificationRenderer,
   sendUserFileRenderer,
   subagentHandbackRenderer,
@@ -60,6 +62,7 @@ export const toolRenderers: Record<string, ToolRenderer> = {
   // WP-129: what Claude hands to the user, and smaller CLI tools with a readable line.
   SendUserFile: sendUserFileRenderer,
   Artifact: artifactRenderer,
+  ...Object.fromEntries(ARTIFACT_SAVE_TOOLS.map((name) => [name, artifactSaveRenderer])),
   PushNotification: pushNotificationRenderer,
   SubagentHandback: subagentHandbackRenderer,
   TaskCreate: taskCreateRenderer,

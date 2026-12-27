@@ -175,7 +175,10 @@ export const en = {
       builtin: 'Claude Code',
       custom: 'Skill/command',
       mcp: 'MCP',
+      terminal: 'Terminal',
     } satisfies Record<Exclude<MenuKind, 'plain'>, string>,
+    /** WP-169: description of a command that needs the console. */
+    terminalEntry: 'Continues the session in the terminal',
     native: {
       model: 'Switch the model – without a name the model picker opens',
       effort: 'Set the effort – without a level the effort menu opens',
@@ -187,6 +190,9 @@ export const en = {
       resume: 'Earlier conversations of this session',
       btw: 'Side question – answered from the conversation, not part of it',
       exit: 'Done with the session – it goes to the archive',
+      diff: 'Uncommitted changes in the side panel',
+      tasks: 'Background work and subagents in the side panel',
+      theme: 'Appearance of Parallax in the settings',
     } satisfies Record<NativeCommand, string>,
     nativeArguments: {
       model: '[model]',

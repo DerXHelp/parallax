@@ -162,7 +162,13 @@ zu `pnpm check`/`build`/`e2e` (ADR-154). Dauer ≈ 1,5–3 min, Kosten ≈ 0,01 
 3. Live-Smoke `e2e/live/live.spec.ts` mit dem Restbudget (`cli-check/smoke.ts`, `SMOKE_SPEC`; JSON-Reporter, eigener
    Playwright-Ausgabeordner `test-results/cli-check/<zeit>-smoke/` – Playwright leert ihn beim Start,
    frühere Berichte bleiben –, `live-run.json` mit Kosten und Temp-Wurzel).
-4. Vergleich mit `src/server/claude/cli-profile.json` (`cli-check/compare.ts`): Werkzeuge
+4. Parität mit der Konsole (WP-169, `cli-check/{parity,paritySessions}.ts`): im selben leeren Ordner eine echte
+   Konsolen-Session im Pseudo-Terminal (vollständiges Slash-Menü, eine Haiku-Runde) und eine Parallax-Session mit
+   unveränderten Startoptionen und den Einstellungen des Nutzers (Remote Control an, zwei Runden). Verglichen werden
+   Befehle, Werkzeuge, Server, Agents und Skills. Jede Lücke ohne Eintrag in `CONSOLE_COMMANDS`
+   (`src/shared/consoleCommands.ts`) bzw. `KNOWN_GAPS` (`parity.ts`) ist eine Abweichung, ein nicht zustande gekommener
+   Vergleich ebenso; `--accept` übernimmt beides nicht.
+   Dann der Vergleich mit `src/server/claude/cli-profile.json` (`cli-check/compare.ts`): Werkzeuge
    (Kern-Werkzeuge, `TodoWrite`/`TaskCreate` → ADR-156), Init-Schlüssel, `initializationResult`-Schlüssel,
    Capabilities, Modelle, Kontext-Kategorien, `permissionMode`-Default, deferred Werkzeuge (falls die CLI
    sie meldet), Remote Control (`true` ↔ `false`, WP-64), Titel/Nutzungsabfrage/`backgroundTasks` (WP-65), Seitenfrage/`cancelAsyncMessage` (WP-66), je Session-Info-Reiter und die Aktionen (WP-67, Bereich `sessionInfo.<reiter>`); Smoke-Fehler, `unknownCounts`, Validierungs-Drops. Nur Notizen: Slash-Commands, Agents,
@@ -170,13 +176,14 @@ zu `pnpm check`/`build`/`e2e` (ADR-154). Dauer ≈ 1,5–3 min, Kosten ≈ 0,01 
 5. Bericht `test-results/cli-check/<zeit>.md` (Englisch, je Abweichung die betroffene Stelle) plus
    `last-run.json`; Konsolen-Zusammenfassung. Exit 0 = grün, 1 = Abweichungen, 2 = Abbruch/Fehler.
    Achtung: `pnpm e2e` leert `test-results/` – auch diese Dateien (vorher lesen bzw. übernehmen).
-6. Budget: Probe + Smoke ≤ 0,05 USD (der Smoke prüft `PARALLAX_LIVE_BUDGET_USD` vor jedem Prompt).
+6. Budget: alle Live-Schritte zusammen ≤ 0,05 USD (der Smoke prüft `PARALLAX_LIVE_BUDGET_USD` vor jedem Prompt).
 7. Rückbau (`cli-check/cleanup.ts`): Scratch-Ordner, CLI-Transkriptordner unter `~/.claude/projects` der
    eigenen Temp-Wurzeln (nur wenn jede `cwd`-Zeile darin liegt), CLI-Task-Ordner
    `%TEMP%\claude\<hash>\<session-id>` der eigenen Sessions; Plan-Dateien und `~/.claude.json` nur
    gemeldet.
 
-`--accept` schreibt danach das Profil (und eine Zeile in `docs/cli-updates.md`) und endet mit 0;
+`--accept` schreibt danach das Profil (und eine Zeile in `docs/cli-updates.md`) und endet mit 0, außer bei einer
+ungeklärten Lücke zur Konsole (Exit 1, kein Profil);
 `--last` vergleicht den letzten Lauf erneut ohne Live-Aufruf (`--last --accept` übernimmt ihn);
 `--profile=<datei>` vergleicht mit einer anderen Profildatei (und schreibt beim Übernehmen keine
 Protokollzeile). Testdaten der Module: `cli-check/samples.ts`; Tests ohne Live-Aufruf.

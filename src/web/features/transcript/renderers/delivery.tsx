@@ -19,7 +19,14 @@ import { useFeatureSlots } from '@web/shell/slots';
 import { useSessionPaths } from '@web/state/host-platform';
 import { ToolStatus } from '../components/ToolStatus';
 import { useLazyTranscriptT, type LazyTranscriptKey } from '../i18n-lazy';
-import { isArtifactPublish, isImagePath, publishedPage, sentFiles, type SentFile } from '../lib/delivery';
+import {
+  isArtifactPublish,
+  isArtifactSave,
+  isImagePath,
+  publishedPage,
+  sentFiles,
+  type SentFile,
+} from '../lib/delivery';
 import { firstLine, resultText, stripToolUseError } from '../lib/text';
 import {
   readArtifactInput,
@@ -236,20 +243,28 @@ const PUBLISH_TITLES: Readonly<Record<DeliveryState, LazyTranscriptKey>> = {
   stopped: 'delivery.page.stopped',
 };
 
+/** WP-169: a saved artifact is private at first – "published" would read as shared with others. */
+const SAVE_TITLES: Readonly<Record<DeliveryState, LazyTranscriptKey>> = {
+  sending: 'delivery.artifact.sending',
+  sent: 'delivery.artifact.sent',
+  failed: 'delivery.artifact.failed',
+  stopped: 'delivery.artifact.stopped',
+};
+
 const ArtifactCard = memo(function ArtifactCard({ item, sessionKey }: ToolBodyProps) {
   const lt = useLazyTranscriptT();
   const rules = useSessionPaths(sessionKey);
   const cwd = useSessionCwd(sessionKey);
   const state = deliveryState(item);
   const page = publishedPage(item);
-  const filePath = page?.filePath ?? null;
   const title = page?.title ?? null;
   const url = state === 'sent' ? (page?.url ?? null) : null;
   // A link only for a finished publish: only then is the file in the session index (`sent`, ADR-272).
-  const file: SentFile | null =
-    filePath === null
-      ? null
-      : { name: filePath, path: state === 'sent' ? resolveFilePath(filePath, cwd, rules) : null };
+  const files = (page?.filePaths ?? []).map((name): SentFile => ({
+    name,
+    path: state === 'sent' ? resolveFilePath(name, cwd, rules) : null,
+  }));
+  const saved = isArtifactSave(item);
   return (
     <div
       data-item-kind="tool_call"
@@ -258,10 +273,17 @@ const ArtifactCard = memo(function ArtifactCard({ item, sessionKey }: ToolBodyPr
       data-delivery={state}
       className={CARD_CLASS}
     >
-      <CardHeader item={item} state={state} icon={PanelsTopLeftIcon} title={lt(PUBLISH_TITLES[state])} />
+      <CardHeader
+        item={item}
+        state={state}
+        icon={PanelsTopLeftIcon}
+        title={lt((saved ? SAVE_TITLES : PUBLISH_TITLES)[state])}
+      />
       {title === null ? null : <p className="text-sm break-words">{title}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {file === null ? null : <FileChip sessionKey={sessionKey} file={file} />}
+        {files.map((file) => (
+          <FileChip key={file.name} sessionKey={sessionKey} file={file} />
+        ))}
         {url === null ? null : (
           <a
             href={url}
@@ -274,7 +296,7 @@ const ArtifactCard = memo(function ArtifactCard({ item, sessionKey }: ToolBodyPr
             }}
           >
             <ExternalLinkIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{lt('delivery.page.open')}</span>
+            <span className="truncate">{lt(saved ? 'delivery.artifact.open' : 'delivery.page.open')}</span>
           </a>
         )}
       </div>
@@ -294,6 +316,12 @@ export const artifactRenderer: ToolRenderer = {
   Body: GenericToolBody,
   Row: ArtifactCard,
   rowFor: isArtifactPublish,
+};
+
+export const artifactSaveRenderer: ToolRenderer = {
+  icon: PanelsTopLeftIcon,
+  summary: (item) => publishedPage(item)?.title ?? null,
+  Row: ArtifactCard,
 };
 
 // ---- PushNotification: what Claude sent to the user's phone, as a quiet line ----

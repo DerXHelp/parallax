@@ -110,6 +110,13 @@ export const de: typeof en = {
       stopped: 'Veröffentlichen abgebrochen',
       open: 'Veröffentlichte Seite öffnen',
     },
+    artifact: {
+      sending: 'Speichert ein Artifact…',
+      sent: 'Artifact gespeichert',
+      failed: 'Das Artifact konnte nicht gespeichert werden',
+      stopped: 'Speichern abgebrochen',
+      open: 'Artifact öffnen',
+    },
     push: 'Benachrichtigung an dich:',
   },
   findings: {

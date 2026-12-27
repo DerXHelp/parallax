@@ -16,6 +16,10 @@
  * the echoes of Parallax's own prompts (same uuid); queue and "grey until processed" keep using
  * command_lifecycle.
  *
+ * WP-169 (ADR-330): `CLAUDE_CODE_ARTIFACT=1` for sessions (`sessionEnv`) – Claude Code leaves Artifacts
+ * (the `claude-artifacts` server, the skills design/slides/whiteboard) out of SDK sessions by default.
+ * Not for plan reviews and logins.
+ *
  * Deliberately NOT set: enableFileCheckpointing, sessionId, forkSession, maxTurns, abortController
  * (close() goes through Query.close() + the spawn wrapper, C.8).
  *
@@ -43,6 +47,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { HOST_PATH_RULES } from '../lib/paths';
+import { getEnvVar } from '../lib/windows';
 import type { LaunchSpec } from '../claude/ports';
 import type {
   ElicitationAnswer,
@@ -148,6 +153,19 @@ function extraArgsOf(launch: LaunchSpec): Record<string, string | null> {
   return args;
 }
 
+/** WP-169: turns Artifacts on in an SDK session (named by the CLI itself, 2.1.358). */
+export const ARTIFACT_ENV = 'CLAUDE_CODE_ARTIFACT';
+
+/**
+ * The env of a session, as a copy (the SDK mutates the object it gets: CLAUDE_CODE_ENTRYPOINT,
+ * NODE_OPTIONS, DEBUG), with Artifacts on like in a terminal. A value of the profile or the computer
+ * wins; the off switches (`enableArtifact: false`, `CLAUDE_CODE_DISABLE_ARTIFACT`,
+ * `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`) win in the CLI itself (checked live, 2.1.358).
+ */
+function sessionEnv(env: LaunchSpec['env']): Record<string, string> {
+  return getEnvVar(env, ARTIFACT_ENV) === undefined ? { ...env, [ARTIFACT_ENV]: '1' } : { ...env };
+}
+
 /** WP-13 §3.2 "Options-Abbildung". Keys with "omit" semantics are left out entirely. */
 export function buildQueryOptions(req: StartSessionRequest, hooks: QueryOptionHooks): Options {
   const { launch } = req;
@@ -155,8 +173,7 @@ export function buildQueryOptions(req: StartSessionRequest, hooks: QueryOptionHo
   const options: Options = {
     cwd: req.cwd,
     pathToClaudeCodeExecutable: launch.executablePath,
-    // The SDK mutates the object it gets (CLAUDE_CODE_ENTRYPOINT, NODE_OPTIONS, DEBUG): pass a copy.
-    env: { ...launch.env },
+    env: sessionEnv(launch.env),
     settingSources: [...SETTING_SOURCES],
     systemPrompt:
       sdk.appendSystemPrompt === undefined

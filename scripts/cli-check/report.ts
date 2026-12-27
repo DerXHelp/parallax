@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { compareObservation, compareSmoke, deviations, type Finding } from './compare';
 import { observationSchema } from './observation';
+import { compareParity, parityResultSchema } from './parity';
 import { outputStyleProbeResultSchema } from './outputStyle';
 import { bridgeSummaryCounts, overviewProbeResultSchema } from './overview';
 import { remoteControlProbeResultSchema } from './remoteControl';
@@ -67,7 +68,9 @@ export const runRecordSchema = z.object({
     })
     .nullable(),
   smoke: smokeResultSchema.nullable(),
-  cost: z.object({ probeUsd: z.number(), smokeUsd: z.number(), totalUsd: z.number(), budgetUsd: z.number() }),
+  /** WP-169: the comparison with a real console (absent in runs before WP-169). */
+  parity: parityResultSchema.nullable().default(null),
+  cost: z.object({ probeUsd: z.number(), smokeUsd: z.number(), parityUsd: z.number().default(0), totalUsd: z.number(), budgetUsd: z.number() }),
   cleanup: cleanupReportSchema.nullable(),
   /** Why the run stopped (exit 2); null = ran through. */
   error: z.string().nullable(),
@@ -86,7 +89,7 @@ export function evaluate(record: RunRecord, profile: CliProfile | null): Evaluat
     return { findings: [...findings, ...(record.smoke === null ? [] : compareSmoke(record.smoke))], exitCode: 2 };
   }
   if (record.observation === null) return { findings: [], exitCode: 2 };
-  const findings = [...compareObservation(profile, record.observation), ...compareSmoke(record.smoke)];
+  const findings = [...compareObservation(profile, record.observation), ...compareSmoke(record.smoke), ...compareParity(record.parity)];
   return { findings, exitCode: deviations(findings).length > 0 ? 1 : 0 };
 }
 
@@ -133,7 +136,7 @@ export function formatReport(input: {
     `- claude: ${record.cliVersion ?? '?'} (profile: ${profile?.cliVersion ?? 'none'}), ${record.claudePath ?? '?'}`,
     `- Agent SDK: ${record.sdkVersion ?? '?'} (expects claude >= ${record.sdkClaudeCodeVersion ?? '?'})`,
     `- Login: ${record.auth.method ?? '?'} / ${record.auth.apiProvider ?? '?'} / ${record.auth.subscriptionType ?? '?'}, apiKeySource ${record.probe?.apiKeySource ?? '?'}`,
-    `- Cost: probe ${usd(record.cost.probeUsd)} + smoke ${usd(record.cost.smokeUsd)} = ${usd(record.cost.totalUsd)} (budget ${usd(record.cost.budgetUsd)})`,
+    `- Cost: probe ${usd(record.cost.probeUsd)} + smoke ${usd(record.cost.smokeUsd)} + parity ${usd(record.cost.parityUsd)} = ${usd(record.cost.totalUsd)} (budget ${usd(record.cost.budgetUsd)})`,
   ];
   const smoke = record.smoke;
   if (smoke !== null) {
@@ -253,6 +256,21 @@ export function formatReport(input: {
       `- validation drops: ${smoke.validationDrops === null ? '(not reported)' : String(smoke.validationDrops)}`,
       `- cost: ${smoke.costUsd === null ? '(unknown)' : usd(smoke.costUsd)}`,
       ...smoke.failures.map((failure) => `- failed: ${failure.title}: ${failure.message}`),
+      '',
+    );
+  }
+  const parity = record.parity;
+  if (parity !== null) {
+    const counts = (side: typeof parity.console): string =>
+      side === null
+        ? '(not read)'
+        : `${String(side.commands.length)} commands, ${String(side.tools.length)} tools, ${String(side.servers.length)} servers, ${String(side.agents.length)} agents, ${String(side.skills.length)} skills`;
+    lines.push(
+      '## Parity with the console',
+      '',
+      `- console: ${counts(parity.console)}`,
+      `- Parallax: ${counts(parity.parallax)}`,
+      ...(parity.detail === null ? [] : [`- NOT compared: ${parity.detail}`]),
       '',
     );
   }

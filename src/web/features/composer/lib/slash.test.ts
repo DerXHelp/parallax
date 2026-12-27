@@ -10,6 +10,7 @@ import {
   parseSlashDraft,
   slashQuery,
   terminalCommands,
+  terminalEntries,
   type DescribeNative,
   type SlashCatalog,
 } from './slash';
@@ -88,6 +89,36 @@ describe('buildMenuEntries', () => {
       ['compact', 'plain', ''],
       ['mcp__x__y', 'mcp', ''],
     ]);
+  });
+});
+
+describe('commands of the console (WP-169)', () => {
+  const names = (commands: SlashCommandInfo[] | null) => terminalCommands([], commands);
+
+  it('lists what only the console has, and nothing the session offers itself', () => {
+    const terminal = names([info('mcp'), info('fork', { builtin: false })]);
+    const list = terminalEntries(terminal, ['mcp', 'fork'], 'in the terminal');
+    const found = list.map((entry) => entry.name);
+    expect(found).toEqual(expect.arrayContaining(['add-dir', 'export', 'mcp', 'rewind']));
+    // A skill of the user wins; old names only typed drafts know stay out.
+    expect(found).not.toContain('fork');
+    expect(found).not.toContain('vim');
+    expect(list[0]).toMatchObject({ kind: 'terminal', native: null, description: 'in the terminal' });
+    expect(classifySlash('/export', entries(), terminal)).toEqual({ kind: 'terminal', name: 'export' });
+  });
+
+  it('guesses nothing before the session reported its commands', () => {
+    expect(names(null).has('export')).toBe(false);
+  });
+
+  it('diff, tasks and theme open the places of Parallax, a skill of the user of that name wins', () => {
+    expect(classifySlash('/diff', entries(), names([]))).toMatchObject({ kind: 'native', command: 'diff' });
+    const own = entries({ ...CATALOG, commands: [info('diff', { builtin: false })] });
+    expect(own.filter((entry) => entry.name === 'diff')).toMatchObject([{ kind: 'custom', native: null }]);
+    expect(classifySlash('/diff a', own, names([info('diff', { builtin: false })]))).toEqual({
+      kind: 'pass',
+      text: '/diff a',
+    });
   });
 });
 

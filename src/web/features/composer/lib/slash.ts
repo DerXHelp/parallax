@@ -1,3 +1,4 @@
+import { CONSOLE_COMMANDS } from '@shared/consoleCommands';
 import type { SlashCommandInfo } from '@shared/model';
 import { fuzzyScore } from '@web/lib/fuzzy';
 
@@ -20,6 +21,10 @@ export const NATIVE_COMMANDS = [
   'btw',
   /** WP-142: the session is done – archived, the selection moves on (`/quit` as alias). */
   'exit',
+  /** WP-169: the places of Parallax for commands of the console. */
+  'diff',
+  'tasks',
+  'theme',
 ] as const;
 export type NativeCommand = (typeof NATIVE_COMMANDS)[number];
 
@@ -29,7 +34,13 @@ export const NATIVE_WITHOUT_ARGUMENT: ReadonlySet<NativeCommand> = new Set<Nativ
   'help',
   'resume',
   'exit',
+  'diff',
+  'tasks',
+  'theme',
 ]);
+
+/** WP-169: a skill or own command of the user with one of these names wins (it did before, too). */
+const YIELDS_TO_CUSTOM: ReadonlySet<string> = new Set<NativeCommand>(['diff', 'tasks', 'theme']);
 
 /**
  * Aliases of native commands that the catalog of the CLI does not list (`/quit` is terminal-only
@@ -41,12 +52,12 @@ const NATIVE_ALIASES: Partial<Record<NativeCommand, readonly string[]>> = { exit
 const NATIVE_ALIAS_NAMES: ReadonlySet<string> = new Set(Object.values(NATIVE_ALIASES).flat());
 
 /**
- * Commands that only work in the terminal UI of Claude Code (WP-37 §3; Plan category 3): hidden in
- * the menu, typed ones are not sent but offer "Open in an external console". Together with
+ * Commands that only work in the terminal UI of Claude Code (WP-37 §3; Plan category 3), also when the
+ * CLI lists them: not sent, they offer to continue the session in the terminal. The other commands of
+ * the console: `CONSOLE_COMMANDS` (WP-169). Together with
  * `init.terminalSlashCommands` of the CLI (L1 – the static list is the fallback).
  */
 export const TERMINAL_ONLY_COMMANDS = [
-  'theme',
   'terminal-setup',
   'tui',
   'vim',
@@ -80,9 +91,10 @@ const MCP_PREFIX = 'mcp__';
 
 /**
  * Where a menu entry comes from: `native` = Parallax, `builtin` = Claude Code, `custom` = skill or
- * own command, `mcp` = MCP prompt, `plain` = only a name (no catalog yet, `init.slashCommands`).
+ * own command, `mcp` = MCP prompt, `plain` = only a name (no catalog yet, `init.slashCommands`),
+ * `terminal` = only in the console, taking it offers the terminal (WP-169).
  */
-export type MenuKind = 'native' | 'builtin' | 'custom' | 'mcp' | 'plain';
+export type MenuKind = 'native' | 'builtin' | 'custom' | 'mcp' | 'plain' | 'terminal';
 
 export interface MenuEntry {
   /** Without the leading slash, as Claude Code lists it. */
@@ -96,7 +108,10 @@ export interface MenuEntry {
 }
 
 /** Native commands with an (optional) argument. */
-export type NativeWithArgument = Exclude<NativeCommand, 'status' | 'help' | 'resume' | 'exit'>;
+export type NativeWithArgument = Exclude<
+  NativeCommand,
+  'status' | 'help' | 'resume' | 'exit' | 'diff' | 'tasks' | 'theme'
+>;
 
 export function takesArgument(command: NativeCommand): command is NativeWithArgument {
   return !NATIVE_WITHOUT_ARGUMENT.has(command);
@@ -124,9 +139,18 @@ function catalogKind(info: SlashCommandInfo): MenuKind {
   return info.builtin ? 'builtin' : 'custom';
 }
 
-/** Terminal-only names of this session: the static list plus what the CLI reports (`init`). */
-export function terminalCommands(terminalSlashCommands: readonly string[]): ReadonlySet<string> {
-  const names = new Set<string>(TERMINAL_ONLY_COMMANDS);
+/**
+ * Terminal-only names of this session: the static list, what the CLI reports (`init`) and the commands
+ * of the console the session lacks (WP-169). A command of the catalog wins over the latter: a skill of
+ * the user named `export`, a command a newer CLI offers; before the first report nothing is guessed.
+ */
+export function terminalCommands(
+  terminalSlashCommands: readonly string[],
+  commands: readonly SlashCommandInfo[] | null = null,
+): ReadonlySet<string> {
+  const names = new Set<string>(commands === null ? [] : Object.keys(CONSOLE_COMMANDS));
+  for (const info of commands ?? []) names.delete(bare(info.name));
+  for (const name of TERMINAL_ONLY_COMMANDS) names.add(name);
   for (const name of terminalSlashCommands) names.add(bare(name));
   // `/config key=value` works without the terminal UI (decided per call, see classifySlash).
   names.delete(CONFIG_COMMAND);
@@ -136,12 +160,29 @@ export function terminalCommands(terminalSlashCommands: readonly string[]): Read
 }
 
 /**
+ * WP-169: menu entries of the commands that need the console, so nothing the console has is missing
+ * from the menu. Only names the console offers or the session reports (`listed`), not the old ones
+ * only typed drafts know.
+ */
+export function terminalEntries(
+  terminal: ReadonlySet<string>,
+  listed: readonly string[],
+  description: string,
+): MenuEntry[] {
+  const reported = new Set(listed.map(bare));
+  return [...terminal]
+    .filter((name) => Object.hasOwn(CONSOLE_COMMANDS, name) || reported.has(name))
+    .sort()
+    .map((name) => ({ name, description, argumentHint: '', aliases: [], kind: 'terminal', native: null }));
+}
+
+/**
  * Entries of the slash menu: the native commands first, then the catalog (`detail.commands`,
  * ADR-108/114) – or, without a catalog, the names of `init.slashCommands`. Terminal-only commands
- * are hidden; a catalog entry with a native name merges into the native entry (its aliases stay).
+ * are not among them (`terminalEntries`); a catalog entry with a native name merges into the native entry (its aliases stay).
  */
 export function buildMenuEntries(catalog: SlashCatalog, describeNative: DescribeNative): MenuEntry[] {
-  const terminal = terminalCommands(catalog.terminalSlashCommands);
+  const terminal = terminalCommands(catalog.terminalSlashCommands, catalog.commands);
   const withCatalog = catalog.commands !== null;
   const infos: readonly SlashCommandInfo[] =
     catalog.commands ??
@@ -156,12 +197,15 @@ export function buildMenuEntries(catalog: SlashCatalog, describeNative: Describe
   const result: MenuEntry[] = [];
   const seen = new Set<string>();
   const others: MenuEntry[] = [];
+  const replaced = new Set<string>();
   for (const info of infos) {
     const name = bare(info.name);
     if (name === '' || seen.has(name) || terminal.has(name) || NATIVE_ALIAS_NAMES.has(name)) continue;
     seen.add(name);
     const aliases = info.aliases.map(bare).filter((alias) => alias !== '' && !terminal.has(alias));
-    if ((NATIVE_COMMANDS as readonly string[]).includes(name)) {
+    const custom = withCatalog && !info.builtin && YIELDS_TO_CUSTOM.has(name);
+    if (custom) replaced.add(name);
+    if (!custom && (NATIVE_COMMANDS as readonly string[]).includes(name)) {
       nativeAliases.set(name, aliases);
       continue;
     }
@@ -175,6 +219,7 @@ export function buildMenuEntries(catalog: SlashCatalog, describeNative: Describe
     });
   }
   for (const native of NATIVE_COMMANDS) {
+    if (replaced.has(native)) continue;
     const texts = describeNative(native);
     const own = NATIVE_ALIASES[native] ?? [];
     const fromCatalog = (nativeAliases.get(native) ?? []).filter((alias) => !own.includes(alias));
@@ -203,7 +248,7 @@ function fold(value: string): string {
  * from `DESCRIPTION_MIN_CHARS` characters on – appear in the description as one piece (no scattered
  * letters: `/vim` must not find `/clear` via "pre**v**ious … resu**m**able"). An exact name or alias
  * comes first, then entries whose words all hit names/aliases (best fuzzy score first), then those
- * found through the description; ties keep the entry order (native commands first).
+ * found through the description, last what needs the console (WP-169); ties keep the entry order (native commands first).
  */
 export function filterMenu(entries: readonly MenuEntry[], query: string): MenuEntry[] {
   const words = query
@@ -232,7 +277,7 @@ export function filterMenu(entries: readonly MenuEntry[], query: string): MenuEn
       if (folded.length < DESCRIPTION_MIN_CHARS || !description.includes(folded)) return;
       viaDescription = true;
     }
-    let rank = viaDescription ? 2 : 1;
+    let rank = entry.kind === 'terminal' ? 3 : viaDescription ? 2 : 1;
     if (exact !== null && names.includes(exact)) rank = 0;
     scored.push({ entry, rank, score, index });
   });
